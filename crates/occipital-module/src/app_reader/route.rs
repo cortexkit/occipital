@@ -54,6 +54,7 @@ pub(super) async fn serve_read(
     correlation: String,
 ) -> HandlerOutcome {
     let session = params["session"].as_str().unwrap_or_default().to_string();
+    let page_read = (method == super::TRANSCRIPT_PAGE).then(|| page_read(&params));
     super::observe::request(&method, &session, correlation, async {
         let work = async {
             // Boxed: the read dispatch's future is as large as its largest
@@ -64,6 +65,9 @@ pub(super) async fn serve_read(
                 Box::pin(app.read_as(Some(&caller), &method, params)),
             )
             .await;
+            if let (Some(read), Ok(reply)) = (&page_read, &result) {
+                super::observe::answer(page_answer(read, reply));
+            }
             super::observe::synchronous("reply_encode", || match result {
                 Ok(value) => result_outcome(value),
                 Err(error) => {
@@ -87,6 +91,50 @@ pub(super) async fn serve_read(
         }
     })
     .await
+}
+
+/// Which read a page request asks for, for its log line: a claim on a held
+/// copy, one message by position, a page around a message or after an ordinal,
+/// a page further back, or the newest page; and `view=simple` for the Simple
+/// view.
+fn page_read(params: &Value) -> String {
+    let present = |key: &str| params.get(key).is_some_and(|value| !value.is_null());
+    let kind = if present("claim") {
+        "claim"
+    } else if present("messageOrdinal") {
+        "exact"
+    } else if present("aroundMessageId") || present("afterOrdinal") {
+        "positioned"
+    } else if present("beforeOrdinal") || present("beforeCursor") {
+        "older"
+    } else {
+        "newest"
+    };
+    if params["view"] == "simple" {
+        format!("read={kind} view=simple")
+    } else {
+        format!("read={kind}")
+    }
+}
+
+/// A page reply as its log line names it: the claim's answer (`matched`,
+/// `diverged`, `cursor_expired`, `outside_window`), `unchanged` for a read that
+/// found the chat as the app holds it, or `page`; and how many messages it
+/// carried. Counts only, never message text.
+fn page_answer(read: &str, reply: &Value) -> String {
+    let result = reply["claim"]
+        .as_str()
+        .unwrap_or(if reply["unchanged"] == true {
+            "unchanged"
+        } else {
+            "page"
+        });
+    let rows = reply["newTurns"]
+        .as_array()
+        .or_else(|| reply["resync"]["messages"].as_array())
+        .or_else(|| reply["messages"].as_array())
+        .map_or(0, Vec::len);
+    format!("{read} result={result} rows={rows}")
 }
 
 /// A successful reply: the value under `result`, as every app operation answers.
@@ -724,5 +772,59 @@ impl DisplayWatchHost for Watch {
     }
     async fn stopped(&self) {
         self.stop().await;
+    }
+}
+
+#[cfg(test)]
+mod page_log_tests {
+    use super::{page_answer, page_read};
+    use serde_json::json;
+
+    /// Each kind of page read, and each kind of answer, as the log line names
+    /// it: the claim's verdict with the rows it sent back.
+    #[test]
+    fn a_page_read_s_log_names_the_read_its_answer_and_rows() {
+        let claim =
+            json!({"session":"s", "claim":{"sinceMessageId":"m1", "heldVersion":"history:1"}});
+        let cases = [
+            (
+                json!({"session":"s"}),
+                json!({"messages":[{}, {}]}),
+                "read=newest result=page rows=2",
+            ),
+            (
+                json!({"session":"s", "activityToken":"t"}),
+                json!({"unchanged":true}),
+                "read=newest result=unchanged rows=0",
+            ),
+            (
+                json!({"session":"s", "beforeOrdinal":40, "view":"simple"}),
+                json!({"messages":[{}]}),
+                "read=older view=simple result=page rows=1",
+            ),
+            (
+                json!({"session":"s", "messageOrdinal":7}),
+                json!({"messages":[{}]}),
+                "read=exact result=page rows=1",
+            ),
+            (
+                json!({"session":"s", "aroundMessageId":"m3"}),
+                json!({"messages":[]}),
+                "read=positioned result=page rows=0",
+            ),
+            (
+                claim.clone(),
+                json!({"claim":"matched", "newTurns":[{}, {}, {}]}),
+                "read=claim result=matched rows=3",
+            ),
+            (
+                claim,
+                json!({"claim":"diverged", "resync":{"messages":[{}]}}),
+                "read=claim result=diverged rows=1",
+            ),
+        ];
+        for (params, reply, line) in cases {
+            assert_eq!(page_answer(&page_read(&params), &reply), line, "{params}");
+        }
     }
 }

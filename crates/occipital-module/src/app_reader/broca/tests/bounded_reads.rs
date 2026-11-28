@@ -368,6 +368,12 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
     ] {
         assert!(text.contains(count), "missing {count}: {text}");
     }
+    // The line names the read and what it carried, so a slow read can be told
+    // apart from a claim catching up.
+    assert!(
+        text.contains("answer=\"read=newest result=page rows=6\""),
+        "{text}"
+    );
     for step in [
         "resolution",
         "broca.session.head",
