@@ -99,6 +99,7 @@ impl FakeSource {
                 state.history_version
             },
             incarnation: state.incarnation.clone(),
+            head_after: None,
         })
     }
 }

@@ -356,12 +356,15 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
         1,
         "{text}"
     );
+    // A newest page reads the head once before its entries and once after, to
+    // check the history didn't move; the reader takes the source's heads rather
+    // than asking the runner for its own.
     for count in [
-        "\"broca.session.head\": 4",
+        "\"broca.session.head\": 2",
         "\"broca.session.read\": 1",
         "\"broca.session.history\": 1",
         "\"broca.role.describe\": 1",
-        "\"entorhinal.agent.session_for_runner\": 4",
+        "\"entorhinal.agent.session_for_runner\": 2",
     ] {
         assert!(text.contains(count), "missing {count}: {text}");
     }
@@ -481,13 +484,13 @@ async fn reader_deadline_covers_resolution_and_accumulated_remote_work() {
         );
         assert!(text.contains("outcome=\"deadline\""), "{text}");
         assert!(text.contains("duration_ms=45000"), "{text}");
-        // Without the held lookup, the two head calls take 40 of the 45 seconds, so
-        // the deadline falls during the next call: the initial `describe` request,
-        // which the read uses to check whether the runner stamps rich UI.
+        // Without the held lookup, the head and the runner's `role.describe`
+        // take 40 of the 45 seconds, so the deadline falls during the next
+        // call, the entries' read.
         let step = if hold_lookup {
             "entorhinal.agent.session_for_runner"
         } else {
-            "broca.role.describe"
+            "broca.session.read"
         };
         assert!(text.contains(&format!("pending_step=\"{step}\"")), "{text}");
 

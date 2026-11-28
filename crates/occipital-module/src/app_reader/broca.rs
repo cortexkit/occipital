@@ -1945,6 +1945,7 @@ impl BrocaSource {
         Snapshot {
             rows: Vec::new(),
             head,
+            head_after: None,
             entries: Vec::new(),
             pruned_reasoning: Vec::new(),
             older: false,
@@ -2195,6 +2196,9 @@ impl RawPage {
 struct Snapshot {
     rows: Vec<Row>,
     head: Head,
+    /// The head read after the window's entries, which showed `head`'s history
+    /// unchanged; `None` for a window read with no entries.
+    head_after: Option<Head>,
     entries: Vec<Value>,
     pruned_reasoning: Vec<PrunedReasoning>,
     older: bool,
@@ -2336,6 +2340,7 @@ impl Snapshot {
                 .then(|| self.cursor(end - 1, true)),
             history_version: self.head.history_version,
             incarnation: self.head.incarnation.clone(),
+            head_after: self.head_after.clone(),
         }
     }
 
@@ -2364,6 +2369,14 @@ impl TranscriptSource for BrocaSource {
     }
     async fn newest(&self, limit: u32) -> Result<HistoryPage, ReadError> {
         let head = self.window_head().await?;
+        self.newest_from(&head, limit).await
+    }
+    async fn older(&self, anchor: &Anchor, limit: u32) -> Result<HistoryPage, ReadError> {
+        let head = self.window_head().await?;
+        self.older_from(&head, anchor, limit).await
+    }
+    async fn newest_from(&self, head: &Head, limit: u32) -> Result<HistoryPage, ReadError> {
+        let head = head.clone();
         let snapshot = if let Some(last) = head.last_ordinal {
             let end = last.saturating_add(1);
             let from = end.saturating_sub(u64::from(limit)).max(FIRST_ORDINAL);
@@ -2373,11 +2386,16 @@ impl TranscriptSource for BrocaSource {
         };
         Ok(snapshot.page(0, snapshot.rows.len()))
     }
-    async fn older(&self, anchor: &Anchor, limit: u32) -> Result<HistoryPage, ReadError> {
+    async fn older_from(
+        &self,
+        head: &Head,
+        anchor: &Anchor,
+        limit: u32,
+    ) -> Result<HistoryPage, ReadError> {
         if *anchor == Anchor::Newest {
-            return self.newest(limit).await;
+            return self.newest_from(head, limit).await;
         }
-        let head = self.window_head().await?;
+        let head = head.clone();
         let after = match anchor {
             Anchor::Cursor(cursor) => {
                 serde_json::from_str::<Cursor>(cursor)
@@ -2485,6 +2503,7 @@ impl TranscriptSource for BrocaSource {
                     newer: None,
                     history_version: head.history_version,
                     incarnation: head.incarnation.clone(),
+                    head_after: None,
                 },
                 anchor: None,
                 newest,

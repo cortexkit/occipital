@@ -53,6 +53,7 @@ impl Chat {
             newer: None,
             history_version: Some(*self.version.lock().unwrap()),
             incarnation: Some("inc".into()),
+            head_after: None,
         }
     }
 

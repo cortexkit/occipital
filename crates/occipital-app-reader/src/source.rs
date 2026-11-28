@@ -373,6 +373,11 @@ pub struct HistoryPage {
     pub newer: Option<String>,
     pub history_version: Option<u64>,
     pub incarnation: Option<String>,
+    /// The head a source read after the page's entries, which showed the
+    /// history unchanged since the head the page was read from. The reader
+    /// takes it as its own head read after the page, rather than asking the
+    /// runner again.
+    pub head_after: Option<Head>,
 }
 
 impl HistoryPage {
@@ -389,6 +394,21 @@ pub trait TranscriptSource: Send + Sync {
     /// Mid and ordinal anchors are exclusive upper bounds. Newest includes
     /// unnumbered history; ordinary newest app pages filter it out themselves.
     async fn older(&self, anchor: &Anchor, limit: u32) -> Result<HistoryPage, ReadError>;
+    /// [`Self::newest`], read from `head`, which the caller has just read. A
+    /// source that checks its reads against a head takes this one instead of
+    /// asking the runner for it again.
+    async fn newest_from(&self, _head: &Head, limit: u32) -> Result<HistoryPage, ReadError> {
+        self.newest(limit).await
+    }
+    /// [`Self::older`], read from `head`, which the caller has just read.
+    async fn older_from(
+        &self,
+        _head: &Head,
+        anchor: &Anchor,
+        limit: u32,
+    ) -> Result<HistoryPage, ReadError> {
+        self.older(anchor, limit).await
+    }
     async fn newer(&self, from_mid: &str, limit: u32) -> Result<HistoryPage, ReadError>;
     /// The numbered message `mid` with up to `limit` numbered messages before and after
     /// it. `None` when the current history line holds no numbered message `mid`. The work
@@ -649,7 +669,7 @@ impl TranscriptReader {
                 // keeping what the view shows; where that read stopped is the
                 // page's own cursor, apart from its rows.
                 let mut simple_next = None;
-                let page = if request.simple {
+                let mut page = if request.simple {
                     let found = self.simple_page(source, &request, &head).await?;
                     simple_next = Some(found.next_before);
                     HistoryPage {
@@ -659,6 +679,7 @@ impl TranscriptReader {
                         newer: None,
                         history_version: head.history_version,
                         incarnation: head.incarnation.clone(),
+                        head_after: None,
                     }
                 } else if let Some(cursor) = request.before_cursor.as_deref() {
                     let cursor: HistoryCursor = serde_json::from_str(cursor).map_err(|_| {
@@ -670,14 +691,21 @@ impl TranscriptReader {
                             "the history cursor names rewritten history",
                         ));
                     }
-                    source.older(&cursor.anchor, request.limit as u32).await?
+                    source
+                        .older_from(&head, &cursor.anchor, request.limit as u32)
+                        .await?
                 } else if let Some(ordinal) = request.before_ordinal {
                     source
-                        .older(&Anchor::Ordinal(ordinal as u64), request.limit as u32)
+                        .older_from(
+                            &head,
+                            &Anchor::Ordinal(ordinal as u64),
+                            request.limit as u32,
+                        )
                         .await?
                 } else {
-                    source.newest(request.limit as u32).await?
+                    source.newest_from(&head, request.limit as u32).await?
                 };
+                let head_after = page.head_after.take();
                 let boundary = if request.before_cursor.is_none()
                     && page.rows.iter().any(|row| row.ordinal.is_none())
                 {
@@ -706,18 +734,25 @@ impl TranscriptReader {
                         version
                     }
                 });
-                let numbered_anchor = if let Some(held) = request.claim.as_ref().filter(|held| {
+                let anchor_lookup = request.claim.as_ref().filter(|held| {
                     page_version.as_deref() == Some(held.held_version.as_str())
                         && !page
                             .rows
                             .iter()
                             .any(|row| row.mid == held.since_message_id && row.ordinal.is_some())
-                }) {
-                    source.numbered_claim_anchor(&held.since_message_id).await
-                } else {
-                    false
+                });
+                let numbered_anchor = match anchor_lookup {
+                    Some(held) => source.numbered_claim_anchor(&held.since_message_id).await,
+                    None => false,
                 };
-                let after = source.head().await?;
+                // A boundary or claim lookup above reads the runner again, so the
+                // source's head after the page stands for this read only when
+                // neither ran.
+                let after =
+                    match head_after.filter(|_| boundary.is_none() && anchor_lookup.is_none()) {
+                        Some(after) => after,
+                        None => source.head().await?,
+                    };
                 self.sync_revision(&request.session_id, *events.borrow());
                 if revision != *events.borrow()
                     || !page.agrees_with(&head)

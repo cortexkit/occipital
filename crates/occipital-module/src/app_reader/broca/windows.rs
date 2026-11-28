@@ -63,6 +63,7 @@ impl BrocaSource {
         Ok(Snapshot {
             rows,
             head,
+            head_after: Some(after),
             entries,
             pruned_reasoning,
             older,
