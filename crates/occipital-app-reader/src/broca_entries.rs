@@ -749,9 +749,9 @@ fn display_part(part: DisplayPart) -> Option<(String, Part, Option<String>)> {
         DisplayPart::ToolResult(result) => (
             result.part,
             Part::Result {
+                media: result.files.iter().filter_map(result_media).collect(),
                 content: Value::String(result.content),
                 is_error: result.is_error,
-                media: Vec::new(),
             },
             call(result.tool_call_id),
         ),
@@ -1159,6 +1159,29 @@ fn media_descriptor(
         descriptor["height"] = json!(height);
     }
     descriptor
+}
+
+/// The apps' descriptor for a picture or document in a tool's answer, from a
+/// runner's display projection: the same members [`media_descriptor`] gives one
+/// from Broca's envelope, taken from the file's media reference, which describes
+/// the bytes the apps ask for by digest (`session.media`). A file the result
+/// names only by URL has no such bytes, so it isn't listed.
+fn result_media(file: &cortexkit_role_llm_runner::display::FilePart) -> Option<Value> {
+    let media = serde_json::to_value(file.media.as_ref()?).ok()?;
+    if media["type"] != "media_ref" || !media["sha256"].is_string() {
+        return None;
+    }
+    let mime = match &media["mime"] {
+        Value::String(mime) => Value::String(mime.clone()),
+        _ => json!(file.mime),
+    };
+    let mut descriptor = json!({"type": "file", "mime": mime, "sha256": media["sha256"],
+        "byteCount": media["byte_size"]});
+    if let (Some(width), Some(height)) = (media["width"].as_u64(), media["height"].as_u64()) {
+        descriptor["width"] = json!(width);
+        descriptor["height"] = json!(height);
+    }
+    Some(descriptor)
 }
 
 struct Outcome {
