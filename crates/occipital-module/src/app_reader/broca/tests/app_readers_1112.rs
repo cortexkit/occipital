@@ -65,9 +65,10 @@ fn the_app_readers_describe_reads_as_the_same_runner() {
 }
 
 /// A listed reader's page is the owner's, so it builds the same rows. An
-/// unlisted caller's refusal reaches the apps as the runner being unavailable,
-/// which they retry, with the runner's code kept in the message; a malformed
-/// reader list (a plan fault, not the reader's) is the same.
+/// unlisted caller's refusal is final, so it reaches the apps as
+/// `chat_not_readable` and they stop reading the chat. A malformed reader list
+/// is a plan fault its owner can fix, so it reaches them as the runner being
+/// unavailable, which they retry. Both keep the runner's code in the message.
 #[test]
 fn the_app_readers_pages_and_refusals_read_as_before() {
     assert_eq!(
@@ -77,9 +78,17 @@ fn the_app_readers_pages_and_refusals_read_as_before() {
     let page: RawPage =
         serde_json::from_value(sample("session-read-listed.json")["result"].clone()).unwrap();
     assert_eq!(page.messages.len(), 2);
-    for (name, runner_code) in [
-        ("session-read-unlisted-refusal.json", "scope_owner_mismatch"),
-        ("plan-readers-invalid-refusal.json", "invalid_params"),
+    for (name, runner_code, app_code) in [
+        (
+            "session-read-unlisted-refusal.json",
+            "scope_owner_mismatch",
+            super::super::CHAT_NOT_READABLE,
+        ),
+        (
+            "plan-readers-invalid-refusal.json",
+            "invalid_params",
+            "provider_unavailable",
+        ),
     ] {
         let body = sample(name);
         assert_eq!(body["code"], runner_code, "{name}");
@@ -92,7 +101,8 @@ fn the_app_readers_pages_and_refusals_read_as_before() {
                 detail: body.get("detail").cloned(),
             }),
         );
-        assert_eq!(error.code, "provider_unavailable", "{name}");
+        assert_eq!(error.code, app_code, "{name}");
+        assert_eq!(error.detail, None, "{name}");
         assert!(
             error.message.contains(runner_code),
             "{name}: {}",

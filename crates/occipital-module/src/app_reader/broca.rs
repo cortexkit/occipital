@@ -593,14 +593,28 @@ fn body(op: ReadOp, params: Value) -> Vec<u8> {
         .into_bytes()
 }
 
-/// A failed call to `runner`, as the app sees it; the message names the runner.
-fn call_error(runner: &str, error: CallError) -> ReadError {
-    let code = match error.code() {
+/// A read of a session whose plan doesn't let Occipital read it: the session's
+/// owner named readers without Occipital, or named none, which admits only the
+/// owner (runner contract `app_readers`, `scope_owner_mismatch`, not retryable).
+/// Only a plan the owner sends can change that, so the app stops reading the
+/// chat and says it can't be shown, rather than retrying as it would for a
+/// runner that's away. The refusal carries no detail.
+pub(crate) const CHAT_NOT_READABLE: &str = "chat_not_readable";
+
+/// The app's code for a runner's refusal `code` of a read, when the refusal
+/// keeps no code of its own ([`own_refusal`], [`held_elsewhere`]).
+fn read_code(code: Option<&str>) -> &'static str {
+    match code {
         Some("unknown_mid" | "unknown_ordinal" | "cursor_expired") => "cursor_expired",
         Some("session_unknown" | "unknown_session") => "session_unknown",
+        Some("scope_owner_mismatch") => CHAT_NOT_READABLE,
         _ => "provider_unavailable",
-    };
-    ReadError::new(code, format!("{runner}: {error}"))
+    }
+}
+
+/// A failed call to `runner`, as the app sees it; the message names the runner.
+fn call_error(runner: &str, error: CallError) -> ReadError {
+    ReadError::new(read_code(error.code()), format!("{runner}: {error}"))
 }
 
 /// The runner refusals that reach the app under their own code, because each
@@ -609,7 +623,7 @@ fn call_error(runner: &str, error: CallError) -> ReadError {
 /// offset or length out of range (`invalid_params`). A plan view's: the session
 /// has no plan in force (`no_plan`), or the plan doesn't fit one reply
 /// (`too_large`). Every other refusal of a read, and these on other reads,
-/// reach it as the runner being unavailable ([`call_error`], [`result`]).
+/// reach it as [`read_code`] says ([`call_error`], [`result`]).
 fn final_refusal(op: ReadOp, code: Option<&str>) -> Option<&'static str> {
     match (op, code?) {
         (ReadOp::MediaRead, "unknown_media") => Some("unknown_media"),
@@ -688,11 +702,7 @@ fn result(value: Value) -> Result<Value, ReadError> {
             return Err(moved);
         }
         return Err(ReadError::new(
-            match code {
-                "unknown_mid" | "unknown_ordinal" | "cursor_expired" => "cursor_expired",
-                "session_unknown" | "unknown_session" => "session_unknown",
-                _ => "provider_unavailable",
-            },
+            read_code(Some(code)),
             format!("{code}: {}", value["message"]),
         ));
     }

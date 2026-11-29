@@ -189,7 +189,10 @@ every harness reaches the apps in one row shape. The module calls
 them, and Entorhinal, as `reserved:occipital`, proved by its launch nonce; the
 runners check that principal against the session's plan before taking a send
 or a Stop. Any other runner's session is refused `session_unknown`, naming that
-runner.
+runner. A session whose plan doesn't let Occipital read it (the runner refuses
+`scope_owner_mismatch`) is refused `chat_not_readable` on every read and watch,
+with no detail, so the app stops reading it and says it can't be shown
+(`phone-reader-chat-not-readable-v1`).
 
 Watches wait in their own pool of handler slots, so open chats never hold up
 reads and sends. Each watch ends with a stream end when the app cancels it,

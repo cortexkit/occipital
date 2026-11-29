@@ -2086,6 +2086,7 @@ mod app_readers_1112;
 mod bounded_reads;
 mod cache_write_split_1113;
 mod call_pins;
+mod chat_not_readable_samples;
 mod claude_code_pages;
 mod claude_code_samples;
 mod client_message_ids;
