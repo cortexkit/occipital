@@ -139,3 +139,83 @@ async fn a_row_changed_in_place_reaches_every_app_holding_it() {
     assert_eq!(caught_up["newTurns"], json!([]), "{caught_up}");
     served.check();
 }
+
+/// The sample set `phone-reader-watch-continues-v1`: one transcript watch
+/// goes on after a `diverged` notice. Its first notice sends the call's changed
+/// row; the watch then holds what that notice said the app now holds, so the
+/// next notice is a `matched` relative to it. Each notice's `answers` is the
+/// claim it was computed against.
+#[tokio::test(start_paused = true)]
+async fn one_watch_goes_on_after_a_diverged_notice() {
+    use subc_protocol::FrameType;
+    let route = FakeRoute::new();
+    route
+        .head_extra
+        .lock()
+        .unwrap()
+        .insert("first_ordinal".into(), json!(40));
+    *route.entries.lock().unwrap() = running();
+    let app = Arc::new(AppReader::new(Arc::new(BrocaSources::new(
+        Arc::new(Resolver::new(Arc::new(AnySession))),
+        Arc::new(ReadRoutes(route.clone())),
+    ))));
+    let mut served = Served::new("phone-reader-watch-continues-v1", app);
+    let mut request = page(4);
+    request["params"]["acceptHeldCopy"] = json!(true);
+    let held = read(&mut served, 1, "01-page", request.clone()).await;
+
+    // The call's result and the answer land, and the app opens its watch with
+    // the page it holds.
+    *route.entries.lock().unwrap() = answered();
+    let mut watch = claim(4, &held);
+    watch["method"] = json!(crate::app_reader::TRANSCRIPT_WATCH);
+    watch["params"]["acceptHeldCopy"] = json!(true);
+    watch["params"]["claim"]["heldCopy"] = held["heldCopy"].clone();
+    served.send(2, &watch).await;
+    /// The watch's next notice, waiting past its slow sweep.
+    async fn notice(served: &mut Served) -> Vec<u8> {
+        let sweep = occipital_app_reader::transcript_watch::TRANSCRIPT_SWEEP;
+        let (ty, bytes) = served.next(2, sweep * 2).await.unwrap();
+        assert_eq!(
+            ty,
+            FrameType::StreamData,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        bytes
+    }
+    let first = notice(&mut served).await;
+    let diverged = decoded(&first);
+    assert_eq!(diverged["claim"], "diverged", "{diverged}");
+    assert_eq!(diverged["answers"], watch["params"]["claim"], "{diverged}");
+    let resync = diverged["resync"]["messages"].as_array().unwrap();
+    assert_eq!(resync[0]["messageId"], "m41", "{diverged}");
+    assert_eq!(resync.last().unwrap()["messageId"], "m43", "{diverged}");
+    served.keep("02-watch-diverged", &watch, first);
+
+    // A new turn: the watch, still open, matches against what the first notice
+    // left the app holding.
+    route.entries.lock().unwrap().push(
+        json!({"mid":"m44", "ordinal":44, "message":{"role":"user", "content":[
+            {"type":"text", "text":"Thanks."}]}}),
+    );
+    let second = notice(&mut served).await;
+    let matched = decoded(&second);
+    assert_eq!(matched["claim"], "matched", "{matched}");
+    let mut expected = serde_json::Map::new();
+    expected.insert("heldVersion".into(), diverged["version"].clone());
+    expected.insert(
+        "heldFloorMessageId".into(),
+        diverged
+            .get("vouchedFromMessageId")
+            .cloned()
+            .unwrap_or_else(|| watch["params"]["claim"]["heldFloorMessageId"].clone()),
+    );
+    expected.insert("sinceMessageId".into(), json!("m43"));
+    expected.insert("heldCopy".into(), diverged["heldCopy"].clone());
+    assert_eq!(matched["answers"], Value::Object(expected), "{matched}");
+    assert_eq!(matched["newTurns"][0]["messageId"], "m44", "{matched}");
+    served.keep("03-watch-matched", &watch, second);
+    served.cancel(2);
+    served.check();
+}
