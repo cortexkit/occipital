@@ -380,6 +380,13 @@ pub fn advance_claim(claim: &mut Map<String, Value>, reply: &Value) {
     }
     match reply.get("claim").and_then(Value::as_str) {
         Some("matched") => {
+            // The answer vouches only from the oldest row it compared. A held
+            // floor below that is outside the page the watch reads, so no later
+            // answer compares it either; the claim moves up to the vouch, as an
+            // app that applies the answer holds it.
+            if let Some(vouched) = reply.get("vouchedFromMessageId").and_then(Value::as_str) {
+                claim.insert("heldFloorMessageId".into(), json!(vouched));
+            }
             if let Some(last) = reply
                 .get("newTurns")
                 .and_then(Value::as_array)

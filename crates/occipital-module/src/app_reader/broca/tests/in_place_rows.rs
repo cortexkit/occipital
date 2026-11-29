@@ -140,11 +140,13 @@ async fn a_row_changed_in_place_reaches_every_app_holding_it() {
     served.check();
 }
 
-/// The sample set `phone-reader-watch-continues-v1`: one transcript watch
+/// The sample set `phone-reader-watch-continues-v2`: one transcript watch
 /// goes on after a `diverged` notice. Its first notice sends the call's changed
 /// row; the watch then holds what that notice said the app now holds, so the
-/// next notice is a `matched` relative to it. Each notice's `answers` is the
-/// claim it was computed against.
+/// next notice is a `matched` relative to it. That answer vouches only from
+/// `m41`, the oldest row in the page the watch reads, so the watch's floor
+/// moves up to it for the notice after. Each notice's `answers` is the claim
+/// it was computed against.
 #[tokio::test(start_paused = true)]
 async fn one_watch_goes_on_after_a_diverged_notice() {
     use subc_protocol::FrameType;
@@ -159,7 +161,7 @@ async fn one_watch_goes_on_after_a_diverged_notice() {
         Arc::new(Resolver::new(Arc::new(AnySession))),
         Arc::new(ReadRoutes(route.clone())),
     ))));
-    let mut served = Served::new("phone-reader-watch-continues-v1", app);
+    let mut served = Served::new("phone-reader-watch-continues-v2", app);
     let mut request = page(4);
     request["params"]["acceptHeldCopy"] = json!(true);
     let held = read(&mut served, 1, "01-page", request.clone()).await;
@@ -215,7 +217,25 @@ async fn one_watch_goes_on_after_a_diverged_notice() {
     expected.insert("heldCopy".into(), diverged["heldCopy"].clone());
     assert_eq!(matched["answers"], Value::Object(expected), "{matched}");
     assert_eq!(matched["newTurns"][0]["messageId"], "m44", "{matched}");
+    assert_eq!(matched["vouchedFromMessageId"], "m41", "{matched}");
     served.keep("03-watch-matched", &watch, second);
+
+    // Another turn: the claim the watch moved to starts at the vouch.
+    route.entries.lock().unwrap().push(
+        json!({"mid":"m45", "ordinal":45, "message":{"role":"assistant", "content":[
+            {"type":"text", "text":"You're welcome."}]}}),
+    );
+    let third = notice(&mut served).await;
+    let next = decoded(&third);
+    assert_eq!(next["claim"], "matched", "{next}");
+    assert_eq!(
+        next["answers"],
+        json!({"heldVersion": matched["version"], "heldCopy": matched["heldCopy"],
+            "heldFloorMessageId": "m41", "sinceMessageId": "m44"}),
+        "{next}"
+    );
+    assert_eq!(next["newTurns"][0]["messageId"], "m45", "{next}");
+    served.keep("04-watch-matched-from-vouch", &watch, third);
     served.cancel(2);
     served.check();
 }
