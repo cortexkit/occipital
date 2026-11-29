@@ -45,7 +45,7 @@ cortexkit-role-tool-display = "=0.1.15"
 cortexkit-role-tool-provider = "=0.15.17"
 # The person's commands: their declarations, previews, runs and facts.
 cortexkit-role-user-commands = "=0.1.4"
-cortexkit-store = "=0.4.1"
+cortexkit-store = "=0.5.1"
 cortexkit-store-types = "0.2.2"
 futures-util = "0.3"
 # Record ids come from 128 OS-random bits.
@@ -55,7 +55,10 @@ hmac-sha256 = { version = "1", default-features = false }
 # Opens an upload's partial file without following a link (O_NOFOLLOW).
 libc = "0.2"
 rand = "0.8"
-rusqlite = "0.32"
+# Bundled SQLite: the store needs 3.51.3 or later for the WAL-reset fix
+# (sqlite.org/wal.html, section 11), and a store test checks the version it
+# runs. One libsqlite3-sys links per build, so this moves with cortexkit-store.
+rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 # `arbitrary_precision` keeps every number a runner or provider sends exactly as
 # written when rows and records pass through. occipital-lang used to turn it on

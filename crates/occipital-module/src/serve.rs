@@ -1670,7 +1670,7 @@ mod tests {
         let expected = (
             crate::store::principal_text(&scope.owner),
             scope.scope_ref,
-            scope.scope_epoch,
+            i64::try_from(scope.scope_epoch).unwrap(),
             crate::store::principal_text(&request.principal.unwrap()),
         );
         drop(handler);
@@ -1689,7 +1689,7 @@ mod tests {
             panic!("sqlite");
         };
         let conn = rusqlite::Connection::open(path).unwrap();
-        let actual: (String, String, u64, String) = conn
+        let actual: (String, String, i64, String) = conn
             .query_row(
                 "SELECT owner, ref, scope_epoch, principal FROM native_records",
                 [],

@@ -441,7 +441,7 @@ fn superseded_store_fence_is_store_failed_and_leaves_zero_rows() {
     connection(&dir)
         .execute(
             "UPDATE cortexkit_fence SET epoch = ?1 WHERE id = 0",
-            [db.epoch() + 1],
+            [i64::try_from(db.epoch() + 1).unwrap()],
         )
         .unwrap();
     let (result, _) = run("ok", &db);

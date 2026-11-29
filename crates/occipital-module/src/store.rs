@@ -139,6 +139,10 @@ impl Store {
                 .ok()
                 .and_then(|time| i64::try_from(time.as_millis()).ok())
                 .ok_or(rusqlite::Error::InvalidQuery)?;
+            // SQLite holds signed integers, so an epoch past `i64::MAX` is refused
+            // rather than stored wrapped.
+            let scope_epoch = i64::try_from(call.provenance.scope_epoch)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
             tx.execute(
                 "INSERT INTO native_records (
                     record_id, owner, ref, scope_epoch, principal, created_at_ms,
@@ -153,7 +157,7 @@ impl Store {
                     id,
                     principal_text(&call.provenance.owner),
                     call.provenance.scope_ref,
-                    call.provenance.scope_epoch,
+                    scope_epoch,
                     principal_text(&call.provenance.principal),
                     created_at_ms,
                     call.context.show_ui.title,
@@ -420,6 +424,25 @@ pub(crate) mod tests {
             cortexkit_store::sqlite_store_path(data_home, "occipital"),
             format!("{data_home}/cortexkit/occipital/store.db")
         );
+    }
+
+    /// The store has a writer and a read pool on one WAL database, so it needs
+    /// SQLite 3.51.3 or later: sqlite.org/wal.html, section 11, describes the
+    /// WAL-reset bug in earlier versions, which can lose part of a committed
+    /// transaction. This checks the version the store's own connection runs.
+    #[test]
+    fn the_store_runs_sqlite_with_the_wal_reset_fix() {
+        let dir = ScratchDir::new("occipital-store-sqlite-version");
+        let store = open(&descriptor(&dir)).unwrap();
+        let version: String = store
+            .sqlite
+            .with_conn(|conn| conn.query_row("SELECT sqlite_version()", [], |row| row.get(0)))
+            .unwrap();
+        let parts: Vec<u32> = version
+            .split('.')
+            .map(|part| part.parse().unwrap())
+            .collect();
+        assert!(parts >= vec![3, 51, 3], "SQLite {version}");
     }
 
     #[test]
