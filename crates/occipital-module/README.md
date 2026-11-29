@@ -173,8 +173,10 @@ Admission reads only what the daemon attests on the route: a Callosum route
 (`reserved:callosum`, with the device label `fed-<class>:<fingerprint>` it
 stamps) for the phone (`phone`), its simulator (`sim`) or a paired app
 (`app`, such as the desktop on another computer), never a paired computer or
-another class, or, while the desktop app is in development, a plain local
-caller.
+another class; the desktop on this computer, by the daemon's operator-app
+stamp; or, while the desktop app is in development, a plain local caller. The
+stamped desktop may do what the phone may: read, send, Stop, Stop everything,
+Send now, upload and run commands, each command still checked by its module.
 Everything else is refused `carrier_op_not_permitted` before the request is
 read further.
 

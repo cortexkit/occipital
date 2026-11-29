@@ -838,8 +838,9 @@ fn verified_desktop_admits_each_of_the_five_reads_as_operator() {
     }
 }
 
-/// The stamp alone admits only reads: a stamped route whose principal earns no admission
-/// of its own is refused everything else.
+/// The stamp admits what a paired phone may do (reads, sends, Stop, Stop everything,
+/// Send now, uploads and commands) and nothing else: a stamped route whose principal
+/// earns no admission of its own is refused any other operation.
 fn assert_desktop_refuses(method: &str) {
     let b = desktop_binding();
     let refusal = admit(Some(&b), method).unwrap_err();
@@ -872,20 +873,16 @@ fn the_stamp_keeps_the_development_admission_of_a_direct_desktop() {
     }
 }
 
+/// The stamped desktop sends, stops and uploads as the desktop, its sends and uploads
+/// bound to one fixed key, so an upload it began resumes after the app restarts.
 #[test]
-fn verified_desktop_refuses_send() {
-    assert_desktop_refuses("session.enqueue_user_message");
-}
-
-#[test]
-fn verified_desktop_refuses_stop() {
-    assert_desktop_refuses("session.stop");
-    assert_desktop_refuses("session.stop_all");
-}
-
-#[test]
-fn verified_desktop_refuses_each_upload_operation() {
+fn verified_desktop_sends_stops_and_uploads_as_the_desktop() {
+    let b = desktop_binding();
     for method in [
+        "session.enqueue_user_message",
+        "session.stop",
+        "session.stop_all",
+        "session.promote_send",
         "upload.begin",
         "upload.chunk",
         "upload.finish",
@@ -893,7 +890,14 @@ fn verified_desktop_refuses_each_upload_operation() {
         "upload.status",
         "upload.place",
     ] {
-        assert_desktop_refuses(method);
+        assert_eq!(
+            admit(Some(&b), method).unwrap(),
+            Caller::Device {
+                class: "desktop".into(),
+                fingerprint: DESKTOP_FINGERPRINT.into(),
+            },
+            "{method}"
+        );
     }
 }
 
@@ -974,12 +978,13 @@ fn verified_desktop_is_admitted_only_on_our_management_surface() {
     }
 }
 
-/// The stamp admits the desktop to the reads and nothing else. The route here
-/// is `unverified`, so the development admission for `direct` callers
-/// (`DEVELOPMENT_DIRECT_ADMITTED`) doesn't apply, and sends, Stop and uploads
-/// are refused.
+/// The stamp alone admits the desktop to the reads, sends, Stop and uploads this
+/// test serves (Stop everything, Send now and commands too, as `admit` checks). The
+/// route here is `unverified`, so the development admission for `direct` callers
+/// (`DEVELOPMENT_DIRECT_ADMITTED`) doesn't apply: whatever a send, Stop or upload
+/// answers here, it is never the admission refusal.
 #[tokio::test]
-async fn an_operator_app_stamp_admits_the_desktop_to_reads_only() {
+async fn an_operator_app_stamp_admits_the_desktop_to_every_app_operation() {
     for method in METHODS
         .into_iter()
         .chain([SEND, STOP])
@@ -1009,10 +1014,12 @@ async fn an_operator_app_stamp_admits_the_desktop_to_reads_only() {
                 body(&reply)
             );
         } else {
-            assert_eq!(reply.header.ty, FrameType::Error, "{method}");
-            assert_eq!(body(&reply)["code"], "carrier_op_not_permitted", "{method}");
-            assert_eq!(h.resolver.resolutions.load(Ordering::SeqCst), 0);
-            assert_eq!(h.sends.opened.load(Ordering::SeqCst), 0);
+            assert_ne!(
+                body(&reply)["code"],
+                "carrier_op_not_permitted",
+                "{method}: {}",
+                body(&reply)
+            );
         }
         h.finish().await;
     }

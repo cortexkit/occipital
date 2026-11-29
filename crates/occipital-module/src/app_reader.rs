@@ -168,15 +168,21 @@ const DEVELOPMENT_DIRECT_ADMITTED: bool = true;
 /// for development.
 pub(crate) const DEVELOPMENT_DIRECT_FINGERPRINT: &str = "00000000000000000000000000000000";
 
+/// The key the desktop's sends and uploads are bound to when the daemon stamps
+/// it as the operator app. There is one desktop app per computer, and its
+/// uploads must survive the app restarting, so the key is fixed rather than
+/// taken from the running process.
+pub(crate) const DESKTOP_FINGERPRINT: &str = "de5c0000000000000000000000000001";
+
 pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, ReadError> {
     if let Some(caller) = admit_principal(binding) {
         return Ok(caller);
     }
-    // The daemon's operator-app stamp adds the five reads for the verified desktop app,
-    // and nothing else. It is checked after `admit_principal` so that, while direct callers
-    // are admitted for development, the stamp changes nothing for the desktop (its
-    // sends, Stop and uploads keep working); once that admission is off, the desktop
-    // reads and is refused everything else.
+    // The daemon's operator-app stamp admits the verified desktop app to what a
+    // paired phone may do: the reads, sends, Stop, Stop everything, Send now,
+    // uploads and commands. It is checked after `admit_principal`, so while direct callers are
+    // admitted for development the stamp changes nothing for a desktop that
+    // connects directly; once that admission is off, the stamp is what admits it.
     let desktop_app = binding.is_some_and(|(_, target, _, _, operator_app)| {
         matches!(target, RouteTarget::ManagementSurface { module_id } if module_id == crate::MODULE_ID)
             && operator_app.as_ref().is_some_and(|app| app.app == "alfonso-desktop")
@@ -190,6 +196,14 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
             || crate::commands::METHODS.contains(&method))
     {
         return Ok(Caller::Operator);
+    }
+    if desktop_app
+        && ([SEND, STOP, STOP_ALL, PROMOTE].contains(&method) || uploads::METHODS.contains(&method))
+    {
+        return Ok(Caller::Device {
+            class: "desktop".into(),
+            fingerprint: DESKTOP_FINGERPRINT.into(),
+        });
     }
     Err(admission_refusal(binding, method))
 }
