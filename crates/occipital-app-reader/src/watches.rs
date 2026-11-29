@@ -4,7 +4,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 
-pub const MAX_OPEN_WATCHES: usize = 32;
+/// The most watches the module holds open, across every app and device
+/// together. Each holds a task and, while its chat is quiet, reads the runner's
+/// head every 30 s. The limit only stops a runaway client from holding
+/// everything, so it sits far above what the apps take: the desktop follows a
+/// chat with up to four watches (transcript, display, notices, tool records),
+/// and a page of eight chats takes 32, while the phone follows its open chat.
+pub const MAX_OPEN_WATCHES: usize = 128;
 
 /// The most watches one route may hold open. The daemon lets a route have 32
 /// requests in flight, and a watch keeps its request in flight for as long as
@@ -123,25 +129,31 @@ impl Drop for WatchSlot {
 mod tests {
     use super::*;
 
+    /// The module's limit counts every route's watches together: once routes hold
+    /// [`MAX_OPEN_WATCHES`] between them, a route with none is refused too.
     #[test]
-    fn the_thirty_third_watch_is_refused_and_slots_free_when_watches_end() {
+    fn a_watch_past_the_module_limit_is_refused_and_slots_free_when_watches_end() {
         let registry = Arc::new(WatchRegistry::default());
         let route = WatchRoute {
             channel: 1,
             epoch: 2,
         };
-        let other = WatchRoute {
-            channel: 4,
-            epoch: 2,
-        };
         let mut slots: Vec<_> = (0..MAX_ROUTE_WATCHES)
             .map(|_| registry.open(route).unwrap())
             .collect();
+        // The rest on other routes, each within its own limit.
         let mut others: Vec<_> = (MAX_ROUTE_WATCHES..MAX_OPEN_WATCHES)
-            .map(|_| registry.open(other).unwrap())
+            .map(|n| {
+                let channel = 4 + (n / MAX_ROUTE_WATCHES) as u32;
+                registry.open(WatchRoute { channel, epoch: 2 }).unwrap()
+            })
             .collect();
-        assert!(matches!(registry.open(other), Err(OpenRefusal::Capacity)));
-        assert_eq!(registry.open_count(), 32);
+        let fresh = WatchRoute {
+            channel: 1000,
+            epoch: 2,
+        };
+        assert!(matches!(registry.open(fresh), Err(OpenRefusal::Capacity)));
+        assert_eq!(registry.open_count(), MAX_OPEN_WATCHES);
         slots.pop();
         slots.push(registry.open(route).unwrap());
         others.clear();

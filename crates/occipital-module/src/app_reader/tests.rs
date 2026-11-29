@@ -1337,43 +1337,61 @@ async fn a_watch_logs_its_opening_and_its_end_with_the_notices_it_sent() {
 }
 
 #[tokio::test]
-async fn the_thirty_third_watch_is_refused_and_slots_free_when_watches_end() {
+async fn a_watch_past_either_limit_is_refused_and_slots_free_when_watches_end() {
+    use occipital_app_reader::watches::{MAX_OPEN_WATCHES, MAX_ROUTE_WATCHES};
     let mut h = Harness::new();
     h.bind(7, 1, binding("fed-phone:fp")).await;
-    h.bind(8, 1, binding("fed-phone:fp")).await;
     // One route holds at most 24, so the daemon always has requests in flight
     // left for its reads and sends.
-    for corr in 1..=24 {
+    let mut corr = 0;
+    for _ in 0..MAX_ROUTE_WATCHES {
+        corr += 1;
         h.request(DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
             .await;
     }
     h.barrier().await;
-    h.request(DISPLAY_WATCH, 25, params(DISPLAY_WATCH, "s"))
+    corr += 1;
+    h.request(DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
         .await;
     let refusal = h.next().await;
     assert_eq!(refusal.header.ty, FrameType::Error);
-    assert_eq!(refusal.header.corr, 25);
+    assert_eq!(refusal.header.corr, corr);
     assert_eq!(body(&refusal)["code"], "watch_capacity");
-    for corr in 26..=33 {
-        h.request_on(8, 1, DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
+    // Other routes fill the module, each within its own limit.
+    let mut channel = 7;
+    let mut on_channel = MAX_ROUTE_WATCHES;
+    for _ in MAX_ROUTE_WATCHES..MAX_OPEN_WATCHES {
+        if on_channel == MAX_ROUTE_WATCHES {
+            channel += 1;
+            on_channel = 0;
+            h.bind(channel, 1, binding("fed-phone:fp")).await;
+        }
+        corr += 1;
+        on_channel += 1;
+        h.request_on(channel, 1, DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
             .await;
     }
     h.barrier().await;
-    assert_eq!(h.app.watches.open_count(), 32);
-    h.request_on(8, 1, DISPLAY_WATCH, 34, params(DISPLAY_WATCH, "s"))
+    assert_eq!(h.app.watches.open_count(), MAX_OPEN_WATCHES);
+    // A route holding none is refused once the module holds its limit.
+    channel += 1;
+    h.bind(channel, 1, binding("fed-phone:fp")).await;
+    corr += 1;
+    h.request_on(channel, 1, DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
         .await;
     let refusal = h.next().await;
     assert_eq!(refusal.header.ty, FrameType::Error);
-    assert_eq!(refusal.header.corr, 34);
+    assert_eq!(refusal.header.corr, corr);
     assert_eq!(body(&refusal)["code"], "watch_capacity");
     h.cancel(7, 1, 1);
     let ended = h.next().await;
     assert_eq!(ended.header.ty, FrameType::StreamEnd);
     assert_eq!(ended.header.corr, 1);
-    h.request(DISPLAY_WATCH, 35, params(DISPLAY_WATCH, "s"))
+    corr += 1;
+    h.request(DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
         .await;
     h.barrier().await;
-    assert_eq!(h.app.watches.open_count(), 32);
+    assert_eq!(h.app.watches.open_count(), MAX_OPEN_WATCHES);
     h.finish().await;
 }
 
