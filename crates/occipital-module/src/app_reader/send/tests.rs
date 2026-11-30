@@ -435,7 +435,8 @@ fn call_counts(runner: &FakeRunner) -> (usize, usize, usize) {
 /// `session-held-elsewhere.json`): a send the runner refuses because the
 /// chat's agent moved to another computer reaches the app as Occipital's own
 /// `session_held_elsewhere`, naming the new computer when the runner does,
-/// and nothing is written. A `holder` that isn't a box id is left out.
+/// and nothing is written. A `holder` that isn't a box id is left out. The
+/// sample for an archived agent (llm-runner 0.10.6) names the archive instead.
 #[tokio::test]
 async fn a_runner_s_held_elsewhere_refusal_names_the_new_computer() {
     let (_, file) = cortexkit_role_llm_runner::vectors::FILES
@@ -449,14 +450,20 @@ async fn a_runner_s_held_elsewhere_refusal_names_the_new_computer() {
         .iter()
         .map(|sample| {
             assert_eq!(sample["retryable_here"], false);
-            let holder = sample["error"]["detail"]["holder"].clone();
-            (
-                sample["error"].clone(),
-                holder.is_string().then(|| json!({"holder": holder})),
-            )
+            let detail = &sample["error"]["detail"];
+            let expected = ["archive", "holder"]
+                .into_iter()
+                .find(|key| detail[key].is_string())
+                .map(|key| {
+                    Value::Object(serde_json::Map::from_iter([(
+                        key.to_string(),
+                        detail[key].clone(),
+                    )]))
+                });
+            (sample["error"].clone(), expected)
         })
         .collect();
-    assert_eq!(cases.len(), 2);
+    assert_eq!(cases.len(), 3);
     cases.push((
         json!({"code": "session_held_elsewhere", "message": "moved",
             "detail": {"holder": "not a box id"}}),

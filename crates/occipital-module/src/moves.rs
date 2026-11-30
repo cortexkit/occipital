@@ -71,26 +71,64 @@ pub const SESSION_MOVING: &str = "session_moving";
 /// reaches the chat there.
 pub const SESSION_HELD_ELSEWHERE: &str = "session_held_elsewhere";
 
-/// The new computer a runner's `session_held_elsewhere` refusal names in its
-/// `detail`, or empty when it names none. A `holder` that isn't a box id
-/// (32 lowercase hex digits) is left out, so the app never looks up
-/// something that can't be a computer.
-pub(crate) fn runner_holder(detail: Option<&Value>) -> String {
-    detail
+/// Where a runner's `session_held_elsewhere` refusal says a chat went.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum RunnerHeld {
+    /// The agent moved to another computer: the new computer's box id, or
+    /// empty when the runner names none.
+    Moved(String),
+    /// The agent was archived, into the archive this id names.
+    Archived(String),
+}
+
+impl RunnerHeld {
+    /// What the refusal tells the app.
+    pub(crate) fn message(&self) -> &'static str {
+        match self {
+            Self::Moved(_) => "this chat's agent lives on another computer now",
+            Self::Archived(_) => "this chat's agent is archived",
+        }
+    }
+
+    /// The refusal's `detail` for the app: the new computer as `holder`, or
+    /// the archive as `archive`, or none when the runner named neither.
+    pub(crate) fn detail(&self) -> Option<Value> {
+        match self {
+            Self::Moved(holder) if holder.is_empty() => None,
+            Self::Moved(holder) => Some(json!({ "holder": holder })),
+            Self::Archived(archive) => Some(json!({ "archive": archive })),
+        }
+    }
+}
+
+/// What a runner's `session_held_elsewhere` refusal names in its `detail`:
+/// the new computer (`holder`) or, from llm-runner 0.10.6, the archive the
+/// agent went into (`archive`). Both are 32 lowercase hex digits; one that
+/// isn't is left out, so the app never looks up something that can't be a
+/// computer or an archive. The contract never sends both; if a runner did,
+/// the archive wins, since an archived agent lives on no computer.
+pub(crate) fn runner_held(detail: Option<&Value>) -> RunnerHeld {
+    let detail = detail
         .and_then(|detail| {
             serde_json::from_value::<
                 cortexkit_role_llm_runner::session_retention::SessionHeldElsewhereDetail,
             >(detail.clone())
             .ok()
         })
-        .and_then(|detail| detail.holder)
-        .filter(|holder| {
-            holder.len() == 32
-                && holder
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let id = |value: Option<String>| value.filter(|id| is_hex_id(id));
+    match (id(detail.archive), id(detail.holder)) {
+        (Some(archive), _) => RunnerHeld::Archived(archive),
+        (None, holder) => RunnerHeld::Moved(holder.unwrap_or_default()),
+    }
+}
+
+/// Whether `id` is 32 lowercase hex digits, the shape of a box or archive id.
+fn is_hex_id(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The refusal for a send a move holds.

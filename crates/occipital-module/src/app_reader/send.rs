@@ -2006,10 +2006,14 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
         // the session go. It's the same answer Occipital gives for a session a
         // move released (`crate::moves`), with the new computer as `holder`
         // when the runner names it, so the app looks the agent up again
-        // either way.
+        // either way. An archived agent's chat gets the same code with the
+        // archive as `archive`, so the app says so instead of looking.
         "session_held_elsewhere" => {
-            let holder = crate::moves::runner_holder(detail);
-            crate::moves::refusal(&crate::moves::state::Hold::Elsewhere { holder })
+            let held = crate::moves::runner_held(detail);
+            SendRefusal {
+                detail: held.detail(),
+                ..SendRefusal::new(crate::moves::SESSION_HELD_ELSEWHERE, held.message())
+            }
         }
         // The chat's owner released it, and the runner deletes it at
         // `delete_after_ms` at the earliest. The contract counts the code as

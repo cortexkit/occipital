@@ -58,7 +58,10 @@ fn broca_s_held_elsewhere_bodies_read_as_the_contract_s_code() {
     let body: Value = serde_json::from_str(BROCA_READ).unwrap();
     assert_eq!(body["code"], crate::moves::SESSION_HELD_ELSEWHERE);
     assert_eq!(body["detail"], json!({}));
-    assert!(crate::moves::runner_holder(body.get("detail")).is_empty());
+    assert_eq!(
+        crate::moves::runner_held(body.get("detail")),
+        crate::moves::RunnerHeld::Moved(String::new())
+    );
     let refused = crate::app_reader::send::refused(
         body["code"].as_str().unwrap(),
         body["message"].as_str().unwrap(),
@@ -130,8 +133,9 @@ async fn the_read_moved_samples_are_what_the_reader_serves() {
 }
 
 /// Any other runner refusal of a read still reaches the app as the runner
-/// being unavailable, which it retries. A `holder` that isn't a box id is left
-/// out of a moved chat's refusal, which then carries no `detail`.
+/// being unavailable, which it retries. A `holder` or `archive` that isn't a
+/// 32-hex id is left out of a moved chat's refusal, which then carries no
+/// `detail`, and an archive named beside a holder wins.
 #[test]
 fn only_a_moved_session_s_read_is_final() {
     let read = |code: &str, detail: Option<Value>| {
@@ -152,6 +156,24 @@ fn only_a_moved_session_s_read_is_final() {
     );
     assert_eq!(moved.code, "session_held_elsewhere");
     assert_eq!(moved.detail, None);
+    let archived = read(
+        "session_held_elsewhere",
+        Some(json!({"archive": "ARCHIVE", "holder": "0123456789abcdef0123456789abcdef"})),
+    );
+    assert_eq!(
+        archived.detail,
+        Some(json!({"holder": "0123456789abcdef0123456789abcdef"}))
+    );
+    let both = read(
+        "session_held_elsewhere",
+        Some(json!({"archive": "fedcba9876543210fedcba9876543210",
+            "holder": "0123456789abcdef0123456789abcdef"})),
+    );
+    assert_eq!(
+        both.detail,
+        Some(json!({"archive": "fedcba9876543210fedcba9876543210"}))
+    );
+    assert_eq!(both.message, "this chat's agent is archived");
 }
 
 /// Broca's refusals once it reads agent-data 0.3.3
@@ -203,21 +225,22 @@ fn broca_s_holder_box_refusals_name_the_new_computer() {
 
 /// Broca's refusals for a session of an archived agent (`agent_archive_1130/`,
 /// from Broca's serve path): the same code as a moved session, with the archive
-/// named in `detail.archive` and no `holder`. The runner contract doesn't name
-/// `archive` yet, so the refusal reaches the app as a moved session with no
-/// computer named: never refused, never read as a holder. The holder and plain
-/// samples beside them are byte for byte the 1118 ones.
+/// named in `detail.archive` and no `holder` (llm-runner 0.10.6). They reach
+/// the app with the archive as `archive`, from a read and from a send. The
+/// holder and plain samples beside them are byte for byte the ones in
+/// `held_elsewhere_holder_1118/`.
 #[test]
-fn broca_s_archive_refusals_read_as_moved_with_no_holder() {
+fn broca_s_archive_refusals_name_the_archive() {
     const BOX: &str = "0123456789abcdef0123456789abcdef";
+    const ARCHIVE: &str = "11112222333344445555666677778888";
     let cases = [
         (
             include_str!("agent_archive_1130/read-refused-archive.json"),
-            None,
+            Some(json!({"archive": ARCHIVE})),
         ),
         (
             include_str!("agent_archive_1130/send-refused-archive.json"),
-            None,
+            Some(json!({"archive": ARCHIVE})),
         ),
         (
             include_str!("agent_archive_1130/read-refused-holder-box.json"),

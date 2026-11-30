@@ -341,6 +341,11 @@ and a page, details or other read reaches the app as the same
 computer, so the app reads the chat where the agent lives rather than
 retrying here (`phone-reader-read-moved-v1`).
 
+A runner holding the session of an archived agent refuses its reads and sends
+with the same code, naming the archive as `detail.archive` and no computer.
+Occipital passes it on as "this chat's agent is archived", and the app says
+so instead of looking the agent up (`phone-reader-archived-v1`).
+
 ## Store
 
 The daemon names the store in HELLO_ACK's storage descriptor, normally

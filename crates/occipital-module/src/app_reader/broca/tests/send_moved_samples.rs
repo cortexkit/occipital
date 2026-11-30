@@ -26,9 +26,9 @@ const NOW: i64 = 1_794_950_000_000;
 const HOLDER: &str = "628c5a7a92589861e4f9f74836c34819";
 
 /// The runner's answer to each send, in order.
-struct Recorded {
-    reference: SessionRef,
-    sends: Mutex<std::collections::VecDeque<Result<Value, RunnerError>>>,
+pub(super) struct Recorded {
+    pub(super) reference: SessionRef,
+    pub(super) sends: Mutex<std::collections::VecDeque<Result<Value, RunnerError>>>,
 }
 
 #[async_trait]
@@ -50,7 +50,7 @@ impl SendTarget for Recorded {
     }
 }
 
-struct OneChat(Arc<Recorded>);
+pub(super) struct OneChat(pub(super) Arc<Recorded>);
 
 #[async_trait]
 impl SendTargets for OneChat {
@@ -60,7 +60,7 @@ impl SendTargets for OneChat {
 }
 
 /// The runner contract's refusal sample `n` from `session-held-elsewhere.json`.
-fn runner_refusal(n: usize) -> Result<Value, RunnerError> {
+pub(super) fn runner_refusal(n: usize) -> Result<Value, RunnerError> {
     let (_, file) = cortexkit_role_llm_runner::vectors::FILES
         .iter()
         .find(|(name, _)| *name == "session-held-elsewhere.json")

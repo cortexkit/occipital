@@ -712,24 +712,20 @@ fn read_call_error(op: ReadOp, runner: &str, error: CallError) -> ReadError {
     }
 }
 
-/// A read of a session whose agent moved to another computer, where the
-/// runner here no longer serves it. It's final on this computer, so the app
-/// gets the same `session_held_elsewhere` a send to it gets, naming the new
-/// computer when the runner does, and looks the agent up again instead of
-/// retrying as it would for a runner that's away.
+/// A read of a session whose agent moved to another computer, or was
+/// archived, where the runner here no longer serves it. It's final on this
+/// computer, so the app gets the same `session_held_elsewhere` a send to it
+/// gets, naming the new computer or the archive when the runner does, instead
+/// of retrying as it would for a runner that's away.
 fn held_elsewhere(code: Option<&str>, detail: Option<&Value>) -> Option<ReadError> {
     if code != Some(crate::moves::SESSION_HELD_ELSEWHERE) {
         return None;
     }
-    let moved = ReadError::new(
-        crate::moves::SESSION_HELD_ELSEWHERE,
-        "this chat's agent lives on another computer now",
-    );
-    let holder = crate::moves::runner_holder(detail);
-    Some(if holder.is_empty() {
-        moved
-    } else {
-        moved.with_detail(json!({ "holder": holder }))
+    let held = crate::moves::runner_held(detail);
+    let refused = ReadError::new(crate::moves::SESSION_HELD_ELSEWHERE, held.message());
+    Some(match held.detail() {
+        Some(detail) => refused.with_detail(detail),
+        None => refused,
     })
 }
 
