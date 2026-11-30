@@ -512,8 +512,6 @@ fn resolved(
     })
 }
 
-/// A session Entorhinal doesn't know under the runner the phone named. Broca sessions
-/// never change runner, so `detail.runner` is null: no runner records it.
 /// Whether `error` says Entorhinal has no record of a Broca session at all, the
 /// one case [`Resolved::unrecorded_broca`] reads. A record under another runner
 /// names that runner in `detail.runner`, and is never read this way.
@@ -526,6 +524,8 @@ pub fn unrecorded_broca(reference: &SessionRef, error: &ReadError) -> bool {
             .is_some_and(|detail| detail["runner"].is_null())
 }
 
+/// A session Entorhinal doesn't know under the runner the phone named. Broca sessions
+/// never change runner, so `detail.runner` is null: no runner records it.
 fn unknown(reference: &SessionRef) -> ReadError {
     ReadError::new(
         "session_unknown",
