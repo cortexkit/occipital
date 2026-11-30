@@ -54,6 +54,15 @@ pub const WORKER_STEER_EXPIRY: Duration = Duration::from_secs(30 * 60);
 /// state notices don't reach this module.
 pub const FOLLOW_INTERVAL: Duration = Duration::from_secs(5);
 
+/// The longest the app's own send waits on the runner: for its `session.head`
+/// and its `session.send` together. A runner that hasn't answered by then is
+/// treated as one that can't be reached: the send is kept and answered `held`,
+/// and the resender delivers it under the same send id, so the app gets a
+/// receipt rather than giving up on a slow runner (the phone's share sheet
+/// waits 20 seconds). Resends wait as long as their calls take: a file copied
+/// to the runner may need longer, and the resender is the one that waits.
+pub const SEND_ANSWER_WAIT: Duration = Duration::from_secs(10);
+
 /// How often a held send is checked while the message bus reader is attached:
 /// the runner's state notice then makes its follower ask at once, so the timed
 /// check is only a backstop for a notice lost or never sent. The first check
@@ -619,7 +628,8 @@ impl Sender {
         admitted: Option<crate::moves::state::Admitted>,
         resend: bool,
     ) -> Result<Delivered, SendRefusal> {
-        let head = match target.call("session.head", json!({})).await {
+        let deadline = (!resend).then(|| tokio::time::Instant::now() + SEND_ANSWER_WAIT);
+        let head = match within(deadline, target.call("session.head", json!({}))).await {
             Ok(head) => head,
             Err(RunnerError::Unreachable(message)) => {
                 return Ok(Delivered::Unreachable { message, admitted })
@@ -715,7 +725,7 @@ impl Sender {
                 Mode::Interrupt => Planned::String(Delivery::Interrupt),
             };
             let body = runner_body(request, &head_id, &delivery, &content)?;
-            let outcome = target.call("session.send", body).await;
+            let outcome = within(deadline, target.call("session.send", body)).await;
             let worker = trial
                 && matches!(&outcome, Err(RunnerError::Refused { code, detail, .. })
             if code == "invalid_params" && names_delivery(detail.as_ref()));
@@ -1950,6 +1960,26 @@ fn conflict() -> SendRefusal {
         codes::CONFLICT,
         "clientMessageId was already used for different text or attachments",
     )
+}
+
+/// `call`'s answer, or, past `deadline`, an unreachable runner. A call cut off
+/// so may still reach the runner; the send that follows goes under the same
+/// send id, which the runner answers with the send it already has.
+async fn within(
+    deadline: Option<tokio::time::Instant>,
+    call: impl std::future::Future<Output = Result<Value, RunnerError>>,
+) -> Result<Value, RunnerError> {
+    let Some(deadline) = deadline else {
+        return call.await;
+    };
+    tokio::time::timeout_at(deadline, call)
+        .await
+        .unwrap_or_else(|_| {
+            Err(RunnerError::Unreachable(format!(
+                "the runner didn't answer within {} s",
+                SEND_ANSWER_WAIT.as_secs()
+            )))
+        })
 }
 
 fn store_error(message: String) -> SendRefusal {

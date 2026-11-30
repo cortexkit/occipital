@@ -49,6 +49,8 @@ struct FakeRunner {
     lands: AtomicBool,
     unreachable: AtomicBool,
     lose_next_send_reply: AtomicBool,
+    /// How many more calls of each method never answer.
+    stalls: Mutex<HashMap<&'static str, usize>>,
     calls: Mutex<Vec<(String, Value)>>,
     sends: Mutex<HashMap<String, (Value, String)>>,
     scripted: Mutex<VecDeque<Result<Value, RunnerError>>>,
@@ -70,6 +72,7 @@ impl FakeRunner {
             lands: AtomicBool::new(false),
             unreachable: AtomicBool::new(false),
             lose_next_send_reply: AtomicBool::new(false),
+            stalls: Mutex::default(),
             calls: Mutex::default(),
             sends: Mutex::default(),
             scripted: Mutex::default(),
@@ -225,6 +228,16 @@ impl SendTarget for Target {
             .lock()
             .unwrap()
             .push((method.into(), params.clone()));
+        let stall = match self.0.stalls.lock().unwrap().get_mut(method) {
+            Some(left) if *left > 0 => {
+                *left -= 1;
+                true
+            }
+            _ => false,
+        };
+        if stall {
+            std::future::pending::<()>().await;
+        }
         if method == "session.send" {
             if let Some(scripted) = self.0.scripted.lock().unwrap().pop_front() {
                 return scripted;

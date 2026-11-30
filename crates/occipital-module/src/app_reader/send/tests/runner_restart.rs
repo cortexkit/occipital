@@ -48,6 +48,45 @@ async fn a_send_the_runner_cant_take_is_kept_and_resent_once() {
     assert!(!f.sender.resend_kept_now("s").await, "nothing left");
 }
 
+/// A runner that doesn't answer the app's send within `SEND_ANSWER_WAIT`, its
+/// head or the send itself, is treated as one that can't be reached: the send
+/// is kept and answered `held` then, not when the runner's own call deadline
+/// runs out, and the resend delivers it once.
+#[tokio::test(start_paused = true)]
+async fn a_send_the_runner_is_slow_to_answer_is_held_at_the_wait() {
+    for method in ["session.head", "session.send"] {
+        let f = granted_fixture(Kind::Head);
+        f.runner.stalls.lock().unwrap().insert(method, 1);
+        let started = tokio::time::Instant::now();
+        let kept = f.sender.send(message("m1", "hello")).await.unwrap();
+        assert_eq!(
+            started.elapsed(),
+            crate::app_reader::send::SEND_ANSWER_WAIT,
+            "{method}"
+        );
+        assert_eq!(
+            (&kept["ok"], &kept["held"]),
+            (&json!(true), &json!(true)),
+            "{method}"
+        );
+        assert!(f.runner.written().is_empty(), "{method}");
+        assert!(f.sender.resend_kept_now("s").await, "{method}");
+        let written = f.runner.written();
+        assert_eq!(written.len(), 1, "{method}");
+        assert_eq!(written[0]["send_id"], kept["effectId"], "{method}");
+    }
+}
+
+/// A runner that answers inside the wait is answered as before, with no hold.
+#[tokio::test(start_paused = true)]
+async fn a_send_answered_inside_the_wait_is_not_held() {
+    let f = granted_fixture(Kind::Head);
+    let receipt = f.sender.send(message("m1", "hello")).await.unwrap();
+    assert_eq!(receipt["ok"], true);
+    assert!(receipt.get("held").is_none(), "{receipt}");
+    assert_eq!(f.runner.written().len(), 1);
+}
+
 /// The runner took the send but its answer was lost: the resend, under the
 /// same send id, gets that send back and writes nothing new.
 #[tokio::test]
