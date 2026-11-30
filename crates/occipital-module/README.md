@@ -176,9 +176,10 @@ stamps) for the phone (`phone`), its simulator (`sim`) or a paired app
 another class; or the desktop on this computer, by the daemon's operator-app
 stamp. The stamped desktop may do what the phone may: read, send, Stop, Stop
 everything, Send now, upload and run commands, each command still checked by
-its module. A plain local caller without the stamp gets nothing.
-Everything else is refused `carrier_op_not_permitted` before the request is
-read further.
+its module. A plain local caller without the stamp gets nothing: it is refused
+`operator_carrier_required`, as prefrontal refuses it, most likely a desktop
+build not yet trusted with `ck app trust`. Everything else is refused
+`carrier_op_not_permitted` before the request is read further.
 
 A session is found through Entorhinal by its runner and session id. Broca
 sessions are read from Broca; OpenCode 2, Claude Code and Pi sessions from

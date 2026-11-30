@@ -299,7 +299,29 @@ fn admit_principal(binding: Option<&RouteBinding>) -> Option<Caller> {
     None
 }
 
+/// The refusal of a route admission turned away. A plain local caller on this
+/// module's own surface without the desktop's stamp (no stamp, or another
+/// app's) is told so by its own code,
+/// the one prefrontal uses for the same case: it is most likely a desktop build
+/// the person hasn't trusted yet (`ck app trust`), which the desktop shows as
+/// such. Every other route keeps `carrier_op_not_permitted`.
 fn admission_refusal(binding: Option<&RouteBinding>, method: &str) -> ReadError {
+    let untrusted_local = binding.is_some_and(|(principal, target, scope, _, operator_app)| {
+        matches!(principal, Some(Principal::Direct))
+            && matches!(target, RouteTarget::ManagementSurface { module_id } if module_id == crate::MODULE_ID)
+            && scope.is_none()
+            && !operator_app
+                .as_ref()
+                .is_some_and(|app| app.app == "alfonso-desktop")
+    });
+    if untrusted_local {
+        return ReadError::new(
+            "operator_carrier_required",
+            format!(
+                "{method} is admitted only for the desktop app the daemon trusts; trust this build with `ck app trust`"
+            ),
+        );
+    }
     ReadError::new(
         "carrier_op_not_permitted",
         format!(

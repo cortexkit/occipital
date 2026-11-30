@@ -908,7 +908,9 @@ fn verified_desktop_refuses_unknown_operations() {
 }
 
 /// Another app's stamp, or none, admits nothing, a plain local caller included: the
-/// daemon can't tell such a caller from any other program on this computer.
+/// daemon can't tell such a caller from any other program on this computer. A plain
+/// local caller is told it needs the trusted desktop's stamp, by prefrontal's code
+/// for the same case.
 #[test]
 fn another_operator_app_or_none_is_refused_everything() {
     for app in [
@@ -925,9 +927,14 @@ fn another_operator_app_or_none_is_refused_everything() {
                 .chain(uploads::METHODS)
                 .chain(crate::commands::METHODS)
             {
+                let code = if b.0 == Some(Principal::Direct) {
+                    "operator_carrier_required"
+                } else {
+                    "carrier_op_not_permitted"
+                };
                 assert_eq!(
                     admit(Some(&b), method).unwrap_err().code,
-                    "carrier_op_not_permitted",
+                    code,
                     "{method} {:?}",
                     b.0
                 );
@@ -1120,11 +1127,12 @@ async fn app_reads_admit_unscoped_callosum_app_routes_only() {
                 }
             } else {
                 assert_eq!(reply.header.ty, FrameType::Error, "{label} {method}");
-                assert_eq!(
-                    body(&reply)["code"],
-                    "carrier_op_not_permitted",
-                    "{label} {method}"
-                );
+                let code = if label == "direct" {
+                    "operator_carrier_required"
+                } else {
+                    "carrier_op_not_permitted"
+                };
+                assert_eq!(body(&reply)["code"], code, "{label} {method}");
                 assert_eq!(h.resolver.resolutions.load(Ordering::SeqCst), 0);
                 assert_eq!(h.resolver.source.reads.load(Ordering::SeqCst), 0);
                 // A refused send reaches neither the session lookup nor a runner.
