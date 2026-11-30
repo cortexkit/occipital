@@ -156,6 +156,18 @@ pub enum Caller {
     },
 }
 
+/// Development admission. While the desktop app is being built it connects as a plain
+/// local `direct` caller, which the daemon cannot yet tell apart from any other local
+/// key-holder; until the daemon's `operator_app` stamp ships, such a caller gets what a
+/// paired device gets: the reads, the send and uploads. The release replaces exactly
+/// this admission with the stamp check, so it is one named place, never a setting.
+const DEVELOPMENT_DIRECT_ADMITTED: bool = true;
+
+/// The device fingerprint a development `direct` caller's uploads are bound to. Every
+/// such caller shares it, which is acceptable only while direct callers are admitted
+/// for development.
+pub(crate) const DEVELOPMENT_DIRECT_FINGERPRINT: &str = "00000000000000000000000000000000";
+
 /// The key the desktop's sends and uploads are bound to when the daemon stamps
 /// it as the operator app. There is one desktop app per computer, and its
 /// uploads must survive the app restarting, so the key is fixed rather than
@@ -168,8 +180,9 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
     }
     // The daemon's operator-app stamp admits the verified desktop app to what a
     // paired phone may do: the reads, sends, Stop, Stop everything, Send now,
-    // uploads and commands. A plain local caller without it gets nothing: the
-    // daemon can't tell it from any other program on this computer.
+    // uploads and commands. It is checked after `admit_principal`, so while direct callers are
+    // admitted for development the stamp changes nothing for a desktop that
+    // connects directly; once that admission is off, the stamp is what admits it.
     let desktop_app = binding.is_some_and(|(_, target, _, _, operator_app)| {
         matches!(target, RouteTarget::ManagementSurface { module_id } if module_id == crate::MODULE_ID)
             && operator_app.as_ref().is_some_and(|app| app.app == "alfonso-desktop")
@@ -196,9 +209,10 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
 }
 
 /// What a command's module is told about the app that asked, from the route's
-/// daemon facts alone: the desktop the daemon stamps as the operator app, or a
-/// paired device through Callosum, with its fingerprint. Any other route,
-/// including Callosum's without a device, gets no commands.
+/// daemon facts alone: the signed desktop (its operator-app stamp), the
+/// desktop's development build (a plain local caller, while those are
+/// admitted), or a paired device through Callosum, with its fingerprint. Any
+/// other route, including Callosum's without a device, gets no commands.
 pub(crate) fn command_caller(
     binding: Option<&RouteBinding>,
 ) -> Option<cortexkit_role_user_commands::Caller> {
@@ -215,6 +229,9 @@ pub(crate) fn command_caller(
         return Some(Facts::new("desktop", "operator_app"));
     }
     match principal {
+        Some(Principal::Direct) if DEVELOPMENT_DIRECT_ADMITTED => {
+            Some(Facts::new("desktop", "development"))
+        }
         Some(Principal::Reserved { module_id }) if module_id == "callosum" => {
             let (class, fingerprint) = identity
                 .as_ref()?
@@ -251,7 +268,7 @@ const APP_DEVICE_CLASSES: [&str; 3] = ["phone", "sim", "app"];
 /// Who a route's watch serves, as its log lines name it: `desktop` for the
 /// signed desktop, the device class and the first 8 digits of its pairing
 /// fingerprint for an app Callosum relays (`phone:baa6a4f7`, `sim:…`,
-/// `app:…`), and `unknown` for anything else.
+/// `app:…`), `operator` for a local caller, and `unknown` for anything else.
 /// The app owners read a watch's end line to tell which device it served.
 pub(crate) fn watch_caller(binding: Option<&RouteBinding>) -> String {
     if binding.is_some_and(|(_, _, _, _, app)| {
@@ -264,12 +281,23 @@ pub(crate) fn watch_caller(binding: Option<&RouteBinding>) -> String {
             let short: String = fingerprint.chars().take(8).collect();
             format!("{class}:{short}")
         }
-        Some(Caller::Operator) | None => "unknown".into(),
+        Some(Caller::Operator) => "operator".into(),
+        None => "unknown".into(),
     }
 }
 
 /// The admission a route's principal earns on its own, whichever method it calls.
 fn admit_principal(binding: Option<&RouteBinding>) -> Option<Caller> {
+    if let Some((Some(Principal::Direct), target, None, _, _)) = binding {
+        if DEVELOPMENT_DIRECT_ADMITTED
+            && matches!(target, RouteTarget::ManagementSurface { module_id } if module_id == crate::MODULE_ID)
+        {
+            return Some(Caller::Device {
+                class: "direct".into(),
+                fingerprint: DEVELOPMENT_DIRECT_FINGERPRINT.into(),
+            });
+        }
+    }
     if let Some((Some(Principal::Reserved { module_id }), target, None, identity, _)) = binding {
         if module_id == "callosum"
             && matches!(target, RouteTarget::ManagementSurface { module_id } if module_id == crate::MODULE_ID)
@@ -299,29 +327,7 @@ fn admit_principal(binding: Option<&RouteBinding>) -> Option<Caller> {
     None
 }
 
-/// The refusal of a route admission turned away. A plain local caller on this
-/// module's own surface without the desktop's stamp (no stamp, or another
-/// app's) is told so by its own code,
-/// the one prefrontal uses for the same case: it is most likely a desktop build
-/// the person hasn't trusted yet (`ck app trust`), which the desktop shows as
-/// such. Every other route keeps `carrier_op_not_permitted`.
 fn admission_refusal(binding: Option<&RouteBinding>, method: &str) -> ReadError {
-    let untrusted_local = binding.is_some_and(|(principal, target, scope, _, operator_app)| {
-        matches!(principal, Some(Principal::Direct))
-            && matches!(target, RouteTarget::ManagementSurface { module_id } if module_id == crate::MODULE_ID)
-            && scope.is_none()
-            && !operator_app
-                .as_ref()
-                .is_some_and(|app| app.app == "alfonso-desktop")
-    });
-    if untrusted_local {
-        return ReadError::new(
-            "operator_carrier_required",
-            format!(
-                "{method} is admitted only for the desktop app the daemon trusts; trust this build with `ck app trust`"
-            ),
-        );
-    }
     ReadError::new(
         "carrier_op_not_permitted",
         format!(
@@ -963,8 +969,10 @@ fn served(method: &str) -> bool {
 /// The route facts admission reads, captured from the daemon's `route.bind`.
 ///
 /// The operator-app stamp arrives because the manifest declares
-/// `operator-app/v1`: the daemon gives it to the signed desktop app, and to a
-/// development build the person trusted with `ck app trust`.
+/// `operator-app/v1`, and only once the daemon's operator-app policy is on.
+/// Released daemons keep that policy off until the desktop app's first release.
+/// Until then the desktop connects as a plain `direct` caller and is admitted
+/// by [`DEVELOPMENT_DIRECT_ADMITTED`].
 pub fn binding(request: &subc_client_rs::RouteBindRequest) -> RouteBinding {
     (
         request.principal.clone(),
