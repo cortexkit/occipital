@@ -22,6 +22,55 @@ pub(super) async fn deadline<T>(
     tokio::time::timeout(READ_DEADLINE, work).await
 }
 
+/// Log a request admission turned away, at most once a minute for each caller
+/// (its principal, stamp and device) and code, so a refused app that keeps retrying shows in the log
+/// without filling it. The line names what the daemon attested on the route (its
+/// principal and operator-app stamp), never the request's content. Without it a
+/// refused desktop or phone left no trace here at all.
+pub(super) fn admission_refused(binding: Option<&super::RouteBinding>, method: &str, code: &str) {
+    use subc_protocol::Principal;
+    type Seen = std::collections::HashMap<String, std::time::Instant>;
+    static LAST: std::sync::OnceLock<std::sync::Mutex<Seen>> = std::sync::OnceLock::new();
+    let principal = match binding.and_then(|b| b.0.as_ref()) {
+        Some(Principal::Direct) => "direct".to_owned(),
+        Some(Principal::Reserved { module_id }) => format!("reserved:{module_id}"),
+        Some(Principal::Unverified) => "unverified".to_owned(),
+        None => "none".to_owned(),
+    };
+    let stamp = binding
+        .and_then(|b| b.4.as_ref())
+        .map_or("none", |app| app.app.as_str());
+    let caller = super::watch_caller(binding);
+    let key = format!("{principal}|{stamp}|{caller}|{code}");
+    let minute = std::time::Duration::from_secs(60);
+    let now = std::time::Instant::now();
+    let mut last = LAST
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if last
+        .get(&key)
+        .is_some_and(|at| now.duration_since(*at) < minute)
+    {
+        return;
+    }
+    // Callers seen over a minute ago may log again anyway. A burst of more
+    // distinct callers than the map holds logs each one without recording it,
+    // so the callers already recorded keep their throttle.
+    last.retain(|_, at| now.duration_since(*at) < minute);
+    if last.len() < 256 {
+        last.insert(key, now);
+    }
+    tracing::warn!(
+        method,
+        code,
+        principal = principal.as_str(),
+        operator_app = stamp,
+        caller = caller.as_str(),
+        "app request refused at admission"
+    );
+}
+
 tokio::task_local! {
     static REQUEST: Arc<Mutex<Trace>>;
 }

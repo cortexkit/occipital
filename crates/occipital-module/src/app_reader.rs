@@ -1122,7 +1122,10 @@ impl AppReader {
         } = request;
         let caller = match admit(binding.as_ref(), &method) {
             Ok(caller) => caller,
-            Err(error) => return route::error_outcome(&error),
+            Err(error) => {
+                observe::admission_refused(binding.as_ref(), &method, error.code);
+                return route::error_outcome(&error);
+            }
         };
         let (channel, epoch, corr) = exchange.key();
         let correlation = format!("{channel}:{epoch}:{corr}");

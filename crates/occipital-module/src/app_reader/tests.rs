@@ -1681,6 +1681,42 @@ impl SourceResolver for Unknown {
 
 /// A watch on a session the reader refuses ends at once with that refusal, both kinds,
 /// and the opening is logged like a read, with its outcome.
+/// A request refused at admission leaves one WARN line naming what the daemon
+/// attested on its route, and a caller that keeps retrying the same way leaves
+/// no more within the minute.
+#[tokio::test]
+async fn an_admission_refusal_is_logged_once_a_minute() {
+    let (log, _capture) = super::observe::tests::capture();
+    let mut route = desktop_binding();
+    // A principal no other test uses, so the minute's throttle is this test's own.
+    route.0 = Some(Principal::Reserved {
+        module_id: "admission-log-test".into(),
+    });
+    route.4 = None;
+    let mut h = Harness::new();
+    h.bind(7, 1, route).await;
+    for corr in 1..=3 {
+        h.request(TRANSCRIPT_PAGE, corr, params(TRANSCRIPT_PAGE, "s"))
+            .await;
+        let reply = h.next().await;
+        assert_eq!(body(&reply)["code"], "carrier_op_not_permitted");
+    }
+    h.finish().await;
+    let text = log.text();
+    assert_eq!(
+        text.matches("app request refused at admission").count(),
+        1,
+        "{text}"
+    );
+    assert!(
+        text.contains("level=WARN")
+            && text.contains("code=\"carrier_op_not_permitted\"")
+            && text.contains("principal=\"reserved:admission-log-test\"")
+            && text.contains("operator_app=\"none\""),
+        "{text}"
+    );
+}
+
 #[tokio::test]
 async fn a_watch_on_a_refused_session_ends_at_once_and_is_logged() {
     let app = Arc::new(AppReader::new(Arc::new(Unknown)));
