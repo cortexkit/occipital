@@ -614,7 +614,45 @@ fn read_code(code: Option<&str>) -> &'static str {
 
 /// A failed call to `runner`, as the app sees it; the message names the runner.
 fn call_error(runner: &str, error: CallError) -> ReadError {
-    ReadError::new(read_code(error.code()), format!("{runner}: {error}"))
+    let detail = match &error {
+        CallError::Module(body) => body.detail.as_ref(),
+        _ => None,
+    };
+    let cause = refusal_cause(detail);
+    with_cause(
+        ReadError::new(read_code(error.code()), format!("{runner}: {error}")),
+        cause,
+    )
+}
+
+/// The reason a runner gave for a refusal, its `detail.cause`, when it is a
+/// short code (lowercase letters, digits and `_`): Broca's `key_unavailable`
+/// while a started runner's storage key loads, the contract's
+/// `credentials_unavailable` while the vault listing is down. Anything else
+/// isn't a code an app can key on, so it is left out.
+fn refusal_cause(detail: Option<&Value>) -> Option<String> {
+    let cause = detail?.get("cause")?.as_str()?;
+    let code = !cause.is_empty()
+        && cause.len() <= 64
+        && cause.starts_with(|c: char| c.is_ascii_lowercase())
+        && cause
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    code.then(|| cause.to_owned())
+}
+
+/// A read the app retries because the runner is unavailable keeps the runner's
+/// reason as `detail.cause`, so the app can say why it waits (chats unlocking
+/// after a restart) rather than that the computer can't be reached. The app
+/// keys on the codes it knows and treats any other as the runner being away.
+/// Other refusals keep their own detail, or none.
+fn with_cause(error: ReadError, cause: Option<String>) -> ReadError {
+    match cause {
+        Some(cause) if error.code == "provider_unavailable" && error.detail.is_none() => {
+            error.with_detail(json!({ "cause": cause }))
+        }
+        _ => error,
+    }
 }
 
 /// The runner refusals that reach the app under their own code, because each
@@ -701,9 +739,12 @@ fn result(value: Value) -> Result<Value, ReadError> {
         if let Some(moved) = held_elsewhere(Some(code), value.get("detail")) {
             return Err(moved);
         }
-        return Err(ReadError::new(
-            read_code(Some(code)),
-            format!("{code}: {}", value["message"]),
+        return Err(with_cause(
+            ReadError::new(
+                read_code(Some(code)),
+                format!("{code}: {}", value["message"]),
+            ),
+            refusal_cause(value.get("detail")),
         ));
     }
     Ok(value.get("result").cloned().unwrap_or(value))
