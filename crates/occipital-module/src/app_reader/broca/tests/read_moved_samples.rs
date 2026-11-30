@@ -200,3 +200,59 @@ fn broca_s_holder_box_refusals_name_the_new_computer() {
         assert_eq!(sent.detail, expected, "{text}");
     }
 }
+
+/// Broca's refusals for a session of an archived agent (`agent_archive_1130/`,
+/// from Broca's serve path): the same code as a moved session, with the archive
+/// named in `detail.archive` and no `holder`. The runner contract doesn't name
+/// `archive` yet, so the refusal reaches the app as a moved session with no
+/// computer named: never refused, never read as a holder. The holder and plain
+/// samples beside them are byte for byte the 1118 ones.
+#[test]
+fn broca_s_archive_refusals_read_as_moved_with_no_holder() {
+    const BOX: &str = "0123456789abcdef0123456789abcdef";
+    let cases = [
+        (
+            include_str!("agent_archive_1130/read-refused-archive.json"),
+            None,
+        ),
+        (
+            include_str!("agent_archive_1130/send-refused-archive.json"),
+            None,
+        ),
+        (
+            include_str!("agent_archive_1130/read-refused-holder-box.json"),
+            Some(json!({"holder": BOX})),
+        ),
+        (
+            include_str!("agent_archive_1130/send-refused-holder-box.json"),
+            Some(json!({"holder": BOX})),
+        ),
+        (include_str!("agent_archive_1130/read-refused.json"), None),
+        (include_str!("agent_archive_1130/send-refused.json"), None),
+    ];
+    assert_eq!(
+        cases[2].0,
+        include_str!("held_elsewhere_holder_1118/read-refused-holder-box.json")
+    );
+    assert_eq!(
+        cases[5].0,
+        include_str!("held_elsewhere_holder_1118/send-refused.json")
+    );
+    for (text, expected) in cases {
+        let body: Value = serde_json::from_str(text).unwrap();
+        let read = super::super::read_call_error(
+            ReadOp::Read,
+            BROCA_RUNNER_MODULE_ID,
+            CallError::Module(refusal(&body)),
+        );
+        assert_eq!(read.code, "session_held_elsewhere", "{text}");
+        assert_eq!(read.detail, expected, "{text}");
+        let sent = crate::app_reader::send::refused(
+            body["code"].as_str().unwrap(),
+            body["message"].as_str().unwrap(),
+            body.get("detail"),
+        );
+        assert_eq!(sent.code, crate::moves::SESSION_HELD_ELSEWHERE, "{text}");
+        assert_eq!(sent.detail, expected, "{text}");
+    }
+}

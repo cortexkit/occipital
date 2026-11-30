@@ -1,0 +1,7 @@
+{
+  "code": "session_held_elsewhere",
+  "detail": {
+    "archive": "11112222333344445555666677778888"
+  },
+  "message": "The agent is archived in 11112222333344445555666677778888."
+}
