@@ -854,19 +854,20 @@ fn assert_desktop_refuses(method: &str) {
     );
 }
 
-/// While direct callers are admitted for development, the stamp changes nothing for a
-/// desktop that connects directly: its sends, Stop and uploads keep the development
-/// admission they have today.
+/// A desktop that connects as a plain local caller, as every desktop does, is
+/// admitted by its stamp: its reads as the operator, its sends, Stop and uploads as
+/// the desktop.
 #[test]
-fn the_stamp_keeps_the_development_admission_of_a_direct_desktop() {
+fn a_direct_desktop_is_admitted_by_its_stamp() {
     let mut b = desktop_binding();
     b.0 = Some(Principal::Direct);
+    assert_eq!(admit(Some(&b), TRANSCRIPT_PAGE).unwrap(), Caller::Operator);
     for method in [SEND, STOP].into_iter().chain(uploads::METHODS) {
         assert_eq!(
             admit(Some(&b), method).unwrap(),
             Caller::Device {
-                class: "direct".into(),
-                fingerprint: DEVELOPMENT_DIRECT_FINGERPRINT.into(),
+                class: "desktop".into(),
+                fingerprint: DESKTOP_FINGERPRINT.into(),
             },
             "{method}"
         );
@@ -906,53 +907,32 @@ fn verified_desktop_refuses_unknown_operations() {
     assert_desktop_refuses("session.future_read");
 }
 
+/// Another app's stamp, or none, admits nothing, a plain local caller included: the
+/// daemon can't tell such a caller from any other program on this computer.
 #[test]
-fn another_operator_app_keeps_existing_admission_rules() {
-    let mut b = desktop_binding();
-    b.4 = Some(subc_protocol::peer::OperatorApp::new("another-app", 123));
-    for method in METHODS
-        .into_iter()
-        .chain([SEND, STOP])
-        .chain(uploads::METHODS)
-    {
-        assert_eq!(
-            admit(Some(&b), method).unwrap_err().code,
-            "carrier_op_not_permitted"
-        );
-        b.0 = Some(Principal::Direct);
-        assert_eq!(
-            admit(Some(&b), method).unwrap(),
-            Caller::Device {
-                class: "direct".into(),
-                fingerprint: DEVELOPMENT_DIRECT_FINGERPRINT.into(),
+fn another_operator_app_or_none_is_refused_everything() {
+    for app in [
+        Some(subc_protocol::peer::OperatorApp::new("another-app", 123)),
+        None,
+    ] {
+        let mut b = desktop_binding();
+        b.4 = app;
+        for principal in [Principal::Unverified, Principal::Direct] {
+            b.0 = Some(principal);
+            for method in METHODS
+                .into_iter()
+                .chain([SEND, STOP, STOP_ALL, PROMOTE])
+                .chain(uploads::METHODS)
+                .chain(crate::commands::METHODS)
+            {
+                assert_eq!(
+                    admit(Some(&b), method).unwrap_err().code,
+                    "carrier_op_not_permitted",
+                    "{method} {:?}",
+                    b.0
+                );
             }
-        );
-        b.0 = Some(Principal::Unverified);
-    }
-}
-
-#[test]
-fn an_absent_operator_app_keeps_existing_admission_rules() {
-    let mut b = desktop_binding();
-    b.4 = None;
-    for method in METHODS
-        .into_iter()
-        .chain([SEND, STOP])
-        .chain(uploads::METHODS)
-    {
-        assert_eq!(
-            admit(Some(&b), method).unwrap_err().code,
-            "carrier_op_not_permitted"
-        );
-        b.0 = Some(Principal::Direct);
-        assert_eq!(
-            admit(Some(&b), method).unwrap(),
-            Caller::Device {
-                class: "direct".into(),
-                fingerprint: DEVELOPMENT_DIRECT_FINGERPRINT.into(),
-            }
-        );
-        b.0 = Some(Principal::Unverified);
+        }
     }
 }
 
@@ -978,11 +958,9 @@ fn verified_desktop_is_admitted_only_on_our_management_surface() {
     }
 }
 
-/// The stamp alone admits the desktop to the reads, sends, Stop and uploads this
-/// test serves (Stop everything, Send now and commands too, as `admit` checks). The
-/// route here is `unverified`, so the development admission for `direct` callers
-/// (`DEVELOPMENT_DIRECT_ADMITTED`) doesn't apply: whatever a send, Stop or upload
-/// answers here, it is never the admission refusal.
+/// The stamp admits the desktop to the reads, sends, Stop and uploads this test
+/// serves (Stop everything, Send now and commands too, as `admit` checks): whatever a
+/// send, Stop or upload answers here, it is never the admission refusal.
 #[tokio::test]
 async fn an_operator_app_stamp_admits_the_desktop_to_every_app_operation() {
     for method in METHODS
@@ -1050,7 +1028,7 @@ fn a_carrier_without_device_facts_does_not_earn_app_admission() {
 }
 
 #[tokio::test]
-async fn app_reads_admit_unscoped_callosum_routes_and_development_direct_callers() {
+async fn app_reads_admit_unscoped_callosum_app_routes_only() {
     let mut cases = vec![];
     for label in ["fed-phone:fp", "fed-sim:fp", "fed-app:fp"] {
         cases.push((label, binding(label), true));
@@ -1069,10 +1047,11 @@ async fn app_reads_admit_unscoped_callosum_routes_and_development_direct_callers
     ] {
         cases.push((label, binding(label), false));
     }
-    // A plain local direct caller is admitted while apps are in development.
+    // A plain local caller without the desktop's stamp is any program on this
+    // computer.
     let mut direct = binding("fed-phone:spoofed");
     direct.0 = Some(Principal::Direct);
-    cases.push(("direct", direct, true));
+    cases.push(("direct", direct, false));
     let mut unverified = binding("fed-phone:spoofed");
     unverified.0 = Some(Principal::Unverified);
     cases.push(("unverified", unverified, false));
@@ -1185,30 +1164,6 @@ async fn refused_callers_cannot_probe_session_existence_or_request_validity() {
         assert_eq!(h.sends.calls.load(Ordering::SeqCst), 0);
         h.finish().await;
     }
-}
-
-#[test]
-fn a_development_direct_caller_is_a_device_only_on_this_modules_surface() {
-    let mut direct = binding("anything");
-    direct.0 = Some(Principal::Direct);
-    // Uploads accept it: its fingerprint is the shared development one.
-    assert_eq!(
-        crate::app_reader::admit(Some(&direct), "upload.begin").unwrap(),
-        crate::app_reader::Caller::Device {
-            class: "direct".into(),
-            fingerprint: crate::app_reader::DEVELOPMENT_DIRECT_FINGERPRINT.into(),
-        }
-    );
-    let mut elsewhere = direct.clone();
-    elsewhere.1 = RouteTarget::ManagementSurface {
-        module_id: "other".into(),
-    };
-    assert_eq!(
-        crate::app_reader::admit(Some(&elsewhere), "upload.begin")
-            .unwrap_err()
-            .code,
-        "carrier_op_not_permitted"
-    );
 }
 
 #[test]

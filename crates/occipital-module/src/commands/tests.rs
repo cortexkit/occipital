@@ -423,7 +423,7 @@ async fn a_command_this_build_cant_read_hides_only_itself() {
     for id in ["orbit", "twin"] {
         preview["id"] = json!(id);
         let refused = commands
-            .preview(caller("desktop", "development", None), preview.clone())
+            .preview(caller("desktop", "operator_app", None), preview.clone())
             .await
             .unwrap_err();
         assert_eq!(refused.code, "unknown_command", "{id}");
@@ -444,7 +444,7 @@ async fn requests_the_relay_refuses_reach_no_module() {
         request[field] = value;
         request
     };
-    let desktop = || caller("desktop", "development", None);
+    let desktop = || caller("desktop", "operator_app", None);
     let refused = [
         (
             commands
@@ -503,7 +503,7 @@ async fn module_failures_reach_the_app_by_what_they_prove() {
         let request = requests["app_run"].clone();
         async move {
             Commands::new(fake)
-                .run(caller("desktop", "development", None), request)
+                .run(caller("desktop", "operator_app", None), request)
                 .await
                 .unwrap_err()
         }
@@ -528,7 +528,7 @@ async fn module_failures_reach_the_app_by_what_they_prove() {
     fake.answer(CONTEXT, PREVIEW, Answer::Unknown);
     let preview = Commands::new(fake)
         .preview(
-            caller("desktop", "development", None),
+            caller("desktop", "operator_app", None),
             requests["app_preview"].clone(),
         )
         .await
@@ -548,10 +548,10 @@ fn route(principal: Principal, harness: &str) -> RouteBinding {
     )
 }
 
-/// The caller facts a module is told come from the route alone: the signed
-/// desktop's stamp, the development desktop, or a paired device with its
-/// fingerprint. Callosum without a device, another module, or a route on
-/// another surface gets no commands.
+/// The caller facts a module is told come from the route alone: the desktop's
+/// stamp or a paired device with its fingerprint. A plain local caller without
+/// the stamp, Callosum without a device, another module, or a route on another
+/// surface gets no commands.
 #[test]
 fn caller_facts_come_from_the_route() {
     let callosum = || Principal::Reserved {
@@ -564,10 +564,6 @@ fn caller_facts_come_from_the_route() {
         Some(caller("desktop", "operator_app", None))
     );
     assert_eq!(
-        command_caller(Some(&route(Principal::Direct, "desktop"))),
-        Some(caller("desktop", "development", None))
-    );
-    assert_eq!(
         command_caller(Some(&route(callosum(), "fed-phone:0123456789abcdef"))),
         Some(caller("phone", "phone", Some("0123456789abcdef")))
     );
@@ -575,11 +571,12 @@ fn caller_facts_come_from_the_route() {
         command_caller(Some(&route(callosum(), "fed-app:0123456789abcdef"))),
         Some(caller("app", "paired_app", Some("0123456789abcdef")))
     );
-    let mut elsewhere = route(Principal::Direct, "desktop");
+    let mut elsewhere = stamped.clone();
     elsewhere.1 = RouteTarget::ManagementSurface {
         module_id: "another".into(),
     };
     for refused in [
+        route(Principal::Direct, "desktop"),
         route(callosum(), "callosum"),
         route(callosum(), "fed-phone:not-hex!"),
         // A paired computer relays its agents and modules, not the person.
