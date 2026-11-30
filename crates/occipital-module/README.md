@@ -173,12 +173,13 @@ Admission reads only what the daemon attests on the route: a Callosum route
 (`reserved:callosum`, with the device label `fed-<class>:<fingerprint>` it
 stamps) for the phone (`phone`), its simulator (`sim`) or a paired app
 (`app`, such as the desktop on another computer), never a paired computer or
-another class; the desktop on this computer, by the daemon's operator-app
-stamp; or, while the desktop app is in development, a plain local caller. The
-stamped desktop may do what the phone may: read, send, Stop, Stop everything,
-Send now, upload and run commands, each command still checked by its module.
-Everything else is refused `carrier_op_not_permitted` before the request is
-read further.
+another class; or the desktop on this computer, by the daemon's operator-app
+stamp. The stamped desktop may do what the phone may: read, send, Stop, Stop
+everything, Send now, upload and run commands, each command still checked by
+its module. A plain local caller without the stamp gets nothing: it is refused
+`operator_carrier_required`, as prefrontal refuses it, most likely a desktop
+build not yet trusted with `ck app trust`. Everything else is refused
+`carrier_op_not_permitted` before the request is read further.
 
 A session is found through Entorhinal by its runner and session id. Broca
 sessions are read from Broca; OpenCode 2, Claude Code and Pi sessions from
@@ -250,9 +251,10 @@ it came.
 
 The module can't see which app asked, so Occipital checks the app's route and
 forwards what it verified as `caller`: `{app: "desktop", admission:
-"operator_app"}` for the signed desktop, `"development"` for its development
-build, and `{app: "phone", admission: "phone", device}` for a paired device,
-with its fingerprint. A route with no such facts is refused
+"operator_app"}` for the stamped desktop, and for a paired device its class
+and fingerprint: `{app: "phone", admission: "phone", device}`, the same with
+`app: "sim"` for the phone simulator, and `{app: "app", admission:
+"paired_app", device}` for a desktop on another computer. A route with no such facts is refused
 `carrier_op_not_permitted`. A run is never sent twice: one sent but unanswered
 is refused `command_outcome_unknown`, and the app asks again under the same
 `request_id`, which the module answers from its stored reply. Refusals keep the
