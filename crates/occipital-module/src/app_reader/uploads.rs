@@ -87,8 +87,10 @@ pub const MAX_CHUNK_PAYLOAD: usize = 8 << 20;
 /// The largest file an upload may declare.
 pub const MAX_FILE_BYTES: u64 = 2 << 30;
 /// Free space each volume must keep after an upload: the module's data volume, which
-/// holds the blob, and the project's, which receives the file.
-pub const DISK_FLOOR_BYTES: u64 = 20 << 30;
+/// holds the blob, and the project's, which receives the file. It is the size of the
+/// largest upload, so one upload can't fill a disk, and low enough that a fuller
+/// laptop can still send a photo.
+pub const DISK_FLOOR_BYTES: u64 = 2 << 30;
 /// How long an unfinished upload lives.
 pub const OPEN_LIFE_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long a finished upload's answer is kept, and how long its file is left before

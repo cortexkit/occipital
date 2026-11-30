@@ -3,11 +3,11 @@
   "refusal": {
     "code": "disk_floor",
     "detail": {
-      "available": 21474836490,
-      "needed": 21474836500,
+      "available": 2147483658,
+      "needed": 2147483668,
       "volume": "project"
     },
-    "message": "the project volume would keep less than 21474836480 bytes free"
+    "message": "the project volume would keep less than 2147483648 bytes free"
   },
   "request": {
     "mime": "application/octet-stream",
