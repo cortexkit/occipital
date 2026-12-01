@@ -840,22 +840,53 @@ impl Drop for OccipitalHandler {
 pub fn run(consumer: Consumer) -> Result<(), Fatal> {
     let manifest = crate::manifest::manifest()
         .map_err(|error| Fatal::new(EXIT_SERVE_FAILURE, "ck-occipital:", error))?;
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| {
-            Fatal::new(
-                EXIT_SERVE_FAILURE,
-                "ck-occipital: cannot start the runtime:",
-                error,
-            )
-        })?;
+    // The main thread runs the runtime's `block_on`, so it is protected like
+    // the runtime's own threads.
+    subc_os::protect_current_thread().map_err(|error| {
+        Fatal::new(
+            EXIT_SERVE_FAILURE,
+            "ck-occipital: cannot protect the main thread:",
+            error,
+        )
+    })?;
+    let runtime = runtime().map_err(|error| {
+        Fatal::new(
+            EXIT_SERVE_FAILURE,
+            "ck-occipital: cannot start the runtime:",
+            error,
+        )
+    })?;
     runtime
         .block_on(subc_client_rs::serve(
             manifest,
             OccipitalHandler::new(Some(consumer), Box::new(exit_with)),
         ))
         .map_err(|error| Fatal::new(EXIT_SERVE_FAILURE, "ck-occipital: serving failed:", error))
+}
+
+/// The module's runtime. Each of its worker and blocking-pool threads
+/// protects itself before it runs anything: on Windows, a thread left with
+/// the default access list can be suspended, read or rewritten by any other
+/// program running as the same user (`subc_os::protect_current_thread`; a
+/// no-op elsewhere).
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .on_thread_start(protect_runtime_thread)
+        .enable_all()
+        .build()
+}
+
+/// Protect a runtime thread as it starts. A thread that can't be protected
+/// means a broken environment, and Occipital won't serve from one
+/// unprotected, so the process exits and supervision restarts it.
+fn protect_runtime_thread() {
+    if let Err(error) = subc_os::protect_current_thread() {
+        exit_with(Fatal::new(
+            EXIT_SERVE_FAILURE,
+            "ck-occipital: cannot protect a runtime thread:",
+            error,
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -868,6 +899,20 @@ mod tests {
     use serde_json::json;
     use subc_client_rs::test_support::ModuleHarness;
     use subc_protocol::{FrameType, Principal};
+
+    /// The module's runtime starts, and its worker and blocking-pool threads
+    /// run work after protecting themselves. On Windows this is where a
+    /// failing protection would end the test process.
+    #[test]
+    fn the_runtime_runs_work_on_protected_threads() {
+        let runtime = runtime().unwrap();
+        let answer = runtime.block_on(async {
+            let worker = tokio::spawn(async { 1 }).await.unwrap();
+            let blocking = tokio::task::spawn_blocking(|| 2).await.unwrap();
+            worker + blocking
+        });
+        assert_eq!(answer, 3);
+    }
 
     /// A route to the management surface from a phone, as Callosum binds it.
     fn app_route(channel: u16) -> RouteBindRequest {
