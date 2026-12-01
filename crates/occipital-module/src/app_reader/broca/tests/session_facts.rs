@@ -1271,14 +1271,32 @@ async fn a_malformed_wait_is_left_out_and_the_chat_still_reads() {
 /// own sample, read as `session.details`.
 #[tokio::test]
 async fn the_run_awaits_samples_are_what_the_handlers_answer() {
+    let (route, app) = run_awaits_chat();
+    let mut served = super::served_samples::Served::new("phone-reader-run-awaits-v2", app);
+    keep_contract_waits(&mut served, &route).await;
+    served.check();
+}
+
+/// The chat the run-awaits sample sets read: three stored messages, a model
+/// and a send grant, under a fixed log identity so the page version is stable.
+fn run_awaits_chat() -> (Arc<FakeRoute>, Arc<AppReader>) {
     let route = sample_route();
     set_head(&route, "model", model());
     set_head(&route, "sender", grant());
     *route.incarnation.lock().unwrap() = "6a6ce2eb-b065-4df0-806e-44bcf531e128".into();
     let app = sending(&route);
-    let mut served = super::served_samples::Served::new("phone-reader-run-awaits-v2", app.clone());
-    let details_request =
-        json!({"method": DETAILS, "params": {"session":"alfonso:s1", "harness":"broca"}});
+    (route, app)
+}
+
+/// The details read of `chat` for the run-awaits sample sets.
+fn run_awaits_details() -> Value {
+    json!({"method": DETAILS, "params": {"session":"alfonso:s1", "harness":"broca"}})
+}
+
+/// Serve and keep `phone-reader-run-awaits-v2`'s ten files, one details read
+/// per wait case of the runner contract's own samples, as requests 1 to 10.
+async fn keep_contract_waits(served: &mut super::served_samples::Served, route: &FakeRoute) {
+    let details_request = run_awaits_details();
     for (index, case) in run_awaits_samples()["cases"]
         .as_array()
         .unwrap()
@@ -1300,7 +1318,6 @@ async fn the_run_awaits_samples_are_what_the_handlers_answer() {
             reply,
         );
     }
-    served.check();
 }
 
 #[tokio::test]
@@ -1351,3 +1368,5 @@ async fn an_unrecorded_live_chat_can_read_its_display_baseline() {
         .unwrap();
     assert!(baseline.get("absent").is_none(), "{baseline}");
 }
+
+mod run_awaits_v3;

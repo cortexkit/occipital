@@ -1,0 +1,1 @@
+{"kind":"display","event":{"type":"run_status","run_id":"r1","state":"active","reason":"provider_retry","awaits":{"party":"runner","reason":"provider_retry","since_ms":1796123631998,"next_ms":1796123633498,"attempt":2,"message":{"text":"Synthetic short-wait response","from":"provider"}}},"seq":4}
