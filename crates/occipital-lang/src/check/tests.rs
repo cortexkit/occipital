@@ -242,6 +242,15 @@ fn the_rich_row_parts_check_their_rules() {
 
     assert!(codes("<Diff hunks={[]} />", &row).contains(&Code::Placement));
     clean_in("<Diff hunks={view.detail.hunks} />", &page);
+    clean_in(
+        "<Diff path={view.detail.path} hunks={view.detail.hunks} />",
+        &page,
+    );
+
+    let file = "<FileContent path={input.path} text={input.content} maxLines={3} />";
+    clean_in(file, &page);
+    assert!(codes(file, &row).contains(&Code::Placement));
+    assert!(codes("<FileContent path=\"a.md\" />", &page).contains(&Code::MissingProp));
 
     clean_in("<AppPage id={view.record.askId} />", &page);
     let beside = codes("<AppPage id=\"ask_1\" />\n\n<Divider />", &page);

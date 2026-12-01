@@ -102,7 +102,7 @@
         "kind": "text",
         "h": "T(label, body, W)",
         "hIn": ["metrics", "W"],
-        "note": "The label is body text in the page's prose, measured by the app. It is a link when the id starts with ask_, art_ or wi_, or is peer: and an agent_ id, or is shell: and a task id the agent's Shells view still lists, and the app can read the item on the computer that ran the call, and plain text otherwise, never a disabled control. An app with no Shells view draws a shell: id as plain text."
+        "note": "The label is body text in the page's prose, measured by the app. It is drawn only as a link: when the id starts with ask_, art_ or wi_, or is peer: and an agent_ id, or is shell: and a task id the agent's Shells view still lists, and the app can open the item on the computer that ran the call. Otherwise it isn't drawn at all: no label, no plain text and no disabled control, so a page never offers what the app can't open. An app with no Shells view draws no shell: link. A template doesn't put the only words that say what happened in an OpenItem."
       },
       "states": {"text": "{label}"},
       "work": {"visits": "1"}
@@ -159,13 +159,14 @@
       "flow": "block",
       "kids": {"kind": "none"},
       "props": {
-        "hunks": {"t": "list<record>", "req": true, "items": [1, 200], "record": "{title?: string, oldStart?: number, newStart?: number, lines: list<{kind: context|add|delete|plain, text: string, marks?: list<{start: number, end: number}>}>}", "d": "marks are highlighted ranges in Unicode scalar values"}
+        "hunks": {"t": "list<record>", "req": true, "items": [1, 200], "record": "{title?: string, oldStart?: number, newStart?: number, lines: list<{kind: context|add|delete|plain, text: string, marks?: list<{start: number, end: number}>}>}", "d": "marks are highlighted ranges in Unicode scalar values"},
+        "path": {"t": "string", "d": "the changed file's path; with it the Diff draws a head naming the file. A template passes it only on a page that holds changes to two or more files: on a page about one file the app's own head already names it"}
       },
       "geo": {
         "kind": "text",
-        "h": "sum over drawn hunks of (2*k.codePad + has(title)*(L(caption1) + k.gap.xs) + count(lines)*L(mono)) + (drawn - 1) * k.gap.m",
-        "hIn": ["metrics", "tree:hunks"],
-        "note": "Lines never wrap; a long line scrolls sideways inside its hunk. With oldStart and newStart a line shows its numbers: context counts both, delete the old, add the new. At most 2,000 lines show in all; past that the last hunk ends with a line saying how many more. A line whose kind isn't known draws as plain, and an entry that isn't a line is skipped. The drawn hunks are the hunk records up to the cap: an entry that isn't a hunk, or a hunk past the cap, takes no gap."
+        "h": "has(path)*(L(subheadline) + k.gap.s) + sum over drawn hunks of (2*k.codePad + has(title)*(L(caption1) + k.gap.xs) + count(lines)*L(mono)) + (drawn - 1) * k.gap.m",
+        "hIn": ["metrics", "tree:hunks", "props:path"],
+        "note": "With path, a head of one subheadline line sits above the hunks: the file's icon, its name, its folder, and the counts of added and deleted lines among the drawn lines, cut at the end to the width. Each app may offer the file's own actions from it. Lines never wrap; a long line scrolls sideways inside its hunk. With oldStart and newStart a line shows its numbers: context counts both, delete the old, add the new. At most 2,000 lines show in all; past that the last hunk ends with a line saying how many more. A line whose kind isn't known draws as plain, and an entry that isn't a line is skipped. The drawn hunks are the hunk records up to the cap: an entry that isn't a hunk, or a hunk past the cap, takes no gap."
       },
       "states": {"text": "each line with its marker: two spaces, + or -"},
       "work": {"visits": "1 + ceil(lines / 64)"}
@@ -187,6 +188,25 @@
       },
       "states": {"text": "{id}"},
       "work": {"visits": "1"}
+    },
+    "FileContent": {
+      "sum": "A file's whole text on a tool page, drawn the way the file reads: Markdown formatted, code coloured by its language, anything else plain.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "path": {"t": "string", "req": true, "d": "the file's path; the app picks the drawing from the file's kind, and may offer the file's own actions from it"},
+        "text": {"t": "string", "req": true, "d": "the file's text, as the call wrote or read it"},
+        "maxLines": {"t": "number", "int": true, "range": [1, 2000], "d": "the most source lines shown; absent shows them all, up to 2,000"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it with the text system it draws with, as Styled is: formatted Markdown has no line-based height. A Markdown file shows formatted first, with a switch to its source; a code file is coloured by the language its name says; any other file is plain monospace text. At most maxLines source lines show, and never more than 2,000; past that a line says how many more."
+      },
+      "states": {"text": "{text}"},
+      "work": {"visits": "1 + ceil(scalars(text) / 256)"}
     }
   },
   "textStyles": {
@@ -195,6 +215,6 @@
   },
   "profilesAllow": {
     "tool_row": ["Slot", "Elapsed", "Agent", "Model", "ToolHeader", "ToolText"],
-    "tool_page": ["Slot", "Elapsed", "Agent", "Model", "OpenItem", "ToolHeader", "ToolText", "Diff", "AppPage"]
+    "tool_page": ["Slot", "Elapsed", "Agent", "Model", "OpenItem", "ToolHeader", "ToolText", "Diff", "AppPage", "FileContent"]
   }
 }

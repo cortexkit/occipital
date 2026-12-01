@@ -1,0 +1,10 @@
+{
+  "entry": "occ_measure_tree",
+  "request": {
+    "layout_json": "{\"width\":\"320\",\"content_size_category\":\"normal\",\"network\":\"yes\",\"placement\":\"page\"}",
+    "metrics": "fixed",
+    "tree_json": "{\"k\":[{\"c\":\"Diff\",\"k\":[],\"p\":{\"hunks\":[{\"record\":{\"lines\":[{\"record\":{\"kind\":\"delete\",\"text\":\"send(sent);\"}},{\"record\":{\"kind\":\"add\",\"text\":\"send(sent).await;\"}}],\"newStart\":{\"number\":\"12\"},\"oldStart\":{\"number\":\"12\"}}}],\"path\":\"src/send.rs\"}},{\"c\":\"Diff\",\"k\":[],\"p\":{\"hunks\":[{\"record\":{\"lines\":[{\"record\":{\"kind\":\"context\",\"text\":\"Sending waits for the runner.\"}},{\"record\":{\"kind\":\"add\",\"text\":\"A held message is sent again once it is back.\"}}],\"newStart\":{\"number\":\"3\"},\"oldStart\":{\"number\":\"3\"}}}],\"path\":\"docs/sending.md\"}}],\"m\":\"root\"}"
+  },
+  "status": 0,
+  "response": "{\"height\":{\"known\":\"176\"},\"key\":{\"instance_epoch\":0,\"revision\":0,\"state_hash\":\"\",\"width\":\"320\",\"content_size_category\":\"normal\",\"catalog_digest\":\"a6ea6f5d65a8e71f9794c1a19da76730fe3c83eb22387d3d2aeaa0d9fc440963\",\"layout_version\":\"1\",\"network\":\"yes\",\"placement\":\"page\"},\"known_work_visits\":4,\"reservation\":\"deferred\",\"boxes\":[{\"path\":\"/0\",\"height\":\"84\",\"width\":\"320\",\"state\":\"ready\"},{\"path\":\"/1\",\"height\":\"84\",\"width\":\"320\",\"state\":\"ready\"}],\"row_frame\":null}"
+}

@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-lang"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "allocation-counter",
  "cortexkit-rich-ui-syntax",
@@ -299,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-registry"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "cortexkit-occipital-lang",
  "cortexkit-role-tool-display",

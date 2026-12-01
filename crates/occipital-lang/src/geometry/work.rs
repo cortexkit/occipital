@@ -148,7 +148,7 @@ pub(crate) fn known_work(tree: &Tree, placement: Placement) -> Result<u64, Measu
                         let (points, series) = chart_size(props);
                         16 + points as u64 + series as u64
                     }
-                    "TextContent" | "ToolText" => {
+                    "TextContent" | "ToolText" | "FileContent" => {
                         1 + (text(props, "text").unwrap_or("").chars().count() as u64).div_ceil(256)
                     }
                     "Diff" => {

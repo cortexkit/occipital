@@ -127,14 +127,24 @@ each time they open, so they have no such rule.
     work item (`wi_`), the thread with another agent (`peer:` and its `agent_`
     id) or a shell the agent ran (`shell:` and the task id, while the agent's
     Shells view still lists it) that opens the app's own card or screen for
-    it. Where the app can't open the item, the label shows as plain text.
-  - `Diff {hunks}`: changes to a file. Each hunk is
+    it. Where the app can't open the item, it isn't drawn at all, so don't put
+    the only words that say what happened in an `OpenItem`.
+  - `Diff {hunks, path?}`: changes to a file. Each hunk is
     `{title?, oldStart?, newStart?, lines}`, and each line
     `{kind, text, marks?}` with `kind` one of `context`, `add`, `delete` and
     `plain`, and `marks` the highlighted ranges as `{start, end}` in Unicode
     scalar values. With both starts, each line shows its line numbers. Lines
     never wrap and scroll sideways, and at most 2,000 lines show. A gap
-    separates the hunks drawn; an entry that isn't a hunk takes none.
+    separates the hunks drawn; an entry that isn't a hunk takes none. With
+    `path`, a head above the hunks names the file, with its folder and its
+    added and deleted line counts. Pass it only on a page that holds changes
+    to two or more files: on a page about one file, the app's own head
+    already names it.
+  - `FileContent {path, text, maxLines?}`: a file's whole text, drawn the way
+    the file reads. The app picks the drawing from the file's kind: a
+    Markdown file formatted, with a switch to its source; a code file
+    coloured by its language; anything else plain. `maxLines` caps the source
+    lines shown (at most 2,000, the default). The app measures it.
   - `AppPage {id}`: the page is the app's own screen for the id, which
     `OpenItem` takes too. It must be the page's only node. When the app can't
     open the id, it draws the default page with the call's input and output.

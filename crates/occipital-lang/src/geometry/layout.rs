@@ -163,6 +163,12 @@ impl<M: Metrics> Engine<'_, M> {
                 let drawn = diff_hunks(list(p, "hunks"));
                 let pad = k("codePad")?.checked_mul(d(2))?;
                 let mut h = k("gap.m")?.checked_mul(d(drawn.len().saturating_sub(1) as i128))?;
+                // With a path, one head line names the file above its hunks.
+                if has(p, "path") {
+                    h = h
+                        .checked_add(self.l(Subheadline)?)?
+                        .checked_add(k("gap.s")?)?;
+                }
                 for (hunk, lines) in drawn {
                     h = h.checked_add(pad)?;
                     if hunk_title(hunk).is_some() {
@@ -174,8 +180,9 @@ impl<M: Metrics> Engine<'_, M> {
                 }
                 h
             }
-            // The app's own screen replaces the page.
-            "AppPage" => return Err(LayoutError::Prose),
+            // The app's own screen replaces the page; a file's text is drawn
+            // by its kind, formatted Markdown included, so the app measures it.
+            "AppPage" | "FileContent" => return Err(LayoutError::Prose),
             // Drawn by the app at one body line: the clock, the creature and
             // name, and the model's name are each cut to their fixed width.
             "Elapsed" | "Agent" | "Model" => self.l(Body)?,

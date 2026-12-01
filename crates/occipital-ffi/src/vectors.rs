@@ -152,6 +152,14 @@ hunks hold only the members the catalog documents (`title`, `oldStart` and
 one without either. It evaluates with no diagnostic. `measure-tree-edit-page-diff`
 measures that tree as a 320-wide page.
 
+The `template-patch-page-two-files` case is a patch page of two files whose
+`Diff`s each carry `path`, so each draws a head naming its file;
+`measure-tree-patch-page-two-files` measures it, the heads included. The
+`template-write-page-*` cases are write pages whose `FileContent` holds a
+Markdown file (`markdown`), a code file (`code`), a plain text file (`plain`),
+and a code file cut to three lines by `maxLines` (`max-lines`). The app draws
+each by the file's kind and measures it itself.
+
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
 The `text-references` case is `occ_text_references` on a reply naming an
@@ -910,10 +918,23 @@ const DIFF_PAGE: &str = "<Diff hunks={view.detail.hunks} />\n";
 const PAGE_LAYOUT: &str =
     r#"{"width":"320","content_size_category":"normal","network":"yes","placement":"page"}"#;
 
-/// An edit page's `Diff` with hunks holding only the members the catalog
-/// documents, `{title?, oldStart?, newStart?, lines}`: a titled hunk with
-/// line numbers, and one without either. It evaluates with no diagnostic,
-/// and its tree is then measured as a page.
+/// A patch page of two files: each `Diff` names its file, so each draws a head.
+const PATCH_PAGE: &str = "<Diff path={view.detail.first.path} hunks={view.detail.first.hunks} />\n<Diff path={view.detail.second.path} hunks={view.detail.second.hunks} />\n";
+
+/// A write page: the file's text, drawn by the file's kind.
+const WRITE_PAGE: &str = "<FileContent path={input.path} text={input.content} />\n";
+
+/// A write page that shows at most three of the file's lines.
+const WRITE_PAGE_CAPPED: &str =
+    "<FileContent path={input.path} text={input.content} maxLines={3} />\n";
+
+/// Tool pages, each evaluated with no diagnostic: an edit page's `Diff` with
+/// hunks holding only the members the catalog documents, `{title?, oldStart?,
+/// newStart?, lines}` (a titled hunk with line numbers, and one without
+/// either); a two-file patch page whose `Diff`s carry `path`; and write pages
+/// whose `FileContent` holds a Markdown, a code and a plain file, and one
+/// capped by `maxLines`. The two `Diff` pages are then measured as pages; a
+/// `FileContent` is measured by the app.
 fn tool_pages(files: &mut Vec<(String, Vector)>) {
     let line = |kind: &str, text: &str| json!({"kind": kind, "text": text});
     let hunks = json!([
@@ -924,12 +945,83 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
         ]},
         {"lines": [line("plain", "No line numbers in this hunk.")]}
     ]);
+    let edit = tool_page(
+        files,
+        "template-edit-page-diff",
+        DIFF_PAGE,
+        json!({"path": "src/send.rs"}),
+        json!({"hunks": hunks}),
+    );
+    measure_page(files, "measure-tree-edit-page-diff", &edit);
+
+    let patch = json!({
+        "first": {"path": "src/send.rs", "hunks": [{"oldStart": 12, "newStart": 12, "lines": [
+            line("delete", "send(sent);"),
+            line("add", "send(sent).await;")
+        ]}]},
+        "second": {"path": "docs/sending.md", "hunks": [{"oldStart": 3, "newStart": 3, "lines": [
+            line("context", "Sending waits for the runner."),
+            line("add", "A held message is sent again once it is back.")
+        ]}]}
+    });
+    let patch = tool_page(
+        files,
+        "template-patch-page-two-files",
+        PATCH_PAGE,
+        json!({}),
+        patch,
+    );
+    measure_page(files, "measure-tree-patch-page-two-files", &patch);
+
+    for (case, path, content) in [
+        (
+            "markdown",
+            "docs/sending.md",
+            "# Sending\n\nA held message is **sent again** once the runner is back.\n",
+        ),
+        (
+            "code",
+            "src/send.rs",
+            "fn send(sent: Message) {\n    queue.push(sent);\n}\n",
+        ),
+        (
+            "plain",
+            "notes/todo.txt",
+            "Check the held messages.\nThen restart.\n",
+        ),
+    ] {
+        tool_page(
+            files,
+            &format!("template-write-page-{case}"),
+            WRITE_PAGE,
+            json!({"path": path, "content": content}),
+            json!({}),
+        );
+    }
+    tool_page(
+        files,
+        "template-write-page-max-lines",
+        WRITE_PAGE_CAPPED,
+        json!({"path": "src/send.rs", "content": "fn send(sent: Message) {\n    queue.push(sent);\n    log(sent);\n    notify(sent);\n}\n"}),
+        json!({}),
+    );
+}
+
+/// Evaluate the page `source` over `input` and the view's `detail`, keep it as
+/// the vector `name`, and return its tree.
+fn tool_page(
+    files: &mut Vec<(String, Vector)>,
+    name: &str,
+    source: &str,
+    input: serde_json::Value,
+    detail: serde_json::Value,
+) -> String {
     let mut ctx = context(
         "tool_page",
         json!({}),
         json!({
-            "input": {"value": {"path": "src/send.rs"}, "schema": {}},
-            "view": {"value": {"record": null, "detail": {"hunks": hunks}}, "schema": {}},
+            "input": {"value": input, "schema": {}},
+            "view": {"value": {"record": null, "detail": detail}, "schema": {}},
             "truncated": false,
             "truncated_fields": [],
         }),
@@ -937,21 +1029,25 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
     ctx["catalog"] = json!("1.1");
     let ctx = json!({ "context": ctx }).to_string();
     let ctx_c = c(&ctx);
-    // SAFETY: `DIFF_PAGE` is valid for its length and `ctx_c` a live C string.
+    // SAFETY: `source` is valid for its length and `ctx_c` a live C string.
     let result = call(|out| unsafe {
-        occ_template_evaluate(DIFF_PAGE.as_ptr(), DIFF_PAGE.len(), ctx_c.as_ptr(), out)
+        occ_template_evaluate(source.as_ptr(), source.len(), ctx_c.as_ptr(), out)
     });
     let evaluated = Vector::call(
         "occ_template_evaluate",
-        json!({ "src": base64::encode(DIFF_PAGE.as_bytes()), "ctx_json": ctx }),
+        json!({ "src": base64::encode(source.as_bytes()), "ctx_json": ctx }),
         result,
     );
     let reply = json(evaluated.ok());
-    assert_eq!(reply["diagnostics"], json!([]), "{reply}");
+    assert_eq!(reply["diagnostics"], json!([]), "{name}: {reply}");
     let tree_json = reply["tree"].to_string();
-    files.push(("template-edit-page-diff".into(), evaluated));
+    files.push((name.into(), evaluated));
+    tree_json
+}
 
-    let (tree_c, layout) = (c(&tree_json), c(PAGE_LAYOUT));
+/// Measure an evaluated page tree as a 320-wide page, keeping it as `name`.
+fn measure_page(files: &mut Vec<(String, Vector)>, name: &str, tree_json: &str) {
+    let (tree_c, layout) = (c(tree_json), c(PAGE_LAYOUT));
     let mut script = Script::default();
     let metrics = table(&mut script);
     // SAFETY: every pointer is a live C string or table.
@@ -967,7 +1063,7 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
         "{}",
         measured.ok()
     );
-    files.push(("measure-tree-edit-page-diff".into(), measured));
+    files.push((name.into(), measured));
 }
 
 fn tool_row(

@@ -76,6 +76,14 @@ hunks hold only the members the catalog documents (`title`, `oldStart` and
 one without either. It evaluates with no diagnostic. `measure-tree-edit-page-diff`
 measures that tree as a 320-wide page.
 
+The `template-patch-page-two-files` case is a patch page of two files whose
+`Diff`s each carry `path`, so each draws a head naming its file;
+`measure-tree-patch-page-two-files` measures it, the heads included. The
+`template-write-page-*` cases are write pages whose `FileContent` holds a
+Markdown file (`markdown`), a code file (`code`), a plain text file (`plain`),
+and a code file cut to three lines by `maxLines` (`max-lines`). The app draws
+each by the file's kind and measures it itself.
+
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
 The `text-references` case is `occ_text_references` on a reply naming an

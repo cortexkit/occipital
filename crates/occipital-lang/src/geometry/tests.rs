@@ -1714,9 +1714,44 @@ fn a_diff_is_its_hunks_lines_and_stops_at_its_cap() {
     );
 }
 
+/// A diff that names its file draws one subheadline head above its hunks; one
+/// without a path draws none.
+#[test]
+fn a_diff_with_a_path_adds_its_head() {
+    let diff = |path: Option<&str>| {
+        let mut props = vec![("hunks", values(vec![hunk(None, vec![diff_line("add")])]))];
+        if let Some(path) = path {
+            props.push(("path", s(path)));
+        }
+        node("Diff", props, vec![])
+    };
+    // 20 + 20 for the hunk.
+    assert_eq!(
+        run(diff(None), Placement::Page).height,
+        Height::Known(d(40))
+    );
+    // The head's 18 and 4 more.
+    assert_eq!(
+        run(diff(Some("src/send.rs")), Placement::Page).height,
+        Height::Known(d(62))
+    );
+}
+
 /// An app page is the app's own screen, so the library leaves it to the app.
 #[test]
 fn an_app_page_is_left_to_the_app() {
     let page = node("AppPage", vec![("id", s("ask_0123456789abcdef"))], vec![]);
     assert_eq!(run(page, Placement::Page).height, Height::ProseDeferred);
+}
+
+/// A file's text is drawn by its kind, formatted Markdown included, so the
+/// library leaves its height to the app.
+#[test]
+fn file_content_is_left_to_the_app() {
+    let file = node(
+        "FileContent",
+        vec![("path", s("docs/sending.md")), ("text", s("# Sending\n"))],
+        vec![],
+    );
+    assert_eq!(run(file, Placement::Page).height, Height::ProseDeferred);
 }

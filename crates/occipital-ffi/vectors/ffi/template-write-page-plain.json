@@ -1,0 +1,9 @@
+{
+  "entry": "occ_template_evaluate",
+  "request": {
+    "ctx_json": "{\"context\":{\"catalog\":\"1.1\",\"execution_dialect\":\"1.0\",\"handles\":[],\"profile\":\"tool_page\",\"references\":{},\"registry\":{},\"show_ui\":{\"data_columns\":{},\"data_format\":null,\"summary\":\"\",\"title\":\"\"},\"tool\":{\"input\":{\"schema\":{},\"value\":{\"content\":\"Check the held messages.\\nThen restart.\\n\",\"path\":\"notes/todo.txt\"}},\"truncated\":false,\"truncated_fields\":[],\"view\":{\"schema\":{},\"value\":{\"detail\":{},\"record\":null}}}}}",
+    "src": "PEZpbGVDb250ZW50IHBhdGg9e2lucHV0LnBhdGh9IHRleHQ9e2lucHV0LmNvbnRlbnR9IC8+Cg=="
+  },
+  "status": 0,
+  "response": "{\"tree\":{\"m\":\"root\",\"k\":[{\"c\":\"FileContent\",\"p\":{\"path\":\"notes/todo.txt\",\"text\":\"Check the held messages.\\nThen restart.\\n\"},\"k\":[]}]},\"diagnostics\":[],\"outcome\":\"ok\"}"
+}

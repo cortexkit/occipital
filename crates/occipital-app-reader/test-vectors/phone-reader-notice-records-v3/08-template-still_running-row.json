@@ -1,0 +1,1 @@
+{"result":{"template":{"catalog":{"digest":"sha256:be97546e213cd7984b2d94765a2dbafcf33438dfa01e49d33c882f06db467654","version":"1.1"},"executionDialect":"1.0","profile":"tool_row","reads":[],"schema":"occipital.template/1","source":"<ToolHeader icon=\"terminal\" title={input.title} />\n"}}}
