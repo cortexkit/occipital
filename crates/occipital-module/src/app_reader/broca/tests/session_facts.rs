@@ -1369,4 +1369,5 @@ async fn an_unrecorded_live_chat_can_read_its_display_baseline() {
     assert!(baseline.get("absent").is_none(), "{baseline}");
 }
 
+mod host_retry_waits_1201;
 mod run_awaits_v3;
