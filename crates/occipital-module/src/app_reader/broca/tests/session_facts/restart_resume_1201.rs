@@ -77,6 +77,38 @@ async fn a_run_paused_for_a_restart_and_one_cut_three_times_read_as_the_runner_s
     assert!(last["error"].get("providerCode").is_none(), "{details}");
 }
 
+/// The sample set `phone-reader-restart-resume-v1`: the chat's details and a
+/// transcript watch's notice for a run paused for a restart, then for one a
+/// third cut ended. Its README says what each file shows.
+#[tokio::test]
+async fn the_restart_resume_samples_are_what_the_handlers_answer() {
+    let (route, app) = run_awaits_chat();
+    let mut served =
+        super::super::served_samples::Served::new("phone-reader-restart-resume-v1", app.clone());
+    let details = run_awaits_details();
+    for (index, (name, file)) in [
+        ("paused", "01-paused.run_status.json"),
+        ("restart-loop", "06-restart-loop.run_status.json"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        *route.run_state.lock().unwrap() = head_run(file);
+        let n = 1 + 2 * index;
+        let corr = 10 + 2 * index as u64;
+        let reply = served.read(corr, &details).await;
+        served.keep(&format!("{n:02}-details-{name}"), &details, reply);
+        let newest = page(&app, params()).await;
+        let watch = json!({"method": crate::app_reader::TRANSCRIPT_WATCH,
+            "params": claim(&newest, "m20", "m21")});
+        served.send(corr + 1, &watch).await;
+        let (_, notice) = served.next(corr + 1, Duration::from_secs(5)).await.unwrap();
+        served.keep(&format!("{:02}-watch-{name}", n + 1), &watch, notice);
+        served.cancel(corr + 1);
+    }
+    served.check();
+}
+
 /// Both processes' frames keep the feed. The cut process's two
 /// `display_reset`s clear the live reply (one when the watch attaches, one
 /// when Broca stops the run to shut down);

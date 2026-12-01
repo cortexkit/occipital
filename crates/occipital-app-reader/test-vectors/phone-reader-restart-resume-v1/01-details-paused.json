@@ -1,0 +1,1 @@
+{"result":{"incarnation":"6a6ce2eb-b065-4df0-806e-44bcf531e128","lastRun":{"awaits":{"party":"runner","reason":"restart","sinceMs":1796146292872},"reason":"restart","runId":"r1","state":"paused"},"model":{"model":"claude-opus-4-1","provider":"anthropic","variant":"thinking"},"sender":{"interrupt":true,"modes":["tool_result","turn_system","steer","idle_start"]}}}
