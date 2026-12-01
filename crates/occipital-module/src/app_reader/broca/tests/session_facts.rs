@@ -1371,4 +1371,5 @@ async fn an_unrecorded_live_chat_can_read_its_display_baseline() {
 
 mod host_retry_waits_1201;
 mod restart_resume_1201;
+mod resume_reply_thalamus;
 mod run_awaits_v3;
