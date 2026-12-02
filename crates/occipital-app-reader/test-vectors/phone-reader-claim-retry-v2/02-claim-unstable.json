@@ -1,0 +1,1 @@
+{"result":{"diagnostics":{"deltaRead":"native","identity":"durable","invalidation":"none"},"error":{"code":"observation_unstable","message":"session changed during both observation attempts; retry the claim","terminal":false}}}

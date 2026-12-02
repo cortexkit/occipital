@@ -1,4 +1,4 @@
-//! The claim-error samples the apps pin, `phone-reader-claim-retry-v1`. Its
+//! The claim-error samples the apps pin, `phone-reader-claim-retry-v2`. Its
 //! README says what each file shows. A claim read answers either a verdict
 //! (`claim`) or an error in its result, `{error: {code, message, terminal},
 //! diagnostics?}`; these are both error arms, served from a test Broca session
@@ -12,11 +12,11 @@ use super::*;
 async fn the_claim_error_samples_are_what_the_reader_serves() {
     let route = FakeRoute::new();
     let (_, app) = serving(route.clone());
-    let mut served = Served::new("phone-reader-claim-retry-v1", app);
+    let mut served = Served::new("phone-reader-claim-retry-v2", app);
 
     // The newest page the app holds, and the copy it was served.
     let page_request = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-        "params": {"session": "alfonso:s1", "harness": "broca", "limit": 50,
+        "params": {"session": "alfonso:s1", "harness": "broca", "limit": 100,
             "acceptHeldCopy": true}});
     let page = served.read(1, &page_request).await;
     let held = decoded(&page)["result"].clone();
@@ -24,11 +24,13 @@ async fn the_claim_error_samples_are_what_the_reader_serves() {
     assert!(!rows.is_empty(), "{held}");
     served.keep("01-newest-page", &page_request, page);
 
+    // A page lists its rows oldest first: the claim's floor is the oldest
+    // held message, and it asks for what came after the newest.
     let mut claim_request = page_request.clone();
     claim_request["params"]["claim"] = json!({
         "heldVersion": held["version"],
-        "heldFloorMessageId": rows.last().unwrap()["messageId"],
-        "sinceMessageId": rows[0]["messageId"],
+        "heldFloorMessageId": rows[0]["messageId"],
+        "sinceMessageId": rows.last().unwrap()["messageId"],
         "heldCopy": held["heldCopy"],
     });
 
