@@ -520,6 +520,7 @@ async fn a_moving_or_moved_chat_holds_its_sends() {
         }],
         holder: None,
         holder_box: None,
+        archive: None,
         pending: false,
         at_ms: 1,
     };

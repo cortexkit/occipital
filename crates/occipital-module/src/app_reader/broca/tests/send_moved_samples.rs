@@ -143,6 +143,7 @@ async fn the_send_moved_samples_are_what_the_reader_serves() {
         }],
         holder: None,
         holder_box: None,
+        archive: None,
         pending: false,
         at_ms: NOW - 1_000,
     };

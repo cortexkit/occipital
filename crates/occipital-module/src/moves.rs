@@ -20,6 +20,12 @@
 //!   writes after the cut is kept for a move back.
 //! - **abort**: lifts the source's hold, or drops the receiver's stream.
 //!
+//! Archiving an agent is a move whose release names an archive file instead
+//! of a computer: sends are then refused as archived. Bringing it back is a
+//! move back from that file: `import` reads the stream the archiving cut
+//! wrote (its `sourceCutId`), and `activate` adds the rows this computer
+//! doesn't hold and lifts the archived hold.
+//!
 //! The rows are display data only, so Occipital is never busy, and an agent
 //! with no rows here carries no stream. Each step is recorded per cut
 //! (`state`), so a repeated op gets its first answer.
@@ -71,7 +77,8 @@ pub const SESSION_MOVING: &str = "session_moving";
 /// reaches the chat there.
 pub const SESSION_HELD_ELSEWHERE: &str = "session_held_elsewhere";
 
-/// Where a runner's `session_held_elsewhere` refusal says a chat went.
+/// Where a chat's agent went, as a runner's `session_held_elsewhere` refusal
+/// or a move this computer released says.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RunnerHeld {
     /// The agent moved to another computer: the new computer's box id, or
@@ -131,19 +138,35 @@ fn is_hex_id(id: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// The refusal for a send a move holds.
+/// The refusal for a send a move holds. A released chat is refused the way a
+/// runner refuses one it let go, so the app reads both alike.
 pub(crate) fn refusal(hold: &Hold) -> SendRefusal {
-    match hold {
-        Hold::Moving => SendRefusal::new(
-            SESSION_MOVING,
-            "this chat's agent is moving to another computer; send again once the move ends",
-        ),
-        Hold::Elsewhere { holder } => SendRefusal {
-            code: SESSION_HELD_ELSEWHERE,
-            message: "this chat's agent lives on another computer now".into(),
-            detail: (!holder.is_empty()).then(|| json!({ "holder": holder })),
-        },
+    let held =
+        match hold {
+            Hold::Moving => return SendRefusal::new(
+                SESSION_MOVING,
+                "this chat's agent is moving to another computer; send again once the move ends",
+            ),
+            Hold::Elsewhere { holder } => RunnerHeld::Moved(holder.clone()),
+            Hold::Archived { archive } => RunnerHeld::Archived(archive.clone()),
+        };
+    SendRefusal {
+        detail: held.detail(),
+        ..SendRefusal::new(SESSION_HELD_ELSEWHERE, held.message())
     }
+}
+
+/// Where a `release` sends the agent's data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Destination<'a> {
+    /// Another computer: `holder` is its pseudonym, kept only to tell repeats
+    /// apart, and `holder_box` its box id when the driver names it.
+    Computer {
+        holder: &'a str,
+        holder_box: Option<&'a str>,
+    },
+    /// An archive file, by its archive id.
+    Archive(&'a str),
 }
 
 /// The files a move reads and writes.
@@ -270,25 +293,33 @@ impl Moves {
     }
 
     async fn op(&self, method: &str, params: Value) -> Result<Value, Refusal> {
+        use contract::request::Request;
         use cortexkit_role_agent_data as contract;
-        let decode = |error: serde_json::Error| refuse("invalid_request", error.to_string());
-        match method {
-            "agent_data.describe" => {
-                let _: contract::describe::DescribeRequest =
-                    serde_json::from_value(params).map_err(decode)?;
+        // The contract's decoder also refuses `sourceCutId` on every op but
+        // import, activate and abort.
+        let request = Request::decode(method, &params)
+            .map_err(|error| refuse("invalid_request", error.message))?;
+        match request {
+            Request::Describe(_) => {
                 // Optional: chat display data never blocks a move. A computer
                 // that doesn't run Occipital takes the agent without it, and
-                // the rows stay on this one for a move back.
+                // the rows stay on this one for a move back. `archive`: a
+                // release may save the agent to an archive file. `formats`:
+                // this build writes and reads the one stream format, so a
+                // later format shows which computers can't take it back.
                 Ok(json!(contract::describe::DescribeReply::new(
                     vec![REF_KIND.into()],
                     vec![contract::describe::Store::new(FORMAT, "agent")],
                     false,
                 )
-                .with_optional(true)))
+                .with_optional(true)
+                .with_archive(true)
+                .with_formats(contract::describe::Formats::new(
+                    [(REF_KIND.to_owned(), FORMAT.to_owned())].into(),
+                    vec![FORMAT.into()],
+                ))))
             }
-            "agent_data.busy" => {
-                let request: contract::busy::BusyRequest =
-                    serde_json::from_value(params).map_err(decode)?;
+            Request::Busy(request) => {
                 for r in request.refs.as_slice() {
                     agent_of(r)?;
                 }
@@ -300,23 +331,32 @@ impl Moves {
                     .collect();
                 Ok(json!({ "refs": idle }))
             }
-            "agent_data.release" => {
-                let request: contract::release::ReleaseRequest =
-                    serde_json::from_value(params).map_err(decode)?;
+            Request::Release(request) => {
                 let agent = one_agent(request.refs.as_slice())?;
+                let destination = match &request.target {
+                    contract::release::ReleaseTarget::Holder { holder, holder_box } => {
+                        Destination::Computer {
+                            holder,
+                            holder_box: holder_box.as_deref(),
+                        }
+                    }
+                    contract::release::ReleaseTarget::Archive { archive } => {
+                        Destination::Archive(archive.as_str())
+                    }
+                    _ => return Err(refuse("invalid_request", "unknown release target")),
+                };
                 let _cut = self.cut_locks.lock(request.cut_id.as_str()).await;
                 let _agent = self.agent_locks.lock(agent).await;
-                self.release(
-                    request.cut_id.as_str(),
-                    agent,
-                    &request.holder,
-                    request.holder_box.as_deref(),
-                )
-                .await
+                self.release(request.cut_id.as_str(), agent, destination)
+                    .await
             }
-            _ => {
-                let request: contract::request::CutRequest =
-                    serde_json::from_value(params).map_err(decode)?;
+            Request::Status(request)
+            | Request::Prepare(request)
+            | Request::Export(request)
+            | Request::Diverged(request)
+            | Request::Import(request)
+            | Request::Activate(request)
+            | Request::Abort(request) => {
                 let cut_id = request.cut_id.as_str();
                 let refs = request.refs.as_slice();
                 // Status reads one atomically replaced file. Mutations take
@@ -351,7 +391,10 @@ impl Moves {
                     }
                     "agent_data.prepare" => self.prepare(cut_id, one_agent(refs)?).await,
                     "agent_data.export" => self.export(cut_id, one_agent(refs)?).await,
-                    "agent_data.import" => self.import(cut_id, one_agent(refs)?).await,
+                    "agent_data.import" => {
+                        let source = request.source_cut_id.as_ref().map(|cut| cut.as_str());
+                        self.import(cut_id, source, one_agent(refs)?).await
+                    }
                     "agent_data.activate" => self.activate(cut_id, one_agent(refs)?).await,
                     "agent_data.abort" => self.abort(cut_id, refs).await,
                     _ => Err(refuse("invalid_request", "unknown agent-data operation")),
@@ -408,6 +451,7 @@ impl Moves {
                     sessions,
                     holder: None,
                     holder_box: None,
+                    archive: None,
                     pending: true,
                     at_ms: (self.clock)(),
                 };
@@ -478,17 +522,20 @@ impl Moves {
         Ok(json!({ "items": items }))
     }
 
-    /// The source lets the sessions go to the new computer. `holder_box`, the
-    /// new computer's box id when the driver names it, is what a refused send
-    /// names; `holder` is a pseudonym, kept only to tell repeats apart. A
-    /// repeat naming either differently is another request.
+    /// The source lets the sessions go, to another computer or to an archive
+    /// file. A refused send then names the new computer's box id (never the
+    /// `holder` pseudonym) or the archive. A repeat naming another destination
+    /// is another request.
     async fn release(
         &self,
         cut_id: &str,
         agent: &str,
-        holder: &str,
-        holder_box: Option<&str>,
+        destination: Destination<'_>,
     ) -> Result<Value, Refusal> {
+        let (holder, holder_box, archive) = match destination {
+            Destination::Computer { holder, holder_box } => (Some(holder), holder_box, None),
+            Destination::Archive(archive) => (None, None, Some(archive)),
+        };
         let mut cut = self
             .existing(cut_id, agent)?
             .ok_or_else(|| refuse("cut_unknown", "prepare this cut first"))?;
@@ -505,19 +552,21 @@ impl Moves {
                     .map_err(unavailable)??;
                 }
                 cut.step = Step::Released;
-                cut.holder = Some(holder.into());
+                cut.holder = holder.map(str::to_owned);
                 cut.holder_box = holder_box.map(str::to_owned);
+                cut.archive = archive.map(str::to_owned);
                 cut.at_ms = (self.clock)();
                 self.save(cut_id, &cut)?;
                 let _ = std::fs::remove_file(self.cuts.stream_path(cut_id));
             }
             (Some(Side::Source), Step::Released)
-                if cut.holder.as_deref() == Some(holder)
-                    && cut.holder_box.as_deref() == holder_box => {}
+                if cut.holder.as_deref() == holder
+                    && cut.holder_box.as_deref() == holder_box
+                    && cut.archive.as_deref() == archive => {}
             (Some(Side::Source), Step::Released) => {
                 return Err(refuse(
                     "id_reused",
-                    "this cut was released to another holder",
+                    "this cut was released to another destination",
                 ))
             }
             (_, step) => return Err(invalid_state(step)),
@@ -525,7 +574,17 @@ impl Moves {
         Ok(json!({ "enforced": true }))
     }
 
-    async fn import(&self, cut_id: &str, agent: &str) -> Result<Value, Refusal> {
+    /// The receiver reads the cut's stream into its folder, unapplied.
+    /// `source_cut` is set on a restore from an archive file: the stream is the
+    /// one that cut wrote, read under this restore's `cut_id`. Nothing here
+    /// touches the stores, so an abort before activation leaves every row this
+    /// computer already held as it was.
+    async fn import(
+        &self,
+        cut_id: &str,
+        source_cut: Option<&str>,
+        agent: &str,
+    ) -> Result<Value, Refusal> {
         if let Some(cut) = self.existing(cut_id, agent)? {
             return match (cut.side, cut.step) {
                 (Some(Side::Receiver), Step::Imported | Step::Activating | Step::Activated) => {
@@ -534,7 +593,7 @@ impl Moves {
                 (_, step) => Err(invalid_state(step)),
             };
         }
-        let session_ref = session_ref(agent, cut_id);
+        let session_ref = session_ref(agent, source_cut.unwrap_or(cut_id));
         let path = self.cuts.stream_path(cut_id);
         let item = match self.download(cut_id, &session_ref, &path).await? {
             Some(item) => item,
@@ -547,6 +606,7 @@ impl Moves {
                     sessions: Vec::new(),
                     holder: None,
                     holder_box: None,
+                    archive: None,
                     pending: false,
                     at_ms: (self.clock)(),
                 };
@@ -580,6 +640,7 @@ impl Moves {
             sessions: read.sessions,
             holder: None,
             holder_box: None,
+            archive: None,
             pending: false,
             at_ms: (self.clock)(),
         };
@@ -643,6 +704,7 @@ impl Moves {
                 sessions: Vec::new(),
                 holder: None,
                 holder_box: None,
+                archive: None,
                 pending: false,
                 at_ms: (self.clock)(),
             },

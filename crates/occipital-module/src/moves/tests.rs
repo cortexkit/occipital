@@ -262,6 +262,11 @@ async fn only_entorhinal_is_answered() {
     assert_eq!(described["ref_kinds"], json!(["agent"]));
     assert_eq!(described["external"], false);
     assert_eq!(described["optional"], true);
+    assert_eq!(described["archive"], true);
+    assert_eq!(
+        described["formats"],
+        json!({"writes": {"agent": payload::FORMAT}, "reads": [payload::FORMAT]})
+    );
     // A runner's session kind is never Occipital's to take.
     let refused = here
         .call(
@@ -390,6 +395,118 @@ async fn a_move_carries_the_moved_sessions_rows_and_holds_their_sends() {
 
 /// The new computer's box id, as the driver names it in a release.
 const HOLDER_BOX: &str = "0123456789abcdef0123456789abcdef";
+
+/// The archive id, as the driver names it in a release to an archive file.
+const ARCHIVE: &str = "00112233445566778899aabbccddeeff";
+
+/// Archiving: the release names an archive file, sends are refused naming it,
+/// and a repeat naming another destination is refused. Bringing the agent back
+/// on the computer that archived it reads the stream the archiving cut wrote,
+/// under the restore's own cut, puts back what the release dropped and lifts
+/// the hold. A restore given up after import changes nothing. On a computer
+/// that never held the agent it's a plain import.
+#[tokio::test]
+async fn an_archive_holds_sends_and_a_restore_brings_the_rows_back() {
+    let fleet = Arc::new(Fleet::default());
+    let source = computer("moves-archive-source", &fleet);
+    seed(&source.files(), "moved", "broca", "moved-call");
+    let archived = cut_id(20);
+    fleet.moves(&archived, &[session("moved")]);
+    let before = exported(&source.files(), "moved");
+    let prepared = source.op("agent_data.prepare", &archived).await.unwrap();
+    source.op("agent_data.export", &archived).await.unwrap();
+    let release = json!({"refs": refs(), "cutId": archived, "archive": ARCHIVE});
+    for _ in 0..2 {
+        assert_eq!(
+            source
+                .call("agent_data.release", release.clone())
+                .await
+                .unwrap(),
+            json!({"enforced": true})
+        );
+    }
+    let held = Hold::Archived {
+        archive: ARCHIVE.into(),
+    };
+    assert_eq!(source.cuts.hold("moved"), Some(held.clone()));
+    let refused = refusal(&held);
+    assert_eq!(refused.code, SESSION_HELD_ELSEWHERE);
+    assert_eq!(refused.message, "this chat's agent is archived");
+    assert_eq!(refused.detail, Some(json!({"archive": ARCHIVE})));
+    for other in [
+        json!({"archive": "fedcba9876543210fedcba9876543210"}),
+        json!({"holder": "author-b", "holderBox": HOLDER_BOX}),
+    ] {
+        let mut request = json!({"refs": refs(), "cutId": archived});
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(other.as_object().unwrap().clone());
+        let refused = source
+            .call("agent_data.release", request)
+            .await
+            .unwrap_err();
+        assert_eq!(refused.0, "id_reused", "{other}");
+    }
+    let archived_rows = exported(&source.files(), "moved");
+    assert_ne!(archived_rows, before, "the release drops the waiting sends");
+
+    let from_archive = |cut: &str| json!({"refs": refs(), "cutId": cut, "sourceCutId": archived});
+    // `sourceCutId` belongs to import, activate and abort only.
+    for method in ["agent_data.prepare", "agent_data.diverged"] {
+        let refused = source
+            .call(method, from_archive(&cut_id(21)))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.0, "invalid_request", "{method}");
+    }
+
+    let given_up = cut_id(22);
+    assert_eq!(
+        source.op("agent_data.diverged", &given_up).await.unwrap(),
+        json!({"refs": [{"state": "at_cut"}]})
+    );
+    source
+        .call("agent_data.import", from_archive(&given_up))
+        .await
+        .unwrap();
+    source
+        .call("agent_data.abort", from_archive(&given_up))
+        .await
+        .unwrap();
+    assert_eq!(exported(&source.files(), "moved"), archived_rows);
+    assert_eq!(source.cuts.hold("moved"), Some(held));
+
+    let restore = cut_id(23);
+    let imported = source
+        .call("agent_data.import", from_archive(&restore))
+        .await
+        .unwrap();
+    assert_eq!(
+        imported["items"][0]["digest"],
+        prepared["items"][0]["digest"]
+    );
+    for _ in 0..2 {
+        source
+            .call("agent_data.activate", from_archive(&restore))
+            .await
+            .unwrap();
+    }
+    assert_eq!(exported(&source.files(), "moved"), before);
+    assert_eq!(source.cuts.hold("moved"), None);
+
+    let other = computer("moves-archive-other", &fleet);
+    let elsewhere = cut_id(24);
+    other
+        .call("agent_data.import", from_archive(&elsewhere))
+        .await
+        .unwrap();
+    other
+        .call("agent_data.activate", from_archive(&elsewhere))
+        .await
+        .unwrap();
+    assert_eq!(exported(&other.files(), "moved"), before);
+}
 
 /// A release without a box id names no computer to a refused send: the
 /// `holder` pseudonym is never shown.
@@ -638,9 +755,10 @@ impl Computer {
     }
 }
 
-/// The participant's samples, `test-vectors/agent-data-v2/`: one move of an
+/// The participant's samples, `test-vectors/agent-data-v3/`: one move of an
 /// agent with display rows, as Entorhinal's driver sees it on each computer,
-/// plus the refusals a driver must place. Run with
+/// an archive of it and its restore on another computer, plus the refusals a
+/// driver must place. Run with
 /// `OCCIPITAL_BLESS_VECTORS=1` to rewrite them; without it this fails when a
 /// reply's bytes would change.
 #[tokio::test]
@@ -748,8 +866,70 @@ async fn the_participant_samples_are_what_it_serves() {
         ],
     ));
 
+    let archiving = computer("moves-samples-archiving", &fleet);
+    let restoring = computer("moves-samples-restoring", &fleet);
+    seed(&archiving.files(), "ses_archived", "broca", "archived-call");
+    let archived = cut_id(12);
+    fleet.moves(&archived, &[session("ses_archived")]);
+    let at_archive = || json!({"refs": refs(), "cutId": archived});
+    archiving
+        .record(&ento, "agent_data.prepare", at_archive())
+        .await;
+    archiving
+        .record(&ento, "agent_data.export", at_archive())
+        .await;
+    let release = json!({"refs": refs(), "cutId": archived, "archive": ARCHIVE});
+    files.push((
+        "archive.json",
+        vec![
+            archiving
+                .record(&ento, "agent_data.release", release.clone())
+                .await,
+            archiving
+                .record(&ento, "agent_data.status", at_archive())
+                .await,
+            archiving
+                .record(
+                    &ento,
+                    "agent_data.release",
+                    json!({"refs": refs(), "cutId": archived, "holder": "author-b"}),
+                )
+                .await,
+        ],
+    ));
+    let restore = cut_id(13);
+    let from_archive = || json!({"refs": refs(), "cutId": restore, "sourceCutId": archived});
+    files.push((
+        "restore.json",
+        vec![
+            restoring
+                .record(
+                    &ento,
+                    "agent_data.diverged",
+                    json!({"refs": refs(), "cutId": restore}),
+                )
+                .await,
+            restoring
+                .record(&ento, "agent_data.import", from_archive())
+                .await,
+            restoring
+                .record(&ento, "agent_data.activate", from_archive())
+                .await,
+            restoring
+                .record(
+                    &ento,
+                    "agent_data.status",
+                    json!({"refs": refs(), "cutId": restore}),
+                )
+                .await,
+            restoring
+                .record(&ento, "agent_data.prepare", from_archive())
+                .await,
+        ],
+    ));
+
     let folder =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test-vectors/agent-data-v2");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test-vectors/agent-data-v3");
     let bless = std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some();
     let mut sums = String::new();
     for (name, cases) in &files {

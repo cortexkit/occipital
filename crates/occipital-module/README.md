@@ -330,7 +330,9 @@ session door; an agent with no rows here carries none.
 
 From the source's `prepare` until the move ends, a send to a moved session is
 refused `session_moving`; after the source's `release`, it is refused
-`session_held_elsewhere`, with the new computer as `detail.holder`. The app
+`session_held_elsewhere`, with the new computer as `detail.holder`. When the
+release saved the agent to an archive file, the same code names the archive as
+`detail.archive` instead, until the agent is brought back here. The app
 keeps the draft. A send answered before the move keeps its receipt. Each
 move's step is a file in `moves/` in the store's folder, synced before an op
 replies.

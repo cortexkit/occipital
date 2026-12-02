@@ -87,6 +87,11 @@ pub(crate) struct Cut {
     /// A refused send names the computer only from this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holder_box: Option<String>,
+    /// The archive id, when the release saved the agent to an archive file
+    /// instead of another computer (`archive`). A refused send names it, and
+    /// `holder` and `holder_box` are then absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive: Option<String>,
     /// The source's `prepare` holds the sessions before it writes and admits
     /// the stream; until both are done, a repeated `prepare` finishes them.
     #[serde(default)]
@@ -103,6 +108,9 @@ pub enum Hold {
     /// The session's agent lives on another computer: `holder` is its box id,
     /// or empty when the release named none.
     Elsewhere { holder: String },
+    /// The session's agent was saved to the archive file `archive` names, and
+    /// no computer holds it until it is brought back.
+    Archived { archive: String },
 }
 
 /// The cuts, in their folder, and the holds they make.
@@ -367,8 +375,13 @@ impl State {
         for (_, cut) in self.ordered.values() {
             let hold = match (cut.side, cut.step) {
                 (Some(Side::Source), Step::Prepared | Step::Exported) => Hold::Moving,
-                (Some(Side::Source), Step::Released) => Hold::Elsewhere {
-                    holder: cut.holder_box.clone().unwrap_or_default(),
+                (Some(Side::Source), Step::Released) => match &cut.archive {
+                    Some(archive) => Hold::Archived {
+                        archive: archive.clone(),
+                    },
+                    None => Hold::Elsewhere {
+                        holder: cut.holder_box.clone().unwrap_or_default(),
+                    },
                 },
                 (Some(Side::Receiver), Step::Activated) => {
                     holds.retain(|_, (agent, _)| *agent != cut.agent);

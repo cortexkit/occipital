@@ -39,7 +39,7 @@ cortexkit-bus-naming = "=0.5.1"
 cortexkit-log = "0.3.7"
 cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
-cortexkit-role-agent-data = "=0.3.4"
+cortexkit-role-agent-data = "=0.4.2"
 cortexkit-role-llm-runner = "=0.10.6"
 cortexkit-role-tool-display = "=0.1.15"
 cortexkit-role-tool-provider = "=0.15.23"
