@@ -176,6 +176,10 @@ impl SendTarget for UploadTarget {
                 })
             }
             "session.send" => Ok(json!({"state": "active", "run_id": "r2"})),
+            // The send's follower asks after it once the send has waited 5
+            // seconds, which a slow machine reaches inside one test. The runner
+            // still holds the send, which changes nothing a sample records.
+            "session.send_status" => Ok(json!({"state": "pending", "submission_id": "sub-1"})),
             other => panic!("the sender called {other}"),
         }
     }
