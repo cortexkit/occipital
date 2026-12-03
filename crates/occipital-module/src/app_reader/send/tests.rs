@@ -18,6 +18,7 @@ mod promote_samples;
 mod prompt;
 mod restart_resume_1201;
 mod resume_reply_thalamus;
+mod run_media_limit_thalamus;
 mod run_stopped_1127;
 mod runner_restart;
 mod step_liveness_1126;
