@@ -2,7 +2,10 @@
 
 Each target's file is a ZIP holding only the binary, with a `.zip.sha256`
 sidecar. `ck setup` installs from them and reads `release-manifest.json` for
-the core floor and the revision each binary reports.
+the core floor and the revision each binary reports. The release also carries
+the module's documentation page, `module-occipital.md`, with its own
+`.sha256` sidecar: the documentation site takes each module's page from its
+newest release.
 """
 
 import argparse
@@ -23,6 +26,7 @@ MODULE_ID = "occipital"
 TARGETS = ("darwin-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
 TRIPLET = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 FLOOR_VARIABLE = "OCCIPITAL_REQUIRES_CORE"
+PAGE = f"module-{MODULE_ID}.md"
 
 
 def archive_path(directory, target):
@@ -40,12 +44,13 @@ def pack(args):
         archive.write(args.source / name, arcname=name)
 
 
-def checksum(archive):
+def checksum(path, name=None):
+    """The sidecar line for `path`, naming it `name` (its own name by default)."""
     digest = hashlib.sha256()
-    with archive.open("rb") as source:
+    with path.open("rb") as source:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
-    return f"{digest.hexdigest()}  {archive.name}\n".encode("ascii")
+    return f"{digest.hexdigest()}  {name or path.name}\n".encode("ascii")
 
 
 def archive_member(archive, target):
@@ -106,9 +111,13 @@ def core_floor(dry_run):
 
 def assemble(args):
     """Checks that every target's ZIP and sidecar is present and matches, then
-    copies them beside a release manifest. A rehearsal may leave the floor out."""
+    copies them beside a release manifest and the documentation page. A
+    rehearsal may leave the floor out, never the page."""
     validate_revision(args.revision)
     floor = core_floor(args.dry_run)
+    page = args.page.read_text(encoding="utf-8")
+    if not page.strip():
+        raise ValueError(f"{args.page}: the documentation page is empty")
     archives = [archive_path(args.directory, target) for target in TARGETS]
     expected = {path.name for path in archives} | {f"{path.name}.sha256" for path in archives}
     actual = {path.name for path in args.directory.iterdir()}
@@ -125,6 +134,9 @@ def assemble(args):
                 raise ValueError(f"{path}: ZIP integrity check failed")
         shutil.copyfile(path, args.output / path.name)
         shutil.copyfile(sidecar, args.output / sidecar.name)
+
+    shutil.copyfile(args.page, args.output / PAGE)
+    (args.output / f"{PAGE}.sha256").write_bytes(checksum(args.page, PAGE))
 
     manifest: dict[str, object] = {"binaries": {BINARY: {"reports": args.revision}}}
     if floor is not None:
@@ -149,6 +161,7 @@ def main():
     assembly.add_argument("directory", type=Path)
     assembly.add_argument("output", type=Path)
     assembly.add_argument("revision")
+    assembly.add_argument("--page", type=Path, required=True)
     assembly.add_argument("--dry-run", action="store_true")
     commands.add_parser("check-floor")
     args = parser.parse_args()

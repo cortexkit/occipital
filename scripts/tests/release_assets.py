@@ -27,6 +27,8 @@ class ReleaseAssets(unittest.TestCase):
         self.source = self.root / "source"
         self.source.mkdir()
         self.built = self.root / "built"
+        self.page = self.root / "occipital.md"
+        self.page.write_text("# Chat Views\n", encoding="utf-8")
 
     def pack(self, target):
         assets.pack(argparse.Namespace(source=self.source, directory=self.built, target=target))
@@ -90,7 +92,7 @@ else:
 
     def assemble(self, output, *, dry_run=False):
         assets.assemble(argparse.Namespace(directory=self.built, output=output, revision=REVISION,
-                                           dry_run=dry_run))
+                                           page=self.page, dry_run=dry_run))
 
     def test_a_tag_needs_the_core_floor_and_a_rehearsal_does_not(self):
         self.make_inventory()
@@ -111,6 +113,20 @@ else:
             self.assertEqual(sorted(p.name for p in output.glob("*.zip")),
                              sorted(f"ck-occipital-{target}.zip" for target in TARGETS))
             self.assertEqual(len(list(output.glob("*.zip.sha256"))), 5)
+            # The documentation page, under its release name, with a sidecar
+            # that names it so.
+            page = output / "module-occipital.md"
+            self.assertEqual(page.read_bytes(), self.page.read_bytes())
+            digest = hashlib.sha256(page.read_bytes()).hexdigest()
+            self.assertEqual((output / "module-occipital.md.sha256").read_text(),
+                             f"{digest}  module-occipital.md\n")
+
+    def test_assembly_refuses_an_empty_page(self):
+        self.make_inventory()
+        self.page.write_text("\n", encoding="utf-8")
+        with patch.dict(os.environ, {"OCCIPITAL_REQUIRES_CORE": "1.2.3"}):
+            with self.assertRaisesRegex(ValueError, "documentation page is empty"):
+                self.assemble(self.root / "release")
 
     def test_assembly_refuses_a_corrupt_or_missing_file(self):
         self.make_inventory()

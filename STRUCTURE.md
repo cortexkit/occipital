@@ -14,9 +14,10 @@ crates/
   occipital-refs/        issue, pull request and @agent mentions for links and chips, no dependencies (cortexkit-occipital-refs)
   occipital-files/       no-replace move, file identity and free space, for placing uploads
 ports/swift/             OccipitalCore.xcframework (built, committed) and the OccipitalKit sources
+docs/module/occipital.md the module's page for the documentation site, attached to each release
 Package.swift            the OccipitalKit Swift package
 scripts/                 check.sh, build-xcframework.sh, xcframework-source-hash.sh, release-build.sh
-  release/               assets.py (packs and verifies release files), macos-sign-notarize.sh
+  release/               assets.py (packs and verifies release files, adds the docs page), macos-sign-notarize.sh
   tests/                 the release file tests
 .github/workflows/       ci.yml (tests on every target), release.yml (the signed release)
 ```
