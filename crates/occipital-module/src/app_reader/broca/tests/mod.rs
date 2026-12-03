@@ -2152,6 +2152,7 @@ mod thalamus_096_samples;
 mod thalamus_harness_move_reverse_1203;
 mod tool_output_samples;
 mod unreadable_samples;
+mod video_media_samples;
 mod wake_notice_record_1126;
 mod wake_records_samples;
 
