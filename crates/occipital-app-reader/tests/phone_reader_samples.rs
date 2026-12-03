@@ -575,11 +575,13 @@ fn the_account_pause_samples_are_complete_and_their_checksums_verify() {
 }
 
 /// What a session's model is given before the conversation, from the plan in
-/// force, and each refusal. Its README lists what each case shows; the module's
-/// request-context sample test proves each file.
+/// force, and each refusal. Each set's README lists what each case shows; the
+/// module's request-context sample test proves each file of the newest set,
+/// `v2`, which keeps `v1`'s files.
 #[test]
 fn the_request_context_samples_are_complete_and_their_checksums_verify() {
     verify_published_set("test-vectors/phone-reader-request-context-v1", 20);
+    verify_published_set("test-vectors/phone-reader-request-context-v2", 26);
 }
 
 /// A head's run held on a tool call, stopped with `session.stop`. Its README lists what

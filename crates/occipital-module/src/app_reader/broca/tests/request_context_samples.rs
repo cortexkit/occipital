@@ -1,9 +1,11 @@
-//! `phone-reader-request-context-v1`: what the apps get from
+//! `phone-reader-request-context-v2`: what the apps get from
 //! `session.request_context`, served through the app reader's own path from
 //! runners' recorded plan views: Thalamus's from real OpenCode 2 and Claude Code
-//! hosts (`tests/data/thalamus-plan-view-v1/`) and Broca's from its real
-//! serializer (`tests/data/broca-plan-view-1112/`), both copied unchanged and
-//! holding fixture text only. Each recorded reply is the runner's wire body:
+//! hosts (`tests/data/thalamus-plan-view-v1/`), a real Pi host
+//! (`tests/data/thalamus-plan-view-pi-v1/`), and Broca's from its real
+//! serializer (`tests/data/broca-plan-view-1112/`), all copied unchanged and
+//! holding fixture text only. `v2` keeps `v1`'s ten files byte for byte and
+//! adds a Pi plan in force and the two ways a plan is refused `too_large`. Each recorded reply is the runner's wire body:
 //! `{"result": …}` for an answer, the refusal object for an ERROR frame. A
 //! refusal goes through the same mapping the live route uses for a refused call
 //! ([`super::super::read_call_error`]), so the app's error is the one a live
@@ -131,13 +133,14 @@ fn the_recorded_plan_views_keep_their_checksums() {
 
 /// Each recorded answer reaches the app in the apps' spelling with its text,
 /// item ranges, schemas, tool order, estimates and pending notes unchanged.
-/// The refusals keep their own codes, `no_plan` and `context_not_ready`, and a
-/// Pi session, whose runner route doesn't list the read, is answered
-/// `unsupported` without asking.
+/// The refusals keep their own codes, `no_plan` and `context_not_ready`; a
+/// session whose runner route doesn't list the read is answered `unsupported`
+/// without asking; and a plan too large for one reply is `too_large`, whether
+/// the runner or this module finds it so.
 #[tokio::test]
 async fn the_request_context_samples_are_what_the_reader_serves() {
     let mut served = Served::new(
-        "phone-reader-request-context-v1",
+        "phone-reader-request-context-v2",
         app(&FakeRoute::new(), "opencode2"),
     );
     let thalamus = "thalamus-plan-view-v1";
@@ -244,7 +247,8 @@ async fn the_request_context_samples_are_what_the_reader_serves() {
         served.keep(name, &request, reply);
         corr += 1;
     }
-    // A Pi session: its route's `role.describe` doesn't list the read.
+    // A session whose route's `role.describe` doesn't list the read. `v1`
+    // recorded it as Pi's, before Pi served plan views, so the name stays.
     let route = FakeRoute::new();
     *route.describe.lock().unwrap() = Some(describe_with(&[]));
     served.serve_with(app(&route, "pi"));
@@ -259,6 +263,60 @@ async fn the_request_context_samples_are_what_the_reader_serves() {
         .iter()
         .all(|call| call["method"] != "session.plan_view"));
     served.keep("07-pi-unsupported", &request, reply);
+    corr += 1;
+
+    // A Pi session now that its runner serves the read, with Pi's own describe.
+    let pi = "thalamus-plan-view-pi-v1";
+    let route = FakeRoute::new();
+    *route.describe.lock().unwrap() = Some(recorded(pi, "role-describe.json")["result"].clone());
+    *route.plan_view.lock().unwrap() = Some(runner_reply(
+        THALAMUS_RUNNER_MODULE_ID,
+        recorded(pi, "plan-view.reply.json"),
+    ));
+    served.serve_with(app(&route, "pi"));
+    let request = self::request("pi");
+    let reply = served.read(corr, &request).await;
+    assert_eq!(decoded(&reply)["result"]["asPlanned"], true);
+    served.keep("11-pi-in-force", &request, reply);
+    corr += 1;
+
+    // The runner refuses a plan above its 4 MiB frame. No runner has been
+    // recorded refusing one, so the body is the contract's code with this
+    // test's message.
+    let route = FakeRoute::new();
+    *route.describe.lock().unwrap() = Some(describe_with(&["plan_view"]));
+    *route.plan_view.lock().unwrap() = Some(runner_reply(
+        THALAMUS_RUNNER_MODULE_ID,
+        json!({"code": "too_large", "message": "the plan view is above the reply frame"}),
+    ));
+    served.serve_with(app(&route, "opencode2"));
+    let request = self::request("opencode2");
+    served.send(corr, &request).await;
+    let (_, reply) = served.next(corr, Duration::from_secs(5)).await.unwrap();
+    assert_eq!(decoded(&reply)["code"], "too_large");
+    served.keep("12-too-large-runner", &request, reply);
+    corr += 1;
+
+    // A plan the runner can send but whose app reply would be above the app
+    // reply limit: Pi's recorded view with one tool's description grown past
+    // it. This module refuses it `too_large` rather than cut it.
+    let mut large = recorded(pi, "plan-view.reply.json");
+    large["result"]["tools"][0]["description"] =
+        json!("x".repeat(occipital_app_reader::page::MAX_REPLY_BODY_BYTES));
+    let route = FakeRoute::new();
+    *route.describe.lock().unwrap() = Some(recorded(pi, "role-describe.json")["result"].clone());
+    *route.plan_view.lock().unwrap() = Some(runner_reply(THALAMUS_RUNNER_MODULE_ID, large));
+    served.serve_with(app(&route, "pi"));
+    let request = self::request("pi");
+    served.send(corr, &request).await;
+    let (_, reply) = served.next(corr, Duration::from_secs(5)).await.unwrap();
+    assert_eq!(
+        decoded(&reply)["code"],
+        "too_large",
+        "{}",
+        String::from_utf8_lossy(&reply)
+    );
+    served.keep("13-too-large-reply", &request, reply);
     served.check();
 }
 
