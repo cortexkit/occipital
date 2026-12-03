@@ -20,7 +20,7 @@ Agent Coordination writes the records for an agent's messages to you, and for th
 Chat Views runs as part of the CortexKit stack and needs nothing from you. Open a chat in the phone or desktop app, and the app reads it through Chat Views.
 
 - **Check that it is running:** `ck health occipital` shows its state in one line, and `ck --verbose health occipital` adds its counts.
-- **Use the desktop app on this computer:** the desktop app must be a build the computer trusts. On macOS, trust it with `ck app trust`. An untrusted build can't read or send.
+- **Use the desktop app on this computer:** the desktop app on this computer can read and send only when the daemon confirms it is the CortexKit desktop app. Today that is possible only on macOS, where a development build must first be trusted with `ck app trust`.
 - **Use the phone, or a desktop app on another computer:** pair it with this computer through Connected Devices. Its requests reach Chat Views through that pairing.
 
 ## Features
@@ -29,7 +29,7 @@ Chat Views does the same on Windows, Linux and macOS. File placement, free-space
 
 ## Security
 
-- **Who it answers:** the paired phone, a paired desktop app on another computer, and the trusted desktop app on this computer. A tool or module may write its own records, and the daemon names the writer, so no module can write records in another's name. Only Agents and Projects may ask it to move an agent's chats.
+- **Who it answers:** the paired phone, a paired desktop app on another computer, and the desktop app on this computer once the daemon confirms it is the CortexKit desktop app. A tool or module may write its own records, and the daemon names the writer, so no module can write records in another's name. Only Agents and Projects may ask it to move an agent's chats.
 - **What it can reach:** the runners that host your chats, and only the chats whose settings name Chat Views as a reader or a sender. It reads a chat; it never changes what the agent stored. It sends nothing you didn't send.
 - **What it stores:** everything sits in its data folder (`cortexkit/occipital` in your data home):
   - `store.db`: the receipts of your sends, messages it holds for a runner that is restarting, and uploads in progress;
@@ -56,9 +56,9 @@ Chat Views has no `ck` commands of its own.
 
 ## Troubleshooting
 
-Chat Views has no `ck doctor` checks of its own, so `ck doctor` lists it among the modules without checks; its general checks still apply (the installed program, and whether the module is running and healthy). For more detail, run `ck --verbose health occipital`.
+`ck doctor` checks that its program is installed and that it runs healthy. For its health report, run `ck --verbose health occipital`.
 
-- **The desktop app says this build isn't trusted:** run `ck app trust` for that build, then open the app again.
+- **The desktop app says this build isn't trusted:** on macOS, run `ck app trust` for that development build, then open the app again.
 - **A chat says it can't be shown in the app:** the agent's settings don't let the apps read that chat. Nothing retries it.
 - **A message shows as waiting:** the agent's runner is restarting, or the agent is moving. The message goes out by itself. If it can't go out within 10 minutes, the app shows it as not sent and keeps your words.
 - **A chat says its agent lives on another computer, or is archived:** open the agent where it lives now, or bring it back from the archive.
