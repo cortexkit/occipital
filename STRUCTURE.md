@@ -13,6 +13,7 @@ crates/
   occipital-registry/    the tool template contract and the occipital-check command (cortexkit-occipital-registry)
   occipital-refs/        issue, pull request and @agent mentions for links and chips, no dependencies (cortexkit-occipital-refs)
   occipital-files/       no-replace move, file identity and free space, for placing uploads
+  occipital-video/       a video's header facts and its first key frame, decoded (VideoToolbox on macOS, OpenH264 elsewhere)
 ports/swift/             OccipitalCore.xcframework (built, committed) and the OccipitalKit sources
 docs/module/occipital.md the module's page for the documentation site, attached to each release
 Package.swift            the OccipitalKit Swift package
@@ -41,7 +42,7 @@ scripts/                 check.sh, build-xcframework.sh, xcframework-source-hash
 - `notices.rs`: riding notices, their store, and the apps' notice reads.
 - `notices/wakes.rs`: wake records in the same file: the `display.write` wake kind, the sends page reads name, and `session.wake_records`.
 - `notices/notice_records.rs`: notice records in the same file: the `display.write` notice kind and the records `session.wake_records` and `session.notices` add when an app asks.
-- `media.rs`: image reads and thumbnails.
+- `media.rs`: image reads and thumbnails. `media/video.rs`: video tiles, and the decode-only process (`--decode-frame`) that decodes a key frame.
 - `request_context.rs`: the plan's system text and tools, from the runner's `session.plan_view`.
 - `moves.rs`, `moves/`: Occipital's part in moving an agent to another computer, the agent-data participant: the rows a move carries (`rows.rs`), the stream they travel as (`payload.rs`), the calls to Entorhinal and Engram's session door (`remote.rs`), and each cut's step and the sends it holds (`state.rs`).
 - `commands.rs`: the person's commands: listing the modules that declare `user-commands/v1`, and relaying previews and runs with the caller's verified facts.

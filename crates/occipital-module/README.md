@@ -147,7 +147,11 @@ left out of its row, and one that failed stays a tool card. The sample sets
 An image a chat references is read with `session.media`: a thumbnail Occipital
 makes from the runner's bytes (at most 1024 pixels on its longest side, upright),
 or the original in pieces. Image file parts on a page carry the image's digest and,
-once Occipital has read its first bytes, its drawn width and height.
+once Occipital has read its first bytes, its drawn width and height. A video's
+thumbnail read answers `video: {durationMs, width, height, codec}` from its
+header, with a still of its first key frame beside it when one can be made (H.264
+and HEVC on macOS, H.264 elsewhere); `phone-reader-media-video-v2` shows each
+case.
 
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its

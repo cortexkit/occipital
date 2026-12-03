@@ -23,6 +23,7 @@ required-features = ["show-ui"]
 [dependencies]
 occipital-app-reader = { path = "../occipital-app-reader" }
 occipital-files = { path = "../occipital-files" }
+occipital-video = { path = "../occipital-video" }
 occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }
 # Checks providers' tool templates before the apps are told to draw them.
 occipital-registry = { package = "cortexkit-occipital-registry", path = "../occipital-registry" }
@@ -68,9 +69,9 @@ serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
 serde_jcs = "0.2"
 sha2 = "0.10"
 subc-client-rs = ">=0.47.2, <0.48"
-subc-os = "0.1.61"
+subc-os = { version = "0.1.61", features = ["tokio"] }
 subc-protocol = "=0.39.0"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "fs", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "fs", "io-util", "process"] }
 # The SDK hands each request's cancellation as a tokio-util token.
 tokio-util = "0.7"
 tracing = "0.1"

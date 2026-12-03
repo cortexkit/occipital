@@ -1,0 +1,21 @@
+[package]
+name = "occipital-video"
+version = "0.1.0"
+description = "Reads a video file's header and decodes its first key frame, for chat tiles"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+image = { version = "0.25", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-media = { version = "0.3.2", default-features = false, features = ["std", "CMBase", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2-core-video"] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+objc2-video-toolbox = { version = "0.3.2", default-features = false, features = ["std", "VTBase", "VTDecompressionSession", "VTErrors", "objc2-core-media", "objc2-core-video"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+openh264 = { version = "0.9.10", default-features = false, features = ["source"] }

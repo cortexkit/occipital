@@ -397,3 +397,160 @@ fn detailed_transparent_thumbnail_fits_the_reply_budget() {
         body.len()
     );
 }
+
+/// A video ffmpeg wrote for the video reader's tests (see that folder's
+/// README): a blue picture with a red top-left quarter.
+fn clip(name: &str) -> Vec<u8> {
+    std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../occipital-video/tests/data")
+            .join(name),
+    )
+    .unwrap()
+}
+
+/// Which corner of a thumbnail is red.
+fn red_corner(reply: &Value) -> &'static str {
+    let bytes = crate::base64::decode(reply["data"].as_str().unwrap()).unwrap();
+    let image = image::load_from_memory(&bytes).unwrap().to_rgb8();
+    let (width, height) = image.dimensions();
+    let red = |x: u32, y: u32| {
+        let [r, _, b] = image.get_pixel(x, y).0;
+        r > 200 && b < 80
+    };
+    let corners = [
+        ("top left", red(2, 2)),
+        ("top right", red(width - 3, 2)),
+        ("bottom left", red(2, height - 3)),
+        ("bottom right", red(width - 3, height - 3)),
+    ];
+    let found: Vec<_> = corners.iter().filter(|(_, red)| *red).collect();
+    assert_eq!(found.len(), 1, "{corners:?}");
+    found[0].0
+}
+
+#[tokio::test]
+async fn a_video_thumbnail_is_its_first_key_frame_shown_upright() {
+    let held = Held::default();
+    let thumbs = Thumbs::with_frames(Frames::InProcess);
+    for (name, mime, size, corner) in [
+        ("h264.mp4", "video/mp4", (64, 64), "top left"),
+        ("h264-moov-at-end.mp4", "video/mp4", (64, 64), "top left"),
+        ("h264-portrait.mp4", "video/mp4", (32, 64), "top right"),
+        (
+            "h264-upside-down.mp4",
+            "video/mp4",
+            (64, 32),
+            "bottom right",
+        ),
+        ("h264-rotated-ccw.mp4", "video/mp4", (32, 64), "bottom left"),
+    ] {
+        let sha256 = held.hold(mime, &clip(name));
+        let reply = answer(&media(&sha256, "thumb"), &held, &thumbs)
+            .await
+            .unwrap();
+        assert_eq!(
+            reply["video"],
+            json!({"durationMs": 1000, "width": size.0, "height": size.1, "codec": "h264"}),
+            "{name}"
+        );
+        assert_eq!(
+            (&reply["mime"], &reply["width"], &reply["height"]),
+            (&json!("image/jpeg"), &json!(size.0), &json!(size.1)),
+            "{name}"
+        );
+        assert_eq!(red_corner(&reply), corner, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn an_iphone_video_has_a_frame_where_its_codec_decodes() {
+    let held = Held::default();
+    let thumbs = Thumbs::with_frames(Frames::InProcess);
+    let sha256 = held.hold("video/quicktime", &clip("hevc-portrait.mov"));
+    let reply = answer(&media(&sha256, "thumb"), &held, &thumbs)
+        .await
+        .unwrap();
+    assert_eq!(
+        reply["video"],
+        json!({"durationMs": 1000, "width": 32, "height": 64, "codec": "hevc"})
+    );
+    if cfg!(target_os = "macos") {
+        assert_eq!(red_corner(&reply), "top right");
+    } else {
+        assert_eq!(reply.as_object().unwrap().len(), 1, "{reply}");
+    }
+}
+
+#[tokio::test]
+async fn a_codec_without_a_decoder_gets_its_facts_alone() {
+    let held = Held::default();
+    let thumbs = Thumbs::with_frames(Frames::InProcess);
+    for (name, codec) in [("av1.mp4", "av1"), ("vp9.mp4", "vp9")] {
+        let sha256 = held.hold("video/mp4", &clip(name));
+        let reply = answer(&media(&sha256, "thumb"), &held, &thumbs)
+            .await
+            .unwrap();
+        assert_eq!(
+            reply,
+            json!({"video": {"durationMs": 1000, "width": 64, "height": 64, "codec": codec}})
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_video_this_module_cant_read_is_refused_as_before() {
+    let held = Held::default();
+    let thumbs = Thumbs::with_frames(Frames::InProcess);
+    for (mime, bytes) in [
+        ("video/webm", clip("vp9.webm")),
+        ("video/mp4", b"not a video".to_vec()),
+    ] {
+        let sha256 = held.hold(mime, &bytes);
+        let refusal = answer(&media(&sha256, "thumb"), &held, &thumbs)
+            .await
+            .unwrap_err();
+        assert_eq!(refusal.code, codes::MEDIA_NOT_IMAGE, "{mime}");
+    }
+}
+
+#[tokio::test]
+async fn a_video_is_read_only_at_its_headers_and_key_frame_and_kept() {
+    let held = Held::default();
+    let thumbs = Thumbs::with_frames(Frames::InProcess);
+    let bytes = clip("h264-moov-at-end.mp4");
+    let sha256 = held.hold("video/mp4", &bytes);
+    let reply = answer(&media(&sha256, "thumb"), &held, &thumbs)
+        .await
+        .unwrap();
+    let reads = held.reads.guard().clone();
+    let read: u64 = reads.iter().map(|(_, length)| length).sum();
+    // The probe, the box headers, the movie header and one key frame: less
+    // than the file, and no read of the media data as a whole.
+    assert!(read < bytes.len() as u64, "{reads:?}");
+    let again = answer(&media(&sha256, "thumb"), &held, &thumbs)
+        .await
+        .unwrap();
+    assert_eq!(again, reply);
+    assert_eq!(held.reads.guard().len(), reads.len() + 1, "only the probe");
+}
+
+#[tokio::test]
+async fn without_a_decoder_a_video_gets_its_facts_and_asks_again_later() {
+    let held = Held::default();
+    let sha256 = held.hold("video/mp4", &clip("h264.mp4"));
+    let facts = json!({"video": {"durationMs": 1000, "width": 64, "height": 64, "codec": "h264"}});
+    // A decode-only program that can't be started: nothing kept.
+    let missing = Thumbs::with_frames(Frames::Helper("/nonexistent/ck-occipital".into()));
+    for _ in 0..2 {
+        let reads = held.reads.guard().len();
+        let reply = answer(&media(&sha256, "thumb"), &held, &missing)
+            .await
+            .unwrap();
+        assert_eq!(reply, facts);
+        assert!(held.reads.guard().len() > reads + 1, "read again");
+    }
+    let off = Thumbs::with_frames(Frames::Off);
+    let reply = answer(&media(&sha256, "thumb"), &held, &off).await.unwrap();
+    assert_eq!(reply, facts);
+}

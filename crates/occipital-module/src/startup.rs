@@ -3,14 +3,17 @@
 //! ```text
 //! ck-occipital --manifest      print the manifest (with its build provenance) and exit 0
 //! ck-occipital --version       print the crate version and build commit and exit 0
+//! ck-occipital --decode-frame  decode one video key frame from stdin to stdout
 //! ck-occipital --subc <file>    serve (how the daemon starts it)
 //! ```
 //!
 //! `--manifest` and `--version` are handled before anything else: neither reads
 //! the launch nonce, opens the store or connects to the daemon, so the placement script
-//! can probe a staged binary safely. Every other start reads the launch nonce
-//! first, before the process spawns or opens anything, and refuses to go on
-//! without one.
+//! can probe a staged binary safely. `--decode-frame` is how the serving module
+//! decodes a video's key frame in a process of its own (see `media`): it reads
+//! one request, writes one picture and exits, touching nothing else. Every
+//! other start reads the launch nonce first, before the process spawns or
+//! opens anything, and refuses to go on without one.
 
 use std::process::ExitCode;
 
@@ -91,17 +94,20 @@ pub enum Mode {
     Manifest,
     /// Print the crate version and embedded build commit and exit.
     Version,
+    /// Decode one video key frame and exit.
+    DecodeFrame,
     /// Read the nonce and serve. The SDK reads `--subc <file>` itself.
     Serve,
 }
 
-/// Only `--manifest` or `--version` on its own is a safe probe. Anything else is a
-/// start that must prove its launch nonce before the arguments matter, so a
-/// mistyped command can never skip the nonce check.
+/// Only `--manifest`, `--version` or `--decode-frame` on its own skips the
+/// nonce. Anything else is a start that must prove its launch nonce before the
+/// arguments matter, so a mistyped command can never skip the nonce check.
 pub fn mode(args: &[String]) -> Mode {
     match args {
         [flag] if flag == "--manifest" => Mode::Manifest,
         [flag] if flag == "--version" => Mode::Version,
+        [flag] if flag == crate::media::DECODE_FRAME_FLAG => Mode::DecodeFrame,
         _ => Mode::Serve,
     }
 }
@@ -129,6 +135,7 @@ pub fn run(args: &[String]) -> ExitCode {
             );
             return ExitCode::SUCCESS;
         }
+        Mode::DecodeFrame => return crate::media::serve_decode_frame(),
         Mode::Serve => {}
     }
     // The daemon client proves this module's identity on its own connections,
@@ -340,6 +347,7 @@ mod tests {
     fn only_lone_probe_flags_skip_the_nonce() {
         assert_eq!(mode(&args(&["--manifest"])), Mode::Manifest);
         assert_eq!(mode(&args(&["--version"])), Mode::Version);
+        assert_eq!(mode(&args(&["--decode-frame"])), Mode::DecodeFrame);
         for other in [
             &[][..],
             &["--subc", "/x"][..],
@@ -349,6 +357,8 @@ mod tests {
             &["--version", "--subc", "/x"][..],
             &["--subc", "/x", "--version"][..],
             &["--version="][..],
+            &["--decode-frame", "--subc", "/x"][..],
+            &["--subc", "/x", "--decode-frame"][..],
         ] {
             assert_eq!(mode(&args(other)), Mode::Serve, "{other:?}");
         }

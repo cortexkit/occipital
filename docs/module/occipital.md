@@ -8,6 +8,7 @@ Chat Views (module id `occipital`) is how your agents' chats reach the CortexKit
 - **Sends for you.** It passes the messages you write in the apps to the agent's runner: queued for the next turn, as a steer into the running turn, or as an interrupt, as the agent's settings allow. "Send now" moves a queued message into the running turn. Stop ends the running turn, and Stop everything also stops the work the agent started.
 - **Keeps a message that can't go out yet.** When the runner is restarting, Chat Views holds your message and sends it again by itself, for up to 10 minutes. It sends each message once: a message the runner already took is never run twice. While an agent is moving to another computer or to another harness, the app keeps your message and sends it once the move is done.
 - **Takes files and photos.** A file goes into the model's prompt when the model accepts its type and it is at most 32 MiB; otherwise Chat Views saves it in the agent's project folder and the message names its path.
+- **Shows video tiles.** For a video in a chat it reports the video's length, size and codec, and makes a still from its first frame: H.264 and HEVC on macOS, H.264 on Windows and Linux. It reads only the video's header and that one frame, never the whole file.
 - **Draws tool and notice cards.** Tools write a record of each call (an edit's diff, a command's exit code), and modules write a record for their notices. Chat Views keeps them and serves them with the chat, so the apps can show a card in place of raw text.
 - **Passes on module commands.** When a module offers commands for you to run from the apps, such as clearing an agent's context, Chat Views lists them and passes your choice to that module.
 - **Teaches agents the reply tags.** It writes the part of an agent's instructions that explains the display tags (callouts, badges, charts) the apps draw.
@@ -31,6 +32,7 @@ Chat Views does the same on Windows, Linux and macOS. File placement, free-space
 
 - **Who it answers:** the paired phone, a paired desktop app on another computer, and the desktop app on this computer once the daemon confirms it is the CortexKit desktop app. A tool or module may write its own records, and the daemon names the writer, so no module can write records in another's name. Only Agents and Projects may ask it to move an agent's chats.
 - **What it can reach:** the runners that host your chats, and only the chats whose settings name Chat Views as a reader or a sender. It reads a chat; it never changes what the agent stored. It sends nothing you didn't send.
+- **Video frames:** a video's frame is decoded in a separate short-lived copy of Chat Views, which reads one frame and writes one picture. It is stopped after 10 seconds, so a damaged or hostile video can't harm the process that serves your chats.
 - **What it stores:** everything sits in its data folder (`cortexkit/occipital` in your data home):
   - `store.db`: the receipts of your sends, messages it holds for a runner that is restarting, and uploads in progress;
   - `display.db`: tool records and card layouts;
@@ -44,7 +46,7 @@ Chat Views does the same on Windows, Linux and macOS. File placement, free-space
 - **Disk space:** it refuses an upload larger than 2 GiB, and one that would leave less than 2 GiB free on either disk it writes to.
 - **Logs:** they never hold the text of a message or the name of a file.
 - **Approvals:** Chat Views asks you for none. A command it passes on is confirmed by the module that runs it.
-- **Known limits:** a computer holds at most 128 open chat views at once, and one app connection at most 24.
+- **Known limits:** a computer holds at most 128 open chat views at once, and one app connection at most 24. Video tiles cover MP4, MOV and M4V files; other videos show as files.
 
 ## Settings
 

@@ -715,6 +715,14 @@ impl AppReader {
         }
     }
 
+    /// Make thumbnails with `thumbs`: for a test that decides where video
+    /// frames are decoded.
+    #[cfg(test)]
+    pub(crate) fn with_thumbs(mut self, thumbs: crate::media::Thumbs) -> Self {
+        self.thumbs = thumbs;
+        self
+    }
+
     pub fn with_uploads(mut self, uploads: Option<Arc<uploads::Uploads>>) -> Self {
         self.uploads = uploads;
         self

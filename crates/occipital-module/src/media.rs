@@ -12,11 +12,15 @@
 //! original bytes are passed on unchanged, and a viewer applies the rotation
 //! itself.
 //!
+//! A video's thumbnail is a still of its first key frame, with what its header
+//! says about it ([`video`]).
+//!
 //! Both caches live in memory only. A size costs one header read to learn again
 //! after a restart, and the apps keep thumbnails by `sha256` on their side.
 
 use std::{
     collections::{HashMap, VecDeque},
+    future::Future,
     io::Cursor,
     sync::Mutex,
 };
@@ -29,6 +33,10 @@ use occipital_app_reader::source::ReadError;
 use serde_json::{json, Value};
 
 use crate::app_reader::{Guard, SourceResolver};
+
+mod video;
+
+pub use video::{run_helper, serve_decode_frame, Frames, HelperError, DECODE_FRAME_FLAG};
 
 pub const OPERATION: &str = "session.media";
 /// The thumbnail's longest side, in pixels: a phone bubble about 240 points wide
@@ -156,11 +164,17 @@ fn thumbnail_within(bytes: &[u8], max_pixels: u64) -> Result<Thumb, ThumbRefusal
         _ => ThumbRefusal::NotImage,
     })?;
     image.apply_orientation(orientation);
+    let transparent =
+        image.color().has_alpha() && image.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
+    encode(image, transparent)
+}
+
+/// The thumbnail of an upright picture: scaled to at most [`THUMB_SIDE`],
+/// then halved until its reply fits. PNG when `transparent`, else JPEG.
+fn encode(mut image: DynamicImage, transparent: bool) -> Result<Thumb, ThumbRefusal> {
     if image.width().max(image.height()) > THUMB_SIDE {
         image = image.thumbnail(THUMB_SIDE, THUMB_SIDE);
     }
-    let transparent =
-        image.color().has_alpha() && image.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
     loop {
         let mut out = Vec::new();
         let mime = if transparent {
@@ -308,21 +322,40 @@ fn image_parts(display: &Value) -> impl Iterator<Item = &Value> {
         .filter(|part| is_unsized_image(part))
 }
 
-/// Thumbnails made so far, and the one decode allowed at a time: a decode can
-/// take [`MAX_PIXELS`] times four bytes, so they run one by one.
+/// Thumbnail replies made so far, and the decodes allowed at a time: an image
+/// decode can take [`MAX_PIXELS`] times four bytes, so they run one by one; a
+/// video's key frame is decoded in a process of its own, [`video::HELPERS`]
+/// at a time.
 pub struct Thumbs {
-    made: Mutex<Bounded<Thumb>>,
+    made: Mutex<Bounded<Value>>,
     making: crate::key_locks::KeyLocks,
     decoding: tokio::sync::Semaphore,
+    frames: Frames,
+    helpers: tokio::sync::Semaphore,
 }
 
 impl Default for Thumbs {
     fn default() -> Self {
+        Self::with_frames(Frames::this_program())
+    }
+}
+
+impl Thumbs {
+    /// Thumbnails whose video frames are decoded by `frames`.
+    pub fn with_frames(frames: Frames) -> Self {
         Self {
             made: Mutex::new(Bounded::new(THUMB_BYTES)),
             making: Default::default(),
             decoding: tokio::sync::Semaphore::new(1),
+            frames,
+            helpers: tokio::sync::Semaphore::new(video::HELPERS),
         }
+    }
+
+    /// Keep a reply, weighed by its picture's bytes.
+    fn keep(&self, sha256: &str, reply: &Value) {
+        let weight = reply["data"].as_str().map_or(0, str::len) + 256;
+        self.made.guard().put(sha256, reply.clone(), weight);
     }
 }
 
@@ -428,8 +461,44 @@ pub fn media_piece(value: Value) -> Result<MediaPiece, ReadError> {
     })
 }
 
+/// `length` bytes from `offset` of a file of `size` bytes, through `read`
+/// (`session.media_read`), in pieces of at most a runner chunk. The caller
+/// keeps the range inside the file.
+async fn read_range<F, Fut>(
+    read: &F,
+    size: u64,
+    offset: u64,
+    length: u64,
+) -> Result<Vec<u8>, ReadError>
+where
+    F: Fn(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Value, ReadError>>,
+{
+    let mut bytes = Vec::with_capacity(length.min(MAX_SOURCE_BYTES) as usize);
+    while (bytes.len() as u64) < length {
+        let done = bytes.len() as u64;
+        let piece = (length - done).min(cortexkit_role_llm_runner::attachments::CHUNK_MAX as u64);
+        let piece = media_piece(read(offset + done, piece).await?)?;
+        if piece.bytes.is_empty() || piece.size != size {
+            return Err(ReadError::new(
+                "invalid_provider_reply",
+                "session.media_read changed the file's size or stopped short",
+            ));
+        }
+        bytes.extend_from_slice(&piece.bytes);
+    }
+    if bytes.len() as u64 != length {
+        return Err(ReadError::new(
+            "invalid_provider_reply",
+            "session.media_read sent more bytes than were asked for",
+        ));
+    }
+    Ok(bytes)
+}
+
 /// Answer `session.media`: a thumbnail, `{mime, width, height, data}`, or a piece
 /// of the original, `{mime, size, offset, data}`, with `data` in standard base64.
+/// A video's thumbnail adds `video` and may carry it alone ([`video`]).
 pub async fn answer(
     params: &Value,
     resolver: &dyn SourceResolver,
@@ -456,8 +525,15 @@ pub async fn answer(
     // refused there, even when another chat's thumbnail is already made.
     let probe = media_piece(read(0, 0).await?)?;
     let _making = thumbs.making.lock(&request.sha256).await;
-    if let Some(thumb) = thumbs.made.guard().get(&request.sha256) {
-        return Ok(thumb_reply(&thumb));
+    if let Some(reply) = thumbs.made.guard().get(&request.sha256) {
+        return Ok(reply);
+    }
+    if probe.mime.starts_with("video/") {
+        let (reply, keep) = video::reply(&probe, &read, thumbs).await?;
+        if keep {
+            thumbs.keep(&request.sha256, &reply);
+        }
+        return Ok(reply);
     }
     if !probe.mime.starts_with("image/") {
         return Err(ReadError::new(
@@ -471,26 +547,7 @@ pub async fn answer(
             format!("the image is above {MAX_SOURCE_BYTES} bytes"),
         ));
     }
-    let mut bytes = Vec::with_capacity(probe.size as usize);
-    while (bytes.len() as u64) < probe.size {
-        let offset = bytes.len() as u64;
-        let length =
-            (probe.size - offset).min(cortexkit_role_llm_runner::attachments::CHUNK_MAX as u64);
-        let piece = media_piece(read(offset, length).await?)?;
-        if piece.bytes.is_empty() || piece.size != probe.size {
-            return Err(ReadError::new(
-                "invalid_provider_reply",
-                "session.media_read changed the image's size or stopped short",
-            ));
-        }
-        bytes.extend_from_slice(&piece.bytes);
-    }
-    if bytes.len() as u64 != probe.size {
-        return Err(ReadError::new(
-            "invalid_provider_reply",
-            "session.media_read sent more bytes than the image holds",
-        ));
-    }
+    let bytes = read_range(&read, probe.size, 0, probe.size).await?;
     let _permit = thumbs
         .decoding
         .acquire()
@@ -506,8 +563,7 @@ pub async fn answer(
         })?
         .map_err(|refusal| ReadError::new(refusal.code(), "no thumbnail for this image"))?;
     let reply = thumb_reply(&thumb);
-    let weight = thumb.bytes.len();
-    thumbs.made.guard().put(&request.sha256, thumb, weight);
+    thumbs.keep(&request.sha256, &reply);
     Ok(reply)
 }
 

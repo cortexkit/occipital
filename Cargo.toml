@@ -7,6 +7,7 @@ members = [
     "crates/occipital-app-reader",
     "crates/occipital-files",
     "crates/occipital-refs",
+    "crates/occipital-video",
 ]
 resolver = "2"
 
