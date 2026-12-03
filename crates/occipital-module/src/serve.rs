@@ -601,6 +601,9 @@ impl ModuleHandler for OccipitalHandler {
                 status: HealthStatus::Failing,
                 detail: Some("agent move records are unreadable".into()),
                 metrics: None,
+                summary: Some(
+                    "Can't read its agent move records, so it refuses messages to chats.".into(),
+                ),
             };
         }
         match (self.store.get(), self.app.get()) {
@@ -612,6 +615,7 @@ impl ModuleHandler for OccipitalHandler {
                         .bus_stats
                         .get()
                         .map(|stats| serde_json::json!({"bus": stats.metrics()})),
+                    summary: None,
                 },
                 // Reads still work, but held sends are no longer followed or
                 // expired receipts no longer pruned, and nothing else says so.
@@ -622,12 +626,17 @@ impl ModuleHandler for OccipitalHandler {
                         stopped.join(", ")
                     )),
                     metrics: None,
+                    summary: Some(
+                        "Some background work stopped, so waiting messages are no longer followed."
+                            .into(),
+                    ),
                 },
             },
             _ => HealthReport {
                 status: HealthStatus::Degraded,
                 detail: Some("waiting for HELLO_ACK to name the store".into()),
                 metrics: None,
+                summary: Some("Starting: waiting for the daemon to name its storage.".into()),
             },
         }
     }
@@ -1809,6 +1818,7 @@ mod tests {
             subc_capabilities: vec![],
             storage,
             machine_id: None,
+            resume_token: None,
         }
     }
 

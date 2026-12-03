@@ -122,6 +122,7 @@ async fn hello_ack_opens_the_store_the_app_reader_needs() {
         subc_capabilities: vec![],
         storage,
         machine_id: None,
+        resume_token: None,
     };
     let unnamed = handler();
     unnamed.on_hello_ack(&ack(None)).await;

@@ -311,6 +311,7 @@ pub(crate) mod tests {
             subc_capabilities: vec![],
             storage: Some(serde_json::to_value(descriptor).unwrap()),
             machine_id: None,
+            resume_token: None,
         }
     }
 
