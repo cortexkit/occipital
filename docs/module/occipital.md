@@ -56,7 +56,7 @@ Chat Views has no `ck` commands of its own.
 
 ## Troubleshooting
 
-`ck doctor` runs no checks of its own for Chat Views. Use `ck health occipital`.
+Chat Views has no `ck doctor` checks of its own, so `ck doctor` lists it among the modules without checks; its general checks still apply (the installed program, and whether the module is running and healthy). For more detail, run `ck --verbose health occipital`.
 
 - **The desktop app says this build isn't trusted:** run `ck app trust` for that build, then open the app again.
 - **A chat says it can't be shown in the app:** the agent's settings don't let the apps read that chat. Nothing retries it.
