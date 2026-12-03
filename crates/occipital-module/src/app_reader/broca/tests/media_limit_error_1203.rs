@@ -9,10 +9,32 @@
 //! Each goes through the module's handlers as a head's last run error. The
 //! contract's code reaches the apps as `lastRun.error.providerCode`; the
 //! provider's own code (`request_too_large`) never does, and neither does the
-//! detail, the provider's name or its message.
+//! detail, the provider's name or its message. Each `lastRun` is a file of
+//! [`SET`], whose unsent message the send tests' `run_media_limit_thalamus`
+//! writes.
 
 use super::*;
 use std::path::{Path, PathBuf};
+
+const SET: &str = "phone-reader-media-limit-v1";
+
+/// `value` as file `name` of [`SET`]: written there when
+/// `OCCIPITAL_WRITE_SAMPLES` names a folder, else compared with the published
+/// file.
+fn sample(name: &str, value: &Value) {
+    if let Some(folder) = std::env::var_os("OCCIPITAL_WRITE_SAMPLES") {
+        let folder = PathBuf::from(folder).join(SET);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), serde_json::to_vec(value).unwrap()).unwrap();
+        return;
+    }
+    let published = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../occipital-app-reader/test-vectors")
+        .join(SET)
+        .join(name);
+    let published: Value = serde_json::from_slice(&std::fs::read(published).unwrap()).unwrap();
+    assert_eq!(value, &published, "{name}");
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-media-limit-error-1203")
@@ -36,13 +58,15 @@ fn the_media_limit_samples_keep_their_checksums() {
 #[tokio::test]
 async fn a_media_limit_run_error_names_its_code_to_the_apps() {
     let state = json!({"run_id": "run_media", "state": "error", "reason": "error"});
-    for (name, expected) in [
+    for (name, file, expected) in [
         (
             "before.json",
+            "02-last-run-provider-code-only.json",
             r#"{"error":{"class":"permanent"},"reason":"error","runId":"run_media","state":"error"}"#,
         ),
         (
             "after.json",
+            "01-last-run-media-limit.json",
             r#"{"error":{"class":"permanent","providerCode":"media_limit_exceeded"},"reason":"error","runId":"run_media","state":"error"}"#,
         ),
     ] {
@@ -52,5 +76,7 @@ async fn a_media_limit_run_error_names_its_code_to_the_apps() {
             expected,
         )
         .await;
+        let app = json!({"lastRun": serde_json::from_str::<Value>(expected).unwrap()});
+        sample(file, &app);
     }
 }

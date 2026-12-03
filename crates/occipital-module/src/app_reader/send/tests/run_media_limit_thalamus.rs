@@ -10,9 +10,33 @@
 //!   request can't pass later. The listing carries neither the broken
 //!   limit nor the runner's message.
 //! - The `run_finished` event ends the run's live view like any run ending.
+//!
+//! The waiting list is the same on every host, and is file
+//! `03-unsent-media-limit.json` of `phone-reader-media-limit-v1`, whose
+//! `lastRun` files the broca tests' `media_limit_error_1203` write.
 
 use super::*;
 use std::path::{Path, PathBuf};
+
+const SET: &str = "phone-reader-media-limit-v1";
+
+/// `value` as file `name` of [`SET`]: written there when
+/// `OCCIPITAL_WRITE_SAMPLES` names a folder, else compared with the published
+/// file.
+fn sample(name: &str, value: &Value) {
+    if let Some(folder) = std::env::var_os("OCCIPITAL_WRITE_SAMPLES") {
+        let folder = PathBuf::from(folder).join(SET);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), serde_json::to_vec(value).unwrap()).unwrap();
+        return;
+    }
+    let published = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../occipital-app-reader/test-vectors")
+        .join(SET)
+        .join(name);
+    let published: Value = serde_json::from_slice(&std::fs::read(published).unwrap()).unwrap();
+    assert_eq!(value, &published, "{name}");
+}
 
 const HOSTS: [&str; 3] = ["opencode2", "pi", "claude-code"];
 
@@ -66,6 +90,12 @@ async fn a_message_queued_behind_a_media_limited_run_names_its_code() {
         let text = entry.to_string();
         assert!(!text.contains("media limit"), "{host}: {entry}");
         assert!(!text.contains("request_bytes"), "{host}: {entry}");
+        let mut reply = json!({});
+        f.sender.attach_queued(&mut reply, "s").await;
+        sample(
+            "03-unsent-media-limit.json",
+            &json!({"queuedSends": reply["queuedSends"]}),
+        );
     }
 }
 
