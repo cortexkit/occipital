@@ -1,0 +1,66 @@
+# Chat Views
+
+Chat Views (module id `occipital`) is how your agents' chats reach the CortexKit phone and desktop apps. It reads each chat from the runner that hosts it, shows the reply as the model writes it, passes on the messages and files you send from the apps, and keeps the cards tools and modules write for what they did, so the apps can draw them.
+
+## What it does
+
+- **Shows your chats.** It reads every chat from its runner (Model Runner, and Third-Party Harnesses for OpenCode, Claude Code and Pi) and serves it to the apps in one shape, page by page, with the words of a reply live while the model writes them.
+- **Sends for you.** It passes the messages you write in the apps to the agent's runner: queued for the next turn, as a steer into the running turn, or as an interrupt, as the agent's settings allow. "Send now" moves a queued message into the running turn. Stop ends the running turn, and Stop everything also stops the work the agent started.
+- **Keeps a message that can't go out yet.** When the runner is restarting, Chat Views holds your message and sends it again by itself, for up to 10 minutes. It sends each message once: a message the runner already took is never run twice. While an agent is moving to another computer or to another harness, the app keeps your message and sends it once the move is done.
+- **Takes files and photos.** A file goes into the model's prompt when the model accepts its type and it is at most 32 MiB; otherwise Chat Views saves it in the agent's project folder and the message names its path.
+- **Draws tool and notice cards.** Tools write a record of each call (an edit's diff, a command's exit code), and modules write a record for their notices. Chat Views keeps them and serves them with the chat, so the apps can show a card in place of raw text.
+- **Passes on module commands.** When a module offers commands for you to run from the apps, such as clearing an agent's context, Chat Views lists them and passes your choice to that module.
+- **Teaches agents the reply tags.** It writes the part of an agent's instructions that explains the display tags (callouts, badges, charts) the apps draw.
+- **Moves chats with their agent.** When an agent moves to another computer or is archived, its cards and notices go with it.
+
+Agent Coordination writes the records for an agent's messages to you, and for the notes that wake an agent with news (a worker finished, you answered a question), so the apps can show each as a card. Agents and Projects tells Chat Views which runner hosts each chat. Connected Devices carries the phone's requests to it. Model Catalog and AI Model Routing give the names of models.
+
+## How to use it
+
+Chat Views runs as part of the CortexKit stack and needs nothing from you. Open a chat in the phone or desktop app, and the app reads it through Chat Views.
+
+- **Check that it is running:** `ck health occipital` shows its state in one line, and `ck --verbose health occipital` adds its counts.
+- **Use the desktop app on this computer:** the desktop app must be a build the computer trusts. On macOS, trust it with `ck app trust`. An untrusted build can't read or send.
+- **Use the phone, or a desktop app on another computer:** pair it with this computer through Connected Devices. Its requests reach Chat Views through that pairing.
+
+## Features
+
+Chat Views does the same on Windows, Linux and macOS. File placement, free-space checks and file names work alike on all three, and on Linux and macOS the folders and files it creates for uploads are readable only by you.
+
+## Security
+
+- **Who it answers:** the paired phone, a paired desktop app on another computer, and the trusted desktop app on this computer. A tool or module may write its own records, and the daemon names the writer, so no module can write records in another's name. Only Agents and Projects may ask it to move an agent's chats.
+- **What it can reach:** the runners that host your chats, and only the chats whose settings name Chat Views as a reader or a sender. It reads a chat; it never changes what the agent stored. It sends nothing you didn't send.
+- **What it stores:** everything sits in its data folder (`cortexkit/occipital` in your data home):
+  - `store.db`: the receipts of your sends, messages it holds for a runner that is restarting, and uploads in progress;
+  - `display.db`: tool records and card layouts;
+  - `display-details.db`: the full details of tool calls, which may hold file contents;
+  - `notices.db`: notices modules sent your agents, and the records the apps draw them from;
+  - `upload-blobs/`: files still being uploaded;
+  - `moves/`: the state of an agent move in progress.
+
+  Backup and Restore backs up `store.db`, `display.db` and `notices.db`.
+- **Files it saves in your projects:** an upload it saves goes to `.cortexkit/uploads/<date>/` in the agent's project folder, beside a `.gitignore` that keeps it out of git. If the file is unchanged 30 days later, Chat Views deletes it. An upload not finished within 24 hours is dropped.
+- **Disk space:** it refuses an upload larger than 2 GiB, and one that would leave less than 2 GiB free on either disk it writes to.
+- **Logs:** they never hold the text of a message or the name of a file.
+- **Approvals:** Chat Views asks you for none. A command it passes on is confirmed by the module that runs it.
+- **Known limits:** a computer holds at most 128 open chat views at once, and one app connection at most 24.
+
+## Settings
+
+Chat Views has no settings.
+
+## Commands
+
+Chat Views has no `ck` commands of its own.
+
+## Troubleshooting
+
+`ck doctor` runs no checks of its own for Chat Views. Use `ck health occipital`.
+
+- **The desktop app says this build isn't trusted:** run `ck app trust` for that build, then open the app again.
+- **A chat says it can't be shown in the app:** the agent's settings don't let the apps read that chat. Nothing retries it.
+- **A message shows as waiting:** the agent's runner is restarting, or the agent is moving. The message goes out by itself. If it can't go out within 10 minutes, the app shows it as not sent and keeps your words.
+- **A chat says its agent lives on another computer, or is archived:** open the agent where it lives now, or bring it back from the archive.
+- **A file went into the project folder instead of the prompt:** the model can't take that type of file, or the file is over 32 MiB. The message names the saved file, so the agent can still read it.
+- **An upload is refused for space:** free some space on the disk that holds your data or the project, so that 2 GiB stays free after the upload.
