@@ -276,11 +276,23 @@ impl Moves {
             .find(|op| op.method() == envelope.method)
             .ok_or_else(|| refuse("invalid_request", "unknown agent-data operation"))?;
         let answered = self.op(&envelope.method, envelope.params).await;
-        tracing::info!(
-            method = %envelope.method,
-            outcome = answered.as_ref().map_or_else(|refusal| refusal.code, |_| "ok"),
-            "agent move op answered"
+        let outcome = answered
+            .as_ref()
+            .map_or_else(|refusal| refusal.code, |_| "ok");
+        // Entorhinal reads `describe` on a timer (every 15 s), and may read
+        // `busy` and `status` as often, so an answered read goes to debug.
+        // Every step that changes a move, and every refusal, stays at INFO.
+        let read = matches!(
+            op,
+            cortexkit_role_agent_data::Op::Describe
+                | cortexkit_role_agent_data::Op::Busy
+                | cortexkit_role_agent_data::Op::Status
         );
+        if read && answered.is_ok() {
+            tracing::debug!(method = %envelope.method, outcome, "agent move op answered");
+        } else {
+            tracing::info!(method = %envelope.method, outcome, "agent move op answered");
+        }
         // A code outside the op's row is this module's bug; the driver retries
         // `unavailable` rather than stopping on a code it can't place.
         answered.map_err(|mut refusal| {
