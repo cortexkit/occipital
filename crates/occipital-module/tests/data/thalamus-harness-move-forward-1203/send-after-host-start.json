@@ -1,0 +1,7 @@
+{
+  "code": "session_moving",
+  "detail": {
+    "cutId": "16192988c24b44dfb1dac9264de7e6b8"
+  },
+  "message": "session is frozen for agent-data cut 16192988c24b44dfb1dac9264de7e6b8"
+}

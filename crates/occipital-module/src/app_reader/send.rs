@@ -2002,6 +2002,13 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
         "delivery_unsupported" => SendRefusal::new(codes::UNSUPPORTED, said),
         "run_paused" => SendRefusal::new("run_paused", said),
         "context_ceiling" => SendRefusal::new("context_ceiling", said),
+        // The session takes no sends for now: its agent is moving to another
+        // computer, or to another harness. The app gets the code Occipital
+        // gives for a send its own move holds (`crate::moves`), keeps the
+        // words and sends them again once the move is done, to the agent's new
+        // chat if there is one. The runner's `detail` names its move, which
+        // the app doesn't need.
+        "session_moving" => SendRefusal::new(crate::moves::SESSION_MOVING, said),
         // The chat's agent moved to another computer and the runner here let
         // the session go. It's the same answer Occipital gives for a session a
         // move released (`crate::moves`), with the new computer as `holder`
