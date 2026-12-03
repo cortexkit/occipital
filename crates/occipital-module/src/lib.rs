@@ -40,6 +40,7 @@ pub mod native;
 pub mod notices;
 pub mod request_context;
 pub mod serve;
+pub mod settings;
 #[cfg(feature = "show-ui")]
 pub mod show_ui;
 pub mod startup;

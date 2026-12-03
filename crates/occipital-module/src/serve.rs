@@ -449,6 +449,20 @@ const WATCH_SLOTS: usize = occipital_app_reader::watches::MAX_OPEN_WATCHES + 4;
 
 #[async_trait]
 impl ModuleHandler for OccipitalHandler {
+    /// An empty settings schema: Chat Views has no settings (see `settings`).
+    fn config_declaration(&self) -> Option<subc_client_rs::config::ConfigDeclareRequest> {
+        Some(crate::settings::declaration())
+    }
+
+    /// The only view an empty schema allows is empty, so there is nothing to
+    /// apply.
+    async fn config_apply(
+        &self,
+        _view: subc_client_rs::config::ConfigView,
+    ) -> Result<(), Vec<String>> {
+        Ok(())
+    }
+
     async fn handle(&self, ctx: RequestCtx, body: Vec<u8>) -> HandlerOutcome {
         let handle = ctx.route_handle();
         let binding = self.binding(handle);

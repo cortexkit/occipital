@@ -49,6 +49,7 @@ scripts/                 check.sh, build-xcframework.sh, xcframework-source-hash
 - `bus.rs`: the durable this module reads on the local message bus, and what each event wakes.
 - `catalog_generation.rs`: when to read the daemon's `catalog.list` again: it follows the daemon's `catalog.watch` push, for runner builds, command modules and view providers.
 - `store.rs`, `backup.rs`: `store.db` and the Engram backup catalog.
+- `settings.rs`: the empty settings schema the module declares to the daemon, since it has no settings.
 - `system_text.rs`: the reply teaching. `show_ui.rs` and `native.rs` exist only with the `show-ui` feature.
 
 ## `crates/occipital-app-reader/src`
