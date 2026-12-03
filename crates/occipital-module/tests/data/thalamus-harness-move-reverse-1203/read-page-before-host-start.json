@@ -1,0 +1,50 @@
+{
+  "head": {
+    "session": "ccac0c02e94e37c3",
+    "sub_index": 0,
+    "wal_seq": 8
+  },
+  "history_version": 0,
+  "incarnation": "inc_6d588fc7ff1d89ab",
+  "messages": [
+    {
+      "message": {
+        "content": [
+          {
+            "text": "First.",
+            "type": "text"
+          },
+          {
+            "text": "SYNTHETIC-MERGED-PERSON",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "mid": "6f28e6bf69f75f7efdf179cde67c7a4887b91e9e789eeeaa88da99231ca80b89",
+      "ordinal": 1,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f",
+      "ordinal": 2,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    }
+  ],
+  "next_from_ordinal": 3
+}

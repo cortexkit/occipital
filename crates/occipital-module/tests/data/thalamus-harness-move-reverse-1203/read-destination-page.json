@@ -1,0 +1,71 @@
+{
+  "head": {
+    "session": "4283fc98431efa55",
+    "sub_index": 0,
+    "wal_seq": 3
+  },
+  "history_version": 0,
+  "incarnation": "inc_e7956ac4c8046f3e",
+  "messages": [
+    {
+      "message": {
+        "id": "msg_0a56c3868754e755de994c8ed876216ba4500f9eef17acfe0c682a1092178bae",
+        "text": "First.\n\nSYNTHETIC-MERGED-PERSON",
+        "time": {
+          "created": 1780000000028
+        },
+        "type": "user"
+      },
+      "mid": "msg_0a56c3868754e755de994c8ed876216ba4500f9eef17acfe0c682a1092178bae",
+      "ordinal": 1,
+      "role": "user",
+      "time": {
+        "created": 1780000000028
+      },
+      "tool_calls": [],
+      "written_at": 1780000000028
+    },
+    {
+      "message": {
+        "agent": "build",
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "cost": 0,
+        "finish": "stop",
+        "id": "msg_43fea31a4ea80da80a433ac827dc2f61f88b5ea2d813cd1a07b4536b4e7f3ddc",
+        "model": {
+          "id": "probe",
+          "providerID": "anthropic"
+        },
+        "time": {
+          "completed": 1780000000002,
+          "created": 1780000000002
+        },
+        "tokens": {
+          "cache": {
+            "read": 0,
+            "write": 0
+          },
+          "input": 0,
+          "output": 0,
+          "reasoning": 0
+        },
+        "type": "assistant"
+      },
+      "mid": "msg_43fea31a4ea80da80a433ac827dc2f61f88b5ea2d813cd1a07b4536b4e7f3ddc",
+      "ordinal": 2,
+      "role": "assistant",
+      "time": {
+        "completed": 1780000000002,
+        "created": 1780000000002
+      },
+      "tool_calls": [],
+      "written_at": 1780000000002
+    }
+  ],
+  "next_from_ordinal": 3
+}

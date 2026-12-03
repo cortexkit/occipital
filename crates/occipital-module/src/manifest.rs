@@ -80,6 +80,10 @@ pub fn show_ui_schema() -> Value {
     })
 }
 
+/// The module's plain name, which the apps and `ck` show in place of its id.
+/// Every module's name comes from one fleet-wide list, so change it only there.
+pub const DISPLAY_NAME: &str = "Chat Views";
+
 /// The manifest Occipital registers with.
 ///
 /// It declares a management surface serving the apps' chat operations, and a
@@ -102,6 +106,8 @@ pub fn manifest() -> Result<ModuleManifest, String> {
     ];
     Ok(
         ModuleManifest::builder(MODULE_ID, env!("CARGO_PKG_VERSION"))
+            .display_name(Some(DISPLAY_NAME.into()))
+            .map_err(|error| format!("display name: {error}"))?
             .protocol_ver(PROTOCOL_VERSION)
             .provides(vec![
                 ProviderRole::ManagementSurface {

@@ -1,0 +1,436 @@
+{
+  "head": {
+    "session": "ccac0c02e94e37c3",
+    "sub_index": 0,
+    "wal_seq": 8
+  },
+  "history_version": 0,
+  "incarnation": "inc_6d588fc7ff1d89ab",
+  "messages": [
+    {
+      "message": {
+        "content": [
+          {
+            "text": "First.",
+            "type": "text"
+          },
+          {
+            "text": "SYNTHETIC-MERGED-PERSON",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "mid": "6f28e6bf69f75f7efdf179cde67c7a4887b91e9e789eeeaa88da99231ca80b89",
+      "ordinal": 1,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f",
+      "ordinal": 2,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": "TOOL_TURN",
+        "role": "user"
+      },
+      "mid": "e2b95acfd2e03436d50fa5911a08e06d0e685bad1fb6ef7f657c50b584f87131",
+      "ordinal": 3,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "id": "call_probe",
+            "input": {
+              "command": "printf PROBE_TOOL",
+              "description": "Print a probe marker"
+            },
+            "name": "bash",
+            "type": "tool_use"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "cd60e52b526443e3da5f2a67791fc7f0412faadf036e4c20cff8c8bf33e25897",
+      "ordinal": 4,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [
+        {
+          "call_key": "cd60e52b526443e3da5f2a67791fc7f0412faadf036e4c20cff8c8bf33e25897/call_probe",
+          "indeterminate": false,
+          "tool_call_id": "call_probe"
+        }
+      ],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "content": [
+              {
+                "text": "PROBE_TOOL",
+                "type": "text"
+              }
+            ],
+            "tool_use_id": "call_probe",
+            "type": "tool_result"
+          },
+          {
+            "text": "PROMOTED_WHILE_THE_TOOL_RAN",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "mid": "44bea8bcd215a31aa7954d7fb8d2fdc62b0dad6a596e70c781efa4966ecd10a6",
+      "ordinal": 5,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.1",
+      "ordinal": 6,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "Look at this.",
+            "type": "text"
+          },
+          {
+            "text": "[media not shown: kind=image mime=image/png bytes=70 sha256=497790947d46 reason=not_requested]",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "mid": "8e8b0263c0f850a862f4d45d9bee2190c777a1bf68558ccf7817c064084144d4",
+      "ordinal": 7,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.2",
+      "ordinal": 8,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": "THINK_USAGE, then answer.",
+        "role": "user"
+      },
+      "mid": "6cac59137d732618e371e8ca0e85243ccaca177346d612c4481f593255c25d22",
+      "ordinal": 9,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "signature": "synthetic-signature",
+            "thinking": "Weigh the request before answering it.",
+            "type": "thinking"
+          },
+          {
+            "text": "Thought it through.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "99501c05de38c43a6c95d724ddcd9b8f794c5c6594ff53307b23a4e49e1f0582",
+      "ordinal": 10,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "First.",
+            "type": "text"
+          },
+          {
+            "text": "SYNTHETIC-MERGED-PERSON",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "mid": "6f28e6bf69f75f7efdf179cde67c7a4887b91e9e789eeeaa88da99231ca80b89.1",
+      "ordinal": 11,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.3",
+      "ordinal": 12,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": "TOOL_TURN",
+        "role": "user"
+      },
+      "mid": "e2b95acfd2e03436d50fa5911a08e06d0e685bad1fb6ef7f657c50b584f87131.1",
+      "ordinal": 13,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "id": "call_probe",
+            "input": {
+              "command": "printf PROBE_TOOL",
+              "description": "Print a probe marker"
+            },
+            "name": "bash",
+            "type": "tool_use"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "cd60e52b526443e3da5f2a67791fc7f0412faadf036e4c20cff8c8bf33e25897.1",
+      "ordinal": 14,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [
+        {
+          "call_key": "cd60e52b526443e3da5f2a67791fc7f0412faadf036e4c20cff8c8bf33e25897.1/call_probe",
+          "indeterminate": false,
+          "tool_call_id": "call_probe"
+        }
+      ],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "content": [
+              {
+                "text": "PROBE_TOOL",
+                "type": "text"
+              }
+            ],
+            "tool_use_id": "call_probe",
+            "type": "tool_result"
+          },
+          {
+            "text": "PROMOTED_WHILE_THE_TOOL_RAN",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "mid": "44bea8bcd215a31aa7954d7fb8d2fdc62b0dad6a596e70c781efa4966ecd10a6.1",
+      "ordinal": 15,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.4",
+      "ordinal": 16,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "Look at this.",
+            "type": "text"
+          },
+          {
+            "text": "[media not shown: kind=image mime=image/png bytes=70 sha256=497790947d46 reason=not_requested]",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "mid": "8e8b0263c0f850a862f4d45d9bee2190c777a1bf68558ccf7817c064084144d4.1",
+      "ordinal": 17,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.5",
+      "ordinal": 18,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": "THINK_USAGE, then answer.",
+        "role": "user"
+      },
+      "mid": "6cac59137d732618e371e8ca0e85243ccaca177346d612c4481f593255c25d22.1",
+      "ordinal": 19,
+      "role": "user",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "NEWEST-SYNTHETIC-ANSWER",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "44c69a4e3379fc2cc1710e5513ac58ca28a48656b87662f3b27fc0f407d5d6c9",
+      "ordinal": 20,
+      "role": "assistant",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267002859
+    },
+    {
+      "delivered_as": {
+        "mode": "idle_start"
+      },
+      "message": {
+        "content": "FIRST-SYNTHETIC-PROMPT",
+        "role": "user"
+      },
+      "mid": "6aa1869dcf693c4b745161aa72e57d25b4ca77a753be563bc161d0625218b3e9",
+      "ordinal": 21,
+      "role": "user",
+      "run": {
+        "episode": "1",
+        "final": false,
+        "run_id": "run_1cfde7e5d19541d7d1e954c0"
+      },
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267004180
+    },
+    {
+      "message": {
+        "content": [
+          {
+            "text": "stand-in reply (no plan named)",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "msg_standin_0001",
+      "ordinal": 22,
+      "role": "assistant",
+      "run": {
+        "episode": "1",
+        "final": true,
+        "run_id": "run_1cfde7e5d19541d7d1e954c0"
+      },
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1796267004235
+    }
+  ]
+}
