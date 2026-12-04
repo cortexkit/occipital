@@ -141,6 +141,51 @@ else:
             with self.assertRaisesRegex(ValueError, "wrong asset inventory: missing .*linux-arm64"):
                 self.assemble(self.root / "release-missing")
 
+    # `readelf --wide` output for a binary built against glibc 2.28, as the
+    # release builds ck-occipital: its needs, and a version it defines itself.
+    DYNAMIC = """
+ Tag        Type                         Name/Value
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libpthread.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libdl.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
+"""
+    VERSION_INFO = """
+Version definition section '.gnu.version_d' contains 1 entry:
+  000000: Rev: 1  Flags: BASE  Index: 1  Cnt: 1  Name: ck-occipital
+Version needs section '.gnu.version_r' contains 2 entries:
+ 0x0000: Version: 1  File: libc.so.6  Cnt: 3
+  0x0010:   Name: GLIBC_2.17  Flags: none  Version: 4
+  0x0020:   Name: GLIBC_2.28  Flags: none  Version: 3
+  0x0030:   Name: GLIBC_2.2.5  Flags: none  Version: 2
+ 0x0040: Version: 1  File: ld-linux-x86-64.so.2  Cnt: 1
+  0x0050:   Name: GLIBC_2.3  Flags: none  Version: 5
+"""
+
+    def test_a_linux_binary_built_for_the_floor_passes(self):
+        libraries, needs = assets.linux_requirements(self.DYNAMIC, self.VERSION_INFO)
+        self.assertEqual(libraries, ["libm.so.6", "libpthread.so.0", "libc.so.6", "libdl.so.2",
+                                     "ld-linux-x86-64.so.2"])
+        self.assertEqual(max(version for _, version in needs), (2, 28))
+        self.assertEqual(assets.linux_problems(libraries, needs), [])
+
+    def test_a_linux_binary_above_the_floor_or_loading_a_cpp_library_is_refused(self):
+        cases = {
+            # The runner's own glibc, as a plain `cargo build` on it links.
+            "newer glibc": ("", "GLIBC_2.28", "GLIBC_2.29", "needs GLIBC_2.29, above GLIBC_2.28"),
+            # The video decoder's C++ runtime loaded rather than linked in.
+            "libstdc++": ("libstdc++.so.6", "GLIBC_2.28", "GLIBCXX_3.4.21", "loads libstdc++.so.6"),
+        }
+        for case, (library, before, after, problem) in cases.items():
+            with self.subTest(case):
+                dynamic = self.DYNAMIC
+                if library:
+                    dynamic += f" 0x0000000000000001 (NEEDED)             Shared library: [{library}]\n"
+                version_info = self.VERSION_INFO.replace(before, after)
+                libraries, needs = assets.linux_requirements(dynamic, version_info)
+                self.assertIn(problem, assets.linux_problems(libraries, needs))
+
     def test_a_non_windows_archive_must_hold_an_executable(self):
         binary = self.source / "ck-occipital"
         binary.write_text("not executable\n")

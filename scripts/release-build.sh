@@ -4,6 +4,13 @@
 # own runner; it also works on a development checkout. A package version alone
 # can't tell builds from different commits apart, so the binary must name the
 # exact clean commit it was built from.
+#
+# Usage: release-build.sh [x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu]
+#
+# A Linux release names its Rust target. It is built with cargo-zigbuild
+# against glibc 2.28, the floor CortexKit's core keeps, rather than against the
+# runner's newer glibc, and zig's C++ library is linked in statically for the
+# video decoder, so the binary runs on older Linux distributions too.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -18,8 +25,19 @@ rev="$(git rev-parse HEAD)"
 [[ -z "$(git status --porcelain --untracked-files=all)" ]] ||
   die "refusing to build a dirty tree as $rev: commit first, or use a plain cargo build"
 
+release_dir=target/release
+build=(build --locked --release)
+case "${1:-}" in
+  '') ;;
+  x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu)
+    build=(zigbuild --locked --release --target "$1.2.28")
+    release_dir="target/$1/release"
+    ;;
+  *) die "unsupported Linux release target: $1" ;;
+esac
+
 echo "building ck-occipital at $rev"
-CARGO_TARGET_DIR=target cargo build --locked --release -p occipital-module --bin ck-occipital
+CARGO_TARGET_DIR=target cargo "${build[@]}" -p occipital-module --bin ck-occipital
 
 [[ "$(git rev-parse HEAD)" == "$rev" && -z "$(git status --porcelain --untracked-files=all)" ]] ||
   die "the checkout changed during the build (expected clean $rev)"
@@ -28,7 +46,7 @@ suffix=""
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) suffix=.exe ;;
 esac
-built="target/release/ck-occipital$suffix"
+built="$release_dir/ck-occipital$suffix"
 
 # The `ck-` names are kept for installed programs, so the probe runs the same
 # bytes under a `ckdev-` name.

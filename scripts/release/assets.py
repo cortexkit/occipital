@@ -27,6 +27,16 @@ TARGETS = ("darwin-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-a
 TRIPLET = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 FLOOR_VARIABLE = "OCCIPITAL_REQUIRES_CORE"
 PAGE = f"module-{MODULE_ID}.md"
+# The oldest glibc a Linux binary may need: core's floor, so CortexKit runs on
+# the same older distributions everywhere.
+GLIBC_FLOOR = (2, 28)
+# The shared libraries a Linux binary may load. The video decoder is C++, and
+# its runtime must be linked in, never loaded: a `libstdc++` or `libc++` here
+# would tie the binary to the build machine's C++ library.
+LINUX_LIBRARIES = frozenset({
+    "libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "libgcc_s.so.1",
+    "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1",
+})
 
 
 def archive_path(directory, target):
@@ -93,6 +103,50 @@ def verify_target(args):
             raise ValueError(f"{path}: --manifest reports {revision!r}, expected {args.revision}")
         print(f"{path.name}: {version}")
     path.with_suffix(".zip.sha256").write_bytes(checksum(path))
+
+
+def linux_requirements(dynamic, version_info):
+    """What a Linux binary needs at run time, from `readelf --wide --dynamic`
+    and `readelf --wide --version-info`: the libraries it loads, and each
+    symbol version it needs from them as `(library prefix, version tuple)`.
+    Version definitions describe what the binary exports and are skipped:
+    their lines put `Flags:` before `Name:`."""
+    libraries = re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", dynamic)
+    needs = [
+        (prefix, tuple(int(part) for part in version.split(".")))
+        for prefix, version in re.findall(
+            r"^\s*0x[0-9a-f]+:\s+Name: ([A-Z]+)_([0-9]+(?:\.[0-9]+)+)\s+Flags:", version_info, re.M
+        )
+    ]
+    return libraries, needs
+
+
+def linux_problems(libraries, needs):
+    """Why a Linux binary with these needs breaks the release's rules, if it does."""
+    problems = [f"loads {library}" for library in libraries if library not in LINUX_LIBRARIES]
+    floor = ".".join(map(str, GLIBC_FLOOR))
+    for prefix, version in needs:
+        name = f"{prefix}_{'.'.join(map(str, version))}"
+        if prefix != "GLIBC":
+            problems.append(f"needs {name}")
+        elif version > GLIBC_FLOOR:
+            problems.append(f"needs {name}, above GLIBC_{floor}")
+    return sorted(set(problems))
+
+
+def check_linux(args):
+    """Refuses a Linux binary that needs a newer glibc than the floor or loads
+    a library outside the list, and prints what it needs."""
+    readelf = lambda flag: subprocess.check_output(
+        ["readelf", "--wide", flag, "--", str(args.binary)], env=dict(os.environ, LC_ALL="C"), text=True
+    )
+    libraries, needs = linux_requirements(readelf("--dynamic"), readelf("--version-info"))
+    glibc = max((version for prefix, version in needs if prefix == "GLIBC"), default=None)
+    print(f"{args.binary}: loads {', '.join(libraries) or 'nothing'}; "
+          f"needs GLIBC_{'.'.join(map(str, glibc)) if glibc else 'none'}")
+    problems = linux_problems(libraries, needs)
+    if problems:
+        raise ValueError(f"{args.binary}: {'; '.join(problems)}")
 
 
 def validate_revision(revision):
@@ -164,6 +218,8 @@ def main():
     assembly.add_argument("--page", type=Path, required=True)
     assembly.add_argument("--dry-run", action="store_true")
     commands.add_parser("check-floor")
+    linux = commands.add_parser("check-linux")
+    linux.add_argument("binary", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "pack":
@@ -174,6 +230,8 @@ def main():
             assemble(args)
         elif args.command == "check-floor":
             print(f"requires_core: {core_floor(dry_run=False)}")
+        elif args.command == "check-linux":
+            check_linux(args)
     except (BadZipFile, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"release assets: {error}\n")
 
