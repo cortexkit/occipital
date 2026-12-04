@@ -109,6 +109,11 @@ pub const MEDIA_TOO_LARGE: &str = "media_too_large";
 /// and `files`). Nothing was sent. The limits are the ones `session.details`
 /// reports as `attachments`.
 pub const TOO_MANY_FILES: &str = "too_many_files";
+/// The send's other files (those `maxFiles` counts) take more bytes together
+/// than the model's budget for one message, the `filesBytes` that
+/// `session.details` reports (`detail`: `filesBytes`, and the send's `bytes`).
+/// Nothing was sent; the files can go in separate messages.
+pub const FILES_TOO_LARGE: &str = "files_too_large";
 /// The runner lost a file this module copied to it before the send named it.
 /// Nothing was sent; a resend copies the file again.
 pub const UPLOAD_GONE: &str = "upload_gone";
@@ -1059,6 +1064,22 @@ impl Sender {
                     format!(
                         "a message to this session may carry {} images and {} other files",
                         limits.max_images, limits.max_files
+                    ),
+                )
+            });
+        }
+        let bytes: u64 = files
+            .iter()
+            .filter(|file| !file.mime.starts_with("image/"))
+            .map(|file| file.size)
+            .sum();
+        if let Some(budget) = limits.files_bytes.filter(|budget| bytes > *budget) {
+            return Err(SendRefusal {
+                detail: Some(json!({"filesBytes": budget, "bytes": bytes})),
+                ..SendRefusal::new(
+                    FILES_TOO_LARGE,
+                    format!(
+                        "the files in a message to this session may take {budget} bytes together"
                     ),
                 )
             });

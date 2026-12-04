@@ -126,8 +126,12 @@ starts with `image/`), from the model catalog's `limit.images_per_request`,
 else 4; `maxFiles` (all other files), always 4; and, when known, `imageBytes`
 and `imageLongEdgePx`, each the stricter of the catalog's and the runner's own
 bound; the catalog's edge is the smallest of `limit.image_long_edge_px` and its
-`above_images.<n>` conditions, since a request counts the chat's whole history. A send naming more images or more other files is refused
-`too_many_files` before anything is copied, with those limits in its `detail`.
+`above_images.<n>` conditions, since a request counts the chat's whole history;
+and, when the catalog states it, `filesBytes`, the most bytes the other files
+may take together (`limit.document_bytes_per_request`, held per message). A
+send naming more images or more other files is refused `too_many_files`, and
+one whose other files take more bytes is refused `files_too_large`, both before
+anything is copied, with the limit in its `detail`.
 
 With `messageTool: true`, `session.details` names the tool the chat's agent
 talks to the person through, `messageTool: "say"`, when the session's plan

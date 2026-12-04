@@ -162,3 +162,117 @@ async fn the_attachment_samples_are_what_the_reader_serves() {
 
     r.served.check();
 }
+
+/// The sample set `phone-attachments-v3`: the bytes a message's other files may
+/// take together (`filesBytes`), from the catalog's
+/// `limit.document_bytes_per_request`. Its README says what each file shows.
+/// The budget is fusiform's own reply for `openai/gpt-6.2-sol`; a model whose
+/// row states no budget reports none.
+#[tokio::test]
+async fn the_file_budget_samples_are_what_the_reader_serves() {
+    let p = Prompt::new();
+    *p.runner.input.lock().unwrap() = Some(json!({"attachments": "yes"}));
+    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(
+        p.runner.clone(),
+        tokio::sync::watch::channel(0).0,
+    )));
+    p.resolver.3.store(true, Ordering::SeqCst);
+    let catalog = Arc::new(Fake::default());
+    let mut page = fixture("fusiform-attachment-bounds.json");
+    let budget = fixture("fusiform-file-input-budget.json");
+    for (key, facts) in budget["models"].as_object().unwrap() {
+        page["models"][key] = facts.clone();
+    }
+    catalog.page(Ok(page));
+    catalog.targets(Ok(fixture("routing-resolved.json")));
+    let app = Arc::new(
+        AppReader::with_sender(p.resolver.clone(), p.sender.clone())
+            .with_uploads(Some(p.uploads.clone())),
+    );
+    app.set_model_names(Arc::new(ModelNames::new(catalog)));
+    let mut r = Recorder {
+        served: Served::new("phone-attachments-v3", app).on_route(phone_route()),
+        root: p.resolver.0.to_string_lossy().into_owned(),
+        corr: 0,
+    };
+    let details = json!({"session": "s", "harness": "broca", "attachmentLimits": true});
+
+    // A model whose row states the budget: 50,000,000 bytes for its files.
+    *p.runner.model.lock().unwrap() = Some(json!({"provider": "openai", "model": "gpt-6.2-sol"}));
+    let limits = r
+        .keep("01-details-with-budget", "session.details", details.clone())
+        .await;
+    assert_eq!(
+        limits["attachments"],
+        json!({"maxImages": 4, "maxFiles": 4, "filesBytes": 50_000_000})
+    );
+
+    // Two papers well inside the budget.
+    let papers = uploads(&p, 2, "application/pdf", "paper").await;
+    let sent = r
+        .keep(
+            "02-send-within-budget",
+            "session.enqueue_user_message",
+            json!({"session": "s", "harness": "broca", "text": "Compare these two",
+                "clientMessageId": "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c11",
+                "parts": parts(&papers, "application/pdf")}),
+        )
+        .await;
+    assert_eq!(sent["ok"], true, "{sent}");
+
+    // Two scans of 25,000,001 bytes each: 50,000,002 together, two bytes over.
+    // Photos don't count toward the budget, so one rides along without
+    // changing the sum.
+    let mut scans = Vec::new();
+    for i in 0..2 {
+        let name = format!("scan-{i}");
+        let mut bytes = vec![b' '; 25_000_001];
+        bytes[..name.len()].copy_from_slice(name.as_bytes());
+        scans.push((p.upload_named(&name, "application/pdf", &bytes).await, name));
+    }
+    let photo = uploads(&p, 1, "image/jpeg", "photo").await;
+    let mut parts_sent = parts(&scans, "application/pdf");
+    parts_sent.extend(parts(&photo, "image/jpeg"));
+    let sends_before = p.runner.methods().len();
+    let refused = r
+        .keep(
+            "refusal-files_too_large",
+            "session.enqueue_user_message",
+            json!({"session": "s", "harness": "broca", "text": "Both scans and the photo",
+                "clientMessageId": "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c12",
+                "parts": parts_sent}),
+        )
+        .await;
+    assert_eq!(refused["code"], FILES_TOO_LARGE, "{refused}");
+    assert_eq!(
+        refused["detail"],
+        json!({"filesBytes": 50_000_000, "bytes": 50_000_002})
+    );
+    // Refused before anything was copied to the runner or sent.
+    assert!(p.runner.methods()[sends_before..]
+        .iter()
+        .all(|method| !method.starts_with("session.upload") && method != "session.send"));
+
+    // A model whose row states no budget: none is reported, and none held.
+    *p.runner.model.lock().unwrap() =
+        Some(json!({"provider": "anthropic", "model": "claude-opus-5-5"}));
+    let limits = r
+        .keep("03-details-without-budget", "session.details", details)
+        .await;
+    assert!(
+        limits["attachments"].get("filesBytes").is_none(),
+        "{limits}"
+    );
+    let sent = r
+        .keep(
+            "04-send-without-budget",
+            "session.enqueue_user_message",
+            json!({"session": "s", "harness": "broca", "text": "Both scans again",
+                "clientMessageId": "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c13",
+                "parts": parts(&scans, "application/pdf")}),
+        )
+        .await;
+    assert_eq!(sent["ok"], true, "{sent}");
+
+    r.served.check();
+}

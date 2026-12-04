@@ -398,12 +398,14 @@ impl Prompt {
 
     /// The whole of `data` as one piece of upload `id`.
     async fn chunk(&self, id: &str, data: &[u8]) {
-        self.serve(
-            uploads::CHUNK,
-            json!({"upload_id": id, "offset": 0}),
-            Some(data.to_vec()),
-        )
-        .await;
+        for (index, piece) in data.chunks(uploads::MAX_CHUNK_PAYLOAD).enumerate() {
+            self.serve(
+                uploads::CHUNK,
+                json!({"upload_id": id, "offset": index * uploads::MAX_CHUNK_PAYLOAD}),
+                Some(piece.to_vec()),
+            )
+            .await;
+        }
     }
 }
 

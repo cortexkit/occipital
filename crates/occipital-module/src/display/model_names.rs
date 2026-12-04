@@ -69,16 +69,20 @@ const FIRST_READ_WAIT: Duration = Duration::from_secs(2);
 
 /// The facts one read of the catalog asks for: the names, and the attachment
 /// limits.
-const FACTS: [&str; 5] = [
+const FACTS: [&str; 6] = [
     "model.name",
     "provider.name",
     IMAGES_PER_REQUEST,
     IMAGE_BYTES,
     IMAGE_LONG_EDGE_PX,
+    DOCUMENT_BYTES_PER_REQUEST,
 ];
 const IMAGES_PER_REQUEST: &str = "limit.images_per_request";
 const IMAGE_BYTES: &str = "limit.image_bytes";
 const IMAGE_LONG_EDGE_PX: &str = "limit.image_long_edge_px";
+/// The bytes all the documents in one request may take together. The catalog
+/// counts documents only; whether images count too, the providers don't say.
+const DOCUMENT_BYTES_PER_REQUEST: &str = "limit.document_bytes_per_request";
 
 /// How many images, and how many other files, a message may carry when the
 /// catalog states no count for its model. The apps use the same numbers.
@@ -125,17 +129,20 @@ struct Model {
     images_per_request: Option<u64>,
     image_bytes: Option<u64>,
     image_long_edge_px: Option<u64>,
+    document_bytes_per_request: Option<u64>,
 }
 
 /// What a message to a session may carry: `max_images` files whose mime
 /// starts with `image/`, and `max_files` others, counted separately; and, when
-/// known, the most bytes and the longest edge in pixels of each image.
+/// known, the most bytes and the longest edge in pixels of each image, and the
+/// most bytes the other files may take together (`files_bytes`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttachmentLimits {
     pub max_images: u64,
     pub max_files: u64,
     pub image_bytes: Option<u64>,
     pub image_long_edge_px: Option<u64>,
+    pub files_bytes: Option<u64>,
 }
 
 impl AttachmentLimits {
@@ -146,11 +153,12 @@ impl AttachmentLimits {
             max_files: FALLBACK_FILES,
             image_bytes: None,
             image_long_edge_px: None,
+            files_bytes: None,
         }
     }
 
-    /// As `session.details` carries it: both counts always, each image bound
-    /// only when known.
+    /// As `session.details` carries it: both counts always, each byte and
+    /// pixel bound only when known.
     pub fn to_json(&self) -> Value {
         let mut value = json!({"maxImages": self.max_images, "maxFiles": self.max_files});
         if let Some(bytes) = self.image_bytes {
@@ -158,6 +166,9 @@ impl AttachmentLimits {
         }
         if let Some(edge) = self.image_long_edge_px {
             value["imageLongEdgePx"] = json!(edge);
+        }
+        if let Some(bytes) = self.files_bytes {
+            value["filesBytes"] = json!(bytes);
         }
         value
     }
@@ -249,7 +260,10 @@ impl ModelNames {
     /// states no count for them. Each image bound is the stricter of the
     /// catalog's and the runner's own (`runner_image_bytes` and
     /// `runner_image_edge`, from the head's `input`), because the runner refuses
-    /// an image above its own limit whatever the catalog says.
+    /// an image above its own limit whatever the catalog says. The other files'
+    /// byte budget is the catalog's `limit.document_bytes_per_request`, absent
+    /// when it states none. The catalog bounds a whole request, history
+    /// included, which no one here can count, so the budget is held per message.
     ///
     /// It never fails, and it never waits on a catalog read once one has
     /// finished: old names are used while a read in the background replaces
@@ -382,6 +396,7 @@ impl ModelNames {
                         images_per_request: facts[IMAGES_PER_REQUEST].as_u64(),
                         image_bytes: facts[IMAGE_BYTES].as_u64(),
                         image_long_edge_px: image_edge(facts),
+                        document_bytes_per_request: facts[DOCUMENT_BYTES_PER_REQUEST].as_u64(),
                     },
                 );
             }
@@ -469,6 +484,7 @@ fn limits(
             row.and_then(|row| row.image_long_edge_px),
             runner_image_edge,
         ),
+        files_bytes: row.and_then(|row| row.document_bytes_per_request),
     }
 }
 

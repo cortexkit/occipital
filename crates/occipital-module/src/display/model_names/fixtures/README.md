@@ -26,6 +26,10 @@ actually serve.
   gateway without attachment bounds" (`anyapi/anthropic/claude-opus-4-6`), from
   the same file at commit `c9bdf33baeacc72653bea1f65267c5c19194e1c5`, written
   the same way.
+- `fusiform-file-input-budget.json`: the `response` of "catalog.get — OpenAI
+  file input byte limits" (`openai/gpt-6.2-sol` with
+  `limit.document_bytes_per_request` 50,000,000) from the same file at commit
+  `bc7a40eaa881d47b555e6d756afe281b351de443`, written the same way.
 - `routing-resolved.json` and `routing-warming.json`: `resolved.json` and
   `warming.json` from prefrontal's tag `route-catalog-targets-vectors-v1`
   (commit `0afec2ec0c1206057656bd97a6980e6b1e435d90`), folder

@@ -51,11 +51,13 @@ impl Recorder {
         self.corr += 1;
         let request = json!({"method": method, "params": params});
         self.served.send(self.corr, &request).await;
+        // A send reads back every file it names to check its digest, which a
+        // debug build takes seconds over for the larger samples.
         let (_, reply) = self
             .served
-            .next(self.corr, Duration::from_secs(5))
+            .next(self.corr, Duration::from_secs(30))
             .await
-            .expect("the module answers");
+            .unwrap_or_else(|| panic!("the module answers {name}"));
         let request = serde_json::from_slice(&normal(&request.to_string(), &self.root)).unwrap();
         let reply = normal(&String::from_utf8(reply).unwrap(), &self.root);
         self.served.keep(name, &request, reply.clone());
