@@ -379,6 +379,29 @@ async fn refusals_name_why_no_thumbnail_comes() {
             json!({"session": "s", "sha256": pdf, "size": "thumb", "offset": 4}),
             "size",
         ),
+        // A file a `say` message sends is named by its artifact and the
+        // message, and read only as a thumbnail.
+        (
+            json!({"session": "s", "artifact": "art_1", "messageId": "m1", "size": "full"}),
+            "size",
+        ),
+        (
+            json!({"session": "s", "artifact": "art_1", "size": "thumb"}),
+            "messageId",
+        ),
+        (
+            json!({"session": "s", "artifact": "file.mp4", "messageId": "m1", "size": "thumb"}),
+            "artifact",
+        ),
+        (
+            json!({"session": "s", "artifact": "art_1", "messageId": "m1", "sha256": pdf,
+                "size": "thumb"}),
+            "sha256",
+        ),
+        (
+            json!({"artifact": "art_1", "messageId": "m1", "size": "thumb"}),
+            "session",
+        ),
     ] {
         let refusal = answer(&params, &held, &thumbs).await.unwrap_err();
         assert_eq!(

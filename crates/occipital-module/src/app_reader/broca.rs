@@ -245,6 +245,20 @@ impl SourceResolver for LazyBrocaSources {
             .await
     }
 
+    async fn artifact_thumb(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+        message_id: &str,
+        artifact: &str,
+        thumbs: &crate::media::Thumbs,
+    ) -> Result<Value, ReadError> {
+        self.connected()
+            .await?
+            .artifact_thumb(session, harness, message_id, artifact, thumbs)
+            .await
+    }
+
     async fn plan_view(&self, session: &str, harness: Option<&str>) -> Result<PlanView, ReadError> {
         self.connected().await?.plan_view(session, harness).await
     }
@@ -359,7 +373,63 @@ pub trait BrocaRoute: Send + Sync {
     async fn voice_fronts(&self) -> HashSet<String> {
         HashSet::new()
     }
+    /// Prefrontal's `artifact.stat` answer for `artifact`, a file a `say`
+    /// message in this chat names: `{size, sealed, mime, …}`. The caller checks
+    /// that this chat names it; prefrontal lets this module read any sealed
+    /// file.
+    async fn artifact_stat(&self, _artifact: &str) -> Result<Value, ReadError> {
+        Err(ReadError::new(
+            "unsupported",
+            "no connection to prefrontal's files",
+        ))
+    }
+    /// `length` bytes, at most [`ARTIFACT_RANGE_MAX`], from `offset` of that
+    /// file, from prefrontal's `artifact.read_range`.
+    async fn artifact_range(
+        &self,
+        _artifact: &str,
+        _offset: u64,
+        _length: u64,
+    ) -> Result<Vec<u8>, ReadError> {
+        Err(ReadError::new(
+            "unsupported",
+            "no connection to prefrontal's files",
+        ))
+    }
 }
+
+/// The module that stores what an agent sends with `say`, and serves its
+/// files' bytes.
+const ARTIFACT_PROVIDER: &str = "prefrontal";
+
+/// The apps' code for prefrontal's refusal of an artifact read: a file that
+/// is gone or has no bytes (a link) is `unknown_media`, as a runner refuses a
+/// digest it doesn't hold; anything else, such as a file not sealed yet, is
+/// `provider_unavailable`, to be asked again.
+fn artifact_refusal(code: &str) -> &'static str {
+    match code {
+        "artifact_unknown" | "artifact_not_byte_backed" => "unknown_media",
+        _ => "provider_unavailable",
+    }
+}
+
+/// The size and type of an artifact from prefrontal's `artifact.stat` answer.
+/// One not sealed yet may still change, so its facts can't be kept.
+fn artifact_size_of(stat: &Value) -> Result<(u64, String), ReadError> {
+    if stat["sealed"] != true {
+        return Err(ReadError::new(
+            "provider_unavailable",
+            "prefrontal's file isn't sealed yet",
+        ));
+    }
+    match (stat["size"].as_u64(), stat["mime"].as_str()) {
+        (Some(size), Some(mime)) => Ok((size, mime.to_owned())),
+        _ => Err(invalid("artifact.stat names no size or type")),
+    }
+}
+
+/// The most bytes one `artifact.read_range` call answers.
+pub const ARTIFACT_RANGE_MAX: u64 = 1 << 20;
 
 /// The capability a module provides when it runs voice calls with an agent
 /// and hands what the person says on a call to the agent as a message. No
@@ -477,6 +547,40 @@ struct DaemonRoute {
     streams: Arc<SubcConsumer>,
     resolved: Resolved,
     builds: Arc<RunnerBuilds>,
+}
+
+impl DaemonRoute {
+    /// A call to [`ARTIFACT_PROVIDER`]'s management surface, its raw reply
+    /// body: `artifact.read_range` answers bytes, not JSON. A refusal is
+    /// mapped by [`artifact_refusal`], and the message keeps prefrontal's own
+    /// code; any other failure is `provider_unavailable`.
+    async fn artifact_call(&self, method: &str, params: Value) -> Result<Vec<u8>, ReadError> {
+        self.calls
+            .call(
+                RouteTarget::ManagementSurface {
+                    module_id: ARTIFACT_PROVIDER.into(),
+                },
+                subc_protocol::BindIdentity::new(crate::MODULE_ID, "say media"),
+                json!({"method": method, "params": params})
+                    .to_string()
+                    .into_bytes(),
+                CallOptions::default(),
+            )
+            .await
+            .map_err(|error| match error {
+                CallError::Module(body) => ReadError::new(
+                    artifact_refusal(&body.code),
+                    format!(
+                        "{ARTIFACT_PROVIDER} {method} {}: {}",
+                        body.code, body.message
+                    ),
+                ),
+                other => ReadError::new(
+                    "provider_unavailable",
+                    format!("{ARTIFACT_PROVIDER} {method}: {other}"),
+                ),
+            })
+    }
 }
 
 /// Each runner module's build, as the daemon's catalog lists it: its
@@ -806,6 +910,28 @@ impl BrocaRoute for DaemonRoute {
 
     async fn voice_fronts(&self) -> HashSet<String> {
         self.builds.voice_fronts(&self.calls).await
+    }
+
+    async fn artifact_stat(&self, artifact: &str) -> Result<Value, ReadError> {
+        let bytes = self
+            .artifact_call("artifact.stat", json!({"artifactId": artifact}))
+            .await?;
+        let value: Value =
+            serde_json::from_slice(&bytes).map_err(|error| invalid(error.to_string()))?;
+        result(value)
+    }
+
+    async fn artifact_range(
+        &self,
+        artifact: &str,
+        offset: u64,
+        length: u64,
+    ) -> Result<Vec<u8>, ReadError> {
+        self.artifact_call(
+            "artifact.read_range",
+            json!({"artifactId": artifact, "offset": offset, "length": length}),
+        )
+        .await
     }
 
     async fn subscribe(&self, live_ids: bool) -> Result<Box<dyn EventStream>, ReadError> {
@@ -1164,6 +1290,21 @@ impl SourceResolver for BrocaSources {
         self.source(&reference)
             .await?
             .media_read(sha256, offset, length)
+            .await
+    }
+
+    async fn artifact_thumb(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+        message_id: &str,
+        artifact: &str,
+        thumbs: &crate::media::Thumbs,
+    ) -> Result<Value, ReadError> {
+        let reference = self.reference(session, harness).await?;
+        self.source(&reference)
+            .await?
+            .artifact_thumb(message_id, artifact, thumbs)
             .await
     }
 
@@ -1541,6 +1682,106 @@ impl BrocaSource {
         for row in rows {
             sizes.apply(&mut row.display);
         }
+    }
+
+    /// Give each video file the rows' `say` messages send its facts, as
+    /// [`Self::size_images`] does for the person's files: from what was already
+    /// learned, and, for files not yet read, from the start of their movie
+    /// header, read from prefrontal until [`SIZE_WAIT`] runs out. Prefrontal's
+    /// record names the file by artifact id, and the facts are kept by it,
+    /// since a sealed artifact's bytes never change.
+    pub(super) async fn size_say_videos(&self, rows: &mut [Row]) {
+        let sizes = self.sizes.guard().clone();
+        let unknown: Vec<String> = rows
+            .iter()
+            .flat_map(|row| sizes.unknown_say_videos(&row.display))
+            .collect();
+        if !unknown.is_empty() {
+            let deadline = tokio::time::Instant::now() + SIZE_WAIT;
+            for artifact in unknown {
+                if sizes.video(&artifact).is_some() {
+                    continue;
+                }
+                let facts = async {
+                    let size = self.artifact_size(&artifact).await?.0;
+                    let bytes = |offset, length| self.artifact_bytes(&artifact, offset, length);
+                    crate::media::facts_of(size, &bytes).await
+                };
+                match tokio::time::timeout_at(deadline, facts).await {
+                    Err(_) => break,
+                    Ok(Err(error)) if error.code == "unsupported" => break,
+                    Ok(Err(error)) if error.code == "unknown_media" => {
+                        sizes.put_video(&artifact, None);
+                    }
+                    Ok(Err(_)) => {}
+                    Ok(Ok(facts)) => sizes.put_video(&artifact, facts),
+                }
+            }
+        }
+        for row in rows {
+            sizes.apply_say(&mut row.display);
+        }
+    }
+
+    /// The size and type of `artifact`, a file a `say` message sends, from
+    /// prefrontal's `artifact.stat`.
+    async fn artifact_size(&self, artifact: &str) -> Result<(u64, String), ReadError> {
+        artifact_size_of(&self.route.artifact_stat(artifact).await?)
+    }
+
+    /// Exactly `length` bytes from `offset` of `artifact`, read from prefrontal
+    /// in ranges of at most [`ARTIFACT_RANGE_MAX`].
+    async fn artifact_bytes(
+        &self,
+        artifact: &str,
+        offset: u64,
+        length: u64,
+    ) -> Result<Vec<u8>, ReadError> {
+        let mut bytes = Vec::with_capacity(length.min(crate::media::MAX_SOURCE_BYTES) as usize);
+        while (bytes.len() as u64) < length {
+            let done = bytes.len() as u64;
+            let asked = (length - done).min(ARTIFACT_RANGE_MAX);
+            let piece = self
+                .route
+                .artifact_range(artifact, offset + done, asked)
+                .await?;
+            if piece.len() as u64 != asked {
+                return Err(invalid(format!(
+                    "artifact.read_range sent {} bytes for {asked}",
+                    piece.len()
+                )));
+            }
+            bytes.extend_from_slice(&piece);
+        }
+        Ok(bytes)
+    }
+
+    /// The thumbnail read for `artifact`, a video file a `say` message sends,
+    /// as `session.media` answers it for the person's videos. Message
+    /// `message_id` of this chat must send it: it is read as an exact read
+    /// reads it, with prefrontal's record joined, so an app can ask only for a
+    /// file a chat it may read names, as a runner serves only a digest the
+    /// chat's history references.
+    pub async fn artifact_thumb(
+        &self,
+        message_id: &str,
+        artifact: &str,
+        thumbs: &crate::media::Thumbs,
+    ) -> Result<Value, ReadError> {
+        let row = self.exact(&Anchor::Mid(message_id.into())).await?;
+        let named = row.as_ref().is_some_and(|row| {
+            crate::media::say_media(&row.display)
+                .any(|item| item["kind"] == "file" && item["artifact"] == artifact)
+        });
+        if !named {
+            return Err(ReadError::new(
+                "unknown_media",
+                "no say message here sends that file",
+            ));
+        }
+        let (size, mime) = self.artifact_size(artifact).await?;
+        let bytes = |offset, length| self.artifact_bytes(artifact, offset, length);
+        crate::media::artifact_thumb(artifact, size, &mime, &bytes, thumbs).await
     }
 
     /// Construct a session-bound source; route implementations must use this resolved

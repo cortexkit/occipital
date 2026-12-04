@@ -15,7 +15,9 @@
 //! A video's thumbnail is a still of its first key frame, with what its header
 //! says about it ([`video`]). A page's video file parts carry those facts as
 //! `video`, read once from the start of the video's header, so an app sizes a
-//! video's tile as it draws the row, before the still arrives.
+//! video's tile as it draws the row, before the still arrives. A video an
+//! agent sends with `say` is a prefrontal file, not a runner's: its facts and
+//! still are read the same way from prefrontal's copy ([`artifact_thumb`]).
 //!
 //! Both caches live in memory only. A size or a video's facts cost one header
 //! read to learn again after a restart, and the apps keep thumbnails by
@@ -40,7 +42,7 @@ use crate::app_reader::{Guard, SourceResolver};
 mod video;
 
 pub use video::{
-    page_facts, run_helper, serve_decode_frame, Frames, HelperError, DECODE_FRAME_FLAG,
+    facts_of, page_facts, run_helper, serve_decode_frame, Frames, HelperError, DECODE_FRAME_FLAG,
 };
 
 pub const OPERATION: &str = "session.media";
@@ -318,6 +320,39 @@ impl Sizes {
         out
     }
 
+    /// The files of the `say` messages in a row's `display` that are videos
+    /// whose header hasn't been read, by artifact id, in the row's order.
+    pub fn unknown_say_videos(&self, display: &Value) -> Vec<String> {
+        let mut out = Vec::new();
+        for item in say_media(display).filter(|item| is_say_video(item)) {
+            if let Some(artifact) = item["artifact"].as_str() {
+                if self.video(artifact).is_none() && !out.iter().any(|seen| seen == artifact) {
+                    out.push(artifact.to_owned());
+                }
+            }
+        }
+        out
+    }
+
+    /// Fill in `video` on each video file of the `say` messages in a row's
+    /// `display` whose facts are known.
+    pub fn apply_say(&self, display: &mut Value) {
+        let Some(parts) = display.get_mut("parts").and_then(Value::as_array_mut) else {
+            return;
+        };
+        for part in parts.iter_mut().filter(|part| part["type"] == "message") {
+            let Some(media) = part.get_mut("media").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for item in media.iter_mut().filter(|item| is_say_video(item)) {
+                let known = item["artifact"].as_str().and_then(|id| self.video(id));
+                if let Some(Some(facts)) = known {
+                    item["video"] = facts;
+                }
+            }
+        }
+    }
+
     /// Fill in `width` and `height` on each image of a row's `display`, in its
     /// parts and its files list, whose size is known, and `video` on each video
     /// whose facts are.
@@ -365,6 +400,29 @@ fn is_video(part: &Value) -> bool {
             .is_some_and(|mime| mime.starts_with("video/"))
         && part["sha256"].is_string()
         && part.get("video").is_none()
+}
+
+/// A file a `say` message sends (prefrontal's record names it by artifact id)
+/// that is a video without its facts yet.
+fn is_say_video(item: &Value) -> bool {
+    item["kind"] == "file"
+        && item["mime"]
+            .as_str()
+            .is_some_and(|mime| mime.starts_with("video/"))
+        && item["artifact"].is_string()
+        && item.get("video").is_none()
+}
+
+/// The media items of the `say` messages in a row's `display`.
+pub fn say_media(display: &Value) -> impl Iterator<Item = &Value> {
+    display
+        .get("parts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|part| part["type"] == "message")
+        .filter_map(|part| part.get("media").and_then(Value::as_array))
+        .flatten()
 }
 
 fn file_parts(display: &Value) -> impl Iterator<Item = &Value> {
@@ -423,6 +481,68 @@ struct MediaRequest {
     full: bool,
     offset: u64,
     length: u64,
+}
+
+/// A `session.media` thumbnail read for a file a `say` message sends, which
+/// names prefrontal's `artifact` and the `messageId` of the row sending it,
+/// in place of `sha256`.
+struct ArtifactRequest {
+    session: String,
+    harness: Option<String>,
+    artifact: String,
+    message_id: String,
+}
+
+impl ArtifactRequest {
+    /// The request, when `params` names an `artifact`; `None` when it doesn't.
+    fn parse(params: &Value) -> Option<Result<Self, ReadError>> {
+        let artifact = params.get("artifact")?;
+        Some((|| {
+            let artifact = artifact
+                .as_str()
+                .filter(|artifact| {
+                    artifact.starts_with("art_")
+                        && artifact.len() <= 128
+                        && artifact
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                })
+                .ok_or_else(|| invalid("artifact", "artifact must be an art_ id"))?;
+            let message_id = params["messageId"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| {
+                    invalid(
+                        "messageId",
+                        "messageId must name the message sending the file",
+                    )
+                })?;
+            if params.get("sha256").is_some() {
+                return Err(invalid("sha256", "name either sha256 or artifact"));
+            }
+            if params["size"] != "thumb"
+                || params.get("offset").is_some()
+                || params.get("length").is_some()
+            {
+                return Err(invalid(
+                    "size",
+                    "a file a say message sends is read only as size \"thumb\"",
+                ));
+            }
+            let session = params["session"]
+                .as_str()
+                .filter(|session| !session.is_empty())
+                .ok_or_else(|| invalid("session", "session is missing or malformed"))?;
+            let harness = occipital_app_reader::page::optional_transcript_harness(params)
+                .map_err(|error| ReadError::new(error.code, error.message))?;
+            Ok(Self {
+                session: session.to_owned(),
+                harness: harness.map(str::to_owned),
+                artifact: artifact.to_owned(),
+                message_id: message_id.to_owned(),
+            })
+        })())
+    }
 }
 
 fn invalid(field: &str, message: &str) -> ReadError {
@@ -554,12 +674,26 @@ where
 
 /// Answer `session.media`: a thumbnail, `{mime, width, height, data}`, or a piece
 /// of the original, `{mime, size, offset, data}`, with `data` in standard base64.
-/// A video's thumbnail adds `video` and may carry it alone ([`video`]).
+/// A video's thumbnail adds `video` and may carry it alone ([`video`]). A
+/// request naming an `artifact`, a video file a `say` message sends, gets the
+/// same thumbnail read from prefrontal ([`artifact_thumb`]).
 pub async fn answer(
     params: &Value,
     resolver: &dyn SourceResolver,
     thumbs: &Thumbs,
 ) -> Result<Value, ReadError> {
+    if let Some(request) = ArtifactRequest::parse(params) {
+        let request = request?;
+        return resolver
+            .artifact_thumb(
+                &request.session,
+                request.harness.as_deref(),
+                &request.message_id,
+                &request.artifact,
+                thumbs,
+            )
+            .await;
+    }
     let request = MediaRequest::parse(params)?;
     let read = |offset: u64, length: u64| {
         resolver.media_read(
@@ -585,7 +719,9 @@ pub async fn answer(
         return Ok(reply);
     }
     if probe.mime.starts_with("video/") {
-        let (reply, keep) = video::reply(&probe, &read, thumbs).await?;
+        let size = probe.size;
+        let bytes = |offset, length| read_range(&read, size, offset, length);
+        let (reply, keep) = video::reply(size, &bytes, thumbs).await?;
         if keep {
             thumbs.keep(&request.sha256, &reply);
         }
@@ -620,6 +756,38 @@ pub async fn answer(
         .map_err(|refusal| ReadError::new(refusal.code(), "no thumbnail for this image"))?;
     let reply = thumb_reply(&thumb);
     thumbs.keep(&request.sha256, &reply);
+    Ok(reply)
+}
+
+/// The thumbnail read for a video file of `size` bytes and type `mime` that a
+/// `say` message sends, which `bytes(offset, length)` reads exactly from
+/// prefrontal: the same reply as [`answer`]'s for a video, kept by the
+/// artifact's id. The caller has checked that the chat names it.
+pub async fn artifact_thumb<B, Fut>(
+    artifact: &str,
+    size: u64,
+    mime: &str,
+    bytes: &B,
+    thumbs: &Thumbs,
+) -> Result<Value, ReadError>
+where
+    B: Fn(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, ReadError>>,
+{
+    if !mime.starts_with("video/") {
+        return Err(ReadError::new(
+            codes::MEDIA_NOT_IMAGE,
+            format!("{mime} isn't a video"),
+        ));
+    }
+    let _making = thumbs.making.lock(artifact).await;
+    if let Some(reply) = thumbs.made.guard().get(artifact) {
+        return Ok(reply);
+    }
+    let (reply, keep) = video::reply(size, bytes, thumbs).await?;
+    if keep {
+        thumbs.keep(artifact, &reply);
+    }
     Ok(reply)
 }
 

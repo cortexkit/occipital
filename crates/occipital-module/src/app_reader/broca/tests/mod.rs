@@ -49,6 +49,9 @@ struct FakeRoute {
     read_entries: AtomicUsize,
     /// The files `session.media_read` serves, by digest: type and bytes.
     media: Mutex<HashMap<String, (String, Vec<u8>)>>,
+    /// The files prefrontal serves by artifact id, as `say` stores them sealed:
+    /// type and bytes.
+    artifacts: Mutex<HashMap<String, (String, Vec<u8>)>>,
     /// The `session.plan_view` answer, or its refusal; none refuses `no_plan`.
     plan_view: Mutex<Option<Result<Value, ReadError>>>,
     /// The runner build the catalog names, or `None` for unknown.
@@ -249,6 +252,7 @@ impl FakeRoute {
             anchor_replies: Mutex::new(HashMap::new()),
             read_entries: AtomicUsize::new(0),
             media: Mutex::new(HashMap::new()),
+            artifacts: Mutex::new(HashMap::new()),
             plan_view: Mutex::new(None),
             build: Mutex::new(None),
             voice_fronts: Mutex::new(HashSet::new()),
@@ -304,6 +308,31 @@ impl BrocaRoute for FakeRoute {
 
     async fn voice_fronts(&self) -> HashSet<String> {
         self.voice_fronts.lock().unwrap().clone()
+    }
+
+    async fn artifact_stat(&self, artifact: &str) -> Result<Value, ReadError> {
+        let artifacts = self.artifacts.lock().unwrap();
+        let (mime, bytes) = artifacts
+            .get(artifact)
+            .ok_or_else(|| ReadError::new("unknown_media", "prefrontal artifact_unknown"))?;
+        Ok(json!({"artifactId": artifact, "mime": mime, "sealed": true,
+            "size": bytes.len(), "title": "clip"}))
+    }
+
+    async fn artifact_range(
+        &self,
+        artifact: &str,
+        offset: u64,
+        length: u64,
+    ) -> Result<Vec<u8>, ReadError> {
+        assert!(length <= super::ARTIFACT_RANGE_MAX, "{length}");
+        let artifacts = self.artifacts.lock().unwrap();
+        let (_, bytes) = artifacts
+            .get(artifact)
+            .ok_or_else(|| ReadError::new("unknown_media", "prefrontal artifact_unknown"))?;
+        let start = (offset as usize).min(bytes.len());
+        let end = (offset + length).min(bytes.len() as u64) as usize;
+        Ok(bytes[start..end].to_vec())
     }
 
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
@@ -2209,6 +2238,7 @@ mod run_endings_samples;
 pub(crate) mod samples_0_7;
 mod say_live_samples;
 mod say_samples;
+mod say_video_samples;
 pub(crate) mod served_samples;
 mod session_facts;
 mod session_retention_1123;

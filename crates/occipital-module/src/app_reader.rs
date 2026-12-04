@@ -395,6 +395,23 @@ pub trait SourceResolver: Send + Sync {
         ))
     }
 
+    /// The thumbnail read for `artifact`, a video file that message
+    /// `message_id` of the session sends with `say`, from prefrontal's copy
+    /// ([`crate::media::artifact_thumb`]).
+    async fn artifact_thumb(
+        &self,
+        _session: &str,
+        _harness: Option<&str>,
+        _message_id: &str,
+        _artifact: &str,
+        _thumbs: &crate::media::Thumbs,
+    ) -> Result<Value, ReadError> {
+        Err(ReadError::new(
+            "provider_unavailable",
+            "no runner connection is configured for media reads",
+        ))
+    }
+
     /// The system text and tools of the plan in force on the session, from its
     /// runner's `session.plan_view`, checked against the contract's closed type.
     async fn plan_view(

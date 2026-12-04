@@ -157,7 +157,9 @@ header, with a still of its first key frame beside it when one can be made (H.26
 and HEVC on macOS, H.264 elsewhere). A video's file part on a page carries the
 same facts as `video` once Occipital has read the start of its header, so an app
 sizes the tile before the still arrives; `phone-reader-media-video-v3` shows each
-case.
+case. A video an agent sends with `say` carries the same `video` on its `media`
+item, and its still comes from `session.media` naming the `artifact` and the
+`messageId` that sends it (`phone-reader-say-video-v1`).
 
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its

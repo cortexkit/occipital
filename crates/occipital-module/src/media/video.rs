@@ -31,7 +31,7 @@ use occipital_video::{
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::{codes, encode, read_range, MediaPiece, Thumb, Thumbs};
+use super::{codes, encode, read_range, Thumb, Thumbs};
 
 /// The argument that starts this program in its decode-only mode.
 pub const DECODE_FRAME_FLAG: &str = "--decode-frame";
@@ -160,10 +160,20 @@ where
     Fut: Future<Output = Result<Value, ReadError>>,
 {
     let size = super::media_piece(read(0, 0).await?)?.size;
-    let found = mp4::read_movie_start(size, FACTS_BYTES, |offset, length| {
+    facts_of(size, &|offset, length| {
         read_range(read, size, offset, length)
     })
-    .await;
+    .await
+}
+
+/// [`page_facts`] for a file of `size` bytes that `bytes(offset, length)`
+/// reads exactly.
+pub async fn facts_of<B, Fut>(size: u64, bytes: &B) -> Result<Option<Value>, ReadError>
+where
+    B: Fn(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, ReadError>>,
+{
+    let found = mp4::read_movie_start(size, FACTS_BYTES, bytes).await;
     match found {
         Ok((start, whole)) => Ok(mp4::parse_facts(&start, whole).ok().map(facts)),
         Err(FindError::Read(error)) => Err(error),
@@ -171,29 +181,27 @@ where
     }
 }
 
-/// The reply for a video `probe` describes, and whether to keep it.
-pub(super) async fn reply<F, Fut>(
-    probe: &MediaPiece,
-    read: &F,
+/// The reply for a video of `size` bytes that `bytes(offset, length)` reads
+/// exactly, and whether to keep it.
+pub(super) async fn reply<B, Fut>(
+    size: u64,
+    bytes: &B,
     thumbs: &Thumbs,
 ) -> Result<(Value, bool), ReadError>
 where
-    F: Fn(u64, u64) -> Fut,
-    Fut: Future<Output = Result<Value, ReadError>>,
+    B: Fn(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, ReadError>>,
 {
-    let size = probe.size;
-    let movie = mp4::read_movie(size, |offset, length| {
-        read_range(read, size, offset, length)
-    })
-    .await
-    .map_err(|error| match error {
-        FindError::Read(error) => error,
-        FindError::NotMp4 => not_video("the file isn't an MP4 or QuickTime video"),
-        FindError::MovieTooLarge => not_video("the video's header is too large to read"),
-    })?;
+    let movie = mp4::read_movie(size, bytes)
+        .await
+        .map_err(|error| match error {
+            FindError::Read(error) => error,
+            FindError::NotMp4 => not_video("the file isn't an MP4 or QuickTime video"),
+            FindError::MovieTooLarge => not_video("the video's header is too large to read"),
+        })?;
     let video =
         mp4::parse_movie(&movie).map_err(|_| not_video("the video's header holds no video"))?;
-    let (thumb, keep) = still(&video, size, read, thumbs).await?;
+    let (thumb, keep) = still(&video, size, bytes, thumbs).await?;
     let mut reply = thumb.as_ref().map_or_else(|| json!({}), super::thumb_reply);
     reply["video"] = facts(Facts::from(&video));
     Ok((reply, keep))
@@ -201,15 +209,15 @@ where
 
 /// The still frame of the video's first key frame, or `None`; and whether
 /// that answer holds for later asks.
-async fn still<F, Fut>(
+async fn still<B, Fut>(
     video: &Video,
     size: u64,
-    read: &F,
+    bytes: &B,
     thumbs: &Thumbs,
 ) -> Result<(Option<Thumb>, bool), ReadError>
 where
-    F: Fn(u64, u64) -> Fut,
-    Fut: Future<Output = Result<Value, ReadError>>,
+    B: Fn(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, ReadError>>,
 {
     let (Some(config), Some(sample)) = (&video.config, video.key_frame) else {
         return Ok((None, true));
@@ -234,7 +242,7 @@ where
     let request = frame::Request {
         codec: video.codec,
         config: config.clone(),
-        sample: read_range(read, size, sample.offset, sample.size).await?,
+        sample: bytes(sample.offset, sample.size).await?,
     };
     let _permit = thumbs
         .helpers
