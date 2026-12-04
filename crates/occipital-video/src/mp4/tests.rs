@@ -328,6 +328,9 @@ fn a_damaged_movie_header_is_refused_without_a_panic() {
             for flip in [0x01, 0x80, 0xff] {
                 let mut damaged = moov.clone();
                 damaged[at] ^= flip;
+                for end in [at + 1, moov.len()] {
+                    let _ = parse_facts(&damaged[..end], false);
+                }
                 if let Ok(video) = parse_movie(&damaged) {
                     if let Some(config) = video.config {
                         let _ = avc_parameter_sets(&config);
@@ -336,5 +339,94 @@ fn a_damaged_movie_header_is_refused_without_a_panic() {
                 }
             }
         }
+    }
+}
+
+/// A movie header read from its start: each test file's start, cut at every
+/// length, gives its whole header's facts or says it is cut short, never other
+/// facts; and the facts come well before the whole header has been read, since
+/// they sit before the sample tables.
+#[test]
+fn the_facts_from_a_movie_header_s_start_are_its_whole_header_s() {
+    for name in [
+        "h264.mp4",
+        "h264-moov-at-end.mp4",
+        "h264-rotated-ccw.mp4",
+        "hevc-portrait.mov",
+        "av1.mp4",
+        "vp9.mp4",
+    ] {
+        let (bytes, video) = video(name);
+        let moov = movie_with_reads(&bytes).0.unwrap();
+        let expected = Facts::from(&video);
+        assert_eq!(parse_facts(&moov, true), Ok(expected), "{name}");
+        let mut first = None;
+        for end in 0..=moov.len() {
+            match parse_facts(&moov[..end], false) {
+                Ok(facts) => {
+                    assert_eq!(facts, expected, "{name} cut at {end}");
+                    first.get_or_insert(end);
+                }
+                Err(error) => assert_eq!(error, ParseError::CutShort, "{name} cut at {end}"),
+            }
+        }
+        // Once the facts are in the start, a longer start keeps them.
+        let first = first.unwrap();
+        assert!(
+            (first..=moov.len()).all(|end| parse_facts(&moov[..end], false).is_ok()),
+            "{name}"
+        );
+        assert!(first < moov.len(), "{name}");
+    }
+}
+
+/// A video track after an audio one whose sample tables the cut runs into
+/// can't be read from that start.
+#[test]
+fn a_cut_before_the_video_track_is_cut_short() {
+    let audio = boxed(
+        b"trak",
+        &boxed(
+            b"mdia",
+            &[
+                boxed(
+                    b"hdlr",
+                    &[0; 8].iter().chain(b"soun").copied().collect::<Vec<_>>(),
+                ),
+                boxed(b"minf", &[0; 64]),
+            ]
+            .concat(),
+        ),
+    );
+    let moov = [full(b"mvhd", &[0, 0, 1000, 5000]), audio].concat();
+    assert_eq!(
+        parse_facts(&moov[..moov.len() - 8], false),
+        Err(ParseError::CutShort)
+    );
+    assert_eq!(parse_facts(&moov, true), Err(ParseError::NoVideo));
+}
+
+/// Only box headers and the asked-for start of the movie header are read.
+#[test]
+fn a_movie_header_s_start_is_read_up_to_its_cap() {
+    let bytes = file("h264-moov-at-end.mp4");
+    let whole = movie_with_reads(&bytes).0.unwrap();
+    for (cap, expected) in [(100, false), (whole.len() as u64, true), (1 << 20, true)] {
+        let mut reads = Vec::new();
+        let (start, is_whole) = ready(read_movie_start(
+            bytes.len() as u64,
+            cap,
+            |offset, length| {
+                reads.push(length);
+                let piece = bytes[offset as usize..(offset + length) as usize].to_vec();
+                async move { Ok::<_, ()>(piece) }
+            },
+        ))
+        .unwrap();
+        assert_eq!(is_whole, expected, "{cap}");
+        assert_eq!(start, whole[..whole.len().min(cap as usize)], "{cap}");
+        let (last, headers) = reads.split_last().unwrap();
+        assert_eq!(*last as usize, start.len());
+        assert!(headers.iter().all(|length| *length <= BOX_HEADER_BYTES));
     }
 }

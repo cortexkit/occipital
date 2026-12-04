@@ -185,6 +185,30 @@ fn sizes_fill_in_each_unsized_image_in_parts_and_files() {
     assert!(unread["parts"][0].get("width").is_none());
 }
 
+#[test]
+fn videos_get_their_facts_in_parts_and_files_and_a_non_video_none() {
+    let sizes = Sizes::default();
+    let video = |sha256: &str| json!({"type": "file", "mime": "video/mp4", "sha256": sha256});
+    let mut display = json!({
+        "parts": [video("aa"), video("bb"), {"type": "file", "mime": "image/png", "sha256": "cc"}],
+        "files": [{"mime": "video/mp4", "sha256": "aa"}],
+    });
+    // Images are read for their size, videos for their facts, each once.
+    assert_eq!(sizes.unknown_videos(&display), ["aa", "bb"]);
+    assert_eq!(sizes.unknown(&display), ["cc"]);
+    let facts = json!({"width": 32, "height": 64, "codec": "h264"});
+    sizes.put_video("aa", Some(facts.clone()));
+    sizes.put_video("bb", None);
+    assert!(sizes.unknown_videos(&display).is_empty());
+    sizes.apply(&mut display);
+    assert_eq!(display["parts"][0]["video"], facts);
+    assert_eq!(display["files"][0]["video"], facts);
+    assert!(display["parts"][0].get("width").is_none());
+    // A file that isn't a video this module reads is remembered, and keeps
+    // no facts.
+    assert!(display["parts"][1].get("video").is_none());
+}
+
 /// A session whose runner serves the files it holds by digest, as
 /// `session.media_read` does, counting its reads.
 #[derive(Default)]

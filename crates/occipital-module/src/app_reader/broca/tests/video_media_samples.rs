@@ -1,9 +1,11 @@
-//! The video samples the apps pin, `phone-reader-media-video-v2`: a video's
+//! The video samples the apps pin, `phone-reader-media-video-v3`: a video's
 //! tile as an app reads it. The chat is a test OpenCode 2 session on a runner
 //! that takes files, with one message per clip the person attached. A clip's
-//! thumbnail read answers its header's facts (`video`) and, when a frame can
-//! be made, a still of its first key frame beside them. `served_samples` says
-//! how the set is checked and rewritten.
+//! file part on the page carries its header's facts (`video`), and its
+//! thumbnail read answers the same facts and, when a frame can be made, a
+//! still of its first key frame beside them. `served_samples` says how the set
+//! is checked and rewritten. `v2` is the same set before pages carried the
+//! facts.
 //!
 //! The frames here come from [`crate::media::Frames::Pattern`]: the clips'
 //! own picture (blue, a red top-left quarter) at each clip's stored size, so
@@ -80,7 +82,7 @@ async fn the_video_samples_are_what_the_reader_serves() {
             crate::media::Frames::Pattern,
         )),
     );
-    let mut served = Served::new("phone-reader-media-video-v2", app);
+    let mut served = Served::new("phone-reader-media-video-v3", app);
     for (name, _, bytes) in &clips {
         served.keep_file(name, bytes.clone());
     }
@@ -90,8 +92,11 @@ async fn the_video_samples_are_what_the_reader_serves() {
         json!({"method": super::super::super::TRANSCRIPT_PAGE, "params": session});
     page_request["params"]["limit"] = json!(50);
     let page = served.read(1, &page_request).await;
-    // Each clip is a file part with its digest and size in bytes, and no
-    // picture size: the tile's size comes from its thumbnail read.
+    // Each clip is a file part with its digest, its size in bytes and no
+    // picture size; a video this module reads carries its facts as `video`,
+    // and so does the message's files list. They are checked against the
+    // thumbnail reads below.
+    let mut on_page = HashMap::new();
     for message in decoded(&page)["result"]["messages"].as_array().unwrap() {
         let file = message["parts"]
             .as_array()
@@ -100,6 +105,11 @@ async fn the_video_samples_are_what_the_reader_serves() {
             .find(|part| part["type"] == "file")
             .unwrap();
         assert!(file["sha256"].is_string() && file.get("width").is_none());
+        assert_eq!(message["files"][0]["video"], file["video"], "{message}");
+        on_page.insert(
+            file["sha256"].as_str().unwrap().to_owned(),
+            file["video"].clone(),
+        );
     }
     served.keep("01-newest-page", &page_request, page);
 
@@ -144,6 +154,7 @@ async fn the_video_samples_are_what_the_reader_serves() {
         let reply = served.read(corr, &request).await;
         let result = decoded(&reply)["result"].clone();
         assert_eq!(result["video"], expected, "{name}");
+        assert_eq!(on_page[&digests[clip]], expected, "{name}");
         assert_eq!(result.get("data").is_some(), still, "{name}");
         if still {
             assert_eq!(
@@ -164,6 +175,7 @@ async fn the_video_samples_are_what_the_reader_serves() {
     served.send(corr, &webm).await;
     let (_, refused) = served.next(corr, Duration::from_secs(5)).await.unwrap();
     assert_eq!(decoded(&refused)["code"], "media_not_image");
+    assert_eq!(on_page[&digests[4]], Value::Null);
     served.keep("06-thumb-webm-refused", &webm, refused);
     corr += 1;
 
@@ -171,6 +183,7 @@ async fn the_video_samples_are_what_the_reader_serves() {
     let other = media(&digests[5], "thumb");
     let reply = served.read(corr, &other).await;
     assert_eq!(decoded(&reply)["result"]["video"]["codec"], "other");
+    assert_eq!(on_page[&digests[5]], decoded(&reply)["result"]["video"]);
     served.keep("07-thumb-other-codec", &other, reply);
     corr += 1;
 

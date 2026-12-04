@@ -13,10 +13,13 @@
 //! itself.
 //!
 //! A video's thumbnail is a still of its first key frame, with what its header
-//! says about it ([`video`]).
+//! says about it ([`video`]). A page's video file parts carry those facts as
+//! `video`, read once from the start of the video's header, so an app sizes a
+//! video's tile as it draws the row, before the still arrives.
 //!
-//! Both caches live in memory only. A size costs one header read to learn again
-//! after a restart, and the apps keep thumbnails by `sha256` on their side.
+//! Both caches live in memory only. A size or a video's facts cost one header
+//! read to learn again after a restart, and the apps keep thumbnails by
+//! `sha256` on their side.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -36,7 +39,9 @@ use crate::app_reader::{Guard, SourceResolver};
 
 mod video;
 
-pub use video::{run_helper, serve_decode_frame, Frames, HelperError, DECODE_FRAME_FLAG};
+pub use video::{
+    page_facts, run_helper, serve_decode_frame, Frames, HelperError, DECODE_FRAME_FLAG,
+};
 
 pub const OPERATION: &str = "session.media";
 /// The thumbnail's longest side, in pixels: a phone bubble about 240 points wide
@@ -247,15 +252,18 @@ impl<V: Clone> Bounded<V> {
     }
 }
 
-/// The drawn sizes of images, by `sha256`, as runners have served them.
+/// The drawn sizes of images and the facts of videos, by `sha256`, as runners
+/// have served them.
 pub struct Sizes {
     known: Mutex<Bounded<Option<Size>>>,
+    videos: Mutex<Bounded<Option<Value>>>,
 }
 
 impl Default for Sizes {
     fn default() -> Self {
         Self {
             known: Mutex::new(Bounded::new(KNOWN_SIZES)),
+            videos: Mutex::new(Bounded::new(KNOWN_SIZES)),
         }
     }
 }
@@ -285,18 +293,52 @@ impl Sizes {
         out
     }
 
+    /// A video's facts, as [`video::page_facts`] answers them: `Some(None)` when
+    /// its header was read and it isn't a video this module reads, so it isn't
+    /// read again; `None` when it was never read.
+    pub fn video(&self, sha256: &str) -> Option<Option<Value>> {
+        self.videos.guard().get(sha256)
+    }
+
+    pub fn put_video(&self, sha256: &str, facts: Option<Value>) {
+        self.videos.guard().put(sha256, facts, 1);
+    }
+
+    /// The digests of the videos in a row's `display` whose header hasn't been
+    /// read, in the row's order.
+    pub fn unknown_videos(&self, display: &Value) -> Vec<String> {
+        let mut out = Vec::new();
+        for part in file_parts(display).filter(|part| is_video(part)) {
+            if let Some(sha256) = part["sha256"].as_str() {
+                if self.video(sha256).is_none() && !out.iter().any(|seen| seen == sha256) {
+                    out.push(sha256.to_owned());
+                }
+            }
+        }
+        out
+    }
+
     /// Fill in `width` and `height` on each image of a row's `display`, in its
-    /// parts and its files list, whose size is known.
+    /// parts and its files list, whose size is known, and `video` on each video
+    /// whose facts are.
     pub fn apply(&self, display: &mut Value) {
         for key in ["parts", "files"] {
             let Some(parts) = display.get_mut(key).and_then(Value::as_array_mut) else {
                 continue;
             };
-            for part in parts.iter_mut().filter(|part| is_unsized_image(part)) {
-                let known = part["sha256"].as_str().and_then(|sha256| self.get(sha256));
-                if let Some(Some(size)) = known {
-                    part["width"] = json!(size.width);
-                    part["height"] = json!(size.height);
+            for part in parts.iter_mut() {
+                let Some(sha256) = part["sha256"].as_str().map(str::to_owned) else {
+                    continue;
+                };
+                if is_unsized_image(part) {
+                    if let Some(Some(size)) = self.get(&sha256) {
+                        part["width"] = json!(size.width);
+                        part["height"] = json!(size.height);
+                    }
+                } else if is_video(part) {
+                    if let Some(Some(facts)) = self.video(&sha256) {
+                        part["video"] = facts;
+                    }
                 }
             }
         }
@@ -314,12 +356,26 @@ fn is_unsized_image(part: &Value) -> bool {
         && (part.get("width").is_none() || part.get("height").is_none())
 }
 
-fn image_parts(display: &Value) -> impl Iterator<Item = &Value> {
+/// A video file without its facts yet: a file part, or an entry of the files
+/// list, whose type is a video and whose digest is known.
+fn is_video(part: &Value) -> bool {
+    part["type"].as_str().is_none_or(|kind| kind == "file")
+        && part["mime"]
+            .as_str()
+            .is_some_and(|mime| mime.starts_with("video/"))
+        && part["sha256"].is_string()
+        && part.get("video").is_none()
+}
+
+fn file_parts(display: &Value) -> impl Iterator<Item = &Value> {
     ["parts", "files"]
         .into_iter()
         .filter_map(|key| display.get(key).and_then(Value::as_array))
         .flatten()
-        .filter(|part| is_unsized_image(part))
+}
+
+fn image_parts(display: &Value) -> impl Iterator<Item = &Value> {
+    file_parts(display).filter(|part| is_unsized_image(part))
 }
 
 /// Thumbnail replies made so far, and the decodes allowed at a time: an image

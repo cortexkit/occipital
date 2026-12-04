@@ -15,6 +15,10 @@
 //! sent. That process gets [`HELPER_TIMEOUT`], and at most [`HELPERS`] run at
 //! once. When it can't start or runs out of time, the reply carries the facts
 //! alone and isn't kept, so a later ask tries again.
+//!
+//! A page carries the same facts on a video's file part ([`page_facts`]),
+//! read from the start of the movie header alone, so an app can size the
+//! tile before it asks for the still.
 
 use std::{future::Future, path::Path, path::PathBuf, process::ExitCode, time::Duration};
 
@@ -22,7 +26,7 @@ use image::{imageops, DynamicImage, RgbImage};
 use occipital_app_reader::source::ReadError;
 use occipital_video::{
     frame,
-    mp4::{self, FindError, Rotation, Video},
+    mp4::{self, Facts, FindError, Rotation, Video},
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -127,15 +131,44 @@ fn not_video(message: &str) -> ReadError {
     ReadError::new(codes::MEDIA_NOT_IMAGE, message)
 }
 
-/// The tile's facts.
-fn facts(video: &Video) -> Value {
-    let mut facts = json!({
-        "width": video.width, "height": video.height, "codec": video.codec.name(),
+/// The tile's facts, as the thumbnail read and a page's file part carry them.
+fn facts(facts: Facts) -> Value {
+    let mut out = json!({
+        "width": facts.width, "height": facts.height, "codec": facts.codec.name(),
     });
-    if let Some(duration) = video.duration_ms {
-        facts["durationMs"] = json!(duration);
+    if let Some(duration) = facts.duration_ms {
+        out["durationMs"] = json!(duration);
     }
-    facts
+    out
+}
+
+/// The most of a movie header a page reads for a video's facts. Each track's
+/// description comes before its sample tables, which grow with the video's
+/// length, so a header's first mebibyte holds the facts of all but very long
+/// videos whose video track comes after another track.
+pub const FACTS_BYTES: u64 = 1 << 20;
+
+/// A video's facts for a page's file part, from its box headers and at most
+/// [`FACTS_BYTES`] of its movie header, through `read` (`session.media_read`).
+/// `Ok(None)` when the file isn't a video this module reads, or its facts
+/// don't fit in that start, so the page carries none and the app draws the
+/// file; a read that fails is an error, so the facts are asked for again on a
+/// later page.
+pub async fn page_facts<F, Fut>(read: &F) -> Result<Option<Value>, ReadError>
+where
+    F: Fn(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Value, ReadError>>,
+{
+    let size = super::media_piece(read(0, 0).await?)?.size;
+    let found = mp4::read_movie_start(size, FACTS_BYTES, |offset, length| {
+        read_range(read, size, offset, length)
+    })
+    .await;
+    match found {
+        Ok((start, whole)) => Ok(mp4::parse_facts(&start, whole).ok().map(facts)),
+        Err(FindError::Read(error)) => Err(error),
+        Err(FindError::NotMp4 | FindError::MovieTooLarge) => Ok(None),
+    }
 }
 
 /// The reply for a video `probe` describes, and whether to keep it.
@@ -162,7 +195,7 @@ where
         mp4::parse_movie(&movie).map_err(|_| not_video("the video's header holds no video"))?;
     let (thumb, keep) = still(&video, size, read, thumbs).await?;
     let mut reply = thumb.as_ref().map_or_else(|| json!({}), super::thumb_reply);
-    reply["video"] = facts(&video);
+    reply["video"] = facts(Facts::from(&video));
     Ok((reply, keep))
 }
 

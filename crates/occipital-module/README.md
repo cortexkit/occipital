@@ -154,7 +154,9 @@ or the original in pieces. Image file parts on a page carry the image's digest a
 once Occipital has read its first bytes, its drawn width and height. A video's
 thumbnail read answers `video: {durationMs, width, height, codec}` from its
 header, with a still of its first key frame beside it when one can be made (H.264
-and HEVC on macOS, H.264 elsewhere); `phone-reader-media-video-v2` shows each
+and HEVC on macOS, H.264 elsewhere). A video's file part on a page carries the
+same facts as `video` once Occipital has read the start of its header, so an app
+sizes the tile before the still arrives; `phone-reader-media-video-v3` shows each
 case.
 
 `session.promote_send` is "Send now": a message the person sent, still waiting

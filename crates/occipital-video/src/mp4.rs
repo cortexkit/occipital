@@ -8,7 +8,9 @@
 //! movie header, which can sit at the start or the end, and reads that box.
 //! [`parse_movie`] then finds the first video track in it: its length, the
 //! size it is shown at, how it is turned, its codec and the codec's setup, and
-//! where its first key frame sits in the file.
+//! where its first key frame sits in the file. A tile needs less than that:
+//! [`read_movie_start`] and [`parse_facts`] read only the start of the movie
+//! header, where each track's description comes before its sample tables.
 //!
 //! Every read is bounded by the bytes it is given: a malformed box ends the
 //! walk with an error, never a panic or an unbounded loop.
@@ -79,6 +81,36 @@ where
     F: FnMut(u64, u64) -> Fut,
     Fut: Future<Output = Result<Vec<u8>, E>>,
 {
+    let (offset, body) = find_movie(size, &mut read).await?;
+    if body > MOVIE_MAX {
+        return Err(FindError::MovieTooLarge);
+    }
+    read(offset, body).await.map_err(FindError::Read)
+}
+
+/// At most the first `cap` bytes of the movie header's body, as
+/// [`read_movie`] finds it, and whether they are the whole body.
+pub async fn read_movie_start<E, F, Fut>(
+    size: u64,
+    cap: u64,
+    mut read: F,
+) -> Result<(Vec<u8>, bool), FindError<E>>
+where
+    F: FnMut(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, E>>,
+{
+    let (offset, body) = find_movie(size, &mut read).await?;
+    let start = read(offset, body.min(cap)).await.map_err(FindError::Read)?;
+    Ok((start, body <= cap))
+}
+
+/// Where the movie header's body sits: its offset and length. Only the
+/// top-level box headers are read.
+async fn find_movie<E, F, Fut>(size: u64, read: &mut F) -> Result<(u64, u64), FindError<E>>
+where
+    F: FnMut(u64, u64) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, E>>,
+{
     let mut offset = 0u64;
     for _ in 0..TOP_LEVEL_BOXES {
         if offset >= size {
@@ -96,13 +128,7 @@ where
             return Err(FindError::NotMp4);
         }
         if &header.kind == b"moov" {
-            let body = end - offset - header.header_len;
-            if body > MOVIE_MAX {
-                return Err(FindError::MovieTooLarge);
-            }
-            return read(offset + header.header_len, body)
-                .await
-                .map_err(FindError::Read);
+            return Ok((offset + header.header_len, end - offset - header.header_len));
         }
         offset = end;
     }
@@ -203,13 +229,37 @@ pub struct Video {
     pub key_frame: Option<Sample>,
 }
 
-/// Why [`parse_movie`] found no video.
+/// What a video's tile is drawn from before its frame: the first video
+/// track's length, the size it is shown at, and its codec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Facts {
+    pub duration_ms: Option<u64>,
+    pub width: u32,
+    pub height: u32,
+    pub codec: Codec,
+}
+
+impl From<&Video> for Facts {
+    fn from(video: &Video) -> Self {
+        Self {
+            duration_ms: video.duration_ms,
+            width: video.width,
+            height: video.height,
+            codec: video.codec,
+        }
+    }
+}
+
+/// Why [`parse_movie`] or [`parse_facts`] found no video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseError {
     /// The movie header has no video track.
     NoVideo,
     /// A box in it is cut short or names a size it doesn't have.
     Malformed,
+    /// The start of the movie header [`parse_facts`] was given ends before
+    /// the boxes the facts are in.
+    CutShort,
 }
 
 /// Bounds-checked big-endian reads over a box body.
@@ -289,6 +339,80 @@ fn children(body: &[u8]) -> Result<Vec<Child<'_>>, ParseError> {
         at += size;
     }
     Ok(out)
+}
+
+/// A child box in the start of a body that may be cut off: its type, as much
+/// of its body as the start holds, and whether that is all of it.
+#[derive(Clone, Copy)]
+struct Leading<'a> {
+    kind: [u8; 4],
+    body: &'a [u8],
+    whole: bool,
+}
+
+/// The child boxes in the start of a body that may be cut off, in order. Only
+/// the last one can be cut off; a header the cut runs through ends the list.
+/// A box that runs to the end of its parent counts as cut off, since a cut
+/// start doesn't show where that end is.
+fn leading(body: &[u8]) -> Vec<Leading<'_>> {
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    while let Some(header) = body.get(at..).and_then(box_header) {
+        let Some(rest) = body.get(at + header.header_len as usize..) else {
+            break;
+        };
+        let length = header
+            .size
+            .and_then(|size| usize::try_from(size - header.header_len).ok())
+            .filter(|length| *length <= rest.len());
+        match length {
+            Some(length) => {
+                out.push(Leading {
+                    kind: header.kind,
+                    body: &rest[..length],
+                    whole: true,
+                });
+                at += header.header_len as usize + length;
+            }
+            None => {
+                out.push(Leading {
+                    kind: header.kind,
+                    body: rest,
+                    whole: false,
+                });
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The first `kind` box in `boxes`, the children of a body that is whole or
+/// cut off as `whole` says. `None` when a whole body holds none; when a cut
+/// body holds none yet, it may come after the cut, so [`ParseError::CutShort`].
+fn leading_child<'a>(
+    boxes: &[Leading<'a>],
+    kind: &[u8; 4],
+    whole: bool,
+) -> Result<Option<Leading<'a>>, ParseError> {
+    match boxes.iter().find(|found| &found.kind == kind) {
+        Some(found) => Ok(Some(*found)),
+        None if whole => Ok(None),
+        None => Err(ParseError::CutShort),
+    }
+}
+
+/// As [`leading_child`], for a box whose whole body is needed.
+fn whole_child<'a>(
+    boxes: &[Leading<'a>],
+    kind: &[u8; 4],
+    whole: bool,
+) -> Result<Option<&'a [u8]>, ParseError> {
+    match leading_child(boxes, kind, whole)? {
+        Some(found) if found.whole => Ok(Some(found.body)),
+        Some(_) => Err(ParseError::CutShort),
+        None => Ok(None),
+    }
 }
 
 fn child<'a>(body: &'a [u8], kind: &[u8; 4]) -> Result<Option<&'a [u8]>, ParseError> {
@@ -509,19 +633,7 @@ pub fn parse_movie(moov: &[u8]) -> Result<Video, ParseError> {
             .and_then(milliseconds);
         let table = required(required(media, b"minf")?, b"stbl")?;
         let entry = sample_entry(required(table, b"stsd")?)?;
-        let (width, height) = if track_width > 0 && track_height > 0 {
-            (track_width, track_height)
-        } else {
-            (entry.width, entry.height)
-        };
-        if width == 0 || height == 0 {
-            return Err(ParseError::Malformed);
-        }
-        let (width, height) = if rotation.turns_sideways() {
-            (height, width)
-        } else {
-            (width, height)
-        };
+        let (width, height) = shown_size(rotation, track_width, track_height, &entry)?;
         return Ok(Video {
             duration_ms: movie_ms.or(track_ms),
             width,
@@ -535,6 +647,76 @@ pub fn parse_movie(moov: &[u8]) -> Result<Video, ParseError> {
         });
     }
     Err(ParseError::NoVideo)
+}
+
+/// The size a track is shown at: its track header's size, or else its sample
+/// entry's, turned as the track is.
+fn shown_size(
+    rotation: Rotation,
+    track_width: u32,
+    track_height: u32,
+    entry: &Entry,
+) -> Result<(u32, u32), ParseError> {
+    let (width, height) = if track_width > 0 && track_height > 0 {
+        (track_width, track_height)
+    } else {
+        (entry.width, entry.height)
+    };
+    if width == 0 || height == 0 {
+        return Err(ParseError::Malformed);
+    }
+    Ok(if rotation.turns_sideways() {
+        (height, width)
+    } else {
+        (width, height)
+    })
+}
+
+/// The facts of the first video track, from the start of a movie header's
+/// body as [`read_movie_start`] reads it, `whole` when that start is the
+/// whole body. A cut start gives the same facts as the whole body when the
+/// boxes they are in fit in it, since each track's header, handler, media
+/// header and sample description come before its sample tables; when they
+/// don't, [`ParseError::CutShort`].
+pub fn parse_facts(start: &[u8], whole: bool) -> Result<Facts, ParseError> {
+    if whole {
+        return parse_movie(start).map(|video| Facts::from(&video));
+    }
+    let boxes = leading(start);
+    let movie_ms = whole_child(&boxes, b"mvhd", false)?
+        .and_then(timing)
+        .and_then(milliseconds);
+    for track in boxes.iter().filter(|found| &found.kind == b"trak") {
+        let parts = leading(track.body);
+        let media = leading_child(&parts, b"mdia", track.whole)?.ok_or(ParseError::Malformed)?;
+        let inner = leading(media.body);
+        let handled = whole_child(&inner, b"hdlr", media.whole)?.ok_or(ParseError::Malformed)?;
+        if handler(handled) != Some(*b"vide") {
+            continue;
+        }
+        let (rotation, track_width, track_height) =
+            track_header(whole_child(&parts, b"tkhd", track.whole)?.ok_or(ParseError::Malformed)?)
+                .ok_or(ParseError::Malformed)?;
+        let track_ms = whole_child(&inner, b"mdhd", media.whole)?
+            .and_then(timing)
+            .and_then(milliseconds);
+        let info = leading_child(&inner, b"minf", media.whole)?.ok_or(ParseError::Malformed)?;
+        let table = leading_child(&leading(info.body), b"stbl", info.whole)?
+            .ok_or(ParseError::Malformed)?;
+        let entry = sample_entry(
+            whole_child(&leading(table.body), b"stsd", table.whole)?
+                .ok_or(ParseError::Malformed)?,
+        )?;
+        let (width, height) = shown_size(rotation, track_width, track_height, &entry)?;
+        return Ok(Facts {
+            duration_ms: movie_ms.or(track_ms),
+            width,
+            height,
+            codec: entry.codec,
+        });
+    }
+    // Every track before the cut is something else; the video's comes after.
+    Err(ParseError::CutShort)
 }
 
 /// A codec's parameter sets and how its samples prefix each unit's length.

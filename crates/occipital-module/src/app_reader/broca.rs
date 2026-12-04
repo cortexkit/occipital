@@ -1487,11 +1487,13 @@ impl BrocaSource {
         })
     }
 
-    /// Give each image on `rows` its drawn size: from the sizes already learned,
-    /// and, for images not yet read, from their first bytes, read one after
-    /// another until [`SIZE_WAIT`] runs out. A read that fails leaves the image
-    /// unknown, to be read again on a later page; bytes that hold no size this
-    /// module reads are remembered as such.
+    /// Give each image on `rows` its drawn size, and each video its facts: from
+    /// what was already learned, and, for files not yet read, from their first
+    /// bytes or the start of their movie header, read one after another until
+    /// [`SIZE_WAIT`] runs out (once for the images, once for the videos). A
+    /// read that fails leaves the file unknown, to be read again on a later
+    /// page; bytes that hold no size or facts this module reads are remembered
+    /// as such.
     async fn size_images(&self, rows: &mut [Row]) {
         let sizes = self.sizes.guard().clone();
         let unknown: Vec<String> = rows
@@ -1514,6 +1516,25 @@ impl BrocaSource {
                             sizes.put(&sha256, crate::media::header_size(&piece.bytes));
                         }
                     }
+                }
+            }
+        }
+        let videos: Vec<String> = rows
+            .iter()
+            .flat_map(|row| sizes.unknown_videos(&row.display))
+            .collect();
+        if !videos.is_empty() {
+            let deadline = tokio::time::Instant::now() + SIZE_WAIT;
+            for sha256 in videos {
+                if sizes.video(&sha256).is_some() {
+                    continue;
+                }
+                let read = |offset, length| self.media_read(&sha256, offset, length);
+                match tokio::time::timeout_at(deadline, crate::media::page_facts(&read)).await {
+                    Err(_) => break,
+                    Ok(Err(error)) if error.code == "unsupported" => break,
+                    Ok(Err(_)) => {}
+                    Ok(Ok(facts)) => sizes.put_video(&sha256, facts),
                 }
             }
         }
