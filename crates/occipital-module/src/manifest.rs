@@ -84,6 +84,10 @@ pub fn show_ui_schema() -> Value {
 /// Every module's name comes from one fleet-wide list, so change it only there.
 pub const DISPLAY_NAME: &str = "Chat Views";
 
+/// The module's own name, which the desktop's Settings page shows under
+/// [`DISPLAY_NAME`]; without it the page could only capitalise the id.
+pub const MODULE_NAME: &str = "Occipital";
+
 /// The manifest Occipital registers with.
 ///
 /// It declares a management surface serving the apps' chat operations, and a
@@ -108,6 +112,8 @@ pub fn manifest() -> Result<ModuleManifest, String> {
         ModuleManifest::builder(MODULE_ID, env!("CARGO_PKG_VERSION"))
             .display_name(Some(DISPLAY_NAME.into()))
             .map_err(|error| format!("display name: {error}"))?
+            .module_name(Some(MODULE_NAME.into()))
+            .map_err(|error| format!("module name: {error}"))?
             .protocol_ver(PROTOCOL_VERSION)
             .provides(vec![
                 ProviderRole::ManagementSurface {
@@ -273,6 +279,16 @@ mod tests {
         let value = manifest_value();
         assert_eq!(value["module_id"], MODULE_ID);
         assert_eq!(role(&value, "tool_provider")["tools"], json!([]));
+    }
+
+    /// The Settings page shows the plain name over the module's own name.
+    #[test]
+    fn the_manifest_names_the_module_both_ways() {
+        let value = manifest_value();
+        assert_eq!(
+            (&value["display_name"], &value["module_name"]),
+            (&json!("Chat Views"), &json!("Occipital"))
+        );
     }
 
     /// The apps address these names, and the four watches must be declared as

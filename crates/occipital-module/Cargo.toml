@@ -70,7 +70,7 @@ serde_jcs = "0.2"
 sha2 = "0.10"
 subc-client-rs = ">=0.47.2, <0.48"
 subc-os = { version = "0.1.61", features = ["tokio"] }
-subc-protocol = "=0.39.0"
+subc-protocol = "=0.39.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "fs", "io-util", "process"] }
 # The SDK hands each request's cancellation as a tokio-util token.
 tokio-util = "0.7"
