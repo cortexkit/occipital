@@ -6,6 +6,7 @@
 use super::*;
 use occipital_app_reader::source::ReadError;
 
+mod account_waits_v2;
 mod capacity_refusal_1125b;
 mod capacity_wait;
 mod delivery_wave3;

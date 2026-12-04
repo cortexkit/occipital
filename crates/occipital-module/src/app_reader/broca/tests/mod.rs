@@ -2089,6 +2089,7 @@ fn a_runner_listing_a_newer_delivery_mode_is_still_described() {
     }
 }
 
+mod account_waits_v2;
 mod aft_notice_1120;
 mod app_readers_1112;
 mod archived_samples;
