@@ -124,6 +124,25 @@ fn version_prints_the_crate_version_and_full_commit_without_starting() {
     }
 }
 
+/// `--help` and `-h` answer how the program is started and exit 0, without the
+/// launch nonce (the secret only a daemon-started process holds, which every
+/// real start must prove) and without touching a data, runtime or config folder.
+#[test]
+fn help_prints_the_usage_without_starting() {
+    let home = cortexkit_test_support::ScratchDir::new("occipital-help");
+    for flag in ["--help", "-h"] {
+        let output = run(ck_occipital(home.path(), &[flag]));
+        assert_eq!(output.status.code(), Some(0), "{flag}: {}", stderr(&output));
+        assert!(output.stderr.is_empty(), "{flag}: {}", stderr(&output));
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            occipital_module::startup::USAGE,
+            "{flag}"
+        );
+        nothing_under(home.path());
+    }
+}
+
 fn manifest_probe(nonce_fd: Option<&str>) -> Output {
     let home = cortexkit_test_support::ScratchDir::new("occipital-manifest");
     let mut command = ck_occipital(home.path(), &["--manifest"]);

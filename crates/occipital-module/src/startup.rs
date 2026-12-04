@@ -96,21 +96,40 @@ pub enum Mode {
     Version,
     /// Decode one video key frame and exit.
     DecodeFrame,
+    /// Print how the program is started and exit.
+    Help,
     /// Read the nonce and serve. The SDK reads `--subc <file>` itself.
     Serve,
 }
 
-/// Only `--manifest`, `--version` or `--decode-frame` on its own skips the
-/// nonce. Anything else is a start that must prove its launch nonce before the
+/// Only `--manifest`, `--version`, `--decode-frame`, `--help` or `-h` on its
+/// own skips the launch nonce, the secret the daemon hands only a process it
+/// started. Anything else is a start that must prove that nonce before the
 /// arguments matter, so a mistyped command can never skip the nonce check.
 pub fn mode(args: &[String]) -> Mode {
     match args {
         [flag] if flag == "--manifest" => Mode::Manifest,
         [flag] if flag == "--version" => Mode::Version,
         [flag] if flag == crate::media::DECODE_FRAME_FLAG => Mode::DecodeFrame,
+        [flag] if flag == "--help" || flag == "-h" => Mode::Help,
         _ => Mode::Serve,
     }
 }
+
+/// What `--help` prints. The daemon starts the module; a person runs it only
+/// to ask what it is.
+pub const USAGE: &str = "\
+ck-occipital: Chat Views (Occipital), the CortexKit module the apps read chats through.
+The daemon starts it; it isn't run by hand.
+
+usage:
+  ck-occipital --subc <connection-file>   serve the daemon's connection (the daemon passes this)
+  ck-occipital --version                  print the version and build commit
+  ck-occipital --manifest                 print the module manifest as JSON
+  ck-occipital --help, -h                 print this help
+
+ck-occipital --decode-frame is for the module's own use: it decodes one video frame.
+";
 
 /// Print the manifest for `--manifest`.
 pub fn print_manifest() -> ExitCode {
@@ -136,6 +155,10 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Mode::DecodeFrame => return crate::media::serve_decode_frame(),
+        Mode::Help => {
+            print!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         Mode::Serve => {}
     }
     // The daemon client proves this module's identity on its own connections,
@@ -348,6 +371,8 @@ mod tests {
         assert_eq!(mode(&args(&["--manifest"])), Mode::Manifest);
         assert_eq!(mode(&args(&["--version"])), Mode::Version);
         assert_eq!(mode(&args(&["--decode-frame"])), Mode::DecodeFrame);
+        assert_eq!(mode(&args(&["--help"])), Mode::Help);
+        assert_eq!(mode(&args(&["-h"])), Mode::Help);
         for other in [
             &[][..],
             &["--subc", "/x"][..],
@@ -359,6 +384,8 @@ mod tests {
             &["--version="][..],
             &["--decode-frame", "--subc", "/x"][..],
             &["--subc", "/x", "--decode-frame"][..],
+            &["--help", "--subc", "/x"][..],
+            &["--subc", "/x", "-h"][..],
         ] {
             assert_eq!(mode(&args(other)), Mode::Serve, "{other:?}");
         }
