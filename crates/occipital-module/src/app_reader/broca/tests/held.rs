@@ -176,7 +176,9 @@ async fn operation(app: Arc<AppReader>, method: &str, session: &str) -> Frame {
         .dispatch(request, Some(binding), method.into(), params, None, &tx)
         .await
         .unwrap();
-    let reply = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+    // Only a reply that never comes fails here. A busy Windows test runner
+    // once took longer than 3 seconds to answer one of these requests.
+    let reply = tokio::time::timeout(Duration::from_secs(30), rx.recv())
         .await
         .unwrap()
         .unwrap();
