@@ -4,10 +4,13 @@
 //! ck-occipital --manifest      print the manifest (with its build provenance) and exit 0
 //! ck-occipital --version       print the crate version and build commit and exit 0
 //! ck-occipital --decode-frame  decode one video key frame from stdin to stdout
+//! ck-occipital --help, -h      print how it is started and exit 0
 //! ck-occipital --subc <file>    serve (how the daemon starts it)
 //! ```
 //!
-//! `--manifest` and `--version` are handled before anything else: neither reads
+//! Any other argument is refused by name before anything else, so a mistyped
+//! command does nothing. `--manifest` and `--version` are handled before
+//! anything else too: neither reads
 //! the launch nonce, opens the store or connects to the daemon, so the placement script
 //! can probe a staged binary safely. `--decode-frame` is how the serving module
 //! decodes a video's key frame in a process of its own (see `media`): it reads
@@ -28,6 +31,9 @@ pub const EXIT_STORE_FAILURE: u8 = 1;
 
 /// The exit status for every other failure to start or keep serving.
 pub const EXIT_SERVE_FAILURE: u8 = 1;
+
+/// The exit status for an argument this program doesn't take.
+pub const EXIT_UNEXPECTED_ARGUMENT: u8 = 2;
 
 /// The start of the stderr line written when the launch nonce is unavailable.
 pub const NONCE_UNAVAILABLE_PREFIX: &str = "ck-occipital: launch nonce unavailable:";
@@ -88,7 +94,7 @@ pub fn require_launch_nonce(
 }
 
 /// What the command line asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
     /// Print the manifest and exit.
     Manifest,
@@ -100,20 +106,37 @@ pub enum Mode {
     Help,
     /// Read the nonce and serve. The SDK reads `--subc <file>` itself.
     Serve,
+    /// Refuse this argument by name and exit, doing nothing else.
+    Unexpected(String),
 }
 
 /// Only `--manifest`, `--version`, `--decode-frame`, `--help` or `-h` on its
 /// own skips the launch nonce, the secret the daemon hands only a process it
-/// started. Anything else is a start that must prove that nonce before the
-/// arguments matter, so a mistyped command can never skip the nonce check.
+/// started. `--subc <file>` is a start that must prove that nonce; any other
+/// argument is refused by name, and the process stops without serving, so a
+/// mistyped command can never serve without the nonce check.
 pub fn mode(args: &[String]) -> Mode {
     match args {
         [flag] if flag == "--manifest" => Mode::Manifest,
         [flag] if flag == "--version" => Mode::Version,
         [flag] if flag == crate::media::DECODE_FRAME_FLAG => Mode::DecodeFrame,
         [flag] if flag == "--help" || flag == "-h" => Mode::Help,
-        _ => Mode::Serve,
+        _ => unexpected(args).map_or(Mode::Serve, Mode::Unexpected),
     }
+}
+
+/// The first argument a serving start doesn't take: anything but `--subc`
+/// with its file, or `--subc=<file>`. A probe flag beside them is one too.
+fn unexpected(args: &[String]) -> Option<String> {
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        if arg == "--subc" {
+            args.next();
+        } else if !arg.starts_with("--subc=") {
+            return Some(arg.clone());
+        }
+    }
+    None
 }
 
 /// What `--help` prints. The daemon starts the module; a person runs it only
@@ -145,6 +168,14 @@ pub fn print_manifest() -> ExitCode {
 /// The whole process: safe probes first, then the nonce, then serving.
 pub fn run(args: &[String]) -> ExitCode {
     match mode(args) {
+        Mode::Unexpected(argument) => {
+            return Fatal::new(
+                EXIT_UNEXPECTED_ARGUMENT,
+                "ck-occipital:",
+                format!("unexpected argument {argument:?}\nRun 'ck-occipital --help' for usage."),
+            )
+            .report();
+        }
         Mode::Manifest => return print_manifest(),
         Mode::Version => {
             println!(
@@ -373,21 +404,35 @@ mod tests {
         assert_eq!(mode(&args(&["--decode-frame"])), Mode::DecodeFrame);
         assert_eq!(mode(&args(&["--help"])), Mode::Help);
         assert_eq!(mode(&args(&["-h"])), Mode::Help);
-        for other in [
+        for start in [
             &[][..],
+            &["--subc"][..],
             &["--subc", "/x"][..],
-            &["--manifest", "--subc", "/x"][..],
-            &["--subc", "/x", "--manifest"][..],
-            &["--manifest="][..],
-            &["--version", "--subc", "/x"][..],
-            &["--subc", "/x", "--version"][..],
-            &["--version="][..],
-            &["--decode-frame", "--subc", "/x"][..],
-            &["--subc", "/x", "--decode-frame"][..],
-            &["--help", "--subc", "/x"][..],
-            &["--subc", "/x", "-h"][..],
+            &["--subc=/x"][..],
         ] {
-            assert_eq!(mode(&args(other)), Mode::Serve, "{other:?}");
+            assert_eq!(mode(&args(start)), Mode::Serve, "{start:?}");
+        }
+        // Anything else names its first argument a start doesn't take.
+        for (other, named) in [
+            (&["--manifest", "--subc", "/x"][..], "--manifest"),
+            (&["--subc", "/x", "--manifest"][..], "--manifest"),
+            (&["--manifest="][..], "--manifest="),
+            (&["--version", "--subc", "/x"][..], "--version"),
+            (&["--subc", "/x", "--version"][..], "--version"),
+            (&["--version="][..], "--version="),
+            (&["--decode-frame", "--subc", "/x"][..], "--decode-frame"),
+            (&["--subc", "/x", "--decode-frame"][..], "--decode-frame"),
+            (&["--help", "--subc", "/x"][..], "--help"),
+            (&["--subc", "/x", "-h"][..], "-h"),
+            (&["--bogus"][..], "--bogus"),
+            (&["serve"][..], "serve"),
+            (&["--subc", "/x", "/y"][..], "/y"),
+        ] {
+            assert_eq!(
+                mode(&args(other)),
+                Mode::Unexpected(named.to_owned()),
+                "{other:?}"
+            );
         }
     }
 

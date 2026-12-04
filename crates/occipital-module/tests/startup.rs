@@ -143,6 +143,32 @@ fn help_prints_the_usage_without_starting() {
     }
 }
 
+/// An argument the program doesn't take is refused by name, pointing to
+/// `--help`, before the launch nonce is read or anything is touched.
+#[test]
+fn an_unexpected_argument_is_refused_by_name_without_starting() {
+    let home = cortexkit_test_support::ScratchDir::new("occipital-unexpected");
+    for (args, named) in [
+        (&["--bogus"][..], "--bogus"),
+        (
+            &["--subc", "/nonexistent/connection", "--verbose"][..],
+            "--verbose",
+        ),
+    ] {
+        let output = run(ck_occipital(home.path(), args));
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert_eq!(
+            stderr(&output),
+            format!(
+                "ck-occipital: unexpected argument \"{named}\"\n\
+                 Run 'ck-occipital --help' for usage.\n"
+            )
+        );
+        nothing_under(home.path());
+    }
+}
+
 fn manifest_probe(nonce_fd: Option<&str>) -> Output {
     let home = cortexkit_test_support::ScratchDir::new("occipital-manifest");
     let mut command = ck_occipital(home.path(), &["--manifest"]);
