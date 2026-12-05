@@ -545,10 +545,7 @@ fn decide(
                         None => kept_input.clone(),
                     },
                 }),
-                ViewChange::Conflict => Decision::Stamp(Some(
-                    "its reads or tool changed, its record schema changed without growing, or its template changed without a higher revision"
-                        .into(),
-                )),
+                ViewChange::Conflict => Decision::Stamp(Some(conflict(view, &kept_view))),
                 // Same, or an older revision than the one kept.
                 _ => Decision::Stamp(None),
             }
@@ -563,6 +560,75 @@ fn decide(
             None => Decision::Stamp(None),
         },
     })
+}
+
+/// Why the contract's `compare_with_kept` found `view` in conflict with the
+/// `kept` view for the same pin, for the log: the first of its rules that
+/// `view` breaks, in the order it checks them, with the revisions it compared,
+/// so the writer knows what to change.
+fn conflict(view: &ViewManifest, kept: &ViewManifest) -> String {
+    let revisions = format!(
+        "template revision {} served, {} kept",
+        view.template_revision, kept.template_revision
+    );
+    if view.reads != kept.reads {
+        return format!("its reads changed ({revisions})");
+    }
+    let same_schema = view.record_schema == kept.record_schema;
+    match (&view.tool, &kept.tool) {
+        (None, Some(_)) => return format!("it no longer carries its tool ({revisions})"),
+        (Some(served), Some(held)) => {
+            match (served.schema_pin(), held.schema_pin()) {
+                (Ok(served_pin), Ok(held_pin)) if served_pin != held_pin => {
+                    return format!("its tool's pin changed ({revisions})");
+                }
+                (Ok(_), Ok(_)) => {}
+                _ => return format!("its tool's pin can't be computed ({revisions})"),
+            }
+            if view.template_revision > kept.template_revision && served.version != held.version {
+                let versions = format!(
+                    "tool version {} served, {} kept",
+                    version(served.version.as_ref()),
+                    version(held.version.as_ref())
+                );
+                if served.version < held.version {
+                    return format!("its tool's version went down ({versions}, {revisions})");
+                }
+                if same_schema && served.input_schema == held.input_schema {
+                    return format!(
+                        "its tool's version rose with its input and record schema unchanged \
+                         ({versions}, {revisions})"
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+    if view.template_revision == kept.template_revision {
+        let mut changed = Vec::new();
+        if view.template != kept.template {
+            changed.push("template");
+        }
+        if !same_schema {
+            changed.push("record schema");
+        }
+        if view.tool != kept.tool {
+            changed.push("tool");
+        }
+        return format!(
+            "its {} changed without a higher template revision ({revisions})",
+            changed.join(" and ")
+        );
+    }
+    format!(
+        "its record schema changed without growing (record schema revision {} served, {} kept, \
+         {revisions})",
+        view.record_schema.revision, kept.record_schema.revision
+    )
+}
+
+fn version(version: Option<&cortexkit_role_tool_provider::catalog::ToolVersion>) -> String {
+    version.map_or_else(|| "none".to_owned(), ToString::to_string)
 }
 
 /// Decide on `fetched`, `writer`'s notice view for `pin`, an `nv1:` key
@@ -1302,7 +1368,47 @@ mod tests {
             json!({"tail": "code"}),
             versioned("Run a shell command", 1),
         );
-        assert!(matches!(fetch(&kept, &shrunk), Decision::Stamp(Some(_))));
+        // Each refusal names the rule the view breaks, so its writer knows
+        // what to change.
+        assert_eq!(
+            fetch(&kept, &shrunk),
+            Decision::Stamp(Some(
+                "its record schema changed without growing (record schema revision 2 served, \
+                 1 kept, template revision 2 served, 1 kept)"
+                    .into()
+            ))
+        );
+        // A clearer description at the kept revision is still a change.
+        assert_eq!(
+            fetch(
+                &kept,
+                &view(1, json!({"exitCode": "integer"}), versioned("Run it", 0))
+            ),
+            Decision::Stamp(Some(
+                "its tool changed without a higher template revision \
+                 (template revision 1 served, 1 kept)"
+                    .into()
+            ))
+        );
+        let newer = match fetch(&kept, &grown) {
+            Decision::Replace(state) => state,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            fetch(
+                &newer,
+                &view(
+                    3,
+                    json!({"exitCode": "integer", "tail": "code"}),
+                    versioned("Run a shell command", 0)
+                )
+            ),
+            Decision::Stamp(Some(
+                "its tool's version went down (tool version 2.0.0 served, 2.1.0 kept, \
+                 template revision 3 served, 2 kept)"
+                    .into()
+            ))
+        );
 
         // A tp2 view must name its tool, or it can't be checked for its pin.
         let toolless = ViewEntry::Manifest(ViewManifest::new(
