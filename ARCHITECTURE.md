@@ -137,7 +137,7 @@ All stores sit in Occipital's data folder, normally `<data home>/cortexkit/occip
 |---|---|---|
 | `store.db` | native `show_ui` records, send receipts, held sends, sends kept for a runner that couldn't take them, the state of uploads in progress | yes |
 | `display.db` | tool records, completions, views, call pins | yes |
-| `display-details.db` | tool details (large, may hold file contents) | no |
+| `display-details.db` | tool details (large, may hold file contents), kept 14 days with 4 GiB as a safety limit | no |
 | `notices.db` | riding notices, wake and notice records, the send each read message came from | yes |
 | `upload-blobs/` | partial upload contents | no |
 | `moves/` | each agent move's step, and its stream while the move needs it | no |

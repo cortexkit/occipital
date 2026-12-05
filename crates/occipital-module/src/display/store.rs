@@ -125,8 +125,7 @@ pub fn served_limits() -> DisplayLimits {
 /// hasn't arrived within this is treated as not coming.
 const LOADING_WINDOW_MS: u64 = 5_000;
 
-/// How long writes are kept. Like the served limits, these are first figures,
-/// to be set from a measured week of real writes (the design's §10).
+/// How long writes are kept.
 #[derive(Debug, Clone, Copy)]
 pub struct Retention {
     /// Records and completions: small, and a reopened chat needs them for as
@@ -134,7 +133,8 @@ pub struct Retention {
     pub record_age_ms: i64,
     /// Details: large, and only a tapped row reads one.
     pub detail_age_ms: i64,
-    /// The most detail bytes kept; the oldest go first beyond it.
+    /// The most detail bytes kept; the oldest go first beyond it. A safety
+    /// limit only: the age decides how long a detail is kept.
     pub detail_total_bytes: i64,
 }
 
@@ -142,9 +142,17 @@ impl Retention {
     pub const DEFAULT: Self = Self {
         record_age_ms: 180 * DAY_MS,
         detail_age_ms: 14 * DAY_MS,
-        detail_total_bytes: 512 * 1024 * 1024,
+        // Details arrived at about 200 MB a day in December 2026, mostly
+        // command output, so 14 days take about 3 GB. The earlier limit of
+        // 512 MiB dropped a diff after about two and a half days.
+        detail_total_bytes: 4 * 1024 * 1024 * 1024,
     };
 }
+
+/// The detail bytes a day of real writes measured, for checking that
+/// [`Retention::DEFAULT`]'s limit leaves its age to decide.
+#[cfg(test)]
+pub const MEASURED_DETAIL_BYTES_PER_DAY: i64 = 200 * 1000 * 1000;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -1270,6 +1278,18 @@ mod tests {
             .unwrap();
         assert_eq!(store.call_pin("thalamus-harness", "ck_1").unwrap(), None);
         assert!(store.call_pin("broca", "ck_1").unwrap().is_some());
+    }
+
+    /// The limit on all details together holds the details of the whole
+    /// age at the rate measured, so the age, not the limit, decides when a
+    /// detail goes.
+    #[test]
+    fn the_detail_limit_holds_the_whole_age_at_the_measured_rate() {
+        let days = Retention::DEFAULT.detail_age_ms / DAY_MS;
+        assert!(
+            Retention::DEFAULT.detail_total_bytes >= days * MEASURED_DETAIL_BYTES_PER_DAY,
+            "{days} days need more than the limit"
+        );
     }
 
     #[test]

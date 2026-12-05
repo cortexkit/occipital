@@ -231,7 +231,7 @@ Records, completions, views and call pins live in `display.db` beside the
 store, and details in `display-details.db`. Engram backs up `display.db`,
 since a provider writes each record once; details are left out, since they
 are large and can hold file contents. Records are kept 180 days and details 14
-days, at most 512 MiB.
+days, with 4 GiB as a safety limit on all details together.
 
 ## Commands
 
