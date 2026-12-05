@@ -212,8 +212,45 @@ pub fn manifest() -> Result<ModuleManifest, String> {
             // then bound to this module by a claim. A daemon that launches
             // modules only through the channel needs this declared.
             .registration_channel(true)
+            // Occipital loads no plugin, script or other code at run time. The
+            // one piece of C it carries, the video frame decoder, runs only in a
+            // separate short-lived process (`media::video`), never in this one.
+            .hosts_third_party_code(false)
+            .provider_declarations(Some(provider_declarations()))
             .build(),
     )
+}
+
+/// The provider whose declaration [`provider_declarations`] carries: Callosum,
+/// which bridges paired phones and desktops to this computer's modules.
+const CALLOSUM: &str = "callosum";
+
+/// What this module asks Callosum to expose, per Callosum's device-access rules
+/// (version 1). A paired phone whose session proves a release build, and a
+/// paired desktop, get every app operation with no grant set by hand. The list
+/// is the management surface's own, so it can't name an operation this module
+/// doesn't serve, or leave one out. Each operation still admits only the
+/// callers [`crate::app_reader`]'s admission lets in.
+fn provider_declarations() -> subc_protocol::provider_declarations::ProviderDeclarations {
+    let mut names: Vec<String> = crate::app_reader::operations()
+        .into_iter()
+        .map(|operation| operation.name)
+        .collect();
+    names.sort();
+    let operations: Vec<serde_json::Value> = names
+        .into_iter()
+        .map(|name| {
+            serde_json::json!({
+                "surface": "management",
+                "name": name,
+                "audience": ["app", "phone"],
+            })
+        })
+        .collect();
+    let mut callosum = serde_json::Map::new();
+    callosum.insert("version".into(), 1.into());
+    callosum.insert("phone_operations".into(), operations.into());
+    [(CALLOSUM.to_owned(), callosum)].into()
 }
 
 /// The build's provenance for the manifest. A clean tree declares its commit.
@@ -279,6 +316,27 @@ mod tests {
         let value = manifest_value();
         assert_eq!(value["module_id"], MODULE_ID);
         assert_eq!(role(&value, "tool_provider")["tools"], json!([]));
+    }
+
+    /// The declaration matches the file Callosum's maintainers wrote for this
+    /// module (kept byte for byte in the test data), and the daemon's HELLO
+    /// check accepts it.
+    #[test]
+    fn the_manifest_declares_the_app_operations_to_callosum() {
+        let value = manifest_value();
+        assert_eq!(value["hosts_third_party_code"], json!(false));
+        let file: Value = serde_json::from_str(include_str!(
+            "../tests/data/callosum-phone-declarations-1205/occipital.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            value["provider_declarations"],
+            file["provider_declarations"]
+        );
+        subc_protocol::manifest::validate_hello_provider_declarations(
+            &json!({ "manifest": value }),
+        )
+        .unwrap();
     }
 
     /// The Settings page shows the plain name over the module's own name.

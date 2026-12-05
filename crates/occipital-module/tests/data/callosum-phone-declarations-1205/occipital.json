@@ -1,0 +1,242 @@
+{
+ "provider_declarations": {
+  "callosum": {
+   "version": 1,
+   "phone_operations": [
+    {
+     "surface": "management",
+     "name": "commands.list",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "commands.preview",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "commands.run",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "display.model_names",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "display.template",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "display.views",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.details",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.display_read",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.display_watch",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.enqueue_user_message",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.media",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.notices",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.notices_watch",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.promote_send",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.request_context",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.stop",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.stop_all",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.tool_detail",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.tool_records",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.tool_records_watch",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.transcript_page",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.transcript_watch",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "session.wake_records",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "upload.abort",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "upload.begin",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "upload.chunk",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "upload.finish",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "upload.place",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
+     "name": "upload.status",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    }
+   ]
+  }
+ },
+ "hosts_third_party_code": false
+}
