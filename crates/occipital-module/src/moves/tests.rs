@@ -1073,6 +1073,8 @@ fn a_refused_door_read_is_retried_only_while_the_cut_may_still_arrive() {
         ("cut_takeover_closed", "participant_failed"),
         ("cut_range_not_local", "participant_failed"),
         ("not_found", "participant_failed"),
+        ("busy", "unavailable"),
+        ("restore_recovery_pending", "participant_failed"),
     ] {
         let refused = super::read_refused(failure(code));
         assert_eq!(refused.code, expected, "{code}");
@@ -1085,6 +1087,27 @@ fn a_refused_door_read_is_retried_only_while_the_cut_may_still_arrive() {
         message: "route closed".into(),
     };
     assert_eq!(super::read_refused(lost).code, "unavailable");
+}
+
+/// A refused door write ends the move only on the contract's stop codes: a
+/// write the door can never take, or a door waiting for a person to repair a
+/// restore it was recovering. Its retry codes, and any other, are retried.
+#[test]
+fn a_refused_door_write_stops_the_move_only_on_the_contract_s_stop_codes() {
+    for (code, expected) in [
+        ("record_too_large", "participant_failed"),
+        ("invalid_request", "participant_failed"),
+        ("restore_recovery_pending", "participant_failed"),
+        ("lease_acquiring", "unavailable"),
+        ("busy", "unavailable"),
+        ("unavailable", "unavailable"),
+    ] {
+        let refused = super::write_refused(failure(code));
+        assert_eq!(refused.code, expected, "{code}");
+        if expected == "participant_failed" {
+            assert_eq!(refused.detail, Some(json!({"reason": code})), "{code}");
+        }
+    }
 }
 
 mod admitted;

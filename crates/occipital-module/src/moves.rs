@@ -790,7 +790,7 @@ impl Moves {
                 Ok(other) => {
                     return Err(unavailable(format!("the door admitted to {other}")));
                 }
-                Err(error) => return Err(remote_refusal("engram", error)),
+                Err(error) => return Err(write_refused(error)),
             }
         }
         self.cover(item).await
@@ -806,7 +806,7 @@ impl Moves {
         let end = match offsets {
             Ok(reply) => reply["durableOffset"].as_u64().unwrap_or(0),
             Err(error) if error.code.as_deref() == Some("not_found") => 0,
-            Err(error) => return Err(remote_refusal("engram", error)),
+            Err(error) => return Err(write_refused(error)),
         };
         if end > item.end_offset {
             return Err(refuse(
@@ -823,7 +823,7 @@ impl Moves {
             .remote
             .door("session.cover", json!({"sessionRef": item.session_ref}))
             .await
-            .map_err(|error| remote_refusal("engram", error))?;
+            .map_err(write_refused)?;
         if cover["durableOffset"].as_u64() != Some(item.end_offset)
             || cover["cloudOffset"].as_u64().unwrap_or(0) < item.end_offset
         {
@@ -970,12 +970,33 @@ fn invalid_state(step: Step) -> Refusal {
 fn read_refused(error: CallFailure) -> Refusal {
     match error.code.as_deref() {
         Some("unavailable" | "cut_import_pending") => refuse("cut_not_ready", error.message),
-        None => unavailable(error),
+        // The door is busy recovering a restore and answers again shortly.
+        None | Some("busy") => unavailable(error),
         Some(code) => Refusal {
             code: "participant_failed",
             detail: Some(json!({ "reason": code })),
             message: format!("the door refused the cut: {error}"),
         },
+    }
+}
+
+/// What a refused door write or offset check makes of this cut (Engram's
+/// session writer contract). The contract's stop codes end the move: a write the
+/// door can never take (`record_too_large`, `invalid_request`), and a door that
+/// holds off until someone repairs a restore it was recovering
+/// (`restore_recovery_pending`). Their `detail.reason` names the door's code
+/// for the move's log. Every other refusal, the door's retry codes
+/// (`lease_acquiring`, `busy`) among them, is retried as `unavailable`.
+fn write_refused(error: CallFailure) -> Refusal {
+    match error.code.as_deref() {
+        Some(code @ ("record_too_large" | "invalid_request" | "restore_recovery_pending")) => {
+            Refusal {
+                code: "participant_failed",
+                detail: Some(json!({ "reason": code })),
+                message: format!("the door refused the stream: {error}"),
+            }
+        }
+        _ => remote_refusal("engram", error),
     }
 }
 
