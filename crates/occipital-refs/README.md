@@ -5,14 +5,15 @@
 > Breaking changes will happen between versions, including changes to its settings,
 > stored data and interfaces. Pin an exact version if you depend on it.
 
-Finds mentions of issues, pull requests and agents in text, so the CortexKit
-apps can draw them as links and chips. "PR #499" in a reply becomes a link to
-pull request 499 of the repository the agent works in, and `@CKDESK` names the
-agent CKDESK.
+Finds mentions of issues, pull requests, agents, asks, artifacts and work
+items in text, so the CortexKit apps can draw them as links and chips. "PR
+#499" in a reply becomes a link to pull request 499 of the repository the
+agent works in, `@CKDESK` names the agent CKDESK, and `ask_1c9bc2164e7a3b05`
+names that ask.
 
 The text is never changed. An app passes the Markdown source it is about to
 draw and the project the text belongs to, and gets back byte ranges, each
-with a kind and a target: a URL, or a name. Drawing over a range changes how
+with a kind and a target: a URL, a name or an id. Drawing over a range changes how
 it looks, not its words, so copies and quotes stay as they were.
 
 ```rust
@@ -32,18 +33,20 @@ assert_eq!(found[0].target, "https://github.com/cortexkit/occipital/issues/499")
 The crate has no dependencies, so depending on it never changes the features
 of an app's other crates.
 
-## Rules, version 3
+## Rules, version 4
 
-`RULES_VERSION` is 3. Test vectors pinning these rules are in
-`vectors/text-references-v3/`. Version 3 counts link labels in characters,
-not bytes, ignores brackets in code spans when pairing a label, and ignores
-link definitions inside code spans. The version 1 and 2 sets remain under
-`vectors/text-references-v1/` and `vectors/text-references-v2/`.
+`RULES_VERSION` is 4. Test vectors pinning these rules are in
+`vectors/text-references-v4/`. Version 4 adds the ids of asks, artifacts and
+work items. Version 3 counted link labels in characters, not bytes, ignored
+brackets in code spans when pairing a label, and ignored link definitions
+inside code spans. The version 1, 2 and 3 sets remain under
+`vectors/text-references-v1/`, `-v2/` and `-v3/`.
 
 ### The project
 
 `Project` holds what the text's project tells the rules: its `repository`,
-`{host, owner, name}`, from the project record core serves beside each agent.
+`{host, owner, name}`, from the project record the apps receive beside each
+agent.
 Text with no project (a room post by the person) passes a project with no
 repository. A room post by an agent passes its author's project.
 
@@ -61,9 +64,13 @@ no `issue` links.
 | `issue` | `Issue N`, `issue #N`, `PR N`, `PR #N`, `pull request N`, keywords in any letter case | the URL of issue or pull request N in the project's repository; nothing without one |
 | `repository_issue` | `owner/repo#N` | the URL of issue or pull request N in `owner/repo`, whatever the project |
 | `mention` | `@NAME` | the name, without the `@`, as typed |
+| `ask` | `ask_` and 16 lowercase hex digits | the id |
+| `artifact` | `art_` and 16 lowercase hex digits | the id |
+| `work_item` | `wi_` and 16 lowercase hex digits, or 8 | the id |
 
 The range covers the whole mention, from the first letter of the keyword or
-of `owner` to the last digit, and from the `@` to the name's last character.
+of `owner` to the last digit, from the `@` to the name's last character, and
+over the whole id.
 
 - **Keywords** are `issue`, `pr` and `pull request`, matched without regard
   to ASCII case. In `pull request` exactly one space (U+0020) sits between
@@ -94,6 +101,23 @@ of `owner` to the last digit, and from the `@` to the name's last character.
   a mention. So `@CKDESK.`, `@CKDESK,` and `@CKDESK's` name `CKDESK`, while
   `@ALF-style` names `ALF-style`, not ALF. `\@NAME` (escaped) is not a
   mention.
+- **Ids** are the ones CortexKit gives asks, artifacts and work items:
+  `ask_`, `art_` or `wi_`, then exactly 16 lowercase hex digits; a work item
+  made before late September 2026 has 8. The prefix is lowercase too. A longer or shorter run of hex
+  digits, or upper-case ones, is no id, never a cut one, and neither is
+  `ask_tool_…`, a worker's question to the agent that started it. Each app
+  decides which kinds it opens; the target is the id as written.
+- **An id starts** where a mention may start, and also not after `-`, `.`,
+  `/`, `@` or `#`, so a file path or handle holding one is no mention.
+  `ask:ask_…` and `work:wi_…` are mentions. **It ends** where the next
+  character is not a letter, digit or `_` (any script), and not a `.`, `:`,
+  `-` or `/` followed by a letter or digit: so `wi_43c49510.md` and
+  `wi_43c49510:3` are not mentions, while `ask_….`, `ask_…:` and `(ask_…)`
+  are.
+- **A code span holding only an id** is a mention too: `` `ask_…` `` and
+  ``` ``wi_…`` ```. The range covers the id inside the backticks, so the app
+  can draw it as a link and keep its code look. A span holding anything else,
+  blanks included, is searched for nothing.
 - **Names are looked up by the app.** The rules don't know which agents
   exist. An app draws a chip when the name matches, without regard to case,
   an agent it knows, the person's own name, or `all` (`@all` addresses every
@@ -107,9 +131,10 @@ of `owner` to the last digit, and from the `@` to the name's last character.
   The block ends at a line of the same character, at least as long, with only
   blanks after it; an unclosed block runs to the end of the text. Indented
   code blocks (four spaces, no fence) are searched like prose.
-- **Code spans.** A run of backticks opens one, closed by the next run of the
-  same length in the same paragraph. A run that nothing closes is plain text.
-  A backtick after a backslash opens nothing.
+- **Code spans,** except one holding only an id (see above). A run of
+  backticks opens one, closed by the next run of the same length in the same
+  paragraph. A run that nothing closes is plain text. A backtick after a
+  backslash opens nothing.
 - **Markdown links and images,** label and destination both, so a mention
   the agent linked already keeps the agent's link: inline links
   `[label](destination)` and `![alt](destination)`; full and collapsed

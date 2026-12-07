@@ -1,7 +1,8 @@
-//! Finds mentions of issues, pull requests and agents in text, so an app can
-//! draw them as links or chips: "PR #499" in an agent's reply becomes a link
-//! to pull request 499 of the repository the agent works in, and `@CKDESK`
-//! names the agent CKDESK.
+//! Finds mentions of issues, pull requests, agents, asks, artifacts and work
+//! items in text, so an app can draw them as links or chips: "PR #499" in an
+//! agent's reply becomes a link to pull request 499 of the repository the agent
+//! works in, `@CKDESK` names the agent CKDESK, and `ask_1c9bc2164e7a3b05` names
+//! that ask.
 //!
 //! The text itself is never changed. An app passes the text it is about to
 //! draw and the project the text belongs to, and gets back byte ranges with
@@ -18,7 +19,10 @@
 //! - A bare `#N` names nothing: in agents' text it is usually a room post.
 //! - `@NAME` names an agent, kind [`MENTION`], with the name as typed for the
 //!   app to look up; `@all` comes back as the name `all`.
-//! - Nothing inside code (code spans and fenced code blocks), Markdown links
+//! - An ask, artifact or work item id as CortexKit gives them (`ask_`, `art_` or
+//!   `wi_` and lowercase hex), kinds [`ASK`], [`ARTIFACT`] and [`WORK_ITEM`],
+//!   with the id as the target. So does a code span holding only such an id.
+//! - Nothing else inside code (code spans and fenced code blocks), Markdown links
 //!   (inline, reference and their definitions), HTML tags, autolinks or bare
 //!   URLs is a mention.
 //!
@@ -32,7 +36,7 @@ use std::collections::{HashMap, HashSet};
 /// The version of the rules [`references`] applies. It goes up whenever the
 /// same text and project could give different references, so apps can tell
 /// which rules a set of test vectors pins.
-pub const RULES_VERSION: u32 = 3;
+pub const RULES_VERSION: u32 = 4;
 
 /// The kind of "Issue N", "PR N" and the like: an issue or pull request in
 /// the project's own repository.
@@ -47,11 +51,32 @@ pub const REPOSITORY_ISSUE: &str = "repository_issue";
 /// name, without the `@`.
 pub const MENTION: &str = "mention";
 
+/// The kind of an ask's id, `ask_` and 16 lowercase hex digits: a question
+/// filed for the person, which an app may open. Its target is the id.
+pub const ASK: &str = "ask";
+
+/// The kind of an artifact's id, `art_` and 16 lowercase hex digits: a
+/// deliverable an agent made. Its target is the id.
+pub const ARTIFACT: &str = "artifact";
+
+/// The kind of a work item's id, `wi_` and 16 lowercase hex digits, or 8 for
+/// items made before late September 2026: work an agent delegated. Its target
+/// is the id.
+pub const WORK_ITEM: &str = "work_item";
+
+/// The ids CortexKit gives asks, artifacts and work items, as their prefix,
+/// kind and the lengths their hex digits come in.
+const IDS: [(&str, &str, &[usize]); 3] = [
+    ("ask_", ASK, &[16]),
+    ("art_", ARTIFACT, &[16]),
+    ("wi_", WORK_ITEM, &[16, 8]),
+];
+
 /// The host whose URLs version 1 knows how to build.
 const GITHUB: &str = "github.com";
 
 /// What the text's project tells the rules. Apps fill it from the project
-/// record core serves beside each agent; every member is optional.
+/// record they receive beside each agent; every member is optional.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Project<'a> {
     /// The repository the project pushes to.
@@ -71,15 +96,17 @@ pub struct Repository<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reference {
     /// The UTF-8 byte offset where the mention starts, at the first byte of
-    /// its keyword or of `owner`.
+    /// its keyword, of `owner`, of the `@` or of the id.
     pub start: usize,
-    /// The UTF-8 byte offset just past the mention's last digit.
+    /// The UTF-8 byte offset just past the mention's last character. For an id
+    /// in a code span it is the id's own end, inside the closing backticks.
     pub end: usize,
-    /// [`ISSUE`], [`REPOSITORY_ISSUE`] or [`MENTION`]. Later rule versions
-    /// add kinds, so an app that doesn't know a kind should draw the text as
-    /// it is.
+    /// [`ISSUE`], [`REPOSITORY_ISSUE`], [`MENTION`], [`ASK`], [`ARTIFACT`] or
+    /// [`WORK_ITEM`]. Later rule versions add kinds, so an app that doesn't
+    /// know a kind should draw the text as it is.
     pub kind: &'static str,
-    /// The URL an issue mention links to, or the name a [`MENTION`] names.
+    /// The URL an issue mention links to, the name a [`MENTION`] names, or the
+    /// id an [`ASK`], [`ARTIFACT`] or [`WORK_ITEM`] is.
     pub target: String,
 }
 
@@ -293,6 +320,18 @@ impl<'t> Stretch<'t> {
         let mut at = start;
         while at < end {
             let byte = bytes[at];
+            if byte == b'`' {
+                if let Some(&past) = self.ticks.get(&at) {
+                    if let Some((id_start, id_end, kind)) = code_span_id(text, at, past) {
+                        found.push(Reference {
+                            start: id_start,
+                            end: id_end,
+                            kind,
+                            target: text[id_start..id_end].to_owned(),
+                        });
+                    }
+                }
+            }
             if let Some(next) = self.skip_markup(at, defined) {
                 at = next;
                 continue;
@@ -310,6 +349,16 @@ impl<'t> Stretch<'t> {
                 }
             }
             if starts_word(text, at) {
+                if let Some((id_end, kind)) = minted_id(text, at, end) {
+                    found.push(Reference {
+                        start: at,
+                        end: id_end,
+                        kind,
+                        target: text[at..id_end].to_owned(),
+                    });
+                    at = id_end;
+                    continue;
+                }
                 if let Some((mention_end, number)) = keyword_mention(text, at, end) {
                     if let Some(repository) = home {
                         found.push(Reference {
@@ -503,6 +552,60 @@ fn url(text: &str, at: usize, end: usize) -> Option<usize> {
         .find(char::is_whitespace)
         .map_or(rest.len(), |offset| scheme.len() + offset);
     Some(at + length)
+}
+
+/// An ask, artifact or work item id starting at `at`: where it ends, and its
+/// kind.
+///
+/// It starts after a character that is none of `-`, `.`, `/`, `@` or `#`, so
+/// a file path or handle holding one is no mention; the caller has already
+/// checked it starts a word. Its hex digits are lowercase and exactly as many
+/// as its kind has, so a longer run is no id rather than a cut one. It ends
+/// where no letter, digit or `_` follows, and no `.`, `:`, `-` or `/` with a
+/// letter or digit after it (so `wi_….md` is a file, while `ask_…:` and
+/// `ask_….` end a sentence).
+fn minted_id(text: &str, at: usize, end: usize) -> Option<(usize, &'static str)> {
+    let bytes = text.as_bytes();
+    if at > 0 && matches!(bytes[at - 1], b'-' | b'.' | b'/' | b'@' | b'#') {
+        return None;
+    }
+    let rest = &text[at..end];
+    let (prefix, kind, lengths) = IDS.iter().find(|(prefix, ..)| rest.starts_with(prefix))?;
+    let digits_start = at + prefix.len();
+    let digits = bytes[digits_start..end]
+        .iter()
+        .take_while(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        .count();
+    if !lengths.contains(&digits) {
+        return None;
+    }
+    let after = digits_start + digits;
+    let mut following = text[after..end].chars();
+    match following.next() {
+        Some(next) if next.is_alphanumeric() || next == '_' => return None,
+        Some('.' | ':' | '-' | '/') if following.next().is_some_and(char::is_alphanumeric) => {
+            return None
+        }
+        _ => {}
+    }
+    Some((after, kind))
+}
+
+/// The id a code span holds when it holds nothing else: its start and end,
+/// inside the backticks, and its kind. The span opens at `at` and ends just
+/// before `past`, its closing run as long as its opening one; a run that
+/// nothing closes holds nothing.
+fn code_span_id(text: &str, at: usize, past: usize) -> Option<(usize, usize, &'static str)> {
+    let run = text.as_bytes()[at..past]
+        .iter()
+        .take_while(|&&byte| byte == b'`')
+        .count();
+    let (start, end) = (at + run, past.checked_sub(run)?);
+    if start >= end {
+        return None;
+    }
+    let (id_end, kind) = minted_id(text, start, end)?;
+    (id_end == end).then_some((start, end, kind))
 }
 
 /// "Issue N", "issue #N", "PR N", "PR #N" or "pull request N" at `at`: where

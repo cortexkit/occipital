@@ -164,8 +164,8 @@ The `version` case is `occ_version` with no arguments; its request is `{}`.
 
 The `text-references` case is `occ_text_references` on a reply naming an
 issue, a pull request in another repository, a pull request inside a code
-span and an agent, under a project record as core serves it. The rules
-themselves are pinned by the `text-references-v3` vectors of
+span and an agent, under a project record as the apps receive it. The rules
+themselves are pinned by the `text-references-v4` vectors of
 cortexkit-occipital-refs;
 this case pins the entry point's JSON.
 
