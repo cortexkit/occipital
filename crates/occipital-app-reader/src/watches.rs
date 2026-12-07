@@ -93,6 +93,13 @@ impl WatchRegistry {
         }
     }
 
+    /// Signal StreamEnd to every open watch, still taking new ones.
+    pub fn end_open(&self) {
+        for watch in self.lock().open.values() {
+            let _ = watch.end.send(true);
+        }
+    }
+
     pub fn end_all(&self) {
         let mut state = self.lock();
         state.stopping = true;
@@ -128,6 +135,24 @@ impl Drop for WatchSlot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ending the open watches leaves the registry taking new ones, unlike a
+    /// shutdown.
+    #[test]
+    fn ending_the_open_watches_still_takes_new_ones() {
+        let registry = Arc::new(WatchRegistry::default());
+        let route = WatchRoute {
+            channel: 1,
+            epoch: 2,
+        };
+        let open = registry.open(route).unwrap();
+        registry.end_open();
+        assert!(*open.ended.borrow());
+        let later = registry.open(route).unwrap();
+        assert!(!*later.ended.borrow());
+        registry.end_all();
+        assert!(matches!(registry.open(route), Err(OpenRefusal::Stopping)));
+    }
 
     /// The module's limit counts every route's watches together: once routes hold
     /// [`MAX_OPEN_WATCHES`] between them, a route with none is refused too.

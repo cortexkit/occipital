@@ -1284,6 +1284,12 @@ impl AppReader {
     pub fn shutdown(&self) {
         self.watches.end_all();
     }
+
+    /// End every open watch and keep taking new ones: the connection they
+    /// stream on is ending, and the module carries on.
+    pub fn end_watches(&self) {
+        self.watches.end_open();
+    }
 }
 
 #[cfg(test)]

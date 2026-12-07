@@ -20,8 +20,9 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::Value;
 use subc_client_rs::{
-    BindDecision, HandlerOutcome, ModuleHandler, RequestClass, RequestCtx, RequestPools,
-    RouteBindRequest, RouteCloseReason, RouteHandle,
+    BindDecision, HandlerOutcome, ModuleHandle, ModuleHandler, RequestClass, RequestCtx,
+    RequestPools, RouteBindRequest, RouteCloseReason, RouteHandle, ScopeCallError, ScopeSyncReply,
+    ServeOptions, UpgradeNotice,
 };
 use subc_protocol::session::{HealthReport, HealthStatus};
 use subc_protocol::{ModuleHelloAckBody, RouteTarget};
@@ -250,6 +251,10 @@ pub struct OccipitalHandler {
     /// What each live route was bound with: admission and `show_ui`'s provenance
     /// read only these daemon-attested facts.
     routes: Mutex<HashMap<RouteHandle, RouteBinding>>,
+    /// The routes bound when the daemon announced an in-place upgrade. They
+    /// all belong to the connection the upgrade ends, and the SDK never
+    /// reports them gone, so they are dropped once the new connection is up.
+    upgrade_routes: Mutex<Vec<RouteHandle>>,
     /// The app reader's background work, each task with its name: receipt
     /// pruning, the follow-up of held sends, and upload cleanup. They run for
     /// the module's whole life, so one that has finished has failed.
@@ -278,6 +283,7 @@ impl OccipitalHandler {
             bus_stats: OnceLock::new(),
             on_fatal,
             routes: Mutex::new(HashMap::new()),
+            upgrade_routes: Mutex::new(Vec::new()),
             background: Mutex::new(Vec::new()),
             #[cfg(feature = "show-ui")]
             executor: Box::new(crate::native::Executor(crate::native::Language)),
@@ -576,6 +582,33 @@ impl ModuleHandler for OccipitalHandler {
         }
     }
 
+    /// The daemon is about to replace itself in place and carry this process
+    /// over (`live-upgrade/v1`). Every route and watch belongs to the
+    /// connection about to end. Each watch ends with its StreamEnd now, as on a
+    /// drain, so an app reconnects as soon as the new daemon is up. Everything
+    /// else carries on: the stores stay open, and calls to other modules fail
+    /// over to the new daemon as they would across any reconnect.
+    async fn on_upgrading(&self, _notice: UpgradeNotice) {
+        let routes = self.begin_upgrade();
+        tracing::info!(
+            routes,
+            "daemon upgrade announced; ending watches on this connection"
+        );
+    }
+
+    /// The new daemon took this process back: drop the old connection's routes.
+    /// Occipital owns no scopes and has no settings, so nothing else is
+    /// rebuilt here. Its own connections to other modules reconnect when next
+    /// used, and the message bus never went through the daemon.
+    async fn on_reconnected(
+        &self,
+        _handle: &ModuleHandle,
+        _scope_sync: Option<Result<ScopeSyncReply, ScopeCallError>>,
+    ) {
+        let dropped = self.finish_upgrade();
+        tracing::info!(dropped, "resumed on the upgraded daemon");
+    }
+
     async fn on_hello_ack(&self, ack: &ModuleHelloAckBody) {
         // A reconnect delivers HELLO_ACK again. The store stays open across
         // it: reopening would contend with this process's own lease.
@@ -657,6 +690,40 @@ impl ModuleHandler for OccipitalHandler {
 }
 
 impl OccipitalHandler {
+    /// Note the routes the upgrade's connection holds and end its watches.
+    /// Returns how many routes it holds.
+    fn begin_upgrade(&self) -> usize {
+        let held: Vec<RouteHandle> = match self.routes.lock() {
+            Ok(routes) => routes.keys().copied().collect(),
+            Err(_) => Vec::new(),
+        };
+        let count = held.len();
+        if let Ok(mut noted) = self.upgrade_routes.lock() {
+            *noted = held;
+        }
+        if let Some(app) = self.app.get() {
+            app.end_watches();
+        }
+        count
+    }
+
+    /// Forget the routes [`Self::begin_upgrade`] noted. A route the new
+    /// connection binds has a handle of its own, even on the same channel
+    /// and epoch, so it is never among them. Returns how many were dropped.
+    fn finish_upgrade(&self) -> usize {
+        let noted = match self.upgrade_routes.lock() {
+            Ok(mut noted) => std::mem::take(&mut *noted),
+            Err(_) => return 0,
+        };
+        match self.routes.lock() {
+            Ok(mut routes) => noted
+                .iter()
+                .filter(|handle| routes.remove(handle).is_some())
+                .count(),
+            Err(_) => 0,
+        }
+    }
+
     /// Open the notices file beside the store and start keeping notices. A
     /// file that can't be opened is logged, and `session.notices` is refused
     /// from then on: chats are served without their notices.
@@ -880,10 +947,15 @@ pub fn run(consumer: Consumer) -> Result<(), Fatal> {
         )
     })?;
     runtime
-        .block_on(subc_client_rs::serve(
-            manifest,
-            OccipitalHandler::new(Some(consumer), Box::new(exit_with)),
-        ))
+        .block_on(
+            // Declares `live-upgrade/v1`: an in-place daemon upgrade carries
+            // this process over instead of restarting it (`on_upgrading`,
+            // `on_reconnected`).
+            ServeOptions::default().with_live_upgrade(true).serve(
+                manifest,
+                OccipitalHandler::new(Some(consumer), Box::new(exit_with)),
+            ),
+        )
         .map_err(|error| Fatal::new(EXIT_SERVE_FAILURE, "ck-occipital: serving failed:", error))
 }
 
@@ -1354,6 +1426,37 @@ mod tests {
             }),
             Err(OpenRefusal::Stopping)
         ));
+    }
+
+    /// An announced daemon upgrade ends every watch, as a drain does, but
+    /// keeps taking new ones. Once the new connection is up, only the routes
+    /// bound before the announcement are forgotten.
+    #[tokio::test]
+    async fn an_upgrade_ends_watches_and_forgets_only_the_old_connection_s_routes() {
+        use occipital_app_reader::watches::WatchRoute;
+        let app = Arc::new(AppReader::default());
+        let handler = OccipitalHandler::new(None, Box::new(|_| {})).with_app_reader(app.clone());
+        let (old, new) = (app_route(7), app_route(8));
+        handler.on_bind(&old).await;
+        let watch = |channel: u16| {
+            app.watches
+                .open(WatchRoute {
+                    channel: channel.into(),
+                    epoch: 1,
+                })
+                .unwrap()
+        };
+        let on_old = watch(7);
+        assert_eq!(handler.begin_upgrade(), 1);
+        assert!(*on_old.ended().borrow());
+        handler.on_bind(&new).await;
+        let on_new = watch(8);
+        assert!(!*on_new.ended().borrow());
+        assert_eq!(handler.finish_upgrade(), 1);
+        assert!(handler.binding(old.handle).is_none());
+        assert!(handler.binding(new.handle).is_some());
+        assert!(!*on_new.ended().borrow());
+        assert_eq!(handler.finish_upgrade(), 0);
     }
 
     #[test]
