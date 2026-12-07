@@ -223,9 +223,10 @@ pub fn run(args: &[String]) -> ExitCode {
 /// The crates whose events the log names `occipital`, and how loud the others
 /// may be. Any other crate is named `occipital.dep.<crate>` and capped at WARN.
 /// The NATS client logs every reconnect at INFO, about one every ten minutes
-/// as the bus credential is renewed, and each retry during a bus outage at
-/// ERROR. The bus client reports a lost and restored link itself, once each,
-/// so the NATS lines would only repeat it.
+/// as the bus credential is renewed. The bus client reports a lost and
+/// restored link itself, once each, so those lines would only repeat it. Its
+/// connector's per-retry ERROR lines during a bus outage are hidden by
+/// cortexkit-log itself.
 pub(crate) fn log_crates() -> cortexkit_log::Crates {
     cortexkit_log::Crates::new()
         .own([
@@ -238,7 +239,6 @@ pub(crate) fn log_crates() -> cortexkit_log::Crates {
             "cortexkit_occipital_refs",
         ])
         .ceiling("async_nats", cortexkit_log::LevelFilter::WARN)
-        .ceiling("async_nats::connector", cortexkit_log::LevelFilter::OFF)
 }
 
 /// The daemon's connection file, from `--subc <file>` or `--subc=<file>`, as
