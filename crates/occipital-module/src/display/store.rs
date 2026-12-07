@@ -817,6 +817,34 @@ mod tests {
         (main, display)
     }
 
+    /// On Apple systems every file flushes the drive's cache on each commit and
+    /// checkpoint, so a power failure loses nothing a commit reported done. It
+    /// costs about half a millisecond a commit, which no write path here
+    /// notices.
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn every_file_flushes_the_drive_cache_on_every_commit() {
+        let dir = ScratchDir::new("occipital-display-flush");
+        let (main, display) = opened(&dir);
+        let notices = crate::notices::NoticeStore::open(
+            &crate::store::tests::descriptor(&dir),
+            main.data_root(),
+        )
+        .unwrap();
+        let flushes = |file: &SqliteStore| {
+            file.with_conn(|conn| {
+                let read =
+                    |name: &str| conn.pragma_query_value(None, name, |row| row.get::<_, i64>(0));
+                Ok((read("fullfsync")?, read("checkpoint_fullfsync")?))
+            })
+            .unwrap()
+        };
+        let (records, details) = display.files();
+        for file in [&*main.shared(), records, details, notices.file()] {
+            assert_eq!(flushes(file), (1, 1));
+        }
+    }
+
     #[test]
     fn a_write_is_stored_once_and_never_replaced() {
         let dir = ScratchDir::new("occipital-display-once");
