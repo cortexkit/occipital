@@ -309,6 +309,11 @@ impl SendTargets for LazyBrocaSources {
 
 pub const SUBSCRIPTION_LINGER: Duration = Duration::from_secs(60);
 const SOURCE_PAGE_LIMIT: u32 = 100;
+/// The most messages asked of one `session.read`. Each runner read costs a
+/// round trip of its own, so a window and its look-ahead, or a Simple scan's
+/// window, are asked for in one read. A runner may serve fewer (Model Runner
+/// serves at most 500), and the read then follows its cursor.
+const READ_LIMIT: u64 = 500;
 /// A runner numbers a session's entries from 1, and every entry stays readable.
 const FIRST_ORDINAL: u64 = 1;
 /// The log identity Broca gives a session it has never written, and no other.

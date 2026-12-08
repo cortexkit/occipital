@@ -173,20 +173,22 @@ async fn a_read_stops_at_its_bound() {
     let head = chat.head();
     let newest = tails.newest(&chat, "s", &head, VERSION, 20).await.unwrap();
     assert!(newest.rows.is_empty());
-    assert_eq!(newest.next_before, Some(2_001));
-    assert_eq!(chat.served(), NEWEST_BOUND);
+    assert_eq!(newest.next_before, Some(3_601));
+    assert_eq!(chat.served(), COLD_BOUND);
 
     let older = tails
-        .older(&chat, "s", &head, VERSION, 2_001, 20)
+        .older(&chat, "s", &head, VERSION, 3_601, 20)
         .await
         .unwrap();
     assert!(older.rows.is_empty());
-    assert_eq!(older.next_before, Some(1_001));
+    assert_eq!(older.next_before, Some(2_401));
     assert_eq!(chat.served(), BACKWARD_BOUND);
 }
 
 /// Once a chat's rows are kept, a newest page reads only what was added
-/// since and the newest messages again, where a row can still change.
+/// since and the newest messages again, where a row can still change. It
+/// serves the kept rows however few they are: it never reads back past them,
+/// since the app pages back itself.
 #[tokio::test]
 async fn a_kept_chat_reads_only_its_newest_messages_again() {
     let chat = Chat::new(1_000, &[100, 990]);
@@ -195,7 +197,24 @@ async fn a_kept_chat_reads_only_its_newest_messages_again() {
         .newest(&chat, "s", &chat.head(), VERSION, 2)
         .await
         .unwrap();
-    assert_eq!(ordinals(&first), [100, 990]);
+    assert_eq!(ordinals(&first), [990], "one window");
+    assert_eq!(first.next_before, Some(601));
+    chat.served();
+
+    let again = tails
+        .newest(&chat, "s", &chat.head(), VERSION, 2)
+        .await
+        .unwrap();
+    assert_eq!(ordinals(&again), [990]);
+    assert_eq!(again.next_before, Some(601));
+    assert_eq!(chat.served(), RECHECK + 1, "the recheck window only");
+
+    // The app pages back, and the rows it finds join the kept ones.
+    let older = tails
+        .older(&chat, "s", &chat.head(), VERSION, 601, 2)
+        .await
+        .unwrap();
+    assert_eq!(ordinals(&older), [100]);
     chat.served();
 
     // Five more messages, the last the person's, and a step in the recheck

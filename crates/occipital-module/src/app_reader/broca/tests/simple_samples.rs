@@ -1,8 +1,8 @@
-//! The sample set `phone-reader-simple-v4`: the Simple view of a busy chat as
+//! The sample set `phone-reader-simple-v5`: the Simple view of a busy chat as
 //! the apps read it with `view: "simple"` (`occipital_app_reader::simple`).
 //! Its README says what each file shows. The chat is a Broca head whose plan
 //! gives the agent prefrontal's `say` and `ask`: the person's messages and
-//! the agent's messages and asks sit among 1,300 messages of the agent's own
+//! the agent's messages and asks sit among 1,700 messages of the agent's own
 //! prose, and a wake holds the person's answer to an ask.
 
 use super::served_samples::{decoded, Served};
@@ -15,12 +15,21 @@ use subc_client_rs::HandlerOutcome;
 use subc_protocol::Principal;
 
 // The frozen v1 replies include hidden tool summaries, v2's ask records lack
-// the `outcome` every record carries, and v3's versions name Simple rule 2, so
+// the `outcome` every record carries, v3's versions name Simple rule 2, and
+// v4's newest page read back up to 2,000 messages to fill its limit, so
 // Occipital no longer serves them.
-const SET: &str = "phone-reader-simple-v4";
+const SET: &str = "phone-reader-simple-v5";
 const SESSION: &str = "alfonso:head";
-/// The agent's own prose between the messages the view shows.
-const FILLER: u64 = 1_300;
+/// The agent's own prose between the messages the view shows: more than an
+/// older page reads past the newest page's window.
+const FILLER: u64 = 1_700;
+/// The ordinal just before the newest of the view's messages.
+const AT: u64 = 2 + FILLER;
+
+/// The id of the message `AT + n`.
+fn id(n: u64) -> String {
+    format!("m{}", AT + n)
+}
 
 /// Entorhinal's record of the one chat.
 struct OneChat;
@@ -655,7 +664,7 @@ async fn late_record_after_full_reads(refreshed: bool) {
         "ck_say",
         DisplayKind::Message,
         pin("say", 's'),
-        json!({"v": 1, "reply_to": "m1304", "media": [], "level": "chat"})
+        json!({"v": 1, "reply_to": id(2), "media": [], "level": "chat"})
             .as_object()
             .unwrap()
             .clone(),
@@ -675,14 +684,17 @@ async fn late_record_after_full_reads(refreshed: bool) {
         .await;
     assert_eq!(claimed["result"]["claim"], "diverged", "{claimed}");
     assert_eq!(
-        claimed["result"]["validThroughMessageId"], "m1306",
+        claimed["result"]["validThroughMessageId"],
+        id(4),
         "{claimed}"
     );
 }
 
-/// The sample set `phone-reader-held-copy-v2` (v1's versions name Simple rule
-/// 2): claims that name the copy they hold (`heldCopy`). The phone reads the Simple view's newest three rows and
-/// pages back; prefrontal's record for the `say` in `m1307` then lands, which
+/// The sample set `phone-reader-held-copy-v3` (v1's versions name Simple rule
+/// 2, and v2's newest page read back up to 2,000 messages): claims that name
+/// the copy they hold (`heldCopy`). The phone reads the Simple view's newest
+/// three rows and pages back; prefrontal's record for the `say` in the first
+/// of them then lands, which
 /// changes that row in place; the desktop reads a wider page. Both copies end
 /// at the same message and the desktop's holds the phone's floor, so a claim
 /// naming no copy would be checked against the desktop's and answered
@@ -691,7 +703,7 @@ async fn late_record_after_full_reads(refreshed: bool) {
 async fn a_claim_naming_its_copy_is_checked_against_that_copy() {
     let c = chat(true, entries()).await;
     let mut served = Sample {
-        served: Served::new("phone-reader-held-copy-v2", c.app.clone()),
+        served: Served::new("phone-reader-held-copy-v3", c.app.clone()),
         corr: 0,
     };
     let held = |extra: Value| {
@@ -702,7 +714,7 @@ async fn a_claim_naming_its_copy_is_checked_against_that_copy() {
     let phone = served
         .read("01-newest-page", held(json!({"limit": 3})))
         .await;
-    assert_eq!(ids(&phone), ["m1307", "m1309", "m1311"]);
+    assert_eq!(ids(&phone), [id(5), id(7), id(9)]);
     let phone = &phone["result"];
     let named = phone["heldCopy"].as_str().unwrap().to_owned();
     let back = served
@@ -711,7 +723,7 @@ async fn a_claim_naming_its_copy_is_checked_against_that_copy() {
             held(json!({"limit": 2, "beforeOrdinal": phone["nextBeforeOrdinal"]})),
         )
         .await;
-    assert_eq!(ids(&back), ["m1304", "m1306"]);
+    assert_eq!(ids(&back), [id(2), id(4)]);
     assert!(back["result"].get("heldCopy").is_none(), "{back}");
 
     let record = DisplayWrite::new(
@@ -719,7 +731,7 @@ async fn a_claim_naming_its_copy_is_checked_against_that_copy() {
         "ck_say",
         DisplayKind::Message,
         pin("say", 's'),
-        json!({"v": 1, "reply_to": "m1304", "media": [], "level": "chat"})
+        json!({"v": 1, "reply_to": id(2), "media": [], "level": "chat"})
             .as_object()
             .unwrap()
             .clone(),
@@ -735,20 +747,20 @@ async fn a_claim_naming_its_copy_is_checked_against_that_copy() {
     let desktop = served
         .read("03-wider-page", held(json!({"limit": 10})))
         .await;
-    assert_eq!(ids(&desktop).last().unwrap(), "m1311");
-    assert!(ids(&desktop).contains(&"m1304".to_owned()));
+    assert_eq!(ids(&desktop).last().unwrap(), &id(9));
+    assert!(ids(&desktop).contains(&id(2)));
     let desktop = &desktop["result"];
     assert_eq!(desktop["version"], phone["version"]);
     assert_ne!(desktop["heldCopy"], phone["heldCopy"]);
 
     let named_claim = |copy: &str| {
-        let mut claim = claim(&phone["version"], "m1311", "m1304");
+        let mut claim = claim(&phone["version"], &id(9), &id(2));
         claim["heldCopy"] = json!(copy);
         held(json!({"limit": 10, "claim": claim}))
     };
     let diverged = served.read("04-claim-named", named_claim(&named)).await;
     assert_eq!(diverged["result"]["claim"], "diverged", "{diverged}");
-    assert_eq!(ids(&diverged)[0], "m1307", "{diverged}");
+    assert_eq!(ids(&diverged)[0], id(5), "{diverged}");
     // The phone now holds the desktop's rows, so the two copies share a name.
     assert_eq!(diverged["result"]["heldCopy"], desktop["heldCopy"]);
 

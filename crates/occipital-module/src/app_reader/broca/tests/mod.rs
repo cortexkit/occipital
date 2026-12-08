@@ -2243,6 +2243,7 @@ pub(crate) mod served_samples;
 mod session_facts;
 mod session_retention_1123;
 mod simple_samples;
+mod simple_scan;
 mod tag_rows;
 mod thalamus_pi_head_input_1205;
 mod thalamus_retention_1127;

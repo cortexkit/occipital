@@ -105,7 +105,7 @@ impl BrocaSource {
         };
         while next < read_end {
             let request = ReadRequest::range(next)
-                .with_limit((read_end - next).min(u64::from(SOURCE_PAGE_LIMIT)))
+                .with_limit((read_end - next).min(READ_LIMIT))
                 .with_max_bytes(2_097_152)
                 .with_include_rich_ui(stamped)
                 .with_include_display_facts(display_facts);

@@ -4,7 +4,8 @@
 //! reading the full history back from its cursor and keeping what
 //! [`super::admit`] shows. One read stops at its `limit` of rows, at the
 //! start, or after a bound of messages read, and says where it stopped, so
-//! the app goes on from there.
+//! the app goes on from there. A chat's first newest page reads one window,
+//! so the chat opens quickly, and the app pages back for more.
 //!
 //! A watch checks its claim on every change of a busy chat, and reading the
 //! window again each time would cost a few hundred messages per step. So each
@@ -22,12 +23,18 @@ use std::sync::Mutex;
 
 use crate::source::{Anchor, Head, HistoryPage, ReadError, Row, TranscriptSource};
 
-/// Messages read from the source at a time.
-pub const SCAN_PAGE: u32 = 100;
-/// The most messages one older page reads.
-pub const BACKWARD_BOUND: u64 = 1_000;
+/// Messages read from the source at a time. A runner read costs about as much
+/// per message as a whole window does, so the window is as large as one
+/// runner read takes with its look-ahead (Model Runner takes 500).
+pub const SCAN_PAGE: u32 = 400;
+/// The most messages one older page reads: three windows.
+pub const BACKWARD_BOUND: u64 = 1_200;
 /// The most messages a newest page or a claim reads on a chat with nothing
-/// kept yet.
+/// kept yet: one window. In a busy chat that holds only a few Simple rows,
+/// and the app pages back for more while its screen isn't full.
+pub const COLD_BOUND: u64 = SCAN_PAGE as u64;
+/// The most messages a newest page reads forward from a chat's kept rows;
+/// past it the kept rows are dropped and the chat is read as a cold one.
 pub const NEWEST_BOUND: u64 = 2_000;
 /// The newest messages a newest page reads again, since a step's row changes
 /// in place while its calls run and their results land as later entries.
@@ -114,7 +121,9 @@ impl Tails {
             }
             None => None,
         };
-        let mut tail = match refreshed {
+        // Kept rows are served as they are, however few: they reach as far back
+        // as the app has read, and an older page reads on from there.
+        let tail = match refreshed {
             Some(tail) => tail,
             None => {
                 let mut tail = Tail {
@@ -125,13 +134,10 @@ impl Tails {
                     at_start: false,
                     used: 0,
                 };
-                back(source, head, &mut tail, limit, NEWEST_BOUND, &mut read).await?;
+                back(source, head, &mut tail, limit, COLD_BOUND, &mut read).await?;
                 tail
             }
         };
-        if tail.rows.len() < limit && !tail.at_start {
-            back(source, head, &mut tail, limit, NEWEST_BOUND, &mut read).await?;
-        }
         let found = serve(&tail, u64::MAX, limit);
         self.keep(session, tail, generation);
         Ok(found)
@@ -326,11 +332,14 @@ async fn back(
     let first = head.first_ordinal.unwrap_or(1);
     while tail.rows.len() < wanted && !tail.at_start && *read < bound {
         // A read from past the newest message is a read of the newest: a
-        // runner refuses an ordinal anchor it doesn't hold.
+        // runner refuses an ordinal anchor it doesn't hold. Every window is
+        // read from `head`, which the page's version is checked against below.
         let page = if head.last_ordinal.is_some_and(|last| tail.from > last) {
-            source.newest(SCAN_PAGE).await?
+            source.newest_from(head, SCAN_PAGE).await?
         } else {
-            source.older(&Anchor::Ordinal(tail.from), SCAN_PAGE).await?
+            source
+                .older_from(head, &Anchor::Ordinal(tail.from), SCAN_PAGE)
+                .await?
         };
         agreed(&page, head)?;
         // Unnumbered history is outside the view's reach: a Simple page goes
