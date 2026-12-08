@@ -502,3 +502,70 @@ fn hosts_argument_chunks_change_nothing_a_reader_sees() {
         );
     }
 }
+
+/// Thalamus's OpenCode 2 frames once a call's `tool_finished` goes out when the
+/// module answers it, not when OpenCode stores the reply
+/// (`opencode2_early_tool_finish_v1/`, recorded from OpenCode 2.4.6 and copied
+/// unchanged, as a subscriber got them before and after the slower call was
+/// let go). The first call ends while the second still runs, before the
+/// reply's `message_finished`, and each end carries `finished_at`. A reader
+/// ends each call's row on its own end, with its own time, and the reply's
+/// end later adds nothing.
+#[test]
+fn an_open_code_call_ends_before_its_reply_does() {
+    let recorded: Value = serde_json::from_str(include_str!(
+        "opencode2_early_tool_finish_v1/subscriber-frames.json"
+    ))
+    .unwrap();
+    use sha2::Digest;
+    // The frames are Thalamus's bytes, as its checksum file names them.
+    let sums = include_str!("opencode2_early_tool_finish_v1/SHA256SUMS");
+    let frames = include_bytes!("opencode2_early_tool_finish_v1/subscriber-frames.json");
+    assert_eq!(
+        sums,
+        format!(
+            "{:x}  subscriber-frames.json\n",
+            sha2::Sha256::digest(frames)
+        )
+    );
+    let before = recorded["before_slow_release"].as_array().unwrap();
+    let after = recorded["after_slow_release"].as_array().unwrap();
+    let session = FakeSession::new("ses", 64);
+    run(&session, before);
+    let early = with_tools(&session, Some(0));
+    assert_eq!(
+        kinds(&early)
+            .iter()
+            .filter(|kind| kind.starts_with("tool"))
+            .collect::<Vec<_>>(),
+        [
+            "tool call_two_0 running",
+            "tool call_two_1 running",
+            "tool call_two_0 answered"
+        ],
+        "{early}"
+    );
+    let ended = early["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|sequenced| sequenced["frame"]["phase"] == "answered")
+        .unwrap();
+    assert_eq!(ended["frame"]["finishedAtMs"], 1_796_756_694_074_u64);
+    let seq = early["seq"].as_u64().unwrap();
+
+    run(&session, after);
+    let late = with_tools(&session, Some(seq));
+    let tools: Vec<String> = kinds(&late)
+        .into_iter()
+        .filter(|kind| kind.starts_with("tool"))
+        .collect();
+    assert_eq!(tools, ["tool call_two_1 answered"], "{late}");
+    let ended = late["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|sequenced| sequenced["frame"]["phase"] == "answered")
+        .unwrap();
+    assert_eq!(ended["frame"]["finishedAtMs"], 1_796_756_694_152_u64);
+}
