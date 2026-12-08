@@ -624,6 +624,17 @@ impl DisplayStore {
                 "DELETE FROM display_writes WHERE stored_at_ms < ?1",
                 [now_ms.saturating_sub(retention.detail_age_ms)],
             )?;
+            // Every byte of a body is in one of the file's pages, so a file no
+            // larger than the limit holds no more than the limit. Totalling the
+            // bodies reads every row, which on a cold start takes seconds.
+            let file_bytes: i64 = tx.query_row(
+                "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+                [],
+                |row| row.get(0),
+            )?;
+            if file_bytes <= retention.detail_total_bytes {
+                return Ok(removed);
+            }
             // The newest details whose running total stays within the limit stay.
             removed += tx.execute(
                 "DELETE FROM display_writes WHERE key IN (

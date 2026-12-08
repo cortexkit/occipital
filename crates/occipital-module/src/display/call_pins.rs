@@ -100,11 +100,15 @@ impl CallPins {
     /// minted, as the store kept it after checking it, or `None` when there is
     /// none yet or it can't be read. The call still draws as a message from its
     /// own input then, without the record's reply, quote and media.
+    ///
+    /// A message record is kept in the records file, so the details file is
+    /// never read here: building a page's rows must not wait on it while its
+    /// pruning holds it, as at every start.
     pub fn message_record(&self, runner: &str, call_key: &str) -> Option<serde_json::Value> {
         let runner = subc_protocol::Principal::Reserved {
             module_id: runner.to_owned(),
         };
-        let writes = match self.store.writes(&runner, call_key) {
+        let writes = match self.store.call_writes(&runner, call_key, false) {
             Ok(writes) => writes,
             Err(error) => {
                 tracing::warn!(%error, "cannot read say message records");
@@ -244,6 +248,54 @@ mod tests {
                 super::super::views::Want::Pin("tp1:read:00:1".into())
             ]
         );
+    }
+
+    /// A `say` call's message record is read from the records file alone, so
+    /// building a page's rows doesn't wait while the details file is held, as
+    /// pruning holds it for seconds at every start.
+    #[tokio::test]
+    async fn a_message_record_is_read_while_the_details_file_is_held() {
+        let dir = ScratchDir::new("occipital-call-pins-details-held");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
+        let prefrontal = subc_protocol::Principal::Reserved {
+            module_id: "prefrontal".into(),
+        };
+        let runner = subc_protocol::Principal::Reserved {
+            module_id: "broca".into(),
+        };
+        let body = serde_json::json!({"v": 1, "reply_to": "m1", "media": [], "level": "chat"});
+        let record = cortexkit_role_tool_display::DisplayWrite::new(
+            runner,
+            "ck_say",
+            cortexkit_role_tool_display::DisplayKind::Message,
+            "tp1:say:0123:1",
+            body.as_object().unwrap().clone(),
+        );
+        store.write(&prefrontal, &record, 1).unwrap();
+        let (pins, _task) = start(store.clone(), None);
+
+        let (held, holding) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = store.clone();
+        let holder = std::thread::spawn(move || {
+            let (_, details) = holder.files();
+            details
+                .with_conn_fenced(|_| {
+                    held.send(()).unwrap();
+                    released.recv().ok();
+                    Ok(())
+                })
+                .unwrap();
+        });
+        holding.recv().unwrap();
+        let (read, answer) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || read.send(pins.message_record("broca", "ck_say")));
+        let found = answer.recv_timeout(std::time::Duration::from_secs(5));
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        reader.join().unwrap().unwrap();
+        assert_eq!(found.expect("waited on the details file"), Some(body));
     }
 
     /// A call already kept in one session is kept again when a page of another session
