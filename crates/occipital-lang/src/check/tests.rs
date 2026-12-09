@@ -252,6 +252,17 @@ fn the_rich_row_parts_check_their_rules() {
     assert!(codes(file, &row).contains(&Code::Placement));
     assert!(codes("<FileContent path=\"a.md\" />", &page).contains(&Code::MissingProp));
 
+    // A shell's live output: page-only, its task optional and read from the
+    // view, its content the fallback.
+    let shell = "<ShellOutput task={view.completion.taskId ?? view.record.taskId}>\n<ToolText text=\"Waiting for output…\" />\n</ShellOutput>";
+    clean_in(shell, &page);
+    clean_in(
+        "<ShellOutput>\n<ToolText text=\"Waiting for output…\" />\n</ShellOutput>",
+        &page,
+    );
+    assert!(codes(shell, &row).contains(&Code::Placement));
+    assert!(codes("<ShellOutput task={1} />", &page).contains(&Code::PropType));
+
     clean_in("<AppPage id={view.record.askId} />", &page);
     let beside = codes("<AppPage id=\"ask_1\" />\n\n<Divider />", &page);
     assert!(beside.contains(&Code::Placement), "{beside:?}");

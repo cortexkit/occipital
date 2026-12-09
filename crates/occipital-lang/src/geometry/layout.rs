@@ -180,6 +180,9 @@ impl<M: Metrics> Engine<'_, M> {
                 }
                 h
             }
+            // An app that follows the call's shell draws its live output and
+            // measures it; any other draws the content, a column with no gap.
+            "ShellOutput" => self.stack(children, w, path, Decimal::ZERO)?,
             // The app's own screen replaces the page; a file's text is drawn
             // by its kind, formatted Markdown included, so the app measures it.
             "AppPage" | "FileContent" => return Err(LayoutError::Prose),

@@ -4,7 +4,7 @@
 //! view reaches Occipital as AFT's views bucket delivers it, through the
 //! bucket decoding and the fetcher's checks; each record as AFT announces it,
 //! read back with `display.read` and stored. The app sample set
-//! `phone-reader-notice-records-aft-v3` is what the apps then receive for a
+//! `phone-reader-notice-records-aft-v4` is what the apps then receive for a
 //! chat holding those notices, so they draw AFT's real cards. `served_samples`
 //! says how the set is checked and rewritten.
 //!
@@ -280,7 +280,7 @@ async fn aft_s_notices_reach_the_apps_with_aft_s_own_views() {
     app.set_notices(notices);
     let hints = tokio::sync::broadcast::channel(16).0;
     app.set_tool_display(Arc::new(ToolDisplay::new(store, None, hints)));
-    let mut served_set = Served::new("phone-reader-notice-records-aft-v3", app);
+    let mut served_set = Served::new("phone-reader-notice-records-aft-v4", app);
     let request = |method: &str, members: Value| {
         let mut params = json!({"session": SESSION, "harness": "opencode2"});
         for (name, value) in members.as_object().unwrap() {

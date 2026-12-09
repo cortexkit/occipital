@@ -1,0 +1,1 @@
+{"result":{"template":{"catalog":{"digest":"sha256:fca1248f9ad2f6247c80fcb24fb139bd78605390c41e4b4c1de8df96a1e72ecb","version":"1.1"},"executionDialect":"1.0","profile":"tool_row","reads":[],"schema":"occipital.template/1","source":"<ToolHeader icon=\"terminal\" title={input.title} failed={input.status == \"failed\"} />\n"}}}

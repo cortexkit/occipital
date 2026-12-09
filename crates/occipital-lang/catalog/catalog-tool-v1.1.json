@@ -207,6 +207,23 @@
       },
       "states": {"text": "{text}"},
       "work": {"visits": "1 + ceil(scalars(text) / 256)"}
+    },
+    "ShellOutput": {
+      "sum": "The live output of the shell this page's call runs, drawn by an app that can follow that shell; any other reader draws the content instead.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "block"},
+      "props": {
+        "task": {"t": "string", "d": "the background task the call started, when it runs on in the background; absent follows the call itself"}
+      },
+      "geo": {
+        "kind": "stack",
+        "h": "sum(H(c))",
+        "hIn": ["children"],
+        "note": "The call is the page's own: an app follows the shell running it, by the call's session and call id, or the background task when task is given, and draws that shell's live output in the node's place, measured by the app. An app that can't follow it, and every other reader, draws the content: a column with no gap, measured as such, such as a line saying the command is waiting for output."
+      },
+      "states": {"text": "the content's text form"},
+      "work": {"visits": "1"}
     }
   },
   "textStyles": {
@@ -215,6 +232,6 @@
   },
   "profilesAllow": {
     "tool_row": ["Slot", "Elapsed", "Agent", "Model", "ToolHeader", "ToolText"],
-    "tool_page": ["Slot", "Elapsed", "Agent", "Model", "OpenItem", "ToolHeader", "ToolText", "Diff", "AppPage", "FileContent"]
+    "tool_page": ["Slot", "Elapsed", "Agent", "Model", "OpenItem", "ToolHeader", "ToolText", "Diff", "AppPage", "FileContent", "ShellOutput"]
   }
 }

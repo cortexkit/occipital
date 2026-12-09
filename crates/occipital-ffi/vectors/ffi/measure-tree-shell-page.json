@@ -1,0 +1,10 @@
+{
+  "entry": "occ_measure_tree",
+  "request": {
+    "layout_json": "{\"width\":\"320\",\"content_size_category\":\"normal\",\"network\":\"yes\",\"placement\":\"page\"}",
+    "metrics": "fixed",
+    "tree_json": "{\"k\":[{\"c\":\"ToolText\",\"k\":[],\"p\":{\"font\":\"mono\",\"text\":\"cargo test --workspace\"}},{\"c\":\"ShellOutput\",\"k\":[{\"c\":\"ToolText\",\"k\":[],\"p\":{\"text\":\"Waiting for output…\"}}],\"p\":{\"task\":\"bg_7f3a\"}},{\"c\":\"ToolText\",\"k\":[],\"p\":{\"size\":\"small\",\"text\":\"Run the tests\"}}],\"m\":\"root\"}"
+  },
+  "status": 0,
+  "response": "{\"height\":{\"known\":\"76\"},\"key\":{\"instance_epoch\":0,\"revision\":0,\"state_hash\":\"\",\"width\":\"320\",\"content_size_category\":\"normal\",\"catalog_digest\":\"a6ea6f5d65a8e71f9794c1a19da76730fe3c83eb22387d3d2aeaa0d9fc440963\",\"layout_version\":\"1\",\"network\":\"yes\",\"placement\":\"page\"},\"known_work_visits\":7,\"reservation\":\"deferred\",\"boxes\":[{\"path\":\"/0\",\"height\":\"20\",\"width\":\"320\",\"state\":\"ready\"},{\"path\":\"/1/0\",\"height\":\"20\",\"width\":\"320\",\"state\":\"ready\"},{\"path\":\"/1\",\"height\":\"20\",\"width\":\"320\",\"state\":\"ready\"},{\"path\":\"/2\",\"height\":\"20\",\"width\":\"320\",\"state\":\"ready\"}],\"row_frame\":null}"
+}

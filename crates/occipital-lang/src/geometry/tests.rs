@@ -1562,6 +1562,33 @@ fn a_tool_header_is_one_line_with_its_trailing_slot() {
     assert_eq!(trailing.width, d(72), "12 zeros wide");
 }
 
+/// A shell's live output is measured as its content, the fallback a reader
+/// draws when it can't follow the shell: a column with no gap. Prose content
+/// leaves the height to the app.
+#[test]
+fn shell_output_is_measured_as_its_fallback() {
+    let line = |text: &str| node("ToolText", vec![("text", s(text))], vec![]);
+    let shell = |children| node("ShellOutput", vec![("task", s("bg_1"))], children);
+    height(shell(vec![line("Waiting for output…")]), 20);
+    height(
+        shell(vec![
+            line("In background"),
+            line("Running in the background."),
+        ]),
+        40,
+    );
+    height(shell(vec![]), 0);
+    let markdown = node(
+        "ToolText",
+        vec![("text", s("*a*")), ("markdown", TreeValue::Boolean(true))],
+        vec![],
+    );
+    assert_eq!(
+        run(shell(vec![markdown]), Placement::Page).height,
+        Height::ProseDeferred
+    );
+}
+
 /// `ToolText` picks its style from font and size, and inline Markdown is prose
 /// the app measures.
 #[test]

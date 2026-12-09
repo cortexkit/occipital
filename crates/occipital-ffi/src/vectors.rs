@@ -924,6 +924,10 @@ const PATCH_PAGE: &str = "<Diff path={view.detail.first.path} hunks={view.detail
 /// A write page: the file's text, drawn by the file's kind.
 const WRITE_PAGE: &str = "<FileContent path={input.path} text={input.content} />\n";
 
+/// A command page with the shell's live output between its other lines, the
+/// way a bash page draws it: the fallback says the command waits for output.
+const SHELL_PAGE: &str = "<ToolText font=\"mono\" text={input.command} />\n<ShellOutput task={view.completion.taskId ?? view.record.taskId}>\n<ToolText text=\"Waiting for output…\" />\n</ShellOutput>\n<ToolText size=\"small\" text={input.description} />\n";
+
 /// A write page that shows at most three of the file's lines.
 const WRITE_PAGE_CAPPED: &str =
     "<FileContent path={input.path} text={input.content} maxLines={3} />\n";
@@ -1005,6 +1009,27 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
         json!({"path": "src/send.rs", "content": "fn send(sent: Message) {\n    queue.push(sent);\n    log(sent);\n    notify(sent);\n}\n"}),
         json!({}),
     );
+
+    // A command page whose `ShellOutput` sits between two lines. With a task,
+    // its node carries it; the record's task is taken while no completion has
+    // arrived. Without one, the node carries no `task`. Either way its
+    // children are the fallback, and the page measures them in place.
+    let command = json!({"command": "cargo test --workspace", "description": "Run the tests"});
+    let shell = tool_page_in_view(
+        files,
+        "template-shell-page-task",
+        SHELL_PAGE,
+        command.clone(),
+        json!({"record": {"taskId": "bg_7f3a"}, "completion": null, "detail": null}),
+    );
+    measure_page(files, "measure-tree-shell-page", &shell);
+    tool_page_in_view(
+        files,
+        "template-shell-page-no-task",
+        SHELL_PAGE,
+        command,
+        json!({"record": {}, "completion": null, "detail": null}),
+    );
 }
 
 /// Evaluate the page `source` over `input` and the view's `detail`, keep it as
@@ -1016,12 +1041,30 @@ fn tool_page(
     input: serde_json::Value,
     detail: serde_json::Value,
 ) -> String {
+    tool_page_in_view(
+        files,
+        name,
+        source,
+        input,
+        json!({"record": null, "detail": detail}),
+    )
+}
+
+/// Evaluate the page `source` over `input` and the whole `view`, keep it as
+/// the vector `name`, and return its tree.
+fn tool_page_in_view(
+    files: &mut Vec<(String, Vector)>,
+    name: &str,
+    source: &str,
+    input: serde_json::Value,
+    view: serde_json::Value,
+) -> String {
     let mut ctx = context(
         "tool_page",
         json!({}),
         json!({
             "input": {"value": input, "schema": {}},
-            "view": {"value": {"record": null, "detail": detail}, "schema": {}},
+            "view": {"value": view, "schema": {}},
             "truncated": false,
             "truncated_fields": [],
         }),

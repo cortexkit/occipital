@@ -145,6 +145,13 @@ each time they open, so they have no such rule.
     Markdown file formatted, with a switch to its source; a code file
     coloured by its language; anything else plain. `maxLines` caps the source
     lines shown (at most 2,000, the default). The app measures it.
+  - `ShellOutput {task?}`: the live output of the shell running this page's
+    call. An app that can follow that shell draws its output in the node's
+    place, by the call itself or, with `task`, by the background task the call
+    started. Any other reader draws the node's content instead, a column with
+    no gap and measured as one, so write the content as the page should read
+    without the live output, such as `Waiting for output…` while the call runs.
+    A bash page passes `task={view.completion.taskId ?? view.record.taskId}`.
   - `AppPage {id}`: the page is the app's own screen for the id, which
     `OpenItem` takes too. It must be the page's only node. When the app can't
     open the id, it draws the default page with the call's input and output.
@@ -162,8 +169,8 @@ rows and pages alike:
 
 The tool catalog lists each component's props, types and defaults, in the
 `cortexkit-occipital-lang` crate's `catalog/catalog-v1.json` and
-`catalog/catalog-tool-v1.1.json`. A block component, such as `Card` or `Slot`,
-stands on its own lines.
+`catalog/catalog-tool-v1.1.json`. A block component, such as `Card`, `Slot` or
+`ShellOutput`, stands on its own lines.
 
 ## Checking
 

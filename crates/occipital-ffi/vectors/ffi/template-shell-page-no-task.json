@@ -1,0 +1,9 @@
+{
+  "entry": "occ_template_evaluate",
+  "request": {
+    "ctx_json": "{\"context\":{\"catalog\":\"1.1\",\"execution_dialect\":\"1.0\",\"handles\":[],\"profile\":\"tool_page\",\"references\":{},\"registry\":{},\"show_ui\":{\"data_columns\":{},\"data_format\":null,\"summary\":\"\",\"title\":\"\"},\"tool\":{\"input\":{\"schema\":{},\"value\":{\"command\":\"cargo test --workspace\",\"description\":\"Run the tests\"}},\"truncated\":false,\"truncated_fields\":[],\"view\":{\"schema\":{},\"value\":{\"completion\":null,\"detail\":null,\"record\":{}}}}}}",
+    "src": "PFRvb2xUZXh0IGZvbnQ9Im1vbm8iIHRleHQ9e2lucHV0LmNvbW1hbmR9IC8+CjxTaGVsbE91dHB1dCB0YXNrPXt2aWV3LmNvbXBsZXRpb24udGFza0lkID8/IHZpZXcucmVjb3JkLnRhc2tJZH0+CjxUb29sVGV4dCB0ZXh0PSJXYWl0aW5nIGZvciBvdXRwdXTigKYiIC8+CjwvU2hlbGxPdXRwdXQ+CjxUb29sVGV4dCBzaXplPSJzbWFsbCIgdGV4dD17aW5wdXQuZGVzY3JpcHRpb259IC8+Cg=="
+  },
+  "status": 0,
+  "response": "{\"tree\":{\"m\":\"root\",\"k\":[{\"c\":\"ToolText\",\"p\":{\"font\":\"mono\",\"text\":\"cargo test --workspace\"},\"k\":[]},{\"c\":\"ShellOutput\",\"p\":{},\"k\":[{\"c\":\"ToolText\",\"p\":{\"text\":\"Waiting for output…\"},\"k\":[]}]},{\"c\":\"ToolText\",\"p\":{\"size\":\"small\",\"text\":\"Run the tests\"},\"k\":[]}]},\"diagnostics\":[],\"outcome\":\"ok\"}"
+}

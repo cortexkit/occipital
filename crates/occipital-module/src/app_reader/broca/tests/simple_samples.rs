@@ -862,7 +862,7 @@ fn hand_off_view() -> cortexkit_role_tool_provider::views::NoticeView {
 const HAND_OFF_ROW: &str = "<ToolHeader icon=\"message\" title=\"From your call\" />\n";
 const HAND_OFF_PAGE: &str = "<TextContent text={input.said} />\n";
 
-/// The sample set `phone-reader-simple-hand-off-v3`: what a voice call hands
+/// The sample set `phone-reader-simple-hand-off-v4`: what a voice call hands
 /// the agent, in both views (v1's full view had no `handOff` mark, so
 /// Occipital no longer serves it). The person types a message; a call hands
 /// the agent a question, which it answers with `say`; a second hand-off's
@@ -923,7 +923,7 @@ async fn the_hand_off_samples_are_what_the_reader_serves() {
     .await;
     assert_eq!(reply, Ok(cortexkit_role_tool_display::WriteReply::Stored));
     let mut served = Sample {
-        served: Served::new("phone-reader-simple-hand-off-v3", c.app.clone()),
+        served: Served::new("phone-reader-simple-hand-off-v4", c.app.clone()),
         corr: 0,
     };
 

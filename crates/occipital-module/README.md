@@ -105,7 +105,7 @@ claims are their own stream, with a version ending `:simple:3`. A page reads
 back a bounded number of messages (a chat's first newest page only its newest
 400) and says where it stopped, so it can hold fewer rows than asked; the apps
 page back while the screen isn't full. The sample sets
-`phone-reader-simple-v5` and `phone-reader-simple-hand-off-v3` show every case.
+`phone-reader-simple-v5` and `phone-reader-simple-hand-off-v4` show every case.
 
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that

@@ -138,7 +138,7 @@ pub(crate) fn known_work(tree: &Tree, placement: Placement) -> Result<u64, Measu
                     | "Image" => 2,
                     "Styled" | "Citation" | "Card" | "InlineCode" | "Buttons" | "TabItem"
                     | "Divider" | "Slot" | "Elapsed" | "Agent" | "Model" | "OpenItem"
-                    | "ToolHeader" | "AppPage" => 1,
+                    | "ToolHeader" | "AppPage" | "ShellOutput" => 1,
                     "CardHeader" | "FormControl" | "ListItem" | "Stat" => 3,
                     "Table" => 2 + columns(props).len() as u64 * (rows + 1),
                     "LinkCard" => 4,
