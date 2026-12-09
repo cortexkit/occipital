@@ -232,12 +232,15 @@ impl Handlers {
     }
 }
 /// Read the durable for as long as the module runs. One connection is kept: a
-/// failed attach (the durable isn't provisioned yet, say) is retried on it, so
-/// each retry doesn't take a fresh credential. Only a lost reader, or a
-/// connection whose credential upkeep has stopped, connects again. Each attach
-/// and each loss is logged at INFO, since nothing else shows whether the reader
-/// is live; a failure to connect or attach is logged at INFO once per streak,
-/// then at debug.
+/// failed attach (the durable isn't provisioned yet, say) and a lost reader
+/// (the bus restarted) are both retried on it, so a retry takes no fresh
+/// credential, and the client reports a bus outage once, as one lost and one
+/// restored line. A fresh client logs each failed first dial at ERROR, so
+/// connecting again on every lost reader filled the log at each bus restart.
+/// Only a connection whose credential upkeep has stopped connects again. Each
+/// attach and each loss is logged at INFO, since nothing else shows whether
+/// the reader is live; a failure to connect or attach is logged at INFO once
+/// per streak, then at debug.
 pub fn start(calls: Arc<DaemonCalls>, handlers: Handlers) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut backoff = Backoff::default();
@@ -295,7 +298,10 @@ pub fn start(calls: Arc<DaemonCalls>, handlers: Handlers) -> tokio::task::JoinHa
                 handlers.sends.set_state_notices(false);
                 handlers.stats.attached.store(false, Ordering::Relaxed);
                 tracing::info!(durable = DURABLE, %reason, "message bus reader lost");
-                break;
+                if upkeep.has_changed().is_err() {
+                    break;
+                }
+                backoff.wait().await;
             }
             backoff.wait().await;
         }
