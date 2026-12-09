@@ -35,6 +35,12 @@ pub enum DisplayInput {
         rich_ui: Option<Value>,
         run_id: Option<String>,
     },
+    /// A plan applied inside the running run changed its rich UI stamp
+    /// (`rich_ui_changed`, llm-runner 0.10.17): the run's later live words
+    /// carry this stamp, or none, until it ends. Stored rows keep their own.
+    RichUiChanged {
+        rich_ui: Option<Value>,
+    },
     /// The runner stored this message: its live words are final, and the stored copy
     /// replaces them once the transcript is read.
     MessageEnd {
@@ -138,6 +144,7 @@ enum Effect {
     Reset,
     Start,
     RunStart,
+    RichUiChanged,
     MessageEnd,
     End,
     ToolStarted,
@@ -163,6 +170,9 @@ const EVENT_NAMES: &[(&str, &str, Effect)] = &[
     ("control", "tool_started", Effect::ToolStarted),
     ("control", "tool_finished", Effect::ToolFinished),
     ("control", "run_started", Effect::RunStart),
+    // A runner sends it between two steps of a run, before the next step's
+    // live words, so no message ever streams under two stamps.
+    ("control", "rich_ui_changed", Effect::RichUiChanged),
     ("control", "run_finished", Effect::End),
     ("control", "run_paused", Effect::End),
     // Notices for the session's owner: a call refused because its tool's
@@ -246,6 +256,15 @@ pub fn map(envelope: &Value) -> Option<DisplayInput> {
             rich_ui: event.get("rich_ui").and_then(crate::broca_entries::rich_ui),
             run_id: run_id(event),
         }),
+        // The member is required and may be `null`, which clears the stamp. A
+        // malformed stamp clears it too, as a malformed one on `run_started`
+        // leaves the run unstamped.
+        Effect::RichUiChanged => {
+            let stamp = event.get("rich_ui")?;
+            Some(DisplayInput::RichUiChanged {
+                rich_ui: crate::broca_entries::rich_ui(stamp),
+            })
+        }
         Effect::MessageEnd => {
             let mid = event.get("mid").and_then(Value::as_str)?;
             Some(DisplayInput::MessageEnd {
@@ -375,6 +394,11 @@ pub(crate) mod test_support {
                 }
                 DisplayInput::RunStart { rich_ui, run_id } => {
                     self.projection.start_run(rich_ui, run_id);
+                    None
+                }
+                DisplayInput::RichUiChanged { rich_ui } => {
+                    self.flush();
+                    self.projection.change_rich_ui(rich_ui);
                     None
                 }
                 DisplayInput::MessageEnd { mid } => {
@@ -536,6 +560,72 @@ mod tests {
         session.flush();
         let cold = serde_json::to_value(session.projection.display_read(None)).unwrap();
         assert_eq!(cold["frame"]["chunk"], "plain", "{cold}");
+        assert!(cold["frame"].get("richUi").is_none(), "{cold}");
+    }
+
+    /// A plan applied inside a run changes its stamp between two steps
+    /// (`rich_ui_changed`, llm-runner 0.10.17). Words still held for batching
+    /// go out under the stamp they were written with; the next step's words
+    /// carry the new one, `null` clears it, and the run's end clears it as
+    /// before.
+    #[test]
+    fn a_stamp_changed_inside_a_run_stamps_its_later_words() {
+        let session = FakeSession::new("ses", 16);
+        let stamp =
+            |digest: char| json!({"dialect":"1.0", "catalog_digest":digest.to_string().repeat(64)});
+        let phone =
+            |digest: char| json!({"dialect":"1.0", "catalogDigest":digest.to_string().repeat(64)});
+        let stamps = |session: &FakeSession| -> Vec<(Value, Value)> {
+            let frames = serde_json::to_value(session.projection.display_read(Some(0))).unwrap();
+            frames["frames"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|sequenced| sequenced["frame"]["kind"] == "display")
+                .map(|sequenced| {
+                    let frame = &sequenced["frame"];
+                    (
+                        frame["chunk"].clone(),
+                        frame.get("richUi").cloned().unwrap_or(Value::Null),
+                    )
+                })
+                .collect()
+        };
+        session.ingest(
+            json!({"kind":"control", "event":{"type":"run_started", "run_id":"r1",
+            "rich_ui":stamp('a')}}),
+        );
+        // Held for batching when the change arrives.
+        session.ingest(delta("m1", "first step"));
+        session.ingest(json!({"kind":"control", "event":{"type":"rich_ui_changed",
+            "rich_ui":stamp('b')}}));
+        session.ingest(json!({"kind":"control", "event":{"type":"message_finished", "mid":"m1"}}));
+        session.ingest(json!({"kind":"control", "event":{"type":"message_started", "mid":"m2"}}));
+        session.ingest(delta("m2", "second step"));
+        session.flush();
+        session
+            .ingest(json!({"kind":"control", "event":{"type":"rich_ui_changed", "rich_ui":null}}));
+        session.ingest(json!({"kind":"control", "event":{"type":"message_started", "mid":"m3"}}));
+        session.ingest(delta("m3", "third step"));
+        session.flush();
+        assert_eq!(
+            stamps(&session),
+            [
+                (json!("first step"), phone('a')),
+                (json!("second step"), phone('b')),
+                (json!("third step"), Value::Null),
+            ]
+        );
+        // A change with no `rich_ui` member is malformed and changes nothing.
+        session.ingest(json!({"kind":"control", "event":{"type":"rich_ui_changed"}}));
+        session.ingest(json!({"kind":"control", "event":{"type":"rich_ui_changed",
+            "rich_ui":stamp('c')}}));
+        session.ingest(json!({"kind":"control", "event":{"type":"run_finished", "run_id":"r1"}}));
+        session.ingest(json!({"kind":"control", "event":{"type":"run_started", "run_id":"r2"}}));
+        session.ingest(delta("m4", "next run"));
+        session.flush();
+        let cold = serde_json::to_value(session.projection.display_read(None)).unwrap();
+        assert_eq!(cold["frame"]["chunk"], "next run", "{cold}");
         assert!(cold["frame"].get("richUi").is_none(), "{cold}");
     }
 

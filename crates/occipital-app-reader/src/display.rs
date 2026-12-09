@@ -714,6 +714,14 @@ impl DisplayProjection {
         state.run_id = run_id;
     }
 
+    /// A plan applied inside the running run changed its stamp: the run's later
+    /// live words carry `rich_ui`. Words already shown keep the stamp they were
+    /// sent with, and the run's end clears it as usual.
+    pub fn change_rich_ui(&self, rich_ui: Option<Value>) {
+        let mut state = self.state.lock().expect("display projection poisoned");
+        state.rich_ui = rich_ui;
+    }
+
     /// A run ended: end the display, as [`Self::end_display`] does, unless the end
     /// names a run other than the one running. That end belongs to an earlier run,
     /// so the running one keeps its stamp, its live words and its calls.

@@ -186,6 +186,7 @@ async fn replay_bytes(
                 | "tool_started"
                 | "tool_finished"
                 | "tool_changed"
+                | "rich_ui_changed"
         ) {
             // A finished message or a call sends the words still held for batching,
             // and a finished message may end them with `display_end`; no lifecycle
@@ -353,6 +354,32 @@ async fn a_tool_changed_frame_keeps_the_live_words() {
         frames.join("\n").as_bytes(),
         &[("text", "still writing")],
         &[4, 5],
+        7,
+    )
+    .await;
+}
+
+/// A plan applied inside a run changes its rich UI stamp between two steps
+/// (`rich_ui_changed`, llm-runner 0.10.17, on a session declaring
+/// `mid_run_apply`). The feed takes the frame, the words still held for
+/// batching go out, and nothing already shown is dropped; the stamps the words
+/// carry are `display_events`' tests.
+#[tokio::test(start_paused = true)]
+async fn a_rich_ui_change_keeps_the_live_words() {
+    let digest = "a".repeat(64);
+    let frames = [
+        format!(
+            r#"{{"kind":"control","seq":7,"event":{{"type":"run_started","run_id":"r1","rich_ui":{{"dialect":"1.0","catalog_digest":"{digest}"}}}}}}"#
+        ),
+        r#"{"kind":"control","seq":8,"event":{"type":"message_started","mid":"m1"}}"#.to_owned(),
+        r#"{"kind":"display","event":{"type":"text_delta","mid":"m1","part":"0","message_id":"m","delta":"still writing"},"seq":9}"#.to_owned(),
+        r#"{"kind":"control","seq":10,"event":{"type":"rich_ui_changed","rich_ui":null}}"#.to_owned(),
+    ];
+    replay_bytes(
+        "rich-ui-changed",
+        frames.join("\n").as_bytes(),
+        &[("text", "still writing")],
+        &[],
         7,
     )
     .await;

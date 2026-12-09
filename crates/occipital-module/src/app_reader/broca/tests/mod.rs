@@ -2233,6 +2233,7 @@ mod pi_samples;
 mod plan_notes_1124;
 mod relayed_samples;
 mod reply_tags_1112;
+mod riding_point_apply_1208;
 mod run_endings_samples;
 #[path = "../../../../../occipital-app-reader/tests/fixtures/broca_0_7.rs"]
 pub(crate) mod samples_0_7;
