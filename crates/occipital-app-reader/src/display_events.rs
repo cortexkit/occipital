@@ -526,6 +526,9 @@ mod tool_frames;
 mod message_frames;
 
 #[cfg(test)]
+mod rich_ui_frames;
+
+#[cfg(test)]
 mod tests {
     use super::test_support::FakeSession;
     use super::*;

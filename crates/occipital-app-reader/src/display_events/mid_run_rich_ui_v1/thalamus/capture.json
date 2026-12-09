@@ -1,0 +1,234 @@
+{
+  "display_rows": [
+    {
+      "mid": "msg_000000000001syntheticold",
+      "ordinal": 4,
+      "row": {
+        "model": "probe/probe",
+        "output_refs": {
+          "count": 0,
+          "dialect": "rich-ui/1",
+          "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "mid": "msg_000000000001syntheticold",
+          "set_id": "empty-reply:msg_000000000001syntheticold"
+        },
+        "parts": [
+          {
+            "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+            "call_key": "msg_000000000001syntheticold/call_probe",
+            "finished_at": 1700000000143,
+            "name": "bash",
+            "part": "0",
+            "schema_pin": "tp1:bash:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "started_at": 1700000000055,
+            "tool_call_id": "call_probe",
+            "type": "tool_call"
+          },
+          {
+            "content": "Synthetic tool result.",
+            "part": "0",
+            "tool_call_id": "call_probe",
+            "type": "tool_result"
+          }
+        ],
+        "rich_ui": {
+          "catalog_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "dialect": "1.0"
+        },
+        "role": "assistant",
+        "text": ""
+      },
+      "written_at": 1700000000044
+    },
+    {
+      "mid": "msg_000000000002syntheticnew",
+      "ordinal": 5,
+      "row": {
+        "model": "probe/probe",
+        "output_refs": {
+          "count": 0,
+          "dialect": "rich-ui/1",
+          "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "mid": "msg_000000000002syntheticnew",
+          "set_id": "empty-reply:msg_000000000002syntheticnew"
+        },
+        "parts": [
+          {
+            "part": "0",
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "rich_ui": {
+          "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "dialect": "1.0"
+        },
+        "role": "assistant",
+        "text": "PROBE_DONE"
+      },
+      "written_at": 1700000000215
+    }
+  ],
+  "head_after": {
+    "first_ordinal": 1,
+    "head": {
+      "session": "0000000000000001",
+      "sub_index": 0,
+      "wal_seq": 15
+    },
+    "history_version": 0,
+    "incarnation": "inc_000000000000000000000000000001",
+    "input": {
+      "attachments": "yes",
+      "mime_types": [
+        "image/png",
+        "image/jpeg",
+        "image/webp"
+      ],
+      "modalities": [
+        "text",
+        "image"
+      ]
+    },
+    "last_ordinal": 5,
+    "last_run_rich_ui": {
+      "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "dialect": "1.0"
+    },
+    "last_run_state": {
+      "run_id": "run_000000000000000000000002",
+      "state": "completed"
+    },
+    "model": {
+      "model": "probe",
+      "provider": "probe"
+    },
+    "retention_policy": {
+      "archive_after_days": 0,
+      "backup": false,
+      "keep": "forever",
+      "request_dumps": false
+    },
+    "retention_state": {
+      "source": "runner"
+    },
+    "sender": {
+      "interrupt": true,
+      "modes": [
+        "tool_result",
+        "turn_system_cleared",
+        "steer",
+        "idle_start"
+      ],
+      "owner": true
+    },
+    "updated_at": 1700000000261,
+    "usage": {
+      "by_model": [
+        {
+          "input_tokens": 3,
+          "model": "probe",
+          "output_tokens": 3,
+          "provider": "probe",
+          "steps": 3,
+          "unreported_steps": 0,
+          "variant": "default"
+        }
+      ],
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "since": "run_000000000000000000000001",
+      "steps": 3,
+      "unreported_steps": 0
+    }
+  },
+  "head_before": {
+    "first_ordinal": 1,
+    "head": {
+      "session": "0000000000000001",
+      "sub_index": 1,
+      "wal_seq": 10
+    },
+    "history_version": 0,
+    "incarnation": "inc_000000000000000000000000000001",
+    "input": {
+      "attachments": "yes",
+      "mime_types": [
+        "image/png",
+        "image/jpeg",
+        "image/webp"
+      ],
+      "modalities": [
+        "text",
+        "image"
+      ]
+    },
+    "last_ordinal": 3,
+    "last_run_rich_ui": {
+      "catalog_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dialect": "1.0"
+    },
+    "last_run_state": {
+      "run_id": "run_000000000000000000000002",
+      "state": "active"
+    },
+    "model": {
+      "model": "probe",
+      "provider": "probe"
+    },
+    "retention_policy": {
+      "archive_after_days": 0,
+      "backup": false,
+      "keep": "forever",
+      "request_dumps": false
+    },
+    "retention_state": {
+      "source": "runner"
+    },
+    "sender": {
+      "interrupt": true,
+      "modes": [
+        "tool_result",
+        "turn_system_cleared",
+        "steer",
+        "idle_start"
+      ],
+      "owner": true
+    },
+    "updated_at": 1700000000000,
+    "usage": {
+      "by_model": [
+        {
+          "input_tokens": 1,
+          "model": "probe",
+          "output_tokens": 1,
+          "provider": "probe",
+          "steps": 1,
+          "unreported_steps": 0,
+          "variant": "default"
+        }
+      ],
+      "input_tokens": 1,
+      "output_tokens": 1,
+      "since": "run_000000000000000000000001",
+      "steps": 1,
+      "unreported_steps": 0
+    }
+  },
+  "live_frame": {
+    "cursor": {
+      "session": "0000000000000001",
+      "sub_index": 0,
+      "wal_seq": 12
+    },
+    "event": {
+      "rich_ui": {
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "dialect": "1.0"
+      },
+      "type": "rich_ui_changed"
+    },
+    "kind": "control",
+    "seq": 10
+  }
+}
