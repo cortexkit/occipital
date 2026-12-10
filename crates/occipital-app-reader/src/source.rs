@@ -213,9 +213,28 @@ fn last_run_with_error_value(run: &LastRunState, error: Option<&LastRunError>) -
         {
             error_value["providerCode"] = json!(code);
         }
+        // Which usage limit stopped the run, when the runner knows it, so the
+        // apps can name it beside the time left.
+        if let Some(window) = error.limit_window().filter(|window| limit_window(window)) {
+            error_value["limitWindow"] = json!(window);
+        }
         value["error"] = error_value;
     }
     value
+}
+
+/// Whether `window` passes to the apps as a run's `limitWindow`. The runner
+/// contract names the usage limit that stopped a run with an open string
+/// (`five_hour`, `seven_day`, `monthly`, `credit` today; `run::limit_windows`),
+/// and an app words one it doesn't know as a plain usage limit, so any value
+/// passes. But only a short identifier: it's a code an app looks up, never
+/// text, and a runner copying a provider's own words there must not reach the
+/// person's screen.
+pub fn limit_window(window: &str) -> bool {
+    (1..=64).contains(&window.len())
+        && window
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 /// What the run waits on, in the apps' spelling: who ends the wait (`party`),

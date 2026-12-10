@@ -2150,6 +2150,7 @@ mod head_selection_samples;
 mod host_refused_samples;
 mod imported_heads_1110;
 mod input_cap_withdrawn_1116;
+mod limit_window_samples;
 mod media_limit_error_1203;
 mod model_fallback_1113;
 mod moved_calls;

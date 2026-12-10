@@ -41,7 +41,7 @@ cortexkit-log = "0.3.8"
 cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
 cortexkit-role-agent-data = "=0.4.2"
-cortexkit-role-llm-runner = "=0.10.17"
+cortexkit-role-llm-runner = "=0.10.20"
 cortexkit-role-tool-display = "=0.1.16"
 cortexkit-role-tool-provider = "=0.15.26"
 # The person's commands: their declarations, previews, runs and facts.
@@ -93,7 +93,7 @@ cortexkit-role-tool-display = { version = "=0.1.16", features = ["test-vectors"]
 # The tool-provider contract's own vectors, for the paired-row view tests.
 cortexkit-role-tool-provider = { version = "=0.15.26", features = ["test-vectors"] }
 # The runner contract's own vectors, for the host-written part tests.
-cortexkit-role-llm-runner = { version = "=0.10.17", features = ["test-vectors"] }
+cortexkit-role-llm-runner = { version = "=0.10.20", features = ["test-vectors"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 # For building the NATS client's events in the log policy test.
