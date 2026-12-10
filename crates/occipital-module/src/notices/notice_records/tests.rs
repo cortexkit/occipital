@@ -86,8 +86,8 @@ async fn a_pulled_notice_write_is_kept_with_the_notices() {
     struct Serves(Value);
     #[async_trait::async_trait]
     impl Providers for Serves {
-        async fn verified(&self, _: &str) -> Result<bool, String> {
-            Ok(true)
+        async fn standing(&self, _: &str) -> Result<crate::display::pull::Standing, String> {
+            Ok(crate::display::pull::Standing::Verified)
         }
         async fn read(
             &self,

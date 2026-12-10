@@ -6,13 +6,14 @@
 //! provider with `display.read`, which answers the exact `display.write` params
 //! it would have pushed, and stores it through the same write path. The writer
 //! is the module this module called, and only when the daemon's catalog lists
-//! it as daemon-verified, so a pulled record carries the same proof of its
-//! writer as a pushed one (`check_writer`). A record pushed and pulled is
+//! it running and daemon-verified, so a pulled record carries the same proof of
+//! its writer as a pushed one (`check_writer`). A provider the catalog lists as
+//! not running can't be read or verified now, so its record waits. A record pushed and pulled is
 //! stored once. A pulled write goes where the same write pushed would: a
 //! wake or notice record to the notices file, every other kind to the display
 //! store.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -41,9 +42,8 @@ pub enum Pulled {
 /// The providers, as the pull sees them.
 #[async_trait]
 pub trait Providers: Send + Sync {
-    /// Whether the daemon's catalog lists `module` as daemon-verified (it
-    /// proved its launch nonce or registration claim).
-    async fn verified(&self, module: &str) -> Result<bool, String>;
+    /// How the daemon's catalog lists `module` now.
+    async fn standing(&self, module: &str) -> Result<Standing, String>;
     /// `module`'s `display.read` reply for `record_id`.
     async fn read(&self, module: &str, record_id: &str) -> Result<Value, CallFailure>;
 }
@@ -73,11 +73,28 @@ const RETRYABLE: [&str; 6] = [
     "unknown_channel",
 ];
 
+/// How the daemon's catalog lists a provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Running, and the daemon verified it is the module it names
+    /// (`nonce_verified`).
+    Verified,
+    /// Listed, but stopped, starting or restarting. The daemon verifies a
+    /// module only while it runs, so whether it is verified can't be known
+    /// now, and it couldn't answer a read anyway.
+    NotRunning,
+    /// Not listed, or running without that proof.
+    Unverified,
+}
+
 /// Read `record_id` from `module` and store it.
 pub async fn pull(providers: &dyn Providers, sink: &Sink, module: &str, record_id: &str) -> Pulled {
-    match providers.verified(module).await {
-        Ok(true) => {}
-        Ok(false) => {
+    match providers.standing(module).await {
+        Ok(Standing::Verified) => {}
+        Ok(Standing::NotRunning) => {
+            return Pulled::Retry(format!("{module} isn't running, so its record waits"))
+        }
+        Ok(Standing::Unverified) => {
             return Pulled::Final(format!(
                 "{module} is not daemon-verified, so its records aren't taken"
             ))
@@ -153,42 +170,64 @@ impl DaemonProviders {
     }
 }
 
-/// The daemon-verified modules as the last catalog read listed them. A
-/// provider announces every record it writes, so reading the catalog per
-/// record would cost the daemon a full catalog per tool call; the list is
-/// read again only once the catalog's generation moves.
+/// Each listed module's [`Standing`] as the last catalog read gave it; a
+/// module it didn't list is [`Standing::Unverified`]. A provider announces
+/// every record it writes, so reading the catalog per record would cost the
+/// daemon a full catalog per tool call; the list is read again only once the
+/// catalog's generation moves.
 #[derive(Default)]
-struct VerifiedModules(tokio::sync::Mutex<Option<(Checked, BTreeSet<String>)>>);
+struct VerifiedModules(tokio::sync::Mutex<Option<(Checked, BTreeMap<String, Standing>)>>);
 
 impl VerifiedModules {
-    /// Whether `module` is verified, from the kept list while `generation`
-    /// says it is fresh, else from `read`, a new catalog read.
-    async fn contains<Read>(
+    /// How `module` stands, from the kept list while `generation` says it is
+    /// fresh, else from `read`, a new catalog read.
+    async fn standing<Read>(
         &self,
         module: &str,
         generation: &CatalogGeneration,
         read: Read,
-    ) -> Result<bool, String>
+    ) -> Result<Standing, String>
     where
-        Read: Future<Output = Result<BTreeSet<String>, String>>,
+        Read: Future<Output = Result<BTreeMap<String, Standing>, String>>,
     {
+        let of = |modules: &BTreeMap<String, Standing>| {
+            modules.get(module).copied().unwrap_or(Standing::Unverified)
+        };
         let mut kept = self.0.lock().await;
         if let Some((checked, modules)) = kept.as_ref() {
             if generation.fresh(Some(checked)) {
-                return Ok(modules.contains(module));
+                return Ok(of(modules));
             }
         }
         let checked = generation.check();
         let modules = read.await?;
-        let verified = modules.contains(module);
+        let standing = of(&modules);
         *kept = Some((checked, modules));
-        Ok(verified)
+        Ok(standing)
     }
+}
+
+/// Each listed module's standing. One running without proof is left out, so
+/// it reads as unverified.
+fn standings(modules: Vec<subc_client_rs::CatalogEntry>) -> BTreeMap<String, Standing> {
+    modules
+        .into_iter()
+        .filter_map(|entry| {
+            let standing = if !entry.is_running() {
+                Standing::NotRunning
+            } else if entry.nonce_verified {
+                Standing::Verified
+            } else {
+                return None;
+            };
+            Some((entry.module_id, standing))
+        })
+        .collect()
 }
 
 #[async_trait]
 impl Providers for DaemonProviders {
-    async fn verified(&self, module: &str) -> Result<bool, String> {
+    async fn standing(&self, module: &str) -> Result<Standing, String> {
         let read = async {
             let consumer = self
                 .calls
@@ -196,12 +235,7 @@ impl Providers for DaemonProviders {
                 .await
                 .map_err(|failure| failure.to_string())?;
             match consumer.catalog_list().await {
-                Ok(listed) => Ok(listed
-                    .modules
-                    .into_iter()
-                    .filter(|entry| entry.nonce_verified)
-                    .map(|entry| entry.module_id)
-                    .collect()),
+                Ok(listed) => Ok(standings(listed.modules)),
                 Err(error) => {
                     self.calls.failed(error.code()).await;
                     Err(error.to_string())
@@ -209,7 +243,7 @@ impl Providers for DaemonProviders {
             }
         };
         self.verified
-            .contains(module, &self.calls.catalog_generation(), read)
+            .standing(module, &self.calls.catalog_generation(), read)
             .await
     }
 

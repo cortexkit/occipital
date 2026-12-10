@@ -722,6 +722,31 @@ impl DaemonProviders {
     }
 }
 
+/// What fetching views needs to know of a listed module.
+fn module_facts(module: subc_client_rs::CatalogEntry) -> (String, ModuleFacts) {
+    // A module listed without a version comes from a daemon that
+    // predates the field; its views are kept under the empty version, so
+    // they are fetched again once the daemon reports one or by age. A
+    // module listed as not running can't answer a fetch, so it counts as
+    // serving none until it runs; the views already kept stay served.
+    let serves_views = module.is_running()
+        && module.capabilities.as_ref().is_some_and(|declared| {
+            declared
+                .provides
+                .iter()
+                .any(|capability| capability == cortexkit_role_tool_provider::TOOL_VIEWS_CAPABILITY)
+        });
+    let build = module
+        .provenance
+        .as_ref()
+        .and_then(|provenance| provenance.build_git_sha.as_deref());
+    let facts = ModuleFacts {
+        version: versioned(module.module_version.as_deref(), build),
+        serves_views,
+    };
+    (module.module_id, facts)
+}
+
 #[async_trait]
 impl Providers for DaemonProviders {
     fn catalog_generation(&self) -> crate::catalog_generation::CatalogGeneration {
@@ -741,29 +766,7 @@ impl Providers for DaemonProviders {
                 return Err(format!("catalog.list: {error}"));
             }
         };
-        // A module listed without a version comes from a daemon that
-        // predates the field; its views are kept under the empty version, so
-        // they are fetched again once the daemon reports one or by age.
-        Ok(listed
-            .modules
-            .into_iter()
-            .map(|module| {
-                let serves_views = module.capabilities.as_ref().is_some_and(|declared| {
-                    declared.provides.iter().any(|capability| {
-                        capability == cortexkit_role_tool_provider::TOOL_VIEWS_CAPABILITY
-                    })
-                });
-                let build = module
-                    .provenance
-                    .as_ref()
-                    .and_then(|provenance| provenance.build_git_sha.as_deref());
-                let facts = ModuleFacts {
-                    version: versioned(module.module_version.as_deref(), build),
-                    serves_views,
-                };
-                (module.module_id, facts)
-            })
-            .collect())
+        Ok(listed.modules.into_iter().map(module_facts).collect())
     }
 
     async fn catalog(&self, writer: &str) -> Result<Vec<CatalogTool>, String> {
@@ -787,6 +790,33 @@ mod tests {
     use cortexkit_role_tool_provider::views::{RecordSchema, ViewManifest, ViewTool};
     use cortexkit_test_support::ScratchDir;
     use std::sync::Mutex;
+
+    /// A provider the catalog lists as not running serves no views until it
+    /// runs, so none is fetched from it; one listed running, or by a daemon that
+    /// predates `state`, serves the views it declares.
+    #[test]
+    fn only_a_running_provider_serves_views() {
+        let entry = |state: Option<&str>| {
+            let mut entry = json!({"module_id": "aft", "roles": [], "control_ops": [],
+            "module_version": "0.7",
+            "capabilities": {"provides": [cortexkit_role_tool_provider::TOOL_VIEWS_CAPABILITY]}});
+            if let Some(state) = state {
+                entry["state"] = json!(state);
+            }
+            serde_json::from_value(entry).unwrap()
+        };
+        for (state, serves) in [
+            (None, true),
+            (Some("running"), true),
+            (Some("stopped"), false),
+            (Some("starting"), false),
+            (Some("restarting"), false),
+        ] {
+            let (module, facts) = super::module_facts(entry(state));
+            assert_eq!(module, "aft");
+            assert_eq!(facts.serves_views, serves, "{state:?}");
+        }
+    }
 
     /// A writer with two tools in its catalog, `bash` and `edit`, at module
     /// version `version`. It serves `bash_view` for `bash` (`unknown` while it

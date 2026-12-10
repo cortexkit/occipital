@@ -100,8 +100,8 @@ struct AftRecords(HashMap<String, Value>);
 
 #[async_trait]
 impl crate::display::pull::Providers for AftRecords {
-    async fn verified(&self, _: &str) -> Result<bool, String> {
-        Ok(true)
+    async fn standing(&self, _: &str) -> Result<crate::display::pull::Standing, String> {
+        Ok(crate::display::pull::Standing::Verified)
     }
     async fn read(&self, _: &str, record_id: &str) -> Result<Value, CallFailure> {
         Ok(self.0[record_id].clone())
