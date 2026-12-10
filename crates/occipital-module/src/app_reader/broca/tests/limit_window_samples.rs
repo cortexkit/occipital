@@ -3,31 +3,34 @@
 //! Model Runner's Claude 5-hour limit, ChatGPT weekly limit and a ChatGPT
 //! limit whose window the provider didn't name
 //! (`broca-limit-window-v1/`), and Thalamus's weekly limit passed on from
-//! routing (`thalamus-limit-window-v1/`).
+//! routing (`thalamus-limit-window-v1/`, and `-v2/` once routing's time to
+//! ask again no longer rides as the provider's reset, `resets_at_ms`).
 //!
 //! Each head's last run goes through the module's handlers. The window
 //! reaches the apps as `lastRun.error.limitWindow` beside `resetsAtMs`, so an
 //! app can say "5-hour limit · resets in …"; an absent window stays absent.
-//! Each `lastRun` is a file of [`SET`].
+//! Each `lastRun` is a file of a sample set: [`V1`], and [`V2`], whose
+//! Thalamus file comes from Thalamus's v2 recording.
 
 use super::*;
 use std::path::{Path, PathBuf};
 
-const SET: &str = "phone-reader-limit-window-v1";
+const V1: &str = "phone-reader-limit-window-v1";
+const V2: &str = "phone-reader-limit-window-v2";
 
-/// `value` as file `name` of [`SET`]: written there when
+/// `value` as file `name` of sample set `set`: written there when
 /// `OCCIPITAL_WRITE_SAMPLES` names a folder, else compared with the published
 /// file.
-fn sample(name: &str, value: &Value) {
+fn sample(set: &str, name: &str, value: &Value) {
     if let Some(folder) = std::env::var_os("OCCIPITAL_WRITE_SAMPLES") {
-        let folder = PathBuf::from(folder).join(SET);
+        let folder = PathBuf::from(folder).join(set);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(name), serde_json::to_vec(value).unwrap()).unwrap();
         return;
     }
     let published = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../occipital-app-reader/test-vectors")
-        .join(SET)
+        .join(set)
         .join(name);
     let published: Value = serde_json::from_slice(&std::fs::read(published).unwrap()).unwrap();
     assert_eq!(value, &published, "{name}");
@@ -51,6 +54,7 @@ fn the_limit_window_recordings_keep_their_checksums() {
     for (recording, digest) in [
         ("broca-limit-window-v1", "9aa282eb"),
         ("thalamus-limit-window-v1", "40d918ab"),
+        ("thalamus-limit-window-v2", "52067f71"),
     ] {
         let sums = std::fs::read(data(recording).join("SHA256SUMS")).unwrap();
         assert!(
@@ -67,32 +71,42 @@ fn the_limit_window_recordings_keep_their_checksums() {
 
 #[tokio::test]
 async fn a_usage_limit_run_names_its_window_to_the_apps() {
-    for (recording, name, file, window) in [
-        (
-            "broca-limit-window-v1",
-            "claude-five-hour.session_head.json",
-            "01-last-run-five-hour.json",
-            Some("five_hour"),
-        ),
-        (
-            "broca-limit-window-v1",
-            "chatgpt-seven-day.session_head.json",
-            "02-last-run-seven-day.json",
-            Some("seven_day"),
-        ),
-        (
-            "broca-limit-window-v1",
-            "unknown-window.session_head.json",
-            "03-last-run-window-unknown.json",
-            None,
-        ),
-        (
-            "thalamus-limit-window-v1",
-            "session-head.json",
-            "04-last-run-seven-day-thalamus.json",
-            Some("seven_day"),
-        ),
-    ] {
+    let thalamus = |set| match set {
+        V1 => "thalamus-limit-window-v1",
+        _ => "thalamus-limit-window-v2",
+    };
+    for (set, recording, name, file, window) in [V1, V2].into_iter().flat_map(|set| {
+        [
+            (
+                set,
+                "broca-limit-window-v1",
+                "claude-five-hour.session_head.json",
+                "01-last-run-five-hour.json",
+                Some("five_hour"),
+            ),
+            (
+                set,
+                "broca-limit-window-v1",
+                "chatgpt-seven-day.session_head.json",
+                "02-last-run-seven-day.json",
+                Some("seven_day"),
+            ),
+            (
+                set,
+                "broca-limit-window-v1",
+                "unknown-window.session_head.json",
+                "03-last-run-window-unknown.json",
+                None,
+            ),
+            (
+                set,
+                thalamus(set),
+                "session-head.json",
+                "04-last-run-seven-day-thalamus.json",
+                Some("seven_day"),
+            ),
+        ]
+    }) {
         let head = head(recording, name);
         let route = FakeRoute::new();
         *route.run_state.lock().unwrap() = head["last_run_state"].clone();
@@ -114,7 +128,7 @@ async fn a_usage_limit_run_names_its_window_to_the_apps() {
             &serde_json::to_string(&last_run).unwrap(),
         )
         .await;
-        sample(file, &json!({"lastRun": last_run}));
+        sample(set, file, &json!({"lastRun": last_run}));
     }
 }
 
