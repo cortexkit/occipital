@@ -20,7 +20,7 @@ const TEXT: &str = "Build passed. <Badge tone=\"success\">1,651 tests</Badge>";
 pub(super) const CATALOG: &str = "4e256f56bf6a6f69d85f0bd9a101fd53637784fd76f7e8c53447069fd1dd77f5";
 
 /// Entorhinal's record of the one chat.
-struct OneChat;
+pub(super) struct OneChat;
 
 #[async_trait]
 impl Entorhinal for OneChat {
@@ -34,7 +34,7 @@ impl Entorhinal for OneChat {
     }
 }
 
-struct OneRoute(Arc<FakeRoute>);
+pub(super) struct OneRoute(pub(super) Arc<FakeRoute>);
 
 #[async_trait]
 impl BrocaRoutes for OneRoute {
