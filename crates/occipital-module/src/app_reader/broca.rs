@@ -2140,6 +2140,7 @@ impl BrocaSource {
                 .map(json_of)
                 .transpose()?,
             sender,
+            last_run_spend_limit: meta.last_run_spend_limit.as_ref().map(spend_limit_value),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
         })
@@ -3074,7 +3075,7 @@ pub(crate) fn send_grant(
 /// read. That includes the log identity, which must fit its 1 to 128-byte bound.
 fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
     let meta: cortexkit_role_llm_runner::read::HeadMeta =
-        serde_json::from_value(without_malformed_wait(value).into_owned())
+        serde_json::from_value(without_malformed_facts(value).into_owned())
             .map_err(|error| invalid(error.to_string()))?;
     if !meta.snapshot_consistent() {
         return Err(invalid("Broca session.head has an inconsistent snapshot"));
@@ -3082,27 +3083,63 @@ fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta,
     Ok(meta)
 }
 
-/// `head` without its last run's `awaits` when that doesn't decode, such as an
-/// `attempt` of 0 or an overlong message. The contract reads an absent wait
-/// as no information, so a malformed one costs only the wait, never the
-/// whole head: the chat still reads and still takes sends.
-pub(crate) fn without_malformed_wait(head: &Value) -> std::borrow::Cow<'_, Value> {
+/// `head` without the last run's facts that don't decode: its `awaits`, such
+/// as an `attempt` of 0 or an overlong message, and its spend limit, such as
+/// one naming a scope or period this build doesn't know. The contract reads an
+/// absent wait as no information, and an absent spend limit leaves a plain
+/// pause, so a malformed one costs only itself, never the whole head: the
+/// chat still reads and still takes sends.
+pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Value> {
     let wait = &head["last_run_state"]["awaits"];
-    if wait.is_null()
+    let wait_reads = wait.is_null()
         || serde_json::from_value::<cortexkit_role_llm_runner::awaits::RunAwaits>(wait.clone())
-            .is_ok()
-    {
+            .is_ok();
+    let limit = &head["last_run_spend_limit"];
+    let limit_reads = limit.is_null()
+        || serde_json::from_value::<cortexkit_role_budget::SpendLimitReached>(limit.clone())
+            .is_ok();
+    if wait_reads && limit_reads {
         return std::borrow::Cow::Borrowed(head);
     }
-    tracing::debug!("a runner's last-run wait didn't decode; it is left out");
     let mut head = head.clone();
-    if let Some(run) = head
-        .get_mut("last_run_state")
-        .and_then(Value::as_object_mut)
-    {
-        run.remove("awaits");
+    if !wait_reads {
+        tracing::debug!("a runner's last-run wait didn't decode; it is left out");
+        if let Some(run) = head
+            .get_mut("last_run_state")
+            .and_then(Value::as_object_mut)
+        {
+            run.remove("awaits");
+        }
+    }
+    if !limit_reads {
+        tracing::debug!("a runner's last-run spend limit didn't decode; it is left out");
+        if let Some(head) = head.as_object_mut() {
+            head.remove("last_run_spend_limit");
+        }
     }
     std::borrow::Cow::Owned(head)
+}
+
+/// A paused run's spend limit as the apps read it: which limit (`scope`, and
+/// `id`, the agent, project or sign-in it covers, absent for the overall
+/// one), its `period`, the limit and what was spent in US nanodollars, when it
+/// resets, and `cardId` while the person's approval card for it is open.
+fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Value {
+    let limit = &reached.limit;
+    let mut value = json!({
+        "scope": limit.scope.as_str(),
+        "period": limit.period.as_str(),
+        "limitNanos": limit.limit_nanos,
+        "spentNanos": limit.spent_nanos,
+        "resetsAtMs": limit.resets_at_ms,
+    });
+    if let Some(id) = &limit.id {
+        value["id"] = json!(id);
+    }
+    if let Some(card) = &reached.card_id {
+        value["cardId"] = json!(card);
+    }
+    value
 }
 
 fn activity_for(state: Option<&str>) -> Option<&'static str> {

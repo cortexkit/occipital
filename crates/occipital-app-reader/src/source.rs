@@ -173,6 +173,9 @@ pub struct Head {
     pub last_run: Option<LastRunState>,
     /// Absent means the runner did not report an error classification.
     pub last_run_error: Option<LastRunError>,
+    /// While the last run is paused at a spend limit, that limit as the apps
+    /// read it (`lastRun.spendLimit`).
+    pub last_run_spend_limit: Option<Value>,
 }
 
 /// Only runner codes reach the phone, never provider messages or diagnostic bodies.
@@ -322,6 +325,9 @@ impl Head {
         self.sender.write(reply);
         if let Some(run) = &self.last_run {
             reply["lastRun"] = last_run_with_error_value(run, self.last_run_error.as_ref());
+            if let Some(limit) = &self.last_run_spend_limit {
+                reply["lastRun"]["spendLimit"] = limit.clone();
+            }
         }
     }
 }

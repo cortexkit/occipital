@@ -1,0 +1,132 @@
+//! A run paused at a spend limit (runner contract 0.10.22), as Model Runner
+//! recorded its head, copied unchanged with its README into
+//! `tests/data/broca-spend-limit-writer-v1/`: paused with the person's
+//! approval card open, the same pause with no card, and the run after it
+//! resumed and finished, whose head no longer names the limit.
+//!
+//! Each head goes through the module's handlers. The limit reaches the apps as
+//! `lastRun.spendLimit` beside `state: "paused"` and `reason: "spend_limit"`,
+//! so an app can say which limit paused the run and when it resets. Each
+//! `lastRun` is a file of [`SET`].
+
+use super::*;
+use std::path::{Path, PathBuf};
+
+const SET: &str = "phone-reader-spend-limit-v1";
+
+/// `value` as file `name` of [`SET`]: written there when
+/// `OCCIPITAL_WRITE_SAMPLES` names a folder, else compared with the published
+/// file.
+fn sample(name: &str, value: &Value) {
+    if let Some(folder) = std::env::var_os("OCCIPITAL_WRITE_SAMPLES") {
+        let folder = PathBuf::from(folder).join(SET);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), serde_json::to_vec(value).unwrap()).unwrap();
+        return;
+    }
+    let published = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../occipital-app-reader/test-vectors")
+        .join(SET)
+        .join(name);
+    let published: Value = serde_json::from_slice(&std::fs::read(published).unwrap()).unwrap();
+    assert_eq!(value, &published, "{name}");
+}
+
+fn data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-spend-limit-writer-v1")
+}
+
+fn head(name: &str) -> Value {
+    serde_json::from_slice(&std::fs::read(data().join(name)).unwrap()).unwrap()
+}
+
+/// The app's `lastRun` for a head whose last run and spend limit are `head`'s.
+async fn last_run(head: &Value) -> Value {
+    let route = FakeRoute::new();
+    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+    if let Some(limit) = head.get("last_run_spend_limit") {
+        route
+            .head_extra
+            .lock()
+            .unwrap()
+            .insert("last_run_spend_limit".into(), limit.clone());
+    }
+    let app = super::session_facts::read_only(&route);
+    super::session_facts::details(&app).await["lastRun"].clone()
+}
+
+#[test]
+fn the_spend_limit_recording_keeps_its_checksums() {
+    let sums = std::fs::read(data().join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("6ba7ebde"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(data().join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_run_paused_at_a_spend_limit_names_the_limit_to_the_apps() {
+    for (name, file, card) in [
+        (
+            "with-card.head.json",
+            "01-last-run-paused-card-open.json",
+            Some("example-card"),
+        ),
+        ("refused.head.json", "02-last-run-paused-no-card.json", None),
+    ] {
+        let recorded = head(name);
+        // The whole recorded head decodes as the module reads every head.
+        let meta = super::super::head_meta(&recorded).unwrap();
+        assert!(meta.last_run_spend_limit.is_some(), "{name}");
+        let last_run = last_run(&recorded).await;
+        assert_eq!(last_run["state"], "paused", "{name}");
+        assert_eq!(last_run["reason"], "spend_limit", "{name}");
+        let limit = &last_run["spendLimit"];
+        let recorded_limit = &recorded["last_run_spend_limit"]["limit"];
+        assert_eq!(limit["scope"], "project");
+        assert_eq!(limit["id"], "example-project");
+        assert_eq!(limit["period"], "day");
+        assert_eq!(limit["limitNanos"], recorded_limit["limit_nanos"]);
+        assert_eq!(limit["spentNanos"], recorded_limit["spent_nanos"]);
+        assert_eq!(limit["resetsAtMs"], recorded_limit["resets_at_ms"]);
+        assert_eq!(limit["cardId"].as_str(), card, "{name}");
+        sample(file, &json!({"lastRun": last_run}));
+    }
+    // Once the run resumes and ends, its head names no limit.
+    let recorded = head("resumed.head.json");
+    assert!(super::super::head_meta(&recorded).is_ok());
+    let last_run = last_run(&recorded).await;
+    assert_eq!(last_run["state"], "completed");
+    assert!(last_run.get("spendLimit").is_none(), "{last_run}");
+    sample(
+        "03-last-run-resumed-and-finished.json",
+        &json!({"lastRun": last_run}),
+    );
+}
+
+/// A spend limit this build can't read, such as one naming a scope a later
+/// budget contract adds, costs only itself: the head still reads, and the
+/// pause shows without its limit.
+#[tokio::test]
+async fn a_spend_limit_this_build_cant_read_leaves_a_plain_pause() {
+    let mut recorded = head("with-card.head.json");
+    recorded["last_run_spend_limit"]["limit"]["scope"] = json!("workspace");
+    let meta = super::super::head_meta(&recorded).unwrap();
+    assert!(meta.last_run_spend_limit.is_none());
+    assert_eq!(
+        meta.last_run_state.unwrap().reason.as_deref(),
+        Some("spend_limit")
+    );
+    let route = FakeRoute::new();
+    *route.run_state.lock().unwrap() = recorded["last_run_state"].clone();
+    route.head_extra.lock().unwrap().insert(
+        "last_run_spend_limit".into(),
+        recorded["last_run_spend_limit"].clone(),
+    );
+    let app = super::session_facts::read_only(&route);
+    let details = super::session_facts::details(&app).await;
+    assert_eq!(details["lastRun"]["reason"], "spend_limit");
+    assert!(details["lastRun"].get("spendLimit").is_none(), "{details}");
+}

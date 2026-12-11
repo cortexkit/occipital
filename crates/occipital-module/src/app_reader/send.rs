@@ -646,7 +646,7 @@ impl Sender {
             }) => return Err(refused(&code, &message, detail.as_ref())),
         };
         let meta: HeadMeta =
-            serde_json::from_value(super::broca::without_malformed_wait(&head).into_owned())
+            serde_json::from_value(super::broca::without_malformed_facts(&head).into_owned())
                 .map_err(|error| {
                     SendRefusal::new(
                         "invalid_provider_reply",
@@ -1655,7 +1655,7 @@ async fn pending_steer_fate(
     let Ok(head) = target.call("session.head", json!({})).await else {
         return Fate::Unanswered;
     };
-    if serde_json::from_value::<HeadMeta>(super::broca::without_malformed_wait(&head).into_owned())
+    if serde_json::from_value::<HeadMeta>(super::broca::without_malformed_facts(&head).into_owned())
         .is_err()
     {
         return Fate::Unanswered;
