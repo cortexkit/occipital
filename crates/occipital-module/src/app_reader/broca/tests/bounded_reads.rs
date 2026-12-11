@@ -255,6 +255,15 @@ impl BrocaRoute for ReplayRoute {
     }
 }
 
+/// How long a page read through the phone handler may take before the test
+/// calls it stuck. These tests catch a read that never finishes, such as one
+/// paging forever over entries too large for a reply, not a slow one: on a
+/// shared CI runner, a 151-message page of large tool results took over 4 s
+/// while the rest of the suite ran beside it. Real time, not a paused clock,
+/// because the read may wait on blocking-pool work, which a paused clock
+/// would skip past at once.
+const STUCK_AFTER: Duration = Duration::from_secs(30);
+
 struct ReplayRoutes(Arc<ReplayRoute>);
 
 #[async_trait]
@@ -288,7 +297,7 @@ async fn private_replay_completes_through_the_phone_handler() {
         let app = Arc::new(crate::app_reader::AppReader::new(sources));
         let params = json!({"session":"alfonso:s1", "harness":"broca", "limit":limit});
         let bytes = tokio::time::timeout(
-            Duration::from_secs(4),
+            STUCK_AFTER,
             crate::app_reader::tests::serve(&app, crate::app_reader::TRANSCRIPT_PAGE, &params),
         )
         .await
@@ -313,7 +322,7 @@ async fn large_tool_pages_complete_through_the_phone_handler() {
         let app = Arc::new(crate::app_reader::AppReader::new(sources));
         let params = json!({"session":"alfonso:s1", "harness":"broca", "limit":limit});
         let bytes = tokio::time::timeout(
-            Duration::from_secs(4),
+            STUCK_AFTER,
             crate::app_reader::tests::serve(&app, crate::app_reader::TRANSCRIPT_PAGE, &params),
         )
         .await
