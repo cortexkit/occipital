@@ -13,7 +13,7 @@
 # feature passes through. Tests and generated files are exempt.
 #
 # And it checks that git tracks nothing under .cortexkit/ outside the folders
-# the repository may publish (release-notes/, skills/, rules/ and WORKER.md)
+# the repository may publish (release-notes/, rules/ and WORKER.md)
 # and the project settings files the daemon reads (a top-level
 # `<module>.jsonc`): everything else there is private. It lists every tracked file and checks it
 # against that allowlist, rather than asking git which tracked files are
@@ -94,10 +94,16 @@ done < <(git ls-files '*.rs' '*.swift' '*.py' '*.sh')
 if ! tracked="$(git ls-files -- .cortexkit)"; then
   problem "git ls-files failed, so .cortexkit/ could not be checked"
 else
-  outside="$(printf '%s\n' "$tracked" | grep -vE '^\.cortexkit/(release-notes/|skills/|rules/|WORKER\.md$|[a-z0-9-]+\.jsonc$)' | grep -v '^$' || true)"
+  outside="$(printf '%s\n' "$tracked" | grep -vE '^\.cortexkit/(release-notes/|rules/|WORKER\.md$|[a-z0-9-]+\.jsonc$)' | grep -v '^$' || true)"
   if [ -n "$outside" ]; then
     problem "git tracks private files under .cortexkit/: $(printf '%s' "$outside" | tr '\n' ' ')"
   fi
+fi
+
+# Skills live in .agents/skills/ (the Agent Skills location) and are tracked,
+# so no ignore rule may hide them.
+if git check-ignore -q .agents/skills/example/SKILL.md; then
+  problem ".agents/skills/ is ignored: $(git check-ignore -v .agents/skills/example/SKILL.md)"
 fi
 
 if [ "$problems" -gt 0 ]; then
