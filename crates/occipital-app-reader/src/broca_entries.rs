@@ -1117,6 +1117,11 @@ fn decode_part(value: Value) -> Option<Part> {
                 // person. Shown as an unknown part, its JSON (the provider's block
                 // included) would sit among the reply's text.
                 Some("provider_fallback") => return None,
+                // An item in the provider's own format that Broca stores only to
+                // send back to the provider, such as a persistent reasoning run's
+                // deadline and clock items. It holds nothing for the person, and
+                // shown as an unknown part its JSON would sit among the reply.
+                Some("provider_item") => return None,
                 Some(_) => Part::Unknown(Value::Object(map)),
             };
             Some(part)

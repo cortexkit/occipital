@@ -2227,6 +2227,7 @@ mod opencode2_pages;
 mod output_limit_1127;
 mod outside_window;
 mod part_keys;
+mod persistent_reasoning_samples;
 mod pi_display;
 mod pi_live_steps_samples;
 mod pi_pages;
