@@ -1,9 +1,11 @@
 //! The sample set the apps pin for sending a photo into the model's prompt,
-//! `phone-uploads-prompt-v2`: each request served through the reader's frame
+//! `phone-uploads-prompt-v3`: each request served through the reader's frame
 //! loop on a paired phone's route, with the reply bytes the phone receives. Its
 //! README says what each file shows. `phone-uploads-prompt-v1` is the same flow
-//! before the begin reply carried `media_only` and the image limits; it stays
-//! published unchanged, checked by its checksums only.
+//! before the begin reply carried `media_only` and the image limits, and
+//! `phone-uploads-prompt-v2` before a message of files with no text was refused
+//! with its own code (`files_need_text`, not `invalid_request`); both stay
+//! published unchanged, checked by their checksums only.
 //!
 //! The pieces of each file are sent outside the set, since `upload.chunk` is
 //! sampled in `phone-upload-v1`. The project's temporary folder is written as
@@ -14,7 +16,7 @@ use crate::app_reader::{broca::tests::served_samples::Served, AppReader};
 use std::time::Duration;
 use subc_protocol::{BindIdentity, Principal, RouteTarget};
 
-const SET: &str = "phone-uploads-prompt-v2";
+const SET: &str = "phone-uploads-prompt-v3";
 /// The image limits the test session's model reports.
 const MAX_IMAGE_BYTES: u64 = 5_242_880;
 const MAX_IMAGE_DIMENSION: u64 = 8_000;
@@ -235,14 +237,14 @@ async fn the_prompt_upload_samples_are_what_the_reader_serves() {
     // Refusals the phone handles by code.
     let alone = r
         .keep(
-            "refusal-invalid_request-files-alone",
+            "refusal-files_need_text-files-alone",
             "session.enqueue_user_message",
             json!({"session": "s", "text": "",
                 "clientMessageId": "8b0e7d52-2b59-4ad5-9a37-0f1c6a3c1d04",
                 "parts": [file_part(&screenshot, "image/png", "screenshot.png")]}),
         )
         .await;
-    assert_eq!(alone["code"], "invalid_request");
+    assert_eq!(alone["code"], FILES_NEED_TEXT);
 
     // A runner that stores a message of files alone: begin says so, and a photo
     // with no text is sent.

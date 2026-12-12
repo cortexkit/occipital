@@ -6,7 +6,7 @@
 //! The limits come from fusiform's own catalog replies
 //! (`display::model_names` fixtures): a first-party model stating its image
 //! count and bounds, and a gateway model stating none. The uploads themselves
-//! are made outside the set, since `phone-uploads-prompt-v2` samples them.
+//! are made outside the set, since `phone-uploads-prompt-v3` samples them.
 
 use super::samples::{file_part, phone_route, Recorder};
 use super::*;

@@ -122,7 +122,10 @@ the file checks again and copies it to the runner; a runner that can't answer
 then holds the send. Otherwise the file is placed in the project, and the app
 puts its path in the message text. `upload.place` is the app's fallback when a
 send naming a prompt file is refused at once; one refused after a hold is listed
-unsent with the refusal's code.
+unsent with the refusal's code. A message naming files with no text, to a runner
+that stores no message of files alone (the begin reply's `media_only: false`, or
+unknown when the reply leaves it out), is refused `files_need_text`, so an app
+can tell it from a request built wrong (`invalid_request`).
 
 How many files one message may carry follows the session's model.
 `session.details` reports it as `attachments` when the request carries

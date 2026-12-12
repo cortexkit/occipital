@@ -114,6 +114,11 @@ pub const TOO_MANY_FILES: &str = "too_many_files";
 /// `session.details` reports (`detail`: `filesBytes`, and the send's `bytes`).
 /// Nothing was sent; the files can go in separate messages.
 pub const FILES_TOO_LARGE: &str = "files_too_large";
+/// The send names files but has no text, and the session's runner stores no
+/// message of files alone (it doesn't declare `media_only_send`). Nothing was
+/// sent; the app adds words, or sends the files' paths as text. Its own code, so
+/// an app tells it from a request it built wrong (`invalid_request`).
+pub const FILES_NEED_TEXT: &str = "files_need_text";
 /// The runner lost a file this module copied to it before the send named it.
 /// Nothing was sent; a resend copies the file again.
 pub const UPLOAD_GONE: &str = "upload_gone";
@@ -990,7 +995,7 @@ impl Sender {
         // alone. Elsewhere the app's own words are needed, and none are made up.
         if request.text.trim().is_empty() && !describe.declares("media_only_send") {
             return Err(SendRefusal::new(
-                "invalid_request",
+                FILES_NEED_TEXT,
                 "a message with files needs text too",
             ));
         }

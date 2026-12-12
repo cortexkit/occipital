@@ -7,6 +7,7 @@ use crate::app_reader::{uploads, Caller, SourceResolver};
 use std::{path::PathBuf, sync::atomic::AtomicU64};
 
 mod attachments_samples;
+mod files_need_text_samples;
 mod held_samples;
 mod recovery_samples;
 mod samples;
@@ -674,7 +675,7 @@ async fn a_message_of_files_alone_goes_only_to_a_runner_that_stores_one() {
         .unwrap_err();
     assert_eq!(
         (refusal.code, refusal.message.as_str()),
-        ("invalid_request", "a message with files needs text too")
+        (FILES_NEED_TEXT, "a message with files needs text too")
     );
     assert!(!p
         .runner
