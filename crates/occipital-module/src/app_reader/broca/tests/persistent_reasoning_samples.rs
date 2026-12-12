@@ -1,10 +1,12 @@
 //! Model Runner's persistent reasoning runs (runner contract 0.10.23),
 //! recorded through its real producer and copied unchanged into
-//! `tests/data/broca-persistent-reasoning-v1/`. On an API key, a run whose
+//! `tests/data/broca-persistent-reasoning-v1.2/`. On an API key, a run whose
 //! reasoning deadline passed ends `error` with `reasoning_deadline`, keeping
 //! its partial reply, and its timing items are stored as provider items. On a
 //! ChatGPT sign-in, the runner's own `clock.curr_time` and `clock.sleep` calls
-//! are ordinary transcript calls, though no plan gives the agent those tools.
+//! are ordinary transcript calls, though the agent's tool list doesn't name them,
+//! run in the order the model asked for them; the recording also holds that
+//! run caught while `clock.sleep` runs (`chatgpt_sleeping`).
 //!
 //! [`the_persistent_reasoning_samples_are_what_the_reader_serves`] records what
 //! the apps receive for both runs as the sample set [`SET`].
@@ -19,7 +21,7 @@ use subc_protocol::FrameType;
 const SET: &str = "phone-reader-persistent-reasoning-v1";
 
 fn data() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-persistent-reasoning-v1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-persistent-reasoning-v1.2")
 }
 
 fn result(name: &str) -> Value {
@@ -38,7 +40,7 @@ fn frames(name: &str) -> Vec<Value> {
 #[test]
 fn the_persistent_reasoning_recording_keeps_its_checksums() {
     let sums = std::fs::read(data().join("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("eb348901"));
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("bb7cf37b"));
     for line in String::from_utf8(sums).unwrap().lines() {
         let (expected, name) = line.split_once("  ").unwrap();
         let bytes = std::fs::read(data().join(name)).unwrap();
@@ -105,6 +107,9 @@ async fn a_reasoning_deadline_ends_the_run_with_its_code() {
         let status = result(&format!("{run}.run_status.json"));
         serde_json::from_value::<cortexkit_role_llm_runner::run::RunStatus>(status.clone())
             .unwrap_or_else(|error| panic!("{run}: {error}"));
+        let ended = result(&format!("{run}.run_result.json"));
+        serde_json::from_value::<cortexkit_role_llm_runner::run::RunResult>(ended)
+            .unwrap_or_else(|error| panic!("{run}: {error}"));
         let route = FakeRoute::new();
         *route.run_state.lock().unwrap() = head["last_run_state"].clone();
         *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
@@ -117,24 +122,44 @@ async fn a_reasoning_deadline_ends_the_run_with_its_code() {
                 "{last}"
             );
         } else {
-            // A sleeping run stays active, with no pause of its own.
-            assert_ne!(last["state"], "paused", "{last}");
-            assert!(last["error"].get("providerCode").is_none(), "{last}");
+            assert_eq!(last["state"], "completed", "{last}");
+            assert!(last.get("error").is_none(), "{last}");
         }
     }
+}
+
+/// A run sleeping on `clock.sleep` is running its tools, with no pause and no
+/// wait of its own.
+#[tokio::test]
+async fn a_sleeping_run_reads_as_running() {
+    let status = result("chatgpt_sleeping.run_status.json");
+    serde_json::from_value::<cortexkit_role_llm_runner::run::RunStatus>(status.clone()).unwrap();
+    assert_eq!(status["step"]["phase"], "running_tools");
+    let head = result("chatgpt_sleeping.session_head.json");
+    let route = FakeRoute::new();
+    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+    *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
+    let app = super::session_facts::read_only(&route);
+    let last = super::session_facts::details(&app).await["lastRun"].clone();
+    assert_eq!(last["state"], "active", "{last}");
+    assert!(
+        last.get("awaits").is_none() && last.get("error").is_none(),
+        "{last}"
+    );
 }
 
 /// No live frame of either run ends the session's live feed, so a watch stays
 /// open through the whole run.
 #[test]
 fn the_live_frames_keep_the_feed() {
-    for run in ["api_deadline", "chatgpt"] {
+    for file in [
+        "api_deadline.subscribe.jsonl",
+        "chatgpt.subscribe.jsonl",
+        "chatgpt_sleeping.subscribe_baseline.jsonl",
+    ] {
         let source = BrocaSource::new(resolved(), FakeRoute::new());
-        for (index, frame) in frames(&format!("{run}.subscribe.jsonl"))
-            .into_iter()
-            .enumerate()
-        {
-            assert!(source.observe(frame), "{run}:{index} ended the feed");
+        for (index, frame) in frames(file).into_iter().enumerate() {
+            assert!(source.observe(frame), "{file}:{index} ended the feed");
         }
     }
 }
@@ -154,11 +179,11 @@ async fn notices(served: &mut Served, corr: u64) -> Vec<Vec<u8>> {
     bodies
 }
 
-/// The runner's state once `run` has ended, as `session.read` and
-/// `session.head` answered then.
-fn ended(route: &FakeRoute, run: &str) {
-    let read = result(&format!("{run}.session_read.json"));
-    let head = result(&format!("{run}.session_head.json"));
+/// The runner's state at `moment`, as `session.read` and `session.head`
+/// answered then.
+fn at_moment(route: &FakeRoute, moment: &str) {
+    let read = result(&format!("{moment}.session_read.json"));
+    let head = result(&format!("{moment}.session_head.json"));
     *route.entries.lock().unwrap() = read["messages"].as_array().unwrap().clone();
     route
         .history
@@ -168,14 +193,68 @@ fn ended(route: &FakeRoute, run: &str) {
     *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
 }
 
+/// The tools whose calls `notices` start running, in the order they first
+/// start. A display reset re-sends each call still running after its gap, so
+/// a call is counted once, by its id.
+fn live_tools(notices: &[Vec<u8>]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    notices
+        .iter()
+        .flat_map(|body| {
+            let notice = decoded(body);
+            let notice = notice.get("result").cloned().unwrap_or(notice);
+            match (notice.get("frames"), notice.get("frame")) {
+                (Some(frames), _) => frames.as_array().cloned().unwrap_or_default(),
+                (None, Some(frame)) => vec![frame.clone()],
+                _ => Vec::new(),
+            }
+        })
+        .map(|frame| frame.get("frame").cloned().unwrap_or(frame))
+        .filter(|frame| frame["kind"] == "tool" && frame["phase"] == "running")
+        .filter(|frame| seen.insert(frame["callId"].to_string()))
+        .map(|frame| frame["tool"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// The tools a served page's reply rows call, in stored order.
+fn page_tools(page: &[u8]) -> Vec<String> {
+    decoded(page)["result"]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["role"] == "assistant")
+        .flat_map(|row| row["parts"].as_array().cloned().unwrap_or_default())
+        .filter(|part| part["type"] == "tool")
+        .map(|part| part["tool"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
 /// The sample set the apps pin for persistent reasoning: for each run, a
 /// display watch open while the run streams, then the chat's page and details
-/// once it ended. Its README says what each file shows.
+/// once it ended; and for the ChatGPT run caught mid-sleep, a watch that
+/// attaches then, and the page and details at that moment. Its README says
+/// what each file shows.
 #[tokio::test(start_paused = true)]
 async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
     let mut served: Option<Served> = None;
     let mut corr = 0;
-    for run in ["api_deadline", "chatgpt"] {
+    // Each case: its name, the frames a watch gets, and the moment whose page
+    // and details follow. A watch on a finished run opens on an empty chat and
+    // sees the whole run; one on the sleeping run attaches with the chat as it
+    // stood then and gets the runner's baseline.
+    for (run, frames_file, moment) in [
+        (
+            "api_deadline",
+            "api_deadline.subscribe.jsonl",
+            "api_deadline",
+        ),
+        ("chatgpt", "chatgpt.subscribe.jsonl", "chatgpt"),
+        (
+            "chatgpt_sleeping",
+            "chatgpt_sleeping.subscribe_baseline.jsonl",
+            "chatgpt_sleeping",
+        ),
+    ] {
         let route = FakeRoute::new();
         *route.describe.lock().unwrap() = Some(describe_with(&[
             "live_events",
@@ -183,8 +262,12 @@ async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
             "rich_ui_stamp",
             "call_identity",
         ]));
-        route.entries.lock().unwrap().clear();
-        *route.run_state.lock().unwrap() = Value::Null;
+        if run == "chatgpt_sleeping" {
+            at_moment(&route, moment);
+        } else {
+            route.entries.lock().unwrap().clear();
+            *route.run_state.lock().unwrap() = Value::Null;
+        }
         let app = Arc::new(super::super::super::AppReader::new(Arc::new(
             BrocaSources::new(
                 Arc::new(Resolver::new(Arc::new(OneChat))),
@@ -217,16 +300,17 @@ async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
             }
             tokio::task::yield_now().await;
         }
-        for frame in frames(&format!("{run}.subscribe.jsonl")) {
+        for frame in frames(frames_file) {
             route.emit(frame).await;
         }
         kept.extend(notices(served, watching).await);
+        let started = live_tools(&kept);
         for (index, body) in kept.into_iter().enumerate() {
             served.keep_file(&format!("{run}-{:02}-watch-notice.json", index + 2), body);
         }
         served.cancel(watching);
 
-        ended(&route, run);
+        at_moment(&route, moment);
         let mut page_params = session.clone();
         page_params["limit"] = json!(20);
         let page = json!({"method": super::super::super::TRANSCRIPT_PAGE, "params": page_params});
@@ -237,16 +321,24 @@ async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
             !text.contains("unreadable") && !text.contains("provider_format"),
             "{text}"
         );
+        // Live calls start in the order the page stores them.
+        let stored = page_tools(&reply);
+        assert_eq!(started, stored, "{run}");
+        if run == "chatgpt" {
+            assert_eq!(stored, ["clock.curr_time", "clock.sleep"]);
+        }
         served.keep(&format!("{run}-page"), &page, reply);
         let details = json!({"method": super::super::super::DETAILS, "params": session});
         corr += 1;
         let reply = served.read(corr, &details).await;
         let last = decoded(&reply)["result"]["lastRun"].clone();
-        if run == "api_deadline" {
-            assert_eq!(
+        match run {
+            "api_deadline" => assert_eq!(
                 last["error"]["providerCode"], "reasoning_deadline",
                 "{last}"
-            );
+            ),
+            "chatgpt_sleeping" => assert_eq!(last["state"], "active", "{last}"),
+            _ => assert_eq!(last["state"], "completed", "{last}"),
         }
         served.keep(&format!("{run}-details"), &details, reply);
     }
