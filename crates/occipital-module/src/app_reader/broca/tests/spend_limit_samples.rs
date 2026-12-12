@@ -130,3 +130,31 @@ async fn a_spend_limit_this_build_cant_read_leaves_a_plain_pause() {
     assert_eq!(details["lastRun"]["reason"], "spend_limit");
     assert!(details["lastRun"].get("spendLimit").is_none(), "{details}");
 }
+
+/// Thalamus's paused head (`tests/data/thalamus-spend-pause-readers-v1/`,
+/// copied unchanged; Thalamus checked it against its card's own build): an
+/// overall monthly limit, which covers no one agent or project, so it has no
+/// `id`.
+#[tokio::test]
+async fn thalamus_names_an_overall_spend_limit_to_the_apps() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/thalamus-spend-pause-readers-v1");
+    let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("337c1cb2"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(root.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
+    let recorded: Value =
+        serde_json::from_slice(&std::fs::read(root.join("session-head.json")).unwrap()).unwrap();
+    assert!(super::super::head_meta(&recorded).is_ok());
+    assert_eq!(
+        last_run(&recorded).await,
+        json!({"awaits": {"party": "runner", "reason": "spend_limit", "sinceMs": 1_000_000},
+            "reason": "spend_limit", "runId": "run_000000000000000000000001",
+            "spendLimit": {"cardId": "card-a", "limitNanos": 80_000, "period": "month",
+                "resetsAtMs": 2_000_000, "scope": "overall", "spentNanos": 80_000},
+            "state": "paused"})
+    );
+}
