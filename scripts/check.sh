@@ -101,9 +101,10 @@ else
 fi
 
 # Skills live in .agents/skills/ (the Agent Skills location) and are tracked,
-# so no ignore rule may hide them.
-if git check-ignore -q .agents/skills/example/SKILL.md; then
-  problem ".agents/skills/ is ignored: $(git check-ignore -v .agents/skills/example/SKILL.md)"
+# so no ignore rule may hide them. `--no-index` asks the rules alone: without
+# it, git reports a tracked path as not ignored whatever the rules say.
+if git check-ignore -q --no-index .agents/skills/example/SKILL.md; then
+  problem ".agents/skills/ is ignored: $(git check-ignore -v --no-index .agents/skills/example/SKILL.md)"
 fi
 
 if [ "$problems" -gt 0 ]; then
