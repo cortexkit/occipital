@@ -7,6 +7,7 @@ use crate::app_reader::{uploads, Caller, SourceResolver};
 use std::{path::PathBuf, sync::atomic::AtomicU64};
 
 mod attachments_samples;
+mod held_samples;
 mod recovery_samples;
 mod samples;
 mod video_samples;
@@ -202,11 +203,14 @@ impl SendTargets for UploadTargets {
 
 /// Where uploads are placed, and a model that takes images and nothing else,
 /// as the fit says, or every file when the fourth member is set. The third is
-/// the session's head for `session.details`, when a test reads them.
+/// the session's head for `session.details`, when a test reads them. While the
+/// fifth is true, the upload answer is that nothing is held about the session
+/// yet, whatever the file.
 struct Project(
     PathBuf,
     Mutex<crate::app_reader::PromptFit>,
     Mutex<Option<Arc<HeadSource>>>,
+    AtomicBool,
     AtomicBool,
 );
 
@@ -295,15 +299,21 @@ impl SourceResolver for Project {
         Ok(self.0.clone())
     }
 
-    async fn prompt_fit(
+    async fn prompt_answer(
         &self,
         _: &str,
         _: Option<&str>,
         mime: &str,
-    ) -> Result<Option<crate::app_reader::PromptFit>, ReadError> {
+    ) -> Result<crate::app_reader::PromptAnswer, ReadError> {
+        if self.4.load(Ordering::SeqCst) {
+            return Ok(crate::app_reader::PromptAnswer::Unknown);
+        }
         Ok(
-            (mime.starts_with("image/") || self.3.load(Ordering::SeqCst))
-                .then(|| self.1.lock().unwrap().clone()),
+            if mime.starts_with("image/") || self.3.load(Ordering::SeqCst) {
+                crate::app_reader::PromptAnswer::Fits(self.1.lock().unwrap().clone())
+            } else {
+                crate::app_reader::PromptAnswer::Refused
+            },
         )
     }
 }
@@ -359,6 +369,7 @@ impl Prompt {
                 project,
                 Mutex::new(fit),
                 Mutex::default(),
+                AtomicBool::new(false),
                 AtomicBool::new(false),
             )),
             sender: Arc::new(sender),
@@ -750,23 +761,74 @@ async fn a_failed_receipt_write_leaves_the_prompt_upload_replayable() {
     );
 }
 
+/// A runner that can't say now whether it takes files holds the send, as one
+/// that can't answer the head does: not knowing isn't a refusal. The send goes
+/// out once, when the runner answers.
 #[tokio::test]
-async fn a_description_outage_does_not_make_a_prompt_file_unsupported() {
+async fn a_description_outage_holds_the_send_with_its_file() {
     let p = Prompt::new();
     let id = p.upload("image/png", b"tiny").await;
-    let msg = with_files("one", "look", &[&id]);
     p.runner.describe_offline.store(true, Ordering::SeqCst);
-    assert_eq!(
-        p.sender
-            .send_from(Some(PHONE), msg.clone())
-            .await
-            .unwrap_err()
-            .code,
-        "provider_unavailable"
-    );
+    let held = p
+        .sender
+        .send_from(Some(PHONE), with_files("one", "look", &[&id]))
+        .await
+        .unwrap();
+    assert_eq!((&held["ok"], &held["held"]), (&json!(true), &json!(true)));
+    assert!(p.uploads.prompt_file(PHONE, "s", &id).is_ok());
+    assert!(!p
+        .runner
+        .methods()
+        .iter()
+        .any(|m| m.starts_with("session.upload") || m == "session.send"));
+
     p.runner.describe_offline.store(false, Ordering::SeqCst);
+    assert!(p.sender.resend_kept_now("s").await);
+    assert!(!p.sender.resend_kept_now("s").await, "nothing left to send");
+    let sends = p
+        .runner
+        .methods()
+        .iter()
+        .filter(|m| *m == "session.send")
+        .count();
+    assert_eq!(sends, 1);
     assert_eq!(
-        p.sender.send_from(Some(PHONE), msg).await.unwrap()["ok"],
-        true
+        p.runner.last_send()["content"],
+        json!([{"type": "upload", "upload_id": "ru-1"}])
     );
+}
+
+/// A held send whose runner then answers that it takes no files is listed
+/// unsent with that code and never sent again. Nothing reaches the runner, and
+/// the file stays placeable for the person's own retry.
+#[tokio::test]
+async fn a_held_send_the_runner_then_refuses_is_listed_unsent_and_never_resent() {
+    let p = Prompt::new();
+    let id = p.upload("image/png", b"tiny").await;
+    p.runner.describe_offline.store(true, Ordering::SeqCst);
+    let held = p
+        .sender
+        .send_from(Some(PHONE), with_files("one", "look", &[&id]))
+        .await
+        .unwrap();
+    assert_eq!(held["held"], true);
+
+    p.runner.describe_offline.store(false, Ordering::SeqCst);
+    p.runner.attachments.store(false, Ordering::SeqCst);
+    assert!(p.sender.resend_kept_now("s").await, "settled: given up");
+    let (list, _) = p.sender.queued("s").await.unwrap();
+    let entries = list.as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{list}");
+    assert_eq!(
+        (&entries[0]["state"], &entries[0]["reason"]),
+        (&json!("unsent"), &json!(MEDIA_UNSUPPORTED)),
+        "{list}"
+    );
+    assert!(!p.sender.resend_kept_now("s").await, "never resent");
+    assert!(!p
+        .runner
+        .methods()
+        .iter()
+        .any(|m| m.starts_with("session.upload") || m == "session.send"));
+    assert!(p.uploads.prompt_file(PHONE, "s", &id).is_ok());
 }

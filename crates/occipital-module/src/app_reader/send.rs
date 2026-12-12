@@ -654,14 +654,18 @@ impl Sender {
                     )
                 })?;
         // Files need the description too: only a runner declaring `attachments`
-        // takes them.
+        // takes them. A runner that can't answer for files now is kept and asked
+        // again, like one that can't answer the head: not knowing whether it takes
+        // them is not a refusal.
         let describe: Option<RoleDescribe> =
             if meta.sender.is_none() || !request.attachments().is_empty() {
-                target
-                    .call("role.describe", json!({}))
-                    .await
-                    .ok()
-                    .and_then(|value| serde_json::from_value(value).ok())
+                match within(deadline, target.call("role.describe", json!({}))).await {
+                    Ok(value) => serde_json::from_value(value).ok(),
+                    Err(RunnerError::Unreachable(message)) if !request.attachments().is_empty() => {
+                        return Ok(Delivered::Unreachable { message, admitted })
+                    }
+                    Err(_) => None,
+                }
             } else {
                 None
             };

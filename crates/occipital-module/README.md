@@ -114,11 +114,15 @@ app's claim is never answered from another app's copy of the same chat. A page
 back carries none. `phone-reader-held-copy-v3` shows every case.
 
 An uploaded file goes into the model's prompt or into the session's project. An
-app that asks for the prompt (`prompt: true` on `upload.begin`) gets it when the
-session's runner takes uploads and its model accepts the file's type; the send
-that names the file copies it to the runner. Otherwise the file is placed in the
-project, and the app puts its path in the message text. `upload.place` is the
-app's fallback when a send naming a prompt file is refused.
+app that asks for the prompt (`prompt: true` on `upload.begin`) gets it unless
+what Occipital already holds about the session says its runner takes no uploads
+or its model refuses the file's type; `upload.begin` never waits on the runner,
+and with nothing held the file stays headed for the prompt. The send that names
+the file checks again and copies it to the runner; a runner that can't answer
+then holds the send. Otherwise the file is placed in the project, and the app
+puts its path in the message text. `upload.place` is the app's fallback when a
+send naming a prompt file is refused at once; one refused after a hold is listed
+unsent with the refusal's code.
 
 How many files one message may carry follows the session's model.
 `session.details` reports it as `attachments` when the request carries

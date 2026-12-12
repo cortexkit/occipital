@@ -83,9 +83,11 @@ fn normal(json: &str, root: &str) -> Vec<u8> {
         out.push_str(&rest[..at]);
         out.push_str(PROJECT);
         rest = &rest[at + escaped.len()..];
-        // The rest of this path, up to the string's closing quote.
+        // The rest of this path, up to the string's closing quote, with any
+        // further path under the folder in the same string, such as a message
+        // naming two placed files.
         let end = rest.find('"').unwrap_or(rest.len());
-        out.push_str(&rest[..end].replace("\\\\", "/"));
+        out.push_str(&rest[..end].replace(escaped, PROJECT).replace("\\\\", "/"));
         rest = &rest[end..];
     }
     out.push_str(rest);

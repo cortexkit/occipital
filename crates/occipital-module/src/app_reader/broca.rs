@@ -219,15 +219,15 @@ impl SourceResolver for LazyBrocaSources {
         self.connected().await?.project_root(session, harness).await
     }
 
-    async fn prompt_fit(
+    async fn prompt_answer(
         &self,
         session: &str,
         harness: Option<&str>,
         mime: &str,
-    ) -> Result<Option<super::PromptFit>, ReadError> {
+    ) -> Result<super::PromptAnswer, ReadError> {
         self.connected()
             .await?
-            .prompt_fit(session, harness, mime)
+            .prompt_answer(session, harness, mime)
             .await
     }
 
@@ -1255,32 +1255,14 @@ impl SourceResolver for BrocaSources {
         Ok(Some(self.source(&reference).await?))
     }
 
-    async fn prompt_fit(
+    async fn prompt_answer(
         &self,
         session: &str,
         harness: Option<&str>,
         mime: &str,
-    ) -> Result<Option<super::PromptFit>, ReadError> {
+    ) -> Result<super::PromptAnswer, ReadError> {
         let reference = self.reference(session, harness).await?;
-        let source = self.source(&reference).await?;
-        // A runner without the group would ignore the send's `content` and drop
-        // the file silently, so its description must name the group.
-        let Some(describe) = source
-            .describe()
-            .await
-            .filter(|describe| describe.declares("attachments"))
-        else {
-            return Ok(None);
-        };
-        let input = source.head().await?.input;
-        if input.accepts(mime) == Some(false) {
-            return Ok(None);
-        }
-        Ok(Some(super::PromptFit {
-            media_only: describe.declares("media_only_send"),
-            max_image_bytes: input.max_image_bytes,
-            max_image_dimension: input.max_image_dimension,
-        }))
+        Ok(self.source(&reference).await?.held_prompt_answer(mime))
     }
 
     async fn media_read(
@@ -1393,6 +1375,10 @@ pub struct BrocaSource {
     /// Whether the plan gives the agent prefrontal's `say`, kept for the
     /// session: rows draw its calls as messages only then.
     message_tool: Mutex<super::message_tool::MessageToolSlot>,
+    /// What the model takes, from the last head read, so an upload can choose
+    /// its destination without asking the runner (see
+    /// [`BrocaSource::held_prompt_answer`]).
+    held_input: Mutex<Option<InputCapability>>,
 }
 
 mod windows;
@@ -1826,6 +1812,7 @@ impl BrocaSource {
             notices: Mutex::new(NoticeSlot::default()),
             sizes: Mutex::default(),
             message_tool: Mutex::default(),
+            held_input: Mutex::default(),
         })
     }
 
@@ -2102,6 +2089,18 @@ impl BrocaSource {
             None
         };
         let sender = send_grant(&meta, describe.as_deref(), !self.sendable);
+        let input = InputCapability {
+            attachments: match value["input"]["attachments"].as_str() {
+                Some("yes") => Attachments::Yes,
+                Some("no") => Attachments::No,
+                _ => Attachments::Unknown,
+            },
+            mime_types: strings(&value["input"]["mime_types"]),
+            modalities: strings(&value["input"]["modalities"]),
+            max_image_bytes: value["input"]["max_image_bytes"].as_u64(),
+            max_image_dimension: value["input"]["max_image_dimension"].as_u64(),
+        };
+        *self.held_input.guard() = Some(input.clone());
         Ok(Head {
             // Every entry stays readable from ordinal 1. The head's own
             // `first_ordinal` is where the newest compaction marker starts what the
@@ -2111,17 +2110,7 @@ impl BrocaSource {
             history_version: Some(meta.history_version),
             incarnation: Some(meta.incarnation.clone()),
             activity_token,
-            input: InputCapability {
-                attachments: match value["input"]["attachments"].as_str() {
-                    Some("yes") => Attachments::Yes,
-                    Some("no") => Attachments::No,
-                    _ => Attachments::Unknown,
-                },
-                mime_types: strings(&value["input"]["mime_types"]),
-                modalities: strings(&value["input"]["modalities"]),
-                max_image_bytes: value["input"]["max_image_bytes"].as_u64(),
-                max_image_dimension: value["input"]["max_image_dimension"].as_u64(),
-            },
+            input,
             model: meta.model.as_ref().map(app_model).transpose()?,
             // Passed on as the head states it. A runner declaring `head_selection`
             // leaves it out when it is standard; an app that offers the choice
@@ -2143,6 +2132,31 @@ impl BrocaSource {
             last_run_spend_limit: meta.last_run_spend_limit.as_ref().map(spend_limit_value),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
+        })
+    }
+
+    /// Where an upload of type `mime` goes, from what this source already holds,
+    /// with no runner call: the model's facts from the last head read, and the
+    /// runner's description from an earlier read, whichever build it came from.
+    /// Whether a runner takes files rarely changes with a build, and the send
+    /// checks both again before it copies anything.
+    fn held_prompt_answer(&self, mime: &str) -> super::PromptAnswer {
+        let input = self.held_input.guard().clone();
+        if input.as_ref().and_then(|input| input.accepts(mime)) == Some(false) {
+            return super::PromptAnswer::Refused;
+        }
+        let Some(describe) = self.describe.guard().clone().map(|kept| kept.describe) else {
+            return super::PromptAnswer::Unknown;
+        };
+        // A runner without the group would ignore the send's `content` and drop
+        // the file silently, so its description must name the group.
+        if !describe.declares("attachments") {
+            return super::PromptAnswer::Refused;
+        }
+        super::PromptAnswer::Fits(super::PromptFit {
+            media_only: describe.declares("media_only_send"),
+            max_image_bytes: input.as_ref().and_then(|input| input.max_image_bytes),
+            max_image_dimension: input.as_ref().and_then(|input| input.max_image_dimension),
         })
     }
 

@@ -200,19 +200,22 @@ impl Fixture {
     }
 }
 
-/// How the stand-in runner answers whether a file may go into the prompt.
+/// What is held about whether a file may go into the prompt.
 #[derive(Clone, Copy)]
 pub(super) enum Fit {
     /// Its runner and model take the file.
     Takes,
     /// Its runner or model doesn't take the file.
     Refuses,
-    /// It never answers, like a runner too busy to answer the check.
+    /// Nothing is held for the session yet.
+    Unknown,
+    /// Finding the session never finishes, as when Entorhinal doesn't answer.
     Stalls,
 }
 
 /// Sessions found as the reader finds them, and a fixed answer to whether a file
-/// may go into the prompt, standing in for the runner's groups and model facts.
+/// may go into the prompt, standing in for what is held of the runner's groups
+/// and model facts.
 struct PromptResolver {
     inner: BrocaSources,
     fit: Fit,
@@ -236,15 +239,17 @@ impl SourceResolver for PromptResolver {
         SourceResolver::project_root(&self.inner, session, harness).await
     }
 
-    async fn prompt_fit(
+    async fn prompt_answer(
         &self,
         _session: &str,
         _harness: Option<&str>,
         _mime: &str,
-    ) -> Result<Option<crate::app_reader::PromptFit>, ReadError> {
+    ) -> Result<crate::app_reader::PromptAnswer, ReadError> {
+        use crate::app_reader::{PromptAnswer, PromptFit};
         match self.fit {
-            Fit::Takes => Ok(Some(crate::app_reader::PromptFit::default())),
-            Fit::Refuses => Ok(None),
+            Fit::Takes => Ok(PromptAnswer::Fits(PromptFit::default())),
+            Fit::Refuses => Ok(PromptAnswer::Refused),
+            Fit::Unknown => Ok(PromptAnswer::Unknown),
             Fit::Stalls => std::future::pending().await,
         }
     }

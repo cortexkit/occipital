@@ -1,0 +1,1 @@
+{"method":"session.enqueue_user_message","params":{"clientMessageId":"3c4f1a2e-6b7d-4e8f-9a0b-1c2d3e4f5a03","harness":"broca","session":"s","text":"The notes and the photo\n\nUploaded file: /path/to/project/.cortexkit/uploads/2026-01-01/notes.txt\nUploaded file: /path/to/project/.cortexkit/uploads/2026-01-01/second.jpg"}}

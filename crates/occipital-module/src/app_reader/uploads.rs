@@ -16,7 +16,9 @@
 //!   Unix epoch). The project root comes from the session's Entorhinal binding, never
 //!   from the app, and the upload is bound to the opening device's fingerprint. With
 //!   `prompt: true` the reply adds `destination`, `prompt` or `folder`, chosen from
-//!   the session's runner and model; without it the file always goes to the folder.
+//!   what is already held about the session's runner and model, never by asking the
+//!   runner: `folder` only when that says the file can't go in the prompt. The send
+//!   checks again. Without the opt-in the file always goes to the folder.
 //! - `upload.chunk {upload_id, offset}` carries the piece as the payload of a framed
 //!   request and answers `{committed}`. Only the contiguous prefix is kept: a piece
 //!   overlapping it must match it byte for byte, and a piece starting past it is
@@ -54,7 +56,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use subc_protocol::manifest::{ManagementOperation, ManagementOperationKind, OperationPayload};
 
-use super::{Caller, PromptFit, SourceResolver};
+use super::{Caller, PromptAnswer, SourceResolver};
 use sha2::{Digest, Sha256};
 pub(crate) use store::RunnerUpload;
 use store::{Destination, Row, Rows, State};
@@ -72,12 +74,12 @@ pub const METHODS: [&str; 6] = [BEGIN, CHUNK, STATUS, FINISH, ABORT, PLACE];
 /// the project folder instead.
 pub const PROMPT_MAX_BYTES: u64 = 32 << 20;
 
-/// How long `upload.begin` waits for the session's runner to say whether the
-/// file may go into the prompt. The check reads the runner, and a busy runner
-/// can take its whole 30-second call deadline, which is also how long a phone
-/// waits for its answer, so the phone would give up first. Past this, the file
-/// goes to the project folder, as when the check fails.
-pub const PROMPT_FIT_WAIT: Duration = Duration::from_secs(3);
+/// How long `upload.begin` waits to learn what is held about the session for
+/// its prompt answer ([`super::PromptAnswer`]). The answer comes from memory, but
+/// finding the session can wait on Entorhinal, and the phone waits for this
+/// reply. Past this, nothing is known, so the file stays headed for the prompt
+/// and the send decides.
+pub const PROMPT_ANSWER_WAIT: Duration = Duration::from_secs(3);
 
 /// The piece size the phone is told to send.
 pub const CHUNK_BYTES: u64 = 1 << 20;
@@ -363,24 +365,24 @@ impl Uploads {
             let project_root = resolver
                 .project_root(&request.session, request.harness.as_deref())
                 .await?;
-            // The prompt only when the session's runner takes uploads and its model
-            // isn't known to refuse this type. A failed or slow check means the
-            // folder: the file still reaches the session, as a path.
-            let fit = if request.prompt && request.size <= PROMPT_MAX_BYTES {
-                let check = resolver.prompt_fit(
+            // The folder only when what is held says the runner or model refuses
+            // the file. Not knowing isn't a no: the file stays headed for the
+            // prompt, and the send checks again before it copies it.
+            let answer = if request.prompt && request.size <= PROMPT_MAX_BYTES {
+                let held = resolver.prompt_answer(
                     &request.session,
                     request.harness.as_deref(),
                     &request.mime,
                 );
-                tokio::time::timeout(PROMPT_FIT_WAIT, check)
+                tokio::time::timeout(PROMPT_ANSWER_WAIT, held)
                     .await
                     .ok()
                     .and_then(Result::ok)
-                    .flatten()
+                    .unwrap_or(PromptAnswer::Unknown)
             } else {
-                None
+                PromptAnswer::Refused
             };
-            return blocking(move || this.begin(device, request, project_root, fit)).await;
+            return blocking(move || this.begin(device, request, project_root, answer)).await;
         }
         let device = device.unwrap_or_default();
         match method {
@@ -441,13 +443,13 @@ impl Uploads {
         device: String,
         request: BeginParams,
         project_root: PathBuf,
-        fit: Option<PromptFit>,
+        answer: PromptAnswer,
     ) -> Result<Value, ReadError> {
         self.disk_floor(&project_root, request.size, request.size)?;
-        let destination = if fit.is_some() {
-            Destination::Prompt
-        } else {
+        let destination = if answer == PromptAnswer::Refused {
             Destination::Folder
+        } else {
+            Destination::Prompt
         };
         let now = (self.clock)();
         let upload_id = (self.ids)();
@@ -486,8 +488,8 @@ impl Uploads {
         }
         // What the phone needs to prepare the file: whether a message may carry
         // it with no text, and the largest image the model takes, when the runner
-        // reports it.
-        if let Some(fit) = fit {
+        // reports it. Left out when nothing is known yet.
+        if let PromptAnswer::Fits(fit) = answer {
             reply["media_only"] = json!(fit.media_only);
             if let Some(bytes) = fit.max_image_bytes {
                 reply["max_image_bytes"] = json!(bytes);

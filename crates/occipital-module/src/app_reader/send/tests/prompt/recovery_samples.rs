@@ -19,7 +19,9 @@ async fn the_recovery_samples_are_what_the_reader_serves() {
     let f = granted_fixture(Kind::Head);
     let p = Prompt::new();
     let app = Arc::new(AppReader::with_sender(p.resolver.clone(), f.sender.clone()));
-    let mut served = Served::new("phone-reader-recovery-v1", app).on_route(samples::phone_route());
+    // `phone-reader-recovery-v1` stays published as tagged. Its sample 03 shows
+    // this send refused `provider_unavailable`; v2 holds the send instead.
+    let mut served = Served::new("phone-reader-recovery-v2", app).on_route(samples::phone_route());
     f.runner.scripted.guard().push_back(Ok(
         json!({"state":"finished","reason":"error","run_id":"r1"}),
     ));
@@ -60,7 +62,7 @@ async fn the_recovery_samples_are_what_the_reader_serves() {
         with_files("two", "look", &[&upload]),
     )
     .await;
-    assert_eq!(prompt["code"], "provider_unavailable");
+    assert_eq!(prompt["result"]["held"], true, "{prompt}");
     let (app, session) = recovery_chat(false);
     served.serve_with(app);
     let media = keep(

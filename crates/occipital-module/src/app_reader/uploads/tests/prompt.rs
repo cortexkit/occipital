@@ -99,10 +99,30 @@ async fn without_the_opt_in_or_a_taker_the_file_goes_to_the_folder() {
     assert_eq!(begun["destination"], "folder");
 }
 
-/// A runner too busy to answer the prompt check doesn't hold the begin past
-/// its bound: the file goes to the folder, well before the phone gives up.
+/// Not knowing isn't a no. With nothing held for the session, the file stays
+/// headed for the prompt, and the reply carries none of the model's facts.
 #[tokio::test]
-async fn a_runner_that_does_not_answer_the_check_sends_the_file_to_the_folder() {
+async fn with_nothing_held_the_file_stays_headed_for_the_prompt() {
+    let f = Fixture::new();
+    let mut wire = f.prompt_wire_answering(Fit::Unknown);
+    wire.bind_all().await;
+    let data = content(100);
+    let begun = begin_whole(&mut wire, "image/png", &data).await;
+    assert_eq!(begun["destination"], "prompt");
+    for fact in ["media_only", "max_image_bytes", "max_image_dimension"] {
+        assert!(begun.get(fact).is_none(), "{begun}");
+    }
+    let id = begun["upload_id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        wire.id_call(FINISH, &id).await.ok(),
+        json!({"attachment_id": id, "size": 100})
+    );
+}
+
+/// A session that can't be found in time doesn't hold the begin past its
+/// bound, and doesn't send the file to the folder either: the send decides.
+#[tokio::test]
+async fn a_slow_session_lookup_leaves_the_file_headed_for_the_prompt() {
     let f = Fixture::new();
     let mut wire = f.prompt_wire_answering(Fit::Stalls);
     wire.bind_all().await;
@@ -110,13 +130,11 @@ async fn a_runner_that_does_not_answer_the_check_sends_the_file_to_the_folder() 
     let started = std::time::Instant::now();
     let begun = begin_whole(&mut wire, "image/png", &data).await;
     let waited = started.elapsed();
-    assert_eq!(begun["destination"], "folder");
+    assert_eq!(begun["destination"], "prompt");
     assert!(
-        waited >= PROMPT_FIT_WAIT && waited < PROMPT_FIT_WAIT * 3,
+        waited >= PROMPT_ANSWER_WAIT && waited < PROMPT_ANSWER_WAIT * 3,
         "{waited:?}"
     );
-    let id = begun["upload_id"].as_str().unwrap().to_owned();
-    assert!(wire.id_call(FINISH, &id).await.ok()["path"].is_string());
 }
 
 #[tokio::test]

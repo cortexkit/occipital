@@ -125,6 +125,22 @@ pub fn operation_delivery() -> BTreeMap<String, OperationDelivery> {
     .collect()
 }
 
+/// Where `upload.begin` sends a file the app wants in the prompt, from what
+/// this module already holds about the session. It never asks the runner: a
+/// busy runner would hold up the begin, and an answer it can't give in time
+/// isn't a no. The send checks again before it copies the file (see
+/// `send::prompt_content`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PromptAnswer {
+    /// The runner takes files, and its model isn't known to refuse this type.
+    Fits(PromptFit),
+    /// The runner takes no files, or its model refuses this type: the folder.
+    Refused,
+    /// Nothing is held for the session yet. The file stays headed for the
+    /// prompt, and the send decides.
+    Unknown,
+}
+
 /// What a session's prompt takes, for a file going into it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PromptFit {
@@ -432,17 +448,17 @@ pub trait SourceResolver: Send + Sync {
         message_tool::from_plan(&view)
     }
 
-    /// Whether a file of type `mime` can go into the session's prompt, and what
-    /// the prompt takes: `Some` when its runner takes uploads (the runner
-    /// contract's `attachments` group) and its model isn't known to refuse the
-    /// type. Without a resolver that can tell, the file goes to the project folder.
-    async fn prompt_fit(
+    /// Whether a file of type `mime` can go into the session's prompt, from what
+    /// is already held about its runner (the runner contract's `attachments`
+    /// group) and its model, never from a runner call (see [`PromptAnswer`]).
+    /// Without a resolver that can tell, the file goes to the project folder.
+    async fn prompt_answer(
         &self,
         _session: &str,
         _harness: Option<&str>,
         _mime: &str,
-    ) -> Result<Option<PromptFit>, ReadError> {
-        Ok(None)
+    ) -> Result<PromptAnswer, ReadError> {
+        Ok(PromptAnswer::Refused)
     }
 
     async fn watch(
