@@ -47,7 +47,7 @@ scripts/                 check.sh, build-xcframework.sh, xcframework-source-hash
 - `moves.rs`, `moves/`: Occipital's part in moving an agent to another computer, the agent-data participant: the rows a move carries (`rows.rs`), the stream they travel as (`payload.rs`), the calls to Entorhinal and Engram's session door (`remote.rs`), and each cut's step and the sends it holds (`state.rs`).
 - `commands.rs`: the person's commands: listing the modules that declare `user-commands/v1`, and relaying previews and runs with the caller's verified facts.
 - `bus.rs`: the durable this module reads on the local message bus, and what each event wakes.
-- `catalog_generation.rs`: when to read the daemon's `catalog.list` again: it follows the daemon's `catalog.watch` push, for runner builds, command modules and view providers.
+- `catalog_generation.rs`: when to read the daemon's `catalog.list` again: it follows the daemon's `catalog.watch` push, for runner builds, command modules and view providers. `catalog_drains.rs`: a module restarting, as those readers take it: its last `running` entry.
 - `store.rs`, `backup.rs`: `store.db` and the Engram backup catalog.
 - `settings.rs`: the empty settings schema the module declares to the daemon, since it has no settings.
 - `system_text.rs`: the reply teaching. `show_ui.rs` and `native.rs` exist only with the `show-ui` feature.

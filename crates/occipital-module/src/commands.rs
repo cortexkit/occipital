@@ -399,11 +399,17 @@ fn failed(module: &str, method: &str, failure: Failure, mutation: bool) -> ReadE
 /// connection for calling other modules.
 pub struct DaemonModules {
     calls: Arc<crate::display::daemon::DaemonCalls>,
+    /// Each module's last `running` entry, standing in while it drains, so its
+    /// commands stay listed through a restart.
+    drains: std::sync::Mutex<crate::catalog_drains::Drains>,
 }
 
 impl DaemonModules {
     pub fn new(calls: Arc<crate::display::daemon::DaemonCalls>) -> Self {
-        Self { calls }
+        Self {
+            calls,
+            drains: Default::default(),
+        }
     }
 }
 
@@ -426,8 +432,11 @@ impl Modules for DaemonModules {
                 return Err(format!("catalog.list: {error}"));
             }
         };
-        Ok(listed
-            .modules
+        let modules = {
+            use crate::app_reader::Guard as _;
+            self.drains.guard().standing(listed.modules)
+        };
+        Ok(modules
             .into_iter()
             .filter(|module| {
                 module.ready

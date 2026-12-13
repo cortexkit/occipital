@@ -610,6 +610,9 @@ struct BuildsState {
     checked: Option<crate::catalog_generation::Checked>,
     builds: HashMap<String, String>,
     voice_fronts: HashSet<String>,
+    /// Each module's last `running` entry, standing in while it drains, so a
+    /// runner's build and the voice module's mark hold through its restart.
+    drains: crate::catalog_drains::Drains,
 }
 
 impl RunnerBuilds {
@@ -644,9 +647,9 @@ impl RunnerBuilds {
             state.checked = Some(self.generation.check());
             match calls.catalog_list().await {
                 Ok(listed) => {
-                    state.voice_fronts = voice_fronts(&listed.modules);
-                    state.builds = listed
-                        .modules
+                    let modules = state.drains.standing(listed.modules);
+                    state.voice_fronts = voice_fronts(&modules);
+                    state.builds = modules
                         .into_iter()
                         .filter_map(|module| {
                             let version = module.module_version?;

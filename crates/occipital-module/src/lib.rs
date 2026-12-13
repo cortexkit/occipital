@@ -26,6 +26,7 @@ pub mod app_reader;
 pub mod backup;
 pub mod base64;
 pub mod bus;
+pub mod catalog_drains;
 pub mod catalog_generation;
 pub mod commands;
 pub mod display;
