@@ -82,6 +82,10 @@ pub struct OrderedBlockState {
     pub frozen: bool,
     #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
     pub rich_ui: Option<Value>,
+    /// A message block's call key, once its text named one, so a reader joins
+    /// the message to what else names that call.
+    #[serde(rename = "callKey", skip_serializing_if = "Option::is_none")]
+    pub call_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolFrame>,
 }
@@ -90,6 +94,8 @@ struct OrderedBlock {
     frame: BlockFrame,
     text: String,
     frozen: bool,
+    /// The call key a message block's text frames carried.
+    call_key: Option<String>,
 }
 
 /// An unstored ordered message and its announced blocks, in order.
@@ -238,6 +244,7 @@ impl Ordered {
                 frame: frame.clone(),
                 text: String::new(),
                 frozen: false,
+                call_key: None,
             }),
         }
         self.ring.push(DisplayStreamFrame::Block(frame.clone()));
@@ -281,6 +288,23 @@ impl Ordered {
         true
     }
 
+    /// The call `call_id` of the chat's message tool went to its tool under
+    /// `call_key`: its message block names the key from now on, on a baseline
+    /// too, as its later text frames do.
+    pub(super) fn message_call_key(&mut self, call_id: &str, call_key: Option<&str>) {
+        let Some(call_key) = call_key else {
+            return;
+        };
+        for block in self
+            .messages
+            .iter_mut()
+            .flat_map(|message| message.blocks.iter_mut())
+            .filter(|block| block.frame.call_id.as_deref() == Some(call_id))
+        {
+            block.call_key = Some(call_key.to_owned());
+        }
+    }
+
     /// The newly written text of the agent's message, from a call of the chat's
     /// message tool. A call block announced before its tool was known becomes
     /// a message block in place. Returns whether a frame was sent.
@@ -303,6 +327,9 @@ impl Ordered {
             kind_changed = Some(block.frame.clone());
         }
         block.text.push_str(&frame.chunk);
+        if frame.call_key.is_some() {
+            block.call_key.clone_from(&frame.call_key);
+        }
         if let Some(block) = kind_changed {
             self.ring.push(DisplayStreamFrame::Block(block));
         }
@@ -563,6 +590,7 @@ impl Ordered {
                     text: block.text.clone(),
                     frozen: block.frozen,
                     rich_ui: if texty { rich_ui.clone() } else { None },
+                    call_key: block.call_key.clone(),
                     call: call.map(|call| ToolFrame {
                         message_id: self.named(&call.message_id),
                         order: Some(block.frame.order),

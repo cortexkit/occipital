@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-ordered-v5`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v6`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
@@ -23,7 +23,8 @@
 //! first recordings, from before its runner stopped inventing orders for a
 //! reply it couldn't match, and no Claude Code. The frozen v4 has no `say`
 //! sent whole when its call starts, as a runner that streams no argument
-//! pieces (OpenCode 2) sends it. The cases the apps
+//! pieces (OpenCode 2) sends it; the frozen v5 has that `say` without a call
+//! key, and no baseline naming a `say` block's call key. The cases the apps
 //! asked for that no recording holds yet (a `say` around a call, five blocks of
 //! one step, a call announced before its tool, a replayed call, a gap) feed
 //! contract-shaped events to the chat of `say_samples`, whose agent talks
@@ -37,7 +38,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v5";
+const SET: &str = "phone-reader-ordered-v6";
 /// The `mid` Pi stored its recorded reply as, after streaming it under a
 /// `live_id`.
 const PI_STORED: &str = "bdac2b21";
@@ -742,29 +743,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     };
     let run_started = control(json!({"type": "run_started", "run_id": "r1"}));
     let stored = control(json!({"type": "message_finished", "mid": "m8"}));
-    let started_whole = |call: &str, tool: &str, order: u32, arguments: &str| {
-        let mut event = started(call, tool, order);
-        event["event"]["arguments"] = json!(arguments);
-        event
-    };
     let cases: Vec<(&str, Vec<Value>, Vec<&str>)> = vec![
-        (
-            "say-sent-whole",
-            vec![
-                run_started.clone(),
-                call_block(0, "s1", Some("say")),
-                call_block(1, "c1", Some("bash")),
-                started_whole("s1", "say", 0, r#"{"text":"Starting now.","level":"chat"}"#),
-                finished("s1", "ok"),
-                started("c1", "bash", 1),
-            ],
-            vec![
-                "block 0 message",
-                "block 1 tool",
-                "message 0 Starting now.",
-                "tool 1 c1 running",
-            ],
-        ),
         (
             "say-before-streaming-call",
             vec![
@@ -881,6 +860,47 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         let tail = &shown[shown.len().saturating_sub(expected.len())..];
         assert_eq!(tail, expected.as_slice(), "{case}: {shown:?}");
     }
+    // Contract-shaped: a runner that streams no argument pieces (OpenCode 2)
+    // sends a `say` call's whole arguments when the call goes to its tool,
+    // with its call key. Its text fills the `say` block then, while the
+    // step's next call runs, and a baseline read then carries the block's
+    // text and call key.
+    let (app, route) = chat(true);
+    served.serve_with(app);
+    let mut say_whole = started("s1", "say", 0);
+    say_whole["event"]["arguments"] = json!(r#"{"text":"Starting now.","level":"chat"}"#);
+    say_whole["event"]["call_key"] = json!("thalamus-harness:m8/s1");
+    let watched = watch_case(
+        served,
+        &route,
+        "say-sent-whole",
+        next(),
+        &[
+            run_started.clone(),
+            call_block(0, "s1", Some("say")),
+            call_block(1, "c1", Some("bash")),
+            say_whole,
+            finished("s1", "ok"),
+            started("c1", "bash", 1),
+        ],
+    )
+    .await;
+    let shown = feed(&watched);
+    assert_eq!(
+        shown[shown.len() - 4..],
+        [
+            "block 0 message",
+            "block 1 tool",
+            "message 0 Starting now.",
+            "tool 1 c1 running",
+        ],
+        "{shown:?}"
+    );
+    let baseline = fixed_ring(fixed_clock(served.read(next(), &baseline_read).await));
+    let blocks = decoded(&baseline)["result"]["blocks"].clone();
+    assert_eq!(blocks[0]["text"], "Starting now.", "{blocks}");
+    assert_eq!(blocks[0]["callKey"], "thalamus-harness:m8/s1", "{blocks}");
+    served.keep("say-sent-whole-baseline", &baseline_read, baseline);
     // Contract-shaped: a frame too large for one notice. The watch sends a
     // numbered `windowExpired` in its place and reads on after it; a watch
     // opened while that text is still live finds its baseline too large too,

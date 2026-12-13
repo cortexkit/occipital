@@ -919,6 +919,11 @@ impl DisplayProjection {
         {
             say.call_key.clone_from(&frame.call_key);
         }
+        if message {
+            state
+                .ordered
+                .message_call_key(&frame.call_id, frame.call_key.as_deref());
+        }
         // A runner that streams no argument pieces (OpenCode 2) still sends a
         // message call's whole arguments when the call goes to its tool. Its
         // text shows then, as one chunk, so the message needn't wait for its

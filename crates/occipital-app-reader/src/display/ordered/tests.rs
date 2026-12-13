@@ -138,12 +138,13 @@ fn feed(session: &FakeSession) -> Vec<String> {
 
 /// A `say` whose arguments came whole when its call started, with no pieces
 /// (OpenCode 2): its text fills its announced block then, and a baseline
-/// carries it, while the step's next call still runs.
+/// carries it with its call key, while the step's next call still runs.
 #[test]
 fn a_say_sent_whole_fills_its_block_when_its_call_starts() {
     let session = chat();
     let mut start = started("m1", "s1", "say", Some(0));
     start["event"]["arguments"] = json!(r#"{"text":"Starting now."}"#);
+    start["event"]["call_key"] = json!("ck_s1");
     run(
         &session,
         &[
@@ -165,6 +166,29 @@ fn a_say_sent_whole_fills_its_block_when_its_call_starts() {
     );
     let baseline = read(&session, None, true);
     assert_eq!(baseline["blocks"][0]["text"], "Starting now.", "{baseline}");
+    assert_eq!(baseline["blocks"][0]["callKey"], "ck_s1", "{baseline}");
+}
+
+/// A `say` whose text streamed as pieces gets its call key when its call
+/// goes to its tool; its block on a baseline names the key from then on.
+#[test]
+fn a_streamed_say_block_names_its_call_key_once_its_call_starts() {
+    let session = chat();
+    let mut start = started("m1", "s1", "say", Some(0));
+    start["event"]["call_key"] = json!("ck_s1");
+    run(
+        &session,
+        &[
+            call_block("m1", 0, "s1", Some("say")),
+            say_chunk("m1", 0, "s1", true, r#"{"text":"On it."}"#),
+        ],
+    );
+    let before = read(&session, None, true);
+    assert!(before["blocks"][0].get("callKey").is_none(), "{before}");
+    run(&session, &[start]);
+    let after = read(&session, None, true);
+    assert_eq!(after["blocks"][0]["callKey"], "ck_s1", "{after}");
+    assert_eq!(after["blocks"][0]["text"], "On it.", "{after}");
 }
 
 /// The order an app places each piece by, live and stored: the `say` written
