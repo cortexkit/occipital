@@ -10,7 +10,7 @@ This set replaces `phone-reader-ordered-v2`, which stays published unchanged. Wh
 
 What the apps receive on the ordered feed (`acceptOrderedFrames: true`, with `acceptToolFrames` and `acceptMessageFrames`), served through Chat Views' handlers. Each block of a reply the runner orders (`block_order`, llm-runner 0.10.24) is placed by a `block` frame the moment it is announced, and its content carries its `order`. An app places every block by `messageID` and `order`, draws nothing for a block of kind `other`, leaves holes (orders the stored row has no part for) empty, and replaces a live block with the stored part of the same `messageID` and `order`.
 
-**Recorded cases** come from Model Runner's real `block_order` streams (copied unchanged into `occipital-module/tests/data/broca-block-order-v1.1/`), with synthetic ids:
+**Recorded cases** come from Model Runner's real `block_order` streams (copied unchanged into `occipital-module/tests/data/broca-block-order-v1.2/`), with synthetic ids:
 
 - `anthropic-*`, `gemini-*`: a reply with reasoning (0), text (1) and a call (2), all announced before their content; the call runs once the step is stored. Then the next step's text block. `-page.json` is the stored page: each reply part carries the same `order`.
 - `openai-responses-*`: an OpenAI Responses reply whose encrypted reasoning has a summary: it is announced as `reasoning` (0) and its summary streams there, as the stored row shows it.
@@ -38,7 +38,7 @@ What the apps receive on the ordered feed (`acceptOrderedFrames: true`, with `ac
 - `oversize-*`: a text frame too large for one notice (about 192 KiB) is replaced by a numbered `windowExpired` notice (`seq` 3), and the watch reads on after it (block 1 at `seq` 4). Treat the notice as a `display_gap` for the messages live then, and keep the watch open.
 - `oversize-baseline-*`: a watch opened while that text is still live finds its baseline too large too, so its first notice is the same numbered `windowExpired`. A reopened watch would get it again until the message is stored; keep the watch and wait for the stored row.
 
-Claude Code is not in this set: its runner renumbers a stored reply after a call returns, which the contract forbids, and is being fixed. Model Runner's recorded cases come from `block-order-v1.1`; Model Runner is reworking its side, and the set is recorded again from its next recording before it is tagged.
+Claude Code is not in this set: its runner renumbers a stored reply after a call returns, which the contract forbids, and is being fixed.
 
 | Files | What they show |
 | --- | --- |

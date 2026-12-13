@@ -3,7 +3,7 @@
 //! README says what each file shows.
 //!
 //! Recorded cases come from Model Runner's `block_order` streams
-//! (`tests/data/broca-block-order-v1.1/`, copied unchanged): an Anthropic, a
+//! (`tests/data/broca-block-order-v1.2/`, copied unchanged): an Anthropic, a
 //! Gemini and two OpenAI Responses replies (one whose reasoning has a summary,
 //! one without), an OpenAI Chat reply the runner leaves unordered, a reset
 //! that withdraws a dropped call, and a watch attaching mid-step. More come
@@ -73,7 +73,7 @@ fn thalamus(host: &str) -> Value {
 }
 
 fn recording() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-block-order-v1.1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-block-order-v1.2")
 }
 
 fn recorded(name: &str) -> Value {
@@ -93,7 +93,7 @@ fn stream(name: &str) -> Vec<Value> {
 #[test]
 fn the_block_order_recording_keeps_its_checksums() {
     let sums = std::fs::read(recording().join("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("4a8414c4"));
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("cfbf93f9"));
     for line in String::from_utf8(sums).unwrap().lines() {
         let (expected, name) = line.split_once("  ").unwrap();
         let bytes = std::fs::read(recording().join(name)).unwrap();
