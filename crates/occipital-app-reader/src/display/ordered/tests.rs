@@ -91,6 +91,7 @@ fn read(session: &FakeSession, since: Option<u64>, ordered: bool) -> Value {
     }
     if let Some(since) = since {
         params["sinceSeq"] = json!(since);
+        params["sinceRing"] = json!(session.projection.ring());
     }
     let request = crate::display::DisplayReadRequest::parse(&params).unwrap();
     serde_json::to_value(request.read_at(Some(&session.projection), NOW)).unwrap()
@@ -408,6 +409,32 @@ fn a_reader_without_the_opt_in_sees_todays_frames() {
         "{plain}"
     );
     assert!(plain.contains("Before") && plain.contains("c1"), "{plain}");
+}
+
+/// An ordered cursor is read only in the ring that issued it: a cursor sent
+/// without that ring, or with another one, is answered `windowExpired`.
+#[test]
+fn an_ordered_cursor_is_read_only_in_its_ring() {
+    let session = chat();
+    run(
+        &session,
+        &[block("m1", 0, "text"), text("m1", Some(0), "Before")],
+    );
+    let ring = session.projection.ring().to_owned();
+    let read_with = |ring: Option<&str>| {
+        let mut params = json!({"session": session.session, "acceptToolFrames": true,
+            "acceptMessageFrames": true, "acceptOrderedFrames": true, "sinceSeq": 0});
+        if let Some(ring) = ring {
+            params["sinceRing"] = json!(ring);
+        }
+        let request = crate::display::DisplayReadRequest::parse(&params).unwrap();
+        serde_json::to_value(request.read_at(Some(&session.projection), NOW)).unwrap()
+    };
+    assert!(read_with(Some(&ring))["frames"].is_array());
+    assert!(read_with(Some("another"))["windowExpired"].is_object());
+    assert!(read_with(None)["windowExpired"].is_object());
+    // Another projection never has the same ring.
+    assert_ne!(chat().projection.ring(), ring);
 }
 
 /// The opt-in needs tool and message frames.

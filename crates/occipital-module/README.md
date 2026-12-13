@@ -113,7 +113,8 @@ each block of a reply the runner orders (`block_order`) is placed by a `block`
 frame the moment it is announced, and its content carries its `order`; a
 reply streamed under a `live_id` is renamed to its stored `mid` by a `rekey`
 frame, and transcript pages and watches that take `acceptOrderedFrames` too name
-the `live_id` of each such row in `liveIDs`; a reply the runner didn't order shows only once
+the `live_id` of each such row in `liveIDs`; ordered notices and reads carry `ring`,
+which a cursored `session.display_read` sends back as `sinceRing`; a reply the runner didn't order shows only once
 stored. Stored reply parts carry
 the same `order`. Without the opt-in the frames are as before.
 

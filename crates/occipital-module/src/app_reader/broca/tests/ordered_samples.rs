@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-ordered-v2`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v3`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
@@ -6,11 +6,18 @@
 //! (`tests/data/broca-block-order-v1.1/`, copied unchanged): an Anthropic, a
 //! Gemini and two OpenAI Responses replies (one whose reasoning has a summary,
 //! one without), an OpenAI Chat reply the runner leaves unordered, a reset
-//! that withdraws a dropped call, and a watch attaching mid-step.
+//! that withdraws a dropped call, and a watch attaching mid-step. More come
+//! from Thalamus's real OpenCode 2 and Pi replies
+//! (`tests/data/thalamus-block-order-v1/`, copied unchanged): Pi streams
+//! under a `live_id`, renamed to its stored `mid` by a `rekey` frame and
+//! named on pages in `liveIDs`; a call with no streamed input; and replies
+//! whose live words were lost, announced at storage. A cursored read with
+//! another ring's identity is answered `windowExpired`.
 //! The frozen `phone-reader-ordered-v1` came from Model Runner's first
 //! recording, whose Responses reasoning was announced as a block apps don't
-//! draw, and its message state frames named no message, so Occipital no longer
-//! serves it. The cases the apps
+//! draw, and its message state frames named no message; the frozen v2's
+//! ordered notices and reads named no `ring`. Occipital no longer serves
+//! either. The cases the apps
 //! asked for that no recording holds yet (a `say` around a call, five blocks of
 //! one step, a call announced before its tool, a replayed call, a gap) feed
 //! contract-shaped events to the chat of `say_samples`, whose agent talks
@@ -24,7 +31,46 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v2";
+const SET: &str = "phone-reader-ordered-v3";
+/// What a served ring identity reads as in the set: each projection's is new,
+/// so the bytes would otherwise change on every run.
+const RING: &str = "@RING@";
+
+/// `body` with its ring identity, at the top or in its `result`, as [`RING`].
+fn fixed_ring(body: Vec<u8>) -> Vec<u8> {
+    let Ok(mut value) = serde_json::from_slice::<Value>(&body) else {
+        return body;
+    };
+    let mut fixed = false;
+    if let Some(ring) = value.get_mut("ring") {
+        *ring = json!(RING);
+        fixed = true;
+    }
+    if let Some(ring) = value
+        .get_mut("result")
+        .and_then(|result| result.get_mut("ring"))
+    {
+        *ring = json!(RING);
+        fixed = true;
+    }
+    if fixed {
+        serde_json::to_vec(&value).unwrap()
+    } else {
+        body
+    }
+}
+
+/// One of Thalamus's recordings.
+fn thalamus(host: &str) -> Value {
+    serde_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("tests/data/thalamus-block-order-v1/{host}.json")),
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
 
 fn recording() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-block-order-v1.1")
@@ -183,7 +229,7 @@ async fn notices(served: &mut Served, corr: u64) -> Vec<Vec<u8>> {
             "{}",
             String::from_utf8_lossy(&body)
         );
-        bodies.push(fixed_clock(body));
+        bodies.push(fixed_ring(fixed_clock(body)));
     }
     bodies
 }
@@ -247,6 +293,7 @@ fn recorded_chat() -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
         "live_events",
         "read_display_facts",
         "block_order",
+        "live_ids",
     ]));
     route.entries.lock().unwrap().clear();
     *route.run_state.lock().unwrap() = Value::Null;
@@ -425,7 +472,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     let baseline_read = json!({"method": super::super::super::DISPLAY_READ, "params": {
         "session": SESSION, "harness": "broca", "acceptToolFrames": true,
         "acceptMessageFrames": true, "acceptOrderedFrames": true}});
-    let baseline = fixed_clock(served.read(next(), &baseline_read).await);
+    let baseline = fixed_ring(fixed_clock(served.read(next(), &baseline_read).await));
     let blocks: Vec<(u64, String)> = decoded(&baseline)["result"]["blocks"]
         .as_array()
         .unwrap()
@@ -446,6 +493,100 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         ]
     );
     served.keep("attach-baseline", &baseline_read, baseline);
+
+    // Recorded on OpenCode 2 and Pi: OpenCode 2's call with no streamed
+    // input, Pi's `rekey`, and each host's reply whose live words were lost.
+    for host in ["opencode2", "opencode2-gap", "pi", "pi-gap"] {
+        let (app, route) = recorded_chat();
+        served.serve_with(app);
+        let recording = thalamus(host);
+        let shown = feed(
+            &watch_case(
+                served,
+                &route,
+                host,
+                next(),
+                recording["live"].as_array().unwrap(),
+            )
+            .await,
+        );
+        assert_eq!(
+            shown.iter().any(|line| line == "rekey"),
+            host == "pi",
+            "{host}: {shown:?}"
+        );
+        if host.ends_with("-gap") {
+            assert_eq!(
+                shown.first().map(String::as_str),
+                Some("display_gap"),
+                "{host}"
+            );
+        }
+    }
+
+    // Pi's stored reply, as Model Runner's recording holds it, under the
+    // `mid` Pi stored it as: an ordered page names the `live_id` it streamed
+    // under, whether it reaches the app before or after the `rekey`.
+    let (app, route) = recorded_chat();
+    served.serve_with(app.clone());
+    let pi = thalamus("pi");
+    watch_case(
+        served,
+        &route,
+        "pi-stored",
+        next(),
+        pi["live"].as_array().unwrap(),
+    )
+    .await;
+    let read = recorded("anthropic.session_read.display_facts.json");
+    let mut stored = read["messages"].as_array().unwrap().clone();
+    stored[0]["mid"] = json!("e5fe8ee1");
+    *route.entries.lock().unwrap() = stored;
+    route
+        .history
+        .store(read["history_version"].as_u64().unwrap(), Ordering::Relaxed);
+    *route.incarnation.lock().unwrap() = read["incarnation"].as_str().unwrap().to_owned();
+    let ordered_page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": "broca", "limit": 20,
+            "acceptOrderedFrames": true}});
+    let reply = served.read(next(), &ordered_page).await;
+    let live_ids = decoded(&reply)["result"]["liveIDs"].clone();
+    assert_eq!(live_ids[0]["messageID"], "e5fe8ee1", "{live_ids}");
+    assert!(live_ids[0]["liveID"].as_str().unwrap().starts_with("live-"));
+    served.keep("pi-stored-page", &ordered_page, reply);
+
+    // A cursored read names its ring: one from another ring, such as one
+    // from before a restart, is answered `windowExpired`, so the app reads a
+    // baseline again; one from this ring reads on.
+    let runner = app.resolver.display_runner(SESSION, None).await.unwrap();
+    let ring = app
+        .display
+        .runner(&runner)
+        .projection(SESSION)
+        .unwrap()
+        .ring()
+        .to_owned();
+    for (case, since_ring) in [
+        ("cursor-this-ring", ring.as_str()),
+        ("cursor-other-ring", "another"),
+    ] {
+        let mut cursored = json!({"method": super::super::super::DISPLAY_READ, "params": {
+            "session": SESSION, "harness": "broca", "acceptToolFrames": true,
+            "acceptMessageFrames": true, "acceptOrderedFrames": true, "sinceSeq": 1,
+            "sinceRing": since_ring}});
+        let reply = fixed_ring(fixed_clock(served.read(next(), &cursored).await));
+        let result = decoded(&reply)["result"].clone();
+        assert_eq!(
+            result["windowExpired"].is_object(),
+            case == "cursor-other-ring",
+            "{result}"
+        );
+        assert_eq!(result["ring"], RING, "{result}");
+        if since_ring == ring {
+            cursored["params"]["sinceRing"] = json!(RING);
+        }
+        served.keep(case, &cursored, reply);
+    }
 
     // Contract-shaped: the chat's agent talks through `say`.
     let say_chunk = |order: u32, call: &str, first: bool, delta: &str| {

@@ -722,6 +722,24 @@ pub struct DisplayProjection {
     state: Mutex<DisplayProjectionState>,
     /// A generation wakes every reader without letting readers consume each other's frames.
     display_changed: watch::Sender<u64>,
+    /// This projection's identity, new for each projection and each process:
+    /// its rings number frames from 0, so a cursor names a frame only together
+    /// with the ring that issued it.
+    ring: String,
+}
+
+/// An identity no other projection has had, in this process or an earlier one:
+/// the process's first clock reading and a count of the projections made since.
+fn new_ring() -> String {
+    static EPOCH: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+    static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let epoch = *EPOCH.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{epoch:x}-{made:x}")
 }
 
 impl DisplayProjection {
@@ -734,6 +752,7 @@ impl DisplayProjection {
     /// A projection keeping `ring_entries` frames, which a non-zero size can't refuse.
     pub fn with_ring(ring_entries: std::num::NonZeroUsize) -> Self {
         Self {
+            ring: new_ring(),
             state: Mutex::new(DisplayProjectionState {
                 display_ring: DisplayRing::new(ring_entries.get()),
                 tool_ring: DisplayRing::new(ring_entries.get()),
@@ -1038,13 +1057,12 @@ impl DisplayProjection {
         self.signal_display_changed();
     }
 
-    /// The runner stored the message it streamed under `live_id` as `mid`. When
-    /// that message's words are the live footer, `mid` becomes another name for
-    /// it: [`DisplayProjection::message_key`] turns later words under `mid` back
-    /// into the `live_id`, and [`DisplayProjection::end_message`] ends it by
-    /// either name, the `live_id` or `mid`. Returns whether it did; when no words were shown under the
-    /// `live_id`, the event is the message's start, as a reader that didn't ask
-    /// for `live_id`s sees it, and the caller treats it as one.
+    /// The identity of this projection's rings, which ordered readers send back
+    /// with a cursor (`sinceRing`).
+    pub fn ring(&self) -> &str {
+        &self.ring
+    }
+
     /// Of `mids`, the messages this chat streamed under a `live_id` that the
     /// ordered feed renamed, as (`live_id`, `mid`), oldest first.
     pub fn live_ids(&self, mids: &std::collections::HashSet<&str>) -> Vec<(String, String)> {
@@ -1055,6 +1073,14 @@ impl DisplayProjection {
             .renames_of(mids)
     }
 
+    /// The runner stored the message it streamed under `live_id` as `mid`. When
+    /// that message's words are the live footer, `mid` becomes another name for
+    /// it: [`DisplayProjection::message_key`] turns later words under `mid` back
+    /// into the `live_id`, and [`DisplayProjection::end_message`] ends it by
+    /// either name, the `live_id` or `mid`. Returns whether it did; when no words were shown under the
+    /// `live_id`, the event is the message's start, as a reader that didn't ask
+    /// for `live_id`s sees it, and the caller treats it as one. The ordered
+    /// feed renames the message to `mid` and says so with a `rekey` frame.
     pub fn store_message(&self, mid: &str, live_id: &str) -> bool {
         let mut state = self.state.lock().expect("display projection poisoned");
         let rekeyed = state.ordered.rekey(mid, live_id);
@@ -1439,6 +1465,10 @@ pub struct DisplayReadRequest<'a> {
     /// and draws only ordered messages live (`display::ordered`). It needs
     /// the two flags above, since calls and messages are blocks of the order.
     pub accept_ordered_frames: bool,
+    /// `sinceRing`: the `ring` of the reply `since_seq` came from, which an
+    /// ordered reader sends with its cursor. A cursor from another ring, such
+    /// as one from before a restart, is answered `windowExpired`.
+    pub since_ring: Option<&'a str>,
 }
 
 impl<'a> DisplayReadRequest<'a> {
@@ -1453,6 +1483,7 @@ impl<'a> DisplayReadRequest<'a> {
                 && key != "acceptToolFrames"
                 && key != "acceptMessageFrames"
                 && key != "acceptOrderedFrames"
+                && key != "sinceRing"
                 && !AMBIENT_CALLER_KEYS.contains(&key.as_str())
             {
                 return Err(DisplayReadError::invalid(format!(
@@ -1493,12 +1524,19 @@ impl<'a> DisplayReadRequest<'a> {
                 "acceptOrderedFrames needs acceptToolFrames and acceptMessageFrames",
             ));
         }
+        let since_ring = match object.get("sinceRing") {
+            None => None,
+            Some(value) => Some(value.as_str().ok_or_else(|| {
+                DisplayReadError::invalid("session.display_read sinceRing must be a string")
+            })?),
+        };
         Ok(Self {
             session,
             since_seq,
             accept_tool_frames,
             accept_message_frames,
             accept_ordered_frames,
+            since_ring,
         })
     }
 
@@ -1510,7 +1548,18 @@ impl<'a> DisplayReadRequest<'a> {
     /// [`Self::read`], stamping tool frames with `now_ms`.
     pub fn read_at(&self, projection: Option<&DisplayProjection>, now_ms: u64) -> DisplayReadReply {
         match projection {
-            Some(projection) => projection.read_frames(self.since_seq, now_ms, self.accepts()),
+            Some(projection) => {
+                let foreign = self.accept_ordered_frames
+                    && self.since_seq.is_some()
+                    && self.since_ring != Some(projection.ring());
+                // A cursor past the ring's end reads as expired.
+                let since = if foreign {
+                    Some(u64::MAX)
+                } else {
+                    self.since_seq
+                };
+                projection.read_frames(since, now_ms, self.accepts())
+            }
             None => DisplayReadReply::Absent {
                 absent: DisplayReadAbsent::NoRingAttached,
             },

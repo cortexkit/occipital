@@ -884,20 +884,23 @@ impl AppReader {
                 self.resolver.display_runner(request.session, harness),
             )
             .await?;
-            return serde_json::to_value(
-                request.read(
-                    self.display
-                        .runner(&runner)
-                        .projection(request.session)
-                        .as_deref(),
-                ),
-            )
-            .map_err(|error| {
-                ReadError::new(
-                    "internal",
-                    format!("cannot encode the display read: {error}"),
-                )
-            });
+            let projection = self.display.runner(&runner).projection(request.session);
+            let mut reply =
+                serde_json::to_value(request.read(projection.as_deref())).map_err(|error| {
+                    ReadError::new(
+                        "internal",
+                        format!("cannot encode the display read: {error}"),
+                    )
+                })?;
+            // An ordered reader sends the ring back with its cursor.
+            if let (true, Some(projection), Some(object)) = (
+                request.accept_ordered_frames,
+                projection.as_deref(),
+                reply.as_object_mut(),
+            ) {
+                object.insert("ring".into(), serde_json::json!(projection.ring()));
+            }
+            return Ok(reply);
         }
         if method == MEDIA {
             return observe::step(

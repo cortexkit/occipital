@@ -33,6 +33,19 @@ pub trait DisplayWatchHost: Send + Sync {
     }
 }
 
+/// Room kept in an ordered notice for its `ring`.
+const RING_RESERVE: usize = 128;
+
+/// `notice` with its ring's identity, for an ordered reader, which sends it
+/// back with a cursor if it reads on after the watch.
+fn ordered_body(notice: &DisplayReadReply, ring: &str) -> Vec<u8> {
+    let mut value = serde_json::to_value(notice).expect("a display reply always serializes");
+    if let Some(object) = value.as_object_mut() {
+        object.insert("ring".into(), Value::String(ring.to_owned()));
+    }
+    serde_json::to_vec(&value).expect("a display notice always serializes")
+}
+
 pub fn display_body(reply: &DisplayReadReply) -> Vec<u8> {
     #[cfg(test)]
     if let DisplayReadReply::Incremental { frames, .. } = reply {
@@ -52,10 +65,18 @@ fn display_expired(seq: u64) -> DisplayReadReply {
 
 /// The next notice and the sequence the watch advances to; None when there is nothing to send.
 pub fn next_display_notice(reply: DisplayReadReply) -> Option<(DisplayReadReply, Option<u64>)> {
+    next_notice_within(reply, NOTICE_BOUND)
+}
+
+/// [`next_display_notice`], with notices of at most `bound` bytes.
+fn next_notice_within(
+    reply: DisplayReadReply,
+    bound: usize,
+) -> Option<(DisplayReadReply, Option<u64>)> {
     match reply {
         DisplayReadReply::Absent { .. } => None,
         baseline @ DisplayReadReply::Baseline { seq, .. } => {
-            if display_body(&baseline).len() <= NOTICE_BOUND {
+            if display_body(&baseline).len() <= bound {
                 Some((baseline, Some(seq)))
             } else {
                 Some((display_expired(seq), Some(seq)))
@@ -80,7 +101,7 @@ pub fn next_display_notice(reply: DisplayReadReply) -> Option<(DisplayReadReply,
                     .saturating_add(usize::from(taken != 0))
                     .saturating_add(serde_json::to_vec(frame).ok()?.len());
                 let digits = frame.seq.checked_ilog10().unwrap_or(0) as usize + 1;
-                if bytes.saturating_add(digits) > NOTICE_BOUND {
+                if bytes.saturating_add(digits) > bound {
                     break;
                 }
                 taken += 1;
@@ -111,8 +132,16 @@ pub async fn run<H: DisplayWatchHost>(w: &H, params: Value) -> Result<(), Displa
         })?;
     // The read above refused anything else.
     let accepts = crate::display::DisplayReadRequest::parse(&params)?.accepts();
+    let bound = if accepts.ordered {
+        NOTICE_BOUND - RING_RESERVE
+    } else {
+        NOTICE_BOUND
+    };
     let mut projections = w.projection_changes(session);
     let mut since: Option<u64> = None;
+    // The ring `since` counts in: a replaced projection numbers its frames
+    // afresh, so the watch starts it from a baseline.
+    let mut ring: Option<String> = None;
     let mut last_notice: Option<Instant> = None;
     loop {
         // Wait out the window, then read everything that arrived meanwhile.
@@ -142,6 +171,10 @@ pub async fn run<H: DisplayWatchHost>(w: &H, params: Value) -> Result<(), Displa
             }
             continue;
         };
+        if ring.as_deref() != Some(projection.ring()) {
+            ring = Some(projection.ring().to_owned());
+            since = None;
+        }
         // Subscribe before reading so a frame pushed after the read wakes us.
         let mut changes = projection.subscribe_display();
         changes.borrow_and_update();
@@ -151,10 +184,15 @@ pub async fn run<H: DisplayWatchHost>(w: &H, params: Value) -> Result<(), Displa
             since = None;
             continue;
         }
-        if let Some((notice, advanced)) = next_display_notice(reply) {
+        if let Some((notice, advanced)) = next_notice_within(reply, bound) {
             since = advanced.or(since);
             last_notice = Some(Instant::now());
-            if w.emit(display_body(&notice)).await.is_err() {
+            let body = if accepts.ordered {
+                ordered_body(&notice, projection.ring())
+            } else {
+                display_body(&notice)
+            };
+            if w.emit(body).await.is_err() {
                 return Ok(());
             }
             // Frames may remain after a split notice; read again.
@@ -316,6 +354,45 @@ mod tests {
         )
         .unwrap();
         assert_eq!(*notice, expected, "display vector {name}");
+    }
+
+    /// A projection replaced under a watch numbers its frames afresh, so the
+    /// watch starts it from a baseline rather than reading the new ring from
+    /// the old one's cursor. An ordered watch's notices name their ring.
+    #[tokio::test(start_paused = true)]
+    async fn a_replaced_projection_starts_from_a_baseline() {
+        let (host, mut notices) = FakeHost::new(32);
+        let first = host.attach("ses_ring", 64);
+        delta(&first, "m1", "One.");
+        let task = host.start(json!({"session":"ses_ring"}));
+        let (baseline, _) = next(&mut notices).await;
+        assert!(baseline.get("frame").is_some(), "{baseline}");
+        assert!(baseline.get("ring").is_none(), "{baseline}");
+        // The new ring has passed the cursor the old ring left the watch, so
+        // reading on from it would skip the new ring's first frame.
+        let second = host.attach("ses_ring", 64);
+        delta(&second, "m2", "New ");
+        delta(&second, "m2", "run ");
+        delta(&second, "m2", "here");
+        let (notice, _) = next(&mut notices).await;
+        assert!(
+            notice.get("frame").is_some() && notice.get("frames").is_none(),
+            "{notice}"
+        );
+        host.stop();
+        task.await.unwrap().unwrap();
+
+        let (ordered_host, mut ordered) = FakeHost::new(32);
+        let session = ordered_host.attach("ses_ring", 64);
+        session.ingest(
+            json!({"kind":"display","event":{"type":"block_started","mid":"m1","order":0,"kind":"text"}}),
+        );
+        let task = ordered_host.start(json!({"session":"ses_ring", "acceptToolFrames":true,
+            "acceptMessageFrames":true, "acceptOrderedFrames":true}));
+        let (baseline, _) = next(&mut ordered).await;
+        assert_eq!(baseline["ring"], session.projection.ring(), "{baseline}");
+        ordered_host.stop();
+        task.await.unwrap().unwrap();
     }
 
     /// Only a watch that asked for tool frames gets them, with the running call in
@@ -540,8 +617,13 @@ mod tests {
         delta(&replacement, "m", "new");
         delta(&replacement, "m", "est");
         delta(&replacement, "m", "!");
+        // The replacement numbers its frames afresh, so the watch starts it
+        // from a baseline instead of reading it from the old ring's cursor.
         let (fresh, _) = next(&mut notices).await;
-        assert_eq!(fresh["frames"][0]["seq"], 2);
+        assert!(
+            fresh.get("frame").is_some() && fresh.get("frames").is_none(),
+            "{fresh}"
+        );
         host.admitted.store(false, Ordering::SeqCst);
         delta(&replacement, "m", "revoked");
         assert_eq!(
