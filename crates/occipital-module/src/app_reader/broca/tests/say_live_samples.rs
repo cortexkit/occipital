@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-say-live-v1`: an agent's `say` message shown
+//! The sample set `phone-reader-say-live-v2`: an agent's `say` message shown
 //! as the model writes it. Its README says what each file shows.
 //!
 //! An app's display watch, with `acceptToolFrames` and `acceptMessageFrames`,
@@ -6,6 +6,10 @@
 //! prefrontal's `say`. A run then writes one message whole, answered; begins
 //! a second that loses chunks to a gap and is withdrawn by a reset; and ends.
 //! A reader without `acceptMessageFrames` sees the first `say` as a tool call.
+//! A second run sends a `say` as a runner that streams no argument pieces
+//! does (OpenCode 2): whole, when its call starts, while the step's next call
+//! still runs. The frozen v1 predates two changes: that message, and an
+//! answered message staying in a baseline until its message is stored.
 //! `served_samples` says how the set is checked and rewritten.
 
 use super::claude_code_samples::fixed_clock;
@@ -48,7 +52,9 @@ async fn notices(served: &mut Served) -> Vec<Vec<u8>> {
             "{}",
             String::from_utf8_lossy(&body)
         );
-        bodies.push(body);
+        // A tool frame's `asOfMs` is the computer's clock, fixed so the set's
+        // bytes don't change from run to run.
+        bodies.push(fixed_clock(body));
     }
     bodies
 }
@@ -67,7 +73,7 @@ fn frames(notices: &[Value]) -> Vec<Value> {
 async fn the_say_live_samples_are_what_the_reader_serves() {
     let (app, route) = chat(true);
     *route.run_state.lock().unwrap() = json!({"run_id": "r0", "state": "completed"});
-    let mut served = Served::new("phone-reader-say-live-v1", app);
+    let mut served = Served::new("phone-reader-say-live-v2", app);
     let session = json!({"session": SESSION, "harness": "broca"});
     let mut watch_params = session.clone();
     watch_params["acceptToolFrames"] = json!(true);
@@ -75,13 +81,14 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
     let watch = json!({"method": super::super::super::DISPLAY_WATCH, "params": watch_params});
 
     let mut kept: Vec<Value> = Vec::new();
-    let mut keep_notices = |served: &mut Served, bodies: Vec<Vec<u8>>, from: &mut usize| {
-        for body in bodies {
-            kept.push(decoded(&body));
-            served.keep_file(&format!("{:02}-watch-notice.json", *from), body);
-            *from += 1;
-        }
-    };
+    let keep_notices =
+        |served: &mut Served, kept: &mut Vec<Value>, bodies: Vec<Vec<u8>>, from: &mut usize| {
+            for body in bodies {
+                kept.push(decoded(&body));
+                served.keep_file(&format!("{:02}-watch-notice.json", *from), body);
+                *from += 1;
+            }
+        };
     let mut next = 2;
 
     // 01, 02: the watch opens on the idle chat and sends its first notice. The
@@ -94,7 +101,7 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
     served.send(1, &watch).await;
     let opened = notices(&mut served).await;
     assert_eq!(opened.len(), 1, "the first notice");
-    keep_notices(&mut served, opened, &mut next);
+    keep_notices(&mut served, &mut kept, opened, &mut next);
     for _ in 0..1000 {
         if route.attaches.load(Ordering::Relaxed) == 1 {
             break;
@@ -132,14 +139,15 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
         .emit(chunk("call_read", Some("read"), r#"{"path":"gate.log"}"#))
         .await;
     let streamed = notices(&mut served).await;
-    keep_notices(&mut served, streamed, &mut next);
+    keep_notices(&mut served, &mut kept, streamed, &mut next);
 
-    // A second message begins; a read without a cursor shows it so far.
+    // A second message begins; a read without a cursor shows it so far, and
+    // the first, answered, until its message is stored.
     route
         .emit(chunk("call_gap", Some("say"), r#"{"text":"Checking the"#))
         .await;
     let streamed = notices(&mut served).await;
-    keep_notices(&mut served, streamed, &mut next);
+    keep_notices(&mut served, &mut kept, streamed, &mut next);
     let mut read_params = session.clone();
     read_params["acceptToolFrames"] = json!(true);
     read_params["acceptMessageFrames"] = json!(true);
@@ -147,7 +155,11 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
     let baseline = served.read(2, &baseline_read).await;
     assert_eq!(
         decoded(&baseline)["result"]["messages"],
-        json!([{"messageID": "m8", "partKey": "0", "callId": "call_gap", "text": "Checking the",
+        json!([{"messageID": "m8", "partKey": "0", "callId": "call_live",
+                "callKey": "broca:call_live",
+                "text": "Build passed. <Badge tone=\"success\">1,651 tests</Badge> é",
+                "richUi": {"dialect": "1.0", "catalogDigest": CATALOG}},
+            {"messageID": "m8", "partKey": "0", "callId": "call_gap", "text": "Checking the",
             "richUi": {"dialect": "1.0", "catalogDigest": CATALOG}}]),
         "{}",
         String::from_utf8_lossy(&baseline)
@@ -172,7 +184,7 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
         .emit(control(json!({"type": "run_finished", "run_id": "r1"})))
         .await;
     let ended = notices(&mut served).await;
-    keep_notices(&mut served, ended, &mut next);
+    keep_notices(&mut served, &mut kept, ended, &mut next);
 
     // A reader of tool frames alone sees the first `say` as a tool call, and
     // none of the messages' text.
@@ -209,10 +221,114 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
         fixed_clock(tools),
     );
 
+    next += 1;
+    let first_run = kept.len();
+
+    // A second run, on a runner that streams no argument pieces: the `say`
+    // call starts with its whole arguments while the step's next call runs,
+    // and its text shows then, as one chunk.
+    *route.run_state.lock().unwrap() = json!({"run_id": "r2", "state": "active"});
+    route
+        .emit(control(json!({"type": "run_started", "run_id": "r2",
+            "rich_ui": {"dialect": "1.0", "catalog_digest": CATALOG}})))
+        .await;
+    for (call, tool, arguments) in [
+        (
+            "call_whole",
+            "say",
+            r#"{"text":"Starting now.","level":"chat"}"#,
+        ),
+        ("call_bash", "bash", r#"{"command":"cargo test"}"#),
+    ] {
+        route
+            .emit(control(
+                json!({"type": "tool_started", "mid": "m9", "tool_call_id": call,
+                "name": tool, "arguments": arguments, "started_at": 1_794_400_002_000_u64,
+                "call_key": format!("thalamus-harness:m9/{call}")}),
+            ))
+            .await;
+        if call == "call_whole" {
+            route
+                .emit(control(
+                    json!({"type": "tool_finished", "mid": "m9", "tool_call_id": call,
+                    "outcome": "ok", "output_bytes": 4, "finished_at": 1_794_400_002_100_u64}),
+                ))
+                .await;
+        }
+    }
+    let streamed = notices(&mut served).await;
+    keep_notices(&mut served, &mut kept, streamed, &mut next);
+    // A reopened watch's baseline carries the answered message while its
+    // step is unstored, beside the call still running.
+    let baseline = served.read(4, &baseline_read).await;
+    assert_eq!(
+        decoded(&baseline)["result"]["messages"],
+        json!([{"messageID": "m9", "callId": "call_whole",
+            "callKey": "thalamus-harness:m9/call_whole", "text": "Starting now.",
+            "richUi": {"dialect": "1.0", "catalogDigest": CATALOG}}]),
+        "{}",
+        String::from_utf8_lossy(&baseline)
+    );
+    served.keep(
+        &format!("{next:02}-session.display_read-baseline-unstored"),
+        &baseline_read,
+        fixed_clock(baseline),
+    );
+    next += 1;
+    // The step's next call ends, and the runner stores the step: the page
+    // shows the message now, so a baseline no longer carries it.
+    route
+        .emit(control(
+            json!({"type": "tool_finished", "mid": "m9", "tool_call_id": "call_bash",
+            "outcome": "ok", "output_bytes": 4, "finished_at": 1_794_400_009_000_u64}),
+        ))
+        .await;
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m9"})))
+        .await;
+    let streamed = notices(&mut served).await;
+    keep_notices(&mut served, &mut kept, streamed, &mut next);
+    let baseline = served.read(5, &baseline_read).await;
+    assert!(
+        decoded(&baseline)["result"].get("messages").is_none(),
+        "{}",
+        String::from_utf8_lossy(&baseline)
+    );
+    served.keep(
+        &format!("{next:02}-session.display_read-baseline-stored"),
+        &baseline_read,
+        fixed_clock(baseline),
+    );
+    let second: Vec<String> = frames(&kept[first_run..])
+        .iter()
+        .map(|frame| match frame["kind"].as_str().unwrap() {
+            "display" => format!(
+                "{} {}",
+                frame["callId"].as_str().unwrap(),
+                frame["chunk"].as_str().unwrap()
+            ),
+            "tool" => format!(
+                "tool {} {}",
+                frame["callId"].as_str().unwrap(),
+                frame["phase"].as_str().unwrap()
+            ),
+            kind => kind.to_owned(),
+        })
+        .collect();
+    assert_eq!(
+        second,
+        [
+            "call_whole Starting now.",
+            "tool call_bash running",
+            "tool call_bash answered",
+        ],
+        "{second:?}"
+    );
+
     // The watch's frames: the first message whole, as decoded; no tool frame
     // for a `say` and nothing for the other call's arguments; the second
     // message's start, frozen by the gap and withdrawn by the reset.
-    let frames = frames(&kept);
+    let frames = frames(&kept[..first_run]);
     let message: String = frames
         .iter()
         .filter(|frame| frame["partType"] == "message" && frame["callId"] == "call_live")

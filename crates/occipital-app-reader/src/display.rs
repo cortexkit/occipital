@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::watch;
 
+/// How many message calls whose text went out a projection remembers, so a
+/// start the runner replays sends none of them again.
+const SAID_KEPT: usize = 64;
+
 mod ordered;
 pub use ordered::{BlockFrame, BlockKind, OrderedBlockState};
 
@@ -655,6 +659,9 @@ struct DisplayProjectionState {
     message_calls: Vec<String>,
     /// The messages being written, in the order they began.
     messages: Vec<LiveSay>,
+    /// The latest message calls whose text went out whole and is no longer
+    /// live, so a start the runner replays never sends it twice.
+    said: VecDeque<String>,
     display_turn_open: bool,
     display_end_emitted: bool,
     /// The running run's rich UI stamp, set when the run starts and cleared when it
@@ -697,6 +704,13 @@ struct LiveSay {
     text: String,
     /// Chunks were lost, so `text` won't grow.
     frozen: bool,
+    /// The call was answered: the message went out, and `text` is whole. It
+    /// stays live until its message is stored too, since only then does a page
+    /// show the stored message.
+    answered: bool,
+    /// The call's message is stored. Until its call is answered a page leaves
+    /// it out, so the live text stays.
+    stored: bool,
 }
 
 /// The message whose words are the live footer.
@@ -761,6 +775,7 @@ impl DisplayProjection {
                 running: Vec::new(),
                 message_calls: Vec::new(),
                 messages: Vec::new(),
+                said: VecDeque::new(),
                 display_turn_open: false,
                 display_end_emitted: false,
                 rich_ui: None,
@@ -885,6 +900,12 @@ impl DisplayProjection {
     pub fn start_tool(&self, session_id: &str, start: crate::display_events::ToolStart) {
         let message = start.message;
         let (mid, order) = (start.mid.clone(), start.order);
+        // A message call's whole arguments, for a runner that sends no pieces.
+        let whole = start
+            .arguments
+            .as_ref()
+            .filter(|_| message)
+            .map(Value::to_string);
         let mut frame = ToolFrame::running(session_id, start);
         let mut state = self.state.lock().expect("display projection poisoned");
         frame.message_id = state.key_for(&frame.message_id);
@@ -897,6 +918,37 @@ impl DisplayProjection {
             .find(|say| say.call_id == frame.call_id)
         {
             say.call_key.clone_from(&frame.call_key);
+        }
+        // A runner that streams no argument pieces (OpenCode 2) still sends a
+        // message call's whole arguments when the call goes to its tool. Its
+        // text shows then, as one chunk, so the message needn't wait for its
+        // step to be stored. Text pieces already showed is never sent twice.
+        if let Some(arguments) = whole {
+            let shown = state.said.contains(&frame.call_id)
+                || state
+                    .messages
+                    .iter()
+                    .any(|say| say.call_id == frame.call_id && !say.text.is_empty());
+            if !shown && !state.display_end_emitted {
+                if !state
+                    .messages
+                    .iter()
+                    .any(|say| say.call_id == frame.call_id)
+                {
+                    state.messages.push(LiveSay {
+                        call_id: frame.call_id.clone(),
+                        message_id: frame.message_id.clone(),
+                        part_key: None,
+                        call_key: frame.call_key.clone(),
+                        reader: crate::say_text::SayText::new(),
+                        text: String::new(),
+                        frozen: false,
+                        answered: false,
+                        stored: false,
+                    });
+                }
+                state.say_text(session_id, &frame.call_id, &arguments, order);
+            }
         }
         state.running.retain(|call| call.call_id != frame.call_id);
         state.running.push(frame.clone());
@@ -921,9 +973,14 @@ impl DisplayProjection {
             .iter()
             .position(|say| say.call_id == end.call_id)
         {
-            let say = state.messages.remove(index);
             if end.outcome != "ok" {
+                let say = state.messages.remove(index);
                 state.message_state(say.call_id, true, false);
+            } else if state.messages[index].stored {
+                let say = state.messages.remove(index);
+                state.remember_said(say.call_id);
+            } else {
+                state.messages[index].answered = true;
             }
             changed = true;
         }
@@ -994,40 +1051,12 @@ impl DisplayProjection {
                     reader: crate::say_text::SayText::new(),
                     text: String::new(),
                     frozen: false,
+                    answered: false,
+                    stored: false,
                 });
             }
         }
-        let rich_ui = state.rich_ui.clone();
-        let frame = state
-            .messages
-            .iter_mut()
-            .find(|say| say.call_id == input.call_id && !say.frozen)
-            .and_then(|say| {
-                let chunk = say.reader.feed(&input.delta);
-                if chunk.is_empty() {
-                    return None;
-                }
-                say.text.push_str(&chunk);
-                Some(MessageText {
-                    session_id: session_id.to_owned(),
-                    message_id: say.message_id.clone(),
-                    part_type: DisplayPartType::Message,
-                    part_key: say.part_key.clone(),
-                    call_id: say.call_id.clone(),
-                    call_key: say.call_key.clone(),
-                    chunk,
-                    rich_ui,
-                    order: None,
-                })
-            });
-        if let Some(frame) = frame {
-            state.display_turn_open = true;
-            state.ordered.message_text(frame.clone(), input.order);
-            state
-                .message_ring
-                .push(DisplayStreamFrame::MessageText(Box::new(frame)));
-            changed = true;
-        }
+        changed |= state.say_text(session_id, &input.call_id, &input.delta, input.order);
         drop(state);
         if changed {
             self.signal_display_changed();
@@ -1044,6 +1073,20 @@ impl DisplayProjection {
         // The stored row now places the message's blocks on the ordered feed.
         let key = state.key_for(mid);
         let released = state.ordered.stored(mid, &key);
+        // A message call of the stored message whose call was answered is now
+        // on the page; one still running stays live until it is answered.
+        for say in &mut state.messages {
+            if say.message_id == key || say.message_id == mid {
+                say.stored = true;
+            }
+        }
+        let (shown, live): (Vec<LiveSay>, Vec<LiveSay>) = std::mem::take(&mut state.messages)
+            .into_iter()
+            .partition(|say| say.stored && say.answered);
+        state.messages = live;
+        for say in shown {
+            state.remember_said(say.call_id);
+        }
         if state.display_end_emitted || !state.live.as_ref().is_some_and(|live| live.is(mid)) {
             drop(state);
             if released {
@@ -1137,6 +1180,11 @@ impl DisplayProjection {
             state.push_tool(frame);
         }
         state.withdraw_messages();
+        // An answered message went out and stays shown until its stored
+        // message replaces it, but no baseline carries it past its run's end.
+        for say in std::mem::take(&mut state.messages) {
+            state.remember_said(say.call_id);
+        }
         state.message_calls.clear();
         if !state.display_turn_open || state.display_end_emitted {
             drop(state);
@@ -1402,13 +1450,65 @@ impl DisplayProjectionState {
         self.message_ring.push(DisplayStreamFrame::Message(state));
     }
 
+    /// Note that the message call `call_id` is no longer live after its text
+    /// went out, keeping the latest [`SAID_KEPT`].
+    fn remember_said(&mut self, call_id: String) {
+        if self.said.len() == SAID_KEPT {
+            self.said.pop_front();
+        }
+        self.said.push_back(call_id);
+    }
+
+    /// Feed `delta`, a piece of the arguments of the message call `call_id`, to
+    /// its reader, and send the text it newly decodes. Returns whether a frame
+    /// was sent.
+    fn say_text(
+        &mut self,
+        session_id: &str,
+        call_id: &str,
+        delta: &str,
+        order: Option<u32>,
+    ) -> bool {
+        let rich_ui = self.rich_ui.clone();
+        let Some(frame) = self
+            .messages
+            .iter_mut()
+            .find(|say| say.call_id == call_id && !say.frozen && !say.answered)
+            .and_then(|say| {
+                let chunk = say.reader.feed(delta);
+                if chunk.is_empty() {
+                    return None;
+                }
+                say.text.push_str(&chunk);
+                Some(MessageText {
+                    session_id: session_id.to_owned(),
+                    message_id: say.message_id.clone(),
+                    part_type: DisplayPartType::Message,
+                    part_key: say.part_key.clone(),
+                    call_id: say.call_id.clone(),
+                    call_key: say.call_key.clone(),
+                    chunk,
+                    rich_ui,
+                    order: None,
+                })
+            })
+        else {
+            return false;
+        };
+        self.display_turn_open = true;
+        self.ordered.message_text(frame.clone(), order);
+        self.message_ring
+            .push(DisplayStreamFrame::MessageText(Box::new(frame)));
+        true
+    }
+
     /// Freeze each message being written: its text keeps showing, and grows
-    /// no more.
+    /// no more. An answered message is whole, so it is left as it is.
     fn freeze_messages(&mut self) {
         let open: Vec<String> = self
             .messages
             .iter_mut()
-            .filter(|say| !say.frozen)
+            .filter(|say| !say.frozen && !say.answered)
             .map(|say| {
                 say.frozen = true;
                 say.call_id.clone()
@@ -1419,8 +1519,14 @@ impl DisplayProjectionState {
         }
     }
 
+    /// Withdraw each message being written. An answered message went out, so
+    /// it stays until its stored message shows it.
     fn withdraw_messages(&mut self) {
-        for say in std::mem::take(&mut self.messages) {
+        let (answered, open): (Vec<LiveSay>, Vec<LiveSay>) = std::mem::take(&mut self.messages)
+            .into_iter()
+            .partition(|say| say.answered);
+        self.messages = answered;
+        for say in open {
             self.message_state(say.call_id, true, false);
         }
     }

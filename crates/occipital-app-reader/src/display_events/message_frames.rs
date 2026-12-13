@@ -31,6 +31,18 @@ fn started(call: &str, tool: &str) -> Value {
     )
 }
 
+/// `call`'s start with its whole `arguments`, as a runner that streams no
+/// argument pieces (OpenCode 2) sends it.
+fn started_whole(call: &str, tool: &str, arguments: &str) -> Value {
+    let mut event = started(call, tool);
+    event["event"]["arguments"] = json!(arguments);
+    event
+}
+
+fn stored(mid: &str) -> Value {
+    control(json!({"type":"message_finished", "mid":mid}))
+}
+
 fn finished(call: &str, outcome: &str) -> Value {
     control(
         json!({"type":"tool_finished", "mid":"m1", "tool_call_id":call, "outcome":outcome,
@@ -300,6 +312,140 @@ fn arguments_begun_again_withdraw_and_stream_afresh() {
         frames(&with_messages(&session, Some(0), true)),
         ["message c1 Draft", "withdrawn c1", "message c1 Final"]
     );
+}
+
+/// A runner that streams no argument pieces (OpenCode 2) sends a message
+/// call's whole arguments when the call goes to its tool. The message's text,
+/// and only its text, shows then as one chunk, while a sibling call of the
+/// same step still runs. Once answered it stays in a baseline until its message
+/// is stored, and a replayed start sends it no second time.
+#[test]
+fn a_message_sent_whole_shows_when_its_call_starts() {
+    let session = say_chat();
+    run(
+        &session,
+        &[
+            run_started(),
+            started_whole("c1", "say", r#"{"text":"Starting now.","level":"info"}"#),
+            finished("c1", "ok"),
+            started("c2", "bash"),
+        ],
+    );
+    let reply = with_messages(&session, Some(0), true);
+    assert_eq!(
+        frames(&reply),
+        ["message c1 Starting now.", "tool c2 running"],
+        "{reply}"
+    );
+    assert_eq!(
+        reply["frames"][0]["frame"],
+        json!({"kind":"display", "sessionID":"ses", "messageID":"m1", "partType":"message",
+            "callId":"c1", "callKey":"ck_c1", "chunk":"Starting now.",
+            "richUi":{"dialect":"1.0", "catalogDigest":STAMP}})
+    );
+    let baseline = with_messages(&session, None, true);
+    assert_eq!(
+        baseline["messages"][0]["text"], "Starting now.",
+        "{baseline}"
+    );
+    // The step is stored once its other call ends: the page shows the
+    // message, so it is live no more, and a replayed start shows nothing.
+    run(
+        &session,
+        &[
+            finished("c2", "ok"),
+            stored("m1"),
+            started_whole("c1", "say", r#"{"text":"Starting now."}"#),
+        ],
+    );
+    let baseline = with_messages(&session, None, true);
+    assert!(baseline.get("messages").is_none(), "{baseline}");
+    assert_eq!(
+        frames(&with_messages(&session, Some(0), true))
+            .iter()
+            .filter(|frame| frame.starts_with("message"))
+            .count(),
+        1
+    );
+}
+
+/// Text that streamed as pieces isn't sent again when the call starts with
+/// its whole arguments.
+#[test]
+fn a_streamed_message_is_not_sent_again_at_its_start() {
+    let session = say_chat();
+    run(
+        &session,
+        &[
+            run_started(),
+            chunk("c1", Some("say"), r#"{"text":"Hi"#),
+            chunk("c1", None, r#" there"}"#),
+            started_whole("c1", "say", r#"{"text":"Hi there"}"#),
+        ],
+    );
+    assert_eq!(
+        frames(&with_messages(&session, Some(0), true)),
+        ["message c1 Hi", "message c1  there"]
+    );
+}
+
+/// A runner that stores a step before its calls run (Model Runner): the
+/// message stays live until its call is answered, since a page leaves out a
+/// message whose call still runs.
+#[test]
+fn a_message_stored_before_its_answer_stays_live_until_answered() {
+    let session = say_chat();
+    run(
+        &session,
+        &[
+            run_started(),
+            chunk("c1", Some("say"), r#"{"text":"Hi"}"#),
+            stored("m1"),
+            started("c1", "say"),
+        ],
+    );
+    let baseline = with_messages(&session, None, true);
+    assert_eq!(baseline["messages"][0]["text"], "Hi", "{baseline}");
+    run(&session, &[finished("c1", "ok")]);
+    let baseline = with_messages(&session, None, true);
+    assert!(baseline.get("messages").is_none(), "{baseline}");
+}
+
+/// An answered message went out: a reset doesn't withdraw it, and it leaves
+/// the baseline at its run's end without being withdrawn. A call that fails
+/// withdraws the text its start showed.
+#[test]
+fn an_answered_message_outlives_a_reset_but_not_its_run() {
+    let session = say_chat();
+    run(
+        &session,
+        &[
+            run_started(),
+            started_whole("c1", "say", r#"{"text":"Sent"}"#),
+            finished("c1", "ok"),
+            started_whole("c2", "say", r#"{"text":"Failed"}"#),
+            finished("c2", "error"),
+            json!({"kind":"display", "event":{"type":"display_reset"}}),
+        ],
+    );
+    let baseline = with_messages(&session, None, true);
+    assert_eq!(baseline["messages"][0]["callId"], "c1", "{baseline}");
+    run(
+        &session,
+        &[control(json!({"type":"run_finished", "run_id":"r1"}))],
+    );
+    assert_eq!(
+        frames(&with_messages(&session, Some(0), true)),
+        [
+            "message c1 Sent",
+            "message c2 Failed",
+            "withdrawn c2",
+            "display_gap",
+            "display_end",
+        ]
+    );
+    let baseline = with_messages(&session, None, true);
+    assert!(baseline.get("messages").is_none(), "{baseline}");
 }
 
 /// A message's chunks send the reply words held for batching first, so a

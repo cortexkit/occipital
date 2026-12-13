@@ -136,6 +136,37 @@ fn feed(session: &FakeSession) -> Vec<String> {
         .collect()
 }
 
+/// A `say` whose arguments came whole when its call started, with no pieces
+/// (OpenCode 2): its text fills its announced block then, and a baseline
+/// carries it, while the step's next call still runs.
+#[test]
+fn a_say_sent_whole_fills_its_block_when_its_call_starts() {
+    let session = chat();
+    let mut start = started("m1", "s1", "say", Some(0));
+    start["event"]["arguments"] = json!(r#"{"text":"Starting now."}"#);
+    run(
+        &session,
+        &[
+            call_block("m1", 0, "s1", Some("say")),
+            call_block("m1", 1, "c1", Some("bash")),
+            start,
+            finished("s1", "ok"),
+            started("m1", "c1", "bash", Some(1)),
+        ],
+    );
+    assert_eq!(
+        feed(&session),
+        [
+            "block 0 message",
+            "block 1 tool",
+            "message 0 Starting now.",
+            "tool 1 c1 running",
+        ]
+    );
+    let baseline = read(&session, None, true);
+    assert_eq!(baseline["blocks"][0]["text"], "Starting now.", "{baseline}");
+}
+
 /// The order an app places each piece by, live and stored: the `say` written
 /// before a call whose arguments are still streaming stays above it.
 #[test]

@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-ordered-v4`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v5`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
@@ -21,7 +21,9 @@
 //! draw, and its message state frames named no message; the frozen v2's
 //! ordered notices and reads named no `ring`. The frozen v3 holds Thalamus's
 //! first recordings, from before its runner stopped inventing orders for a
-//! reply it couldn't match, and no Claude Code. The cases the apps
+//! reply it couldn't match, and no Claude Code. The frozen v4 has no `say`
+//! sent whole when its call starts, as a runner that streams no argument
+//! pieces (OpenCode 2) sends it. The cases the apps
 //! asked for that no recording holds yet (a `say` around a call, five blocks of
 //! one step, a call announced before its tool, a replayed call, a gap) feed
 //! contract-shaped events to the chat of `say_samples`, whose agent talks
@@ -35,7 +37,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v4";
+const SET: &str = "phone-reader-ordered-v5";
 /// The `mid` Pi stored its recorded reply as, after streaming it under a
 /// `live_id`.
 const PI_STORED: &str = "bdac2b21";
@@ -740,7 +742,29 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     };
     let run_started = control(json!({"type": "run_started", "run_id": "r1"}));
     let stored = control(json!({"type": "message_finished", "mid": "m8"}));
+    let started_whole = |call: &str, tool: &str, order: u32, arguments: &str| {
+        let mut event = started(call, tool, order);
+        event["event"]["arguments"] = json!(arguments);
+        event
+    };
     let cases: Vec<(&str, Vec<Value>, Vec<&str>)> = vec![
+        (
+            "say-sent-whole",
+            vec![
+                run_started.clone(),
+                call_block(0, "s1", Some("say")),
+                call_block(1, "c1", Some("bash")),
+                started_whole("s1", "say", 0, r#"{"text":"Starting now.","level":"chat"}"#),
+                finished("s1", "ok"),
+                started("c1", "bash", 1),
+            ],
+            vec![
+                "block 0 message",
+                "block 1 tool",
+                "message 0 Starting now.",
+                "tool 1 c1 running",
+            ],
+        ),
         (
             "say-before-streaming-call",
             vec![
