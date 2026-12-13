@@ -1,0 +1,509 @@
+//! The ordered feed: the live frames for a reader that opted in with
+//! `acceptOrderedFrames`.
+//!
+//! A runner declaring `block_order` announces each block of an ordered message
+//! before it streams, in the order the stored message will hold them
+//! (`block_started`, runner contract 0.10.24). This ring sends each drawn block
+//! the moment it is announced, and the block's content with its `order`, so an
+//! app places every block once and never moves it. A message the runner didn't
+//! order sends nothing live here until it is stored, when its stored row shows
+//! it: nothing known places its blocks before then.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::Serialize;
+use serde_json::Value;
+
+use super::{DisplayChunk, DisplayRing, DisplayStreamFrame, MessageState, MessageText, ToolFrame};
+
+/// How an app draws a block of an ordered message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockKind {
+    Text,
+    Reasoning,
+    /// A tool call, drawn as its card.
+    Tool,
+    /// A call of the chat's message tool, drawn as the agent's message.
+    Message,
+    /// A result the provider produced inside the message, drawn in its call's row.
+    ToolResult,
+    File,
+}
+
+impl BlockKind {
+    /// The kind an announcement draws as, or `None` for a block apps don't draw.
+    fn of(block: &crate::display_events::BlockStart) -> Option<Self> {
+        match block.kind.as_str() {
+            "text" => Some(Self::Text),
+            "reasoning" => Some(Self::Reasoning),
+            "tool_call" if block.message => Some(Self::Message),
+            "tool_call" => Some(Self::Tool),
+            "tool_result" => Some(Self::ToolResult),
+            "file" => Some(Self::File),
+            _ => None,
+        }
+    }
+}
+
+/// A block's place, sent before any of its content (`kind: "block"`). A second
+/// one for the same message and order only updates its kind, call or tool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BlockFrame {
+    #[serde(rename = "sessionID")]
+    pub session_id: String,
+    #[serde(rename = "messageID")]
+    pub message_id: String,
+    pub order: u32,
+    #[serde(rename = "blockKind")]
+    pub block_kind: BlockKind,
+    #[serde(rename = "callId", skip_serializing_if = "Option::is_none")]
+    pub call_id: Option<String>,
+    /// The called tool's name, for a call block when it is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+}
+
+/// A live block on an ordered baseline: its place, its content so far, and its
+/// call while that runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OrderedBlockState {
+    #[serde(flatten)]
+    pub block: BlockFrame,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub frozen: bool,
+    #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
+    pub rich_ui: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call: Option<ToolFrame>,
+}
+
+struct OrderedBlock {
+    frame: BlockFrame,
+    text: String,
+    frozen: bool,
+}
+
+/// An unstored ordered message and its announced blocks, in order.
+struct OrderedMessage {
+    /// The key its frames carry: its `mid`, or its `live_id` while unstored.
+    key: String,
+    /// The `mid` a `live_id`-keyed message was stored under.
+    stored_as: Option<String>,
+    blocks: Vec<OrderedBlock>,
+}
+
+impl OrderedMessage {
+    fn is(&self, key: &str) -> bool {
+        self.key == key || self.stored_as.as_deref() == Some(key)
+    }
+
+    fn block_mut(&mut self, order: u32) -> Option<&mut OrderedBlock> {
+        self.blocks
+            .iter_mut()
+            .find(|block| block.frame.order == order)
+    }
+}
+
+pub(super) struct Ordered {
+    pub(super) ring: DisplayRing,
+    /// The unstored ordered messages, oldest first.
+    messages: Vec<OrderedMessage>,
+    /// Unstored messages whose content came with no order: the runner didn't
+    /// order them, so they show only once stored.
+    unordered: HashSet<String>,
+    /// Unstored ordered messages that lost frames to a gap, so an announcement
+    /// may be missing: they show only once stored, or announced again after a
+    /// reset.
+    paused: HashSet<String>,
+    /// The messages stored in this run, by every name their frames carry.
+    stored: HashSet<String>,
+    /// Calls whose place isn't known yet, each at its latest frame: their
+    /// message is unstored, and unordered or its call block not yet announced.
+    held: Vec<ToolFrame>,
+    /// The calls this ring shows, with the order each was placed at, so each
+    /// later frame of theirs follows at that place.
+    shown: HashMap<String, Option<u32>>,
+}
+
+impl Ordered {
+    pub(super) fn new(capacity: usize) -> Self {
+        Self {
+            ring: DisplayRing::new(capacity),
+            messages: Vec::new(),
+            unordered: HashSet::new(),
+            paused: HashSet::new(),
+            stored: HashSet::new(),
+            held: Vec::new(),
+            shown: HashMap::new(),
+        }
+    }
+
+    fn find(&self, key: &str) -> Option<usize> {
+        self.messages.iter().position(|message| message.is(key))
+    }
+
+    /// A block announced. Returns whether a frame was sent.
+    pub(super) fn announce(
+        &mut self,
+        session_id: &str,
+        block: &crate::display_events::BlockStart,
+    ) -> bool {
+        if self.stored.contains(&block.mid) || self.paused.contains(&block.mid) {
+            return false;
+        }
+        self.unordered.remove(&block.mid);
+        let index = match self.find(&block.mid) {
+            Some(index) => index,
+            None => {
+                self.messages.push(OrderedMessage {
+                    key: block.mid.clone(),
+                    stored_as: None,
+                    blocks: Vec::new(),
+                });
+                self.messages.len() - 1
+            }
+        };
+        // A block apps don't draw leaves a hole in the order.
+        let Some(kind) = BlockKind::of(block) else {
+            return false;
+        };
+        let message = &mut self.messages[index];
+        let frame = BlockFrame {
+            session_id: session_id.to_owned(),
+            message_id: message.key.clone(),
+            order: block.order,
+            block_kind: kind,
+            call_id: block.call_id.clone(),
+            tool: block.name.clone(),
+        };
+        match message.block_mut(block.order) {
+            Some(known) if known.frame == frame => return false,
+            Some(known) => known.frame = frame.clone(),
+            None => message.blocks.push(OrderedBlock {
+                frame: frame.clone(),
+                text: String::new(),
+                frozen: false,
+            }),
+        }
+        self.ring.push(DisplayStreamFrame::Block(frame.clone()));
+        // A call replayed before its block's announcement waits for it.
+        self.release(
+            |call| {
+                frame.call_id.as_deref() == Some(call.call_id.as_str())
+                    || (call.message_id == frame.message_id && call.order == Some(frame.order))
+            },
+            Some(frame.order),
+        );
+        true
+    }
+
+    /// Reply or reasoning text. Returns whether a frame was sent.
+    pub(super) fn text(&mut self, chunk: &DisplayChunk, rich_ui: &Option<Value>) -> bool {
+        let key = &chunk.message_id;
+        let Some(order) = chunk.order else {
+            if !self.stored.contains(key) && self.find(key).is_none() {
+                self.unordered.insert(key.clone());
+            }
+            return false;
+        };
+        let Some(index) = self.find(key) else {
+            return false;
+        };
+        let message = &mut self.messages[index];
+        let message_id = message.key.clone();
+        let Some(block) = message.block_mut(order).filter(|block| !block.frozen) else {
+            return false;
+        };
+        block.text.push_str(&chunk.chunk);
+        self.ring.push(DisplayStreamFrame::Display {
+            session_id: chunk.session_id.clone(),
+            message_id,
+            chunk: chunk.chunk.clone(),
+            part_type: chunk.part_type,
+            rich_ui: rich_ui.clone(),
+            order: Some(order),
+        });
+        true
+    }
+
+    /// The newly written text of the agent's message, from a call of the chat's
+    /// message tool. A call block announced before its tool was known becomes
+    /// a message block in place. Returns whether a frame was sent.
+    pub(super) fn message_text(&mut self, mut frame: MessageText, order: Option<u32>) -> bool {
+        let Some(order) = order else {
+            return false;
+        };
+        let Some(index) = self.find(&frame.message_id) else {
+            return false;
+        };
+        let message = &mut self.messages[index];
+        frame.message_id.clone_from(&message.key);
+        let Some(block) = message.block_mut(order) else {
+            return false;
+        };
+        let mut kind_changed = None;
+        if block.frame.block_kind != BlockKind::Message || block.frame.call_id.is_none() {
+            block.frame.block_kind = BlockKind::Message;
+            block.frame.call_id = Some(frame.call_id.clone());
+            kind_changed = Some(block.frame.clone());
+        }
+        block.text.push_str(&frame.chunk);
+        if let Some(block) = kind_changed {
+            self.ring.push(DisplayStreamFrame::Block(block));
+        }
+        frame.order = Some(order);
+        self.ring
+            .push(DisplayStreamFrame::MessageText(Box::new(frame)));
+        true
+    }
+
+    /// A live message withdrawn or frozen. Sent only when its block is placed.
+    pub(super) fn message_state(&mut self, mut state: MessageState) -> bool {
+        let Some(block) = self
+            .messages
+            .iter_mut()
+            .flat_map(|message| message.blocks.iter_mut())
+            .find(|block| block.frame.call_id.as_deref() == Some(state.call_id.as_str()))
+        else {
+            return false;
+        };
+        if state.withdrawn {
+            block.text.clear();
+        }
+        if state.frozen {
+            block.frozen = true;
+        }
+        state.order = Some(block.frame.order);
+        self.ring.push(DisplayStreamFrame::Message(state));
+        true
+    }
+
+    /// A call's frame, its start or its end. `mid` is the message as the
+    /// runner names it. A call of the message tool is the agent's message here,
+    /// never a card. Returns whether a frame was sent.
+    pub(super) fn tool(&mut self, mut frame: ToolFrame, mid: &str, order: Option<u32>) -> bool {
+        let placed = self.messages.iter().find_map(|message| {
+            message
+                .blocks
+                .iter()
+                .find(|block| {
+                    block.frame.call_id.as_deref() == Some(frame.call_id.as_str())
+                        || (message.is(mid) && Some(block.frame.order) == order)
+                })
+                .map(|block| block.frame.order)
+        });
+        let known = self.shown.get(&frame.call_id).copied().flatten();
+        frame.order = order.or(placed).or(known).or(frame.order);
+        let shows = self.shown.contains_key(&frame.call_id)
+            || self.stored.contains(mid)
+            || self.stored.contains(&frame.message_id)
+            || placed.is_some();
+        if !shows {
+            self.held.retain(|call| call.call_id != frame.call_id);
+            self.held.push(frame);
+            return false;
+        }
+        if let Some(order) = placed {
+            if let Some(block) = self
+                .messages
+                .iter_mut()
+                .flat_map(|message| message.blocks.iter_mut())
+                .find(|block| {
+                    block.frame.order == order && block.frame.message_id == frame.message_id
+                })
+            {
+                block
+                    .frame
+                    .call_id
+                    .get_or_insert_with(|| frame.call_id.clone());
+            }
+        }
+        self.shown.insert(frame.call_id.clone(), frame.order);
+        self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
+        true
+    }
+
+    /// Send each held call `select` names, at `order` when given.
+    fn release(&mut self, select: impl Fn(&ToolFrame) -> bool, order: Option<u32>) -> bool {
+        let (ready, waiting): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.held).into_iter().partition(select);
+        self.held = waiting;
+        let released = !ready.is_empty();
+        for mut frame in ready {
+            frame.order = order.or(frame.order);
+            self.shown.insert(frame.call_id.clone(), frame.order);
+            self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
+        }
+        released
+    }
+
+    /// The runner stored the message `mid`, whose frames carry `key`. Its
+    /// stored row now fixes every block's place, so the calls held for it go
+    /// out. Returns whether a frame was sent.
+    pub(super) fn stored(&mut self, mid: &str, key: &str) -> bool {
+        self.stored.insert(mid.to_owned());
+        self.stored.insert(key.to_owned());
+        if let Some(index) = self.find(mid).or_else(|| self.find(key)) {
+            let message = self.messages.remove(index);
+            self.stored.insert(message.key);
+        }
+        for name in [mid, key] {
+            self.unordered.remove(name);
+            self.paused.remove(name);
+        }
+        self.release(
+            |call| call.message_id == mid || call.message_id == key,
+            None,
+        )
+    }
+
+    /// The runner stored the message it streamed under `live_id` as `mid`.
+    pub(super) fn rekey(&mut self, mid: &str, live_id: &str) {
+        if let Some(index) = self.find(live_id) {
+            self.messages[index].stored_as = Some(mid.to_owned());
+        }
+    }
+
+    /// Frames were lost, so an announcement may be missing: every unstored
+    /// ordered message waits for its stored row or a fresh announcement, and
+    /// its calls wait with it. Calls of stored messages are sent again after
+    /// the gap that told readers to drop what they show.
+    pub(super) fn gap(&mut self, running: &[ToolFrame]) {
+        let keys: Vec<String> = self
+            .messages
+            .iter()
+            .map(|message| message.key.clone())
+            .collect();
+        self.withdraw_unstored(running);
+        self.paused.extend(keys);
+        self.resend_stored(running);
+    }
+
+    /// The runner reset its display: every unstored message's blocks are
+    /// withdrawn and announced again from order 0 if its step continues. Its
+    /// calls wait for their blocks again; calls of stored messages are sent
+    /// again after the gap.
+    pub(super) fn reset(&mut self, running: &[ToolFrame]) {
+        self.withdraw_unstored(running);
+        self.paused.clear();
+        self.resend_stored(running);
+    }
+
+    fn withdraw_unstored(&mut self, running: &[ToolFrame]) {
+        let calls: HashSet<String> = self
+            .messages
+            .drain(..)
+            .flat_map(|message| message.blocks.into_iter())
+            .filter_map(|block| block.frame.call_id)
+            .collect();
+        for call in running.iter().filter(|call| calls.contains(&call.call_id)) {
+            self.shown.remove(&call.call_id);
+            self.held.retain(|held| held.call_id != call.call_id);
+            self.held.push(call.clone());
+        }
+        self.ring.push(DisplayStreamFrame::DisplayGap);
+    }
+
+    fn resend_stored(&mut self, running: &[ToolFrame]) {
+        for call in running {
+            if let Some(order) = self.shown.get(&call.call_id) {
+                let frame = ToolFrame {
+                    order: *order,
+                    ..call.clone()
+                };
+                self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
+            }
+        }
+    }
+
+    /// The session is followed afresh: nothing live is known any more.
+    pub(super) fn restart(&mut self) {
+        self.clear();
+        self.ring.push(DisplayStreamFrame::DisplayGap);
+    }
+
+    /// The run ended: each call this ring showed gets its end, then the end.
+    pub(super) fn end_run(&mut self, closed: &[ToolFrame]) {
+        for call in closed {
+            if let Some(order) = self.shown.get(&call.call_id) {
+                let frame = ToolFrame {
+                    order: *order,
+                    ..call.clone()
+                };
+                self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
+            }
+        }
+        self.clear();
+    }
+
+    fn clear(&mut self) {
+        self.messages.clear();
+        self.unordered.clear();
+        self.paused.clear();
+        self.stored.clear();
+        self.held.clear();
+        self.shown.clear();
+    }
+
+    /// Each live block, in order, with the call running in it; and the running
+    /// calls this ring shows outside them, which belong to stored messages.
+    pub(super) fn baseline(
+        &self,
+        running: &[ToolFrame],
+        rich_ui: &Option<Value>,
+        now_ms: u64,
+    ) -> (Vec<OrderedBlockState>, Vec<ToolFrame>) {
+        let stamped = |call: &ToolFrame| ToolFrame {
+            as_of_ms: Some(now_ms),
+            ..call.clone()
+        };
+        let mut in_blocks = HashSet::new();
+        let blocks = self
+            .messages
+            .iter()
+            .flat_map(|message| message.blocks.iter())
+            .map(|block| {
+                let call = block.frame.call_id.as_ref().and_then(|id| {
+                    running
+                        .iter()
+                        .find(|call| call.call_id == *id && self.shown.contains_key(id))
+                });
+                if let Some(call) = call {
+                    in_blocks.insert(call.call_id.clone());
+                }
+                let texty = matches!(
+                    block.frame.block_kind,
+                    BlockKind::Text | BlockKind::Reasoning | BlockKind::Message
+                );
+                OrderedBlockState {
+                    block: block.frame.clone(),
+                    text: block.text.clone(),
+                    frozen: block.frozen,
+                    rich_ui: if texty { rich_ui.clone() } else { None },
+                    call: call.map(|call| ToolFrame {
+                        order: Some(block.frame.order),
+                        ..stamped(call)
+                    }),
+                }
+            })
+            .collect();
+        let tools = running
+            .iter()
+            .filter(|call| !in_blocks.contains(&call.call_id))
+            .filter_map(|call| {
+                let order = self.shown.get(&call.call_id)?;
+                Some(ToolFrame {
+                    order: *order,
+                    ..stamped(call)
+                })
+            })
+            .collect();
+        (blocks, tools)
+    }
+}
+
+#[cfg(test)]
+mod tests;

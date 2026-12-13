@@ -1176,6 +1176,7 @@ fn display_sequence_numbers_never_replay_and_a_gap_requires_a_fresh_baseline() {
                 message_id: "m0".into(),
                 chunk: format!("{n}"),
                 part_type: DisplayPartType::Text,
+                order: None,
             }
             .into(),
         );

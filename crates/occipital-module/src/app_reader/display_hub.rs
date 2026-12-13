@@ -91,12 +91,14 @@ impl RunnerDisplay {
                 mid,
                 text,
                 part_type,
+                order,
             } => {
                 let pushed = state.batcher.push(DisplayDeltaIngress {
                     session_id: session.into(),
                     message_id: projection.message_key(&mid),
                     delta_text: text,
                     part_type,
+                    order,
                 });
                 for chunk in pushed.flushed {
                     projection.observe_display(chunk);
@@ -126,6 +128,14 @@ impl RunnerDisplay {
                 }
             }
             DisplayInput::TurnStart => projection.start_display(),
+            // Words held for batching come before the block, as the runner sent
+            // them.
+            DisplayInput::BlockStarted(block) => {
+                for chunk in state.batcher.drain_session(session) {
+                    projection.observe_display(chunk);
+                }
+                projection.start_block(session, block);
+            }
             // Words held for batching are the live message's, so they go out
             // first and the store finds them. A store whose words weren't shown
             // is the message's start, as `message_started` is without a `live_id`.

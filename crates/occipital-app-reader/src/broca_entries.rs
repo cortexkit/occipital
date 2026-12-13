@@ -61,6 +61,9 @@ const ARGUMENT_BYTES: usize = 2_048;
 
 /// The runner's key for a stored content block.
 pub const PART_KEY: &str = "partKey";
+/// A part's block order, on a reply stored from an ordered message
+/// (`part_orders`, runner contract 0.10.24).
+pub const ORDER: &str = "order";
 /// A stored content block's position in its message, counting from 0.
 pub const PART_INDEX: &str = "partIndex";
 /// The stored call id of a tool call, or of the call a tool result answers.
@@ -124,6 +127,11 @@ struct Entry {
     /// malformed fact drops only itself.
     #[serde(default, deserialize_with = "lenient")]
     runner_entry: Option<RunnerEntry>,
+    /// The order each block was announced with live, on a reply stored from an
+    /// ordered message, by stored part key (llm-runner §4.2, `block_order`).
+    /// A malformed fact drops only itself.
+    #[serde(default, deserialize_with = "lenient_orders")]
+    part_orders: Vec<PartOrder>,
     /// The module that relayed this message, once its header is verified and
     /// cut. Never read from the entry itself.
     #[serde(skip)]
@@ -147,6 +155,12 @@ struct PartDigest {
     part: String,
 }
 
+#[derive(Clone, Deserialize)]
+struct PartOrder {
+    part: String,
+    order: u32,
+}
+
 #[derive(Deserialize)]
 struct ReasoningSummary {
     part: usize,
@@ -154,6 +168,21 @@ struct ReasoningSummary {
 }
 
 impl Entry {
+    /// The order announced for the part at `stored`, whose app key is `key`:
+    /// found by the runner's stored part key, else by the app key. Only a
+    /// reply carries orders.
+    fn order_of(&self, stored: usize, key: &str) -> Option<u32> {
+        if self.message.role != "assistant" {
+            return None;
+        }
+        let served = self.part_key(stored);
+        self.part_orders
+            .iter()
+            .find(|fact| Some(fact.part.as_str()) == served)
+            .or_else(|| self.part_orders.iter().find(|fact| fact.part == key))
+            .map(|fact| fact.order)
+    }
+
     /// The runner's key for the part at `stored`, if it serves one.
     fn part_key(&self, stored: usize) -> Option<&str> {
         match self.part_digests.get(stored) {
@@ -475,6 +504,17 @@ struct EntryFacts {
     model_fallback: Option<ModelFallback>,
     #[serde(default, deserialize_with = "lenient")]
     runner_entry: Option<RunnerEntry>,
+    #[serde(default, deserialize_with = "lenient_orders")]
+    part_orders: Vec<PartOrder>,
+}
+
+/// A `part_orders` fact the contract's type refuses reads as absent, so it
+/// costs only the parts' orders, never the message.
+fn lenient_orders<'de, D>(deserializer: D) -> Result<Vec<PartOrder>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(lenient(deserializer)?.unwrap_or_default())
 }
 
 /// A `model_fallback` fact the contract's type refuses (an empty or repeated
@@ -609,6 +649,7 @@ pub fn display_rows(
             // a reasoning part of the display row.
             reasoning_summaries: Vec::new(),
             runner_entry: facts.runner_entry.or(row.runner_entry),
+            part_orders: facts.part_orders,
             origin: relayed.as_ref().map(|fact| fact.module.clone()),
             host_frames: Vec::new(),
         };
@@ -1362,6 +1403,11 @@ fn project(
         if let Some(id) = &decoded.call_id {
             value[CALL_ID] = json!(id);
         }
+        // The order announced for the block live, so an app replaces that
+        // live block with this part in place.
+        if let Some(order) = message.entry.order_of(stored, &decoded.key) {
+            value[ORDER] = json!(order);
+        }
         parts.push(value);
     }
     let files: Vec<Value> = parts
@@ -1591,6 +1637,33 @@ fn truncate(value: &str, cap: usize) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reply stored from an ordered message gives each part the order
+    /// announced for its block live, found by the runner's part key, with the
+    /// hole a dropped block left. Other roles, and a malformed fact, carry none.
+    #[test]
+    fn a_reply_carries_the_orders_announced_for_its_blocks() {
+        let reply = json!({"mid":"m2", "ordinal":2, "part_keys":["m2#0", "m2#1"],
+            "part_orders":[{"part":"m2#0", "order":0}, {"part":"m2#1", "order":2}],
+            "message":{"role":"assistant", "content":[{"type":"text", "text":"Before"},
+                {"type":"tool_use", "id":"c1", "name":"bash", "input":{}}]}});
+        let orders = |raw: &Value| -> Vec<Option<u64>> {
+            rows(std::slice::from_ref(raw), false).unwrap()[0].display["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|part| part.get(ORDER).and_then(Value::as_u64))
+                .collect()
+        };
+        assert_eq!(orders(&reply), [Some(0), Some(2)]);
+        let mut asked = reply.clone();
+        asked["message"]["role"] = json!("user");
+        asked["message"]["content"] = json!([{"type":"text", "text":"Hi"}]);
+        assert_eq!(orders(&asked), [None]);
+        let mut malformed = reply.clone();
+        malformed["part_orders"] = json!([{"part":"m2#0", "order":"first"}]);
+        assert_eq!(orders(&malformed), [None, None]);
+    }
 
     #[test]
     fn opaque_pruned_redacted_reasoning_keeps_its_existing_omission() {

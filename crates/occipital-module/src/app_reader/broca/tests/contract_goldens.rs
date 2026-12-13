@@ -117,7 +117,10 @@ impl BrocaRoute for GoldenRoute {
         result(serde_json::from_slice(&serde_json::to_vec(&reply).unwrap()).unwrap())
     }
 
-    async fn subscribe(&self, _live_ids: bool) -> Result<Box<dyn EventStream>, ReadError> {
+    async fn subscribe(
+        &self,
+        _opt_ins: super::LiveOptIns,
+    ) -> Result<Box<dyn EventStream>, ReadError> {
         Ok(Box::new(QuietEvents))
     }
 }

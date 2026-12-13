@@ -107,6 +107,13 @@ back a bounded number of messages (a chat's first newest page only its newest
 page back while the screen isn't full. The sample sets
 `phone-reader-simple-v5` and `phone-reader-simple-hand-off-v4` show every case.
 
+`session.display_watch` and `session.display_read` take `acceptOrderedFrames:
+true`, with `acceptToolFrames` and `acceptMessageFrames`, for the ordered feed:
+each block of a reply the runner orders (`block_order`) is placed by a `block`
+frame the moment it is announced, and its content carries its `order`; a
+reply the runner didn't order shows only once stored. Stored reply parts carry
+the same `order`. Without the opt-in the frames are as before.
+
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that
 sends it back is checked against exactly that copy while it is kept, so one

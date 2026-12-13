@@ -1604,6 +1604,7 @@ async fn display_watchers_share_one_live_projection_and_reads_do_not_create_it()
             mid: "m1".into(),
             text: "hello".into(),
             part_type: DisplayPartType::Text,
+            order: None,
         },
     );
     let first = h.next().await;
@@ -1630,6 +1631,7 @@ async fn display_hub_reset_discards_pending_text_and_its_stale_timer() {
             mid: "m1".into(),
             text: "old".into(),
             part_type: DisplayPartType::Text,
+            order: None,
         },
     );
     tokio::task::yield_now().await;
@@ -1645,6 +1647,7 @@ async fn display_hub_reset_discards_pending_text_and_its_stale_timer() {
             mid: "m1".into(),
             text: "new".into(),
             part_type: DisplayPartType::Text,
+            order: None,
         },
     );
     tokio::task::yield_now().await;

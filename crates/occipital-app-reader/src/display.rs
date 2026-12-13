@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::watch;
 
+mod ordered;
+pub use ordered::{BlockFrame, BlockKind, OrderedBlockState};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DisplayPartType {
@@ -24,6 +27,8 @@ pub struct DisplayDeltaIngress {
     pub message_id: String,
     pub delta_text: String,
     pub part_type: DisplayPartType,
+    /// The block's announced order, on an ordered message only.
+    pub order: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +37,9 @@ pub struct DisplayChunk {
     pub message_id: String,
     pub chunk: String,
     pub part_type: DisplayPartType,
+    /// The block's announced order, on an ordered message only. Text of two
+    /// blocks is never batched together.
+    pub order: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -50,9 +58,15 @@ pub enum DisplayStreamFrame {
         /// same way live as it will once stored. Absent when the run carries none.
         #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
         rich_ui: Option<Value>,
+        /// The block this text belongs to, on the ordered feed only.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        order: Option<u32>,
     },
     DisplayGap,
     DisplayEnd,
+    /// A block's place in an ordered message, on the ordered feed only
+    /// (`acceptOrderedFrames`).
+    Block(BlockFrame),
     /// A tool call starting or ending, sent only to readers that opted in with
     /// `acceptToolFrames`.
     Tool(Box<ToolFrame>),
@@ -91,6 +105,9 @@ pub struct MessageText {
     /// The running run's rich UI stamp, as reply text frames carry it.
     #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
     pub rich_ui: Option<Value>,
+    /// The call's block, on the ordered feed only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
 }
 
 /// What became of a live message that won't be completed live.
@@ -113,6 +130,9 @@ pub struct MessageState {
     pub withdrawn: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub frozen: bool,
+    /// The call's block, on the ordered feed only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
 }
 
 /// A live message on a baseline: its text so far.
@@ -184,6 +204,9 @@ pub struct ToolFrame {
     /// clock to match the computer's. Set as the frame is served, never stored.
     #[serde(rename = "asOfMs", skip_serializing_if = "Option::is_none")]
     pub as_of_ms: Option<u64>,
+    /// The call's block, on the ordered feed only, when its message is ordered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
 }
 
 impl ToolFrame {
@@ -215,6 +238,7 @@ impl ToolFrame {
             unanswered: None,
             output_bytes: None,
             as_of_ms: None,
+            order: None,
         }
     }
 
@@ -247,6 +271,7 @@ impl From<DisplayChunk> for DisplayStreamFrame {
             chunk: value.chunk,
             part_type: value.part_type,
             rich_ui: None,
+            order: None,
         }
     }
 }
@@ -296,6 +321,11 @@ pub enum DisplayReadReply {
         /// written, in the order they began.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         messages: Vec<LiveMessageText>,
+        /// For an ordered reader: each live block of the unstored ordered
+        /// messages, in order. Its `frame` is then a gap, and `tools` holds
+        /// only the running calls of stored messages.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        blocks: Vec<OrderedBlockState>,
     },
     Incremental {
         seq: u64,
@@ -377,6 +407,7 @@ impl DisplayRing {
                 chunk,
                 part_type,
                 rich_ui,
+                order,
             }),
             DisplayStreamFrame::Display {
                 session_id: next_session,
@@ -384,10 +415,15 @@ impl DisplayRing {
                 chunk: next,
                 part_type: next_type,
                 rich_ui: stamp,
+                order: next_order,
             },
         ) = (&mut self.current, frame)
         {
-            if session_id == next_session && message_id == next_message && part_type == next_type {
+            if session_id == next_session
+                && message_id == next_message
+                && part_type == next_type
+                && order == next_order
+            {
                 chunk.push_str(next);
                 rich_ui.clone_from(stamp);
                 return;
@@ -412,6 +448,7 @@ impl DisplayRing {
                     .unwrap_or(DisplayStreamFrame::DisplayGap),
                 tools: Vec::new(),
                 messages: Vec::new(),
+                blocks: Vec::new(),
             };
         };
         let oldest_seq = self
@@ -454,6 +491,7 @@ pub struct DisplayPush {
 struct PendingDisplay {
     chunk: String,
     part_type: DisplayPartType,
+    order: Option<u32>,
     generation: u64,
     ordinal: u64,
 }
@@ -481,7 +519,7 @@ impl DisplayBatcher {
         let key = (delta.session_id.clone(), delta.message_id.clone());
         let mut state = self.state.lock().expect("display batcher poisoned");
         if let Some(pending) = state.pending.get_mut(&key) {
-            if pending.part_type == delta.part_type {
+            if pending.part_type == delta.part_type && pending.order == delta.order {
                 pending.chunk.push_str(&delta.delta_text);
                 return DisplayPush::default();
             }
@@ -502,6 +540,7 @@ impl DisplayBatcher {
             PendingDisplay {
                 chunk: delta.delta_text,
                 part_type: delta.part_type,
+                order: delta.order,
                 generation,
                 ordinal,
             },
@@ -571,6 +610,7 @@ fn chunk_from_pending(key: &(String, String), pending: PendingDisplay) -> Displa
         message_id: key.1.clone(),
         chunk: pending.chunk,
         part_type: pending.part_type,
+        order: pending.order,
     }
 }
 
@@ -585,6 +625,9 @@ struct DisplayProjectionState {
     /// readers that accept message frames. A call of the message tool is a
     /// message there, so its tool frames are left out.
     message_ring: DisplayRing,
+    /// The ordered feed, for readers that opted in with `acceptOrderedFrames`:
+    /// each block's place first, then its content with its order.
+    ordered: ordered::Ordered,
     /// The calls started and not yet ended, in the order they started.
     running: Vec<ToolFrame>,
     /// The calls of the chat's message tool not yet ended.
@@ -674,6 +717,7 @@ impl DisplayProjection {
                 display_ring: DisplayRing::new(ring_entries.get()),
                 tool_ring: DisplayRing::new(ring_entries.get()),
                 message_ring: DisplayRing::new(ring_entries.get()),
+                ordered: ordered::Ordered::new(ring_entries.get()),
                 running: Vec::new(),
                 message_calls: Vec::new(),
                 messages: Vec::new(),
@@ -751,9 +795,11 @@ impl DisplayProjection {
                 stored_as: None,
             });
         }
+        let rich_ui = state.rich_ui.clone();
+        state.ordered.text(&chunk, &rich_ui);
         let mut frame = DisplayStreamFrame::from(chunk);
-        if let DisplayStreamFrame::Display { rich_ui, .. } = &mut frame {
-            rich_ui.clone_from(&state.rich_ui);
+        if let DisplayStreamFrame::Display { rich_ui: stamp, .. } = &mut frame {
+            *stamp = rich_ui;
         }
         state.push_all(frame);
         drop(state);
@@ -773,14 +819,32 @@ impl DisplayProjection {
         state.live = None;
         state.push_gap();
         state.freeze_messages();
+        let running = state.running.clone();
+        state.ordered.gap(&running);
         drop(state);
         self.signal_display_changed();
+    }
+
+    /// A block of an ordered message announced (`block_started`): only the
+    /// ordered feed sends it.
+    pub fn start_block(&self, session_id: &str, block: crate::display_events::BlockStart) {
+        let mut state = self.state.lock().expect("display projection poisoned");
+        if state.display_end_emitted {
+            return;
+        }
+        state.display_turn_open = true;
+        let changed = state.ordered.announce(session_id, &block);
+        drop(state);
+        if changed {
+            self.signal_display_changed();
+        }
     }
 
     /// A call of `session_id` went to its tool. A repeated start of one call
     /// replaces the first.
     pub fn start_tool(&self, session_id: &str, start: crate::display_events::ToolStart) {
         let message = start.message;
+        let (mid, order) = (start.mid.clone(), start.order);
         let mut frame = ToolFrame::running(session_id, start);
         let mut state = self.state.lock().expect("display projection poisoned");
         frame.message_id = state.key_for(&frame.message_id);
@@ -796,6 +860,9 @@ impl DisplayProjection {
         }
         state.running.retain(|call| call.call_id != frame.call_id);
         state.running.push(frame.clone());
+        if !state.message_calls.contains(&frame.call_id) {
+            state.ordered.tool(frame.clone(), &mid, order);
+        }
         state.push_tool(frame);
         drop(state);
         self.signal_display_changed();
@@ -826,6 +893,10 @@ impl DisplayProjection {
             .position(|call| call.call_id == end.call_id)
         {
             let frame = state.running.remove(index).ended(&end);
+            if !state.message_calls.contains(&frame.call_id) {
+                let mid = frame.message_id.clone();
+                state.ordered.tool(frame.clone(), &mid, None);
+            }
             state.push_tool(frame);
             changed = true;
         }
@@ -906,10 +977,12 @@ impl DisplayProjection {
                     call_key: say.call_key.clone(),
                     chunk,
                     rich_ui,
+                    order: None,
                 })
             });
         if let Some(frame) = frame {
             state.display_turn_open = true;
+            state.ordered.message_text(frame.clone(), input.order);
             state
                 .message_ring
                 .push(DisplayStreamFrame::MessageText(Box::new(frame)));
@@ -928,7 +1001,14 @@ impl DisplayProjection {
     /// message when the next one's text starts, and an end now would end the new one.
     pub fn end_message(&self, mid: &str) {
         let mut state = self.state.lock().expect("display projection poisoned");
+        // The stored row now places the message's blocks on the ordered feed.
+        let key = state.key_for(mid);
+        let released = state.ordered.stored(mid, &key);
         if state.display_end_emitted || !state.live.as_ref().is_some_and(|live| live.is(mid)) {
+            drop(state);
+            if released {
+                self.signal_display_changed();
+            }
             return;
         }
         state.live = None;
@@ -946,6 +1026,7 @@ impl DisplayProjection {
     /// for `live_id`s sees it, and the caller treats it as one.
     pub fn store_message(&self, mid: &str, live_id: &str) -> bool {
         let mut state = self.state.lock().expect("display projection poisoned");
+        state.ordered.rekey(mid, live_id);
         if state.display_end_emitted {
             return false;
         }
@@ -989,6 +1070,7 @@ impl DisplayProjection {
             .iter()
             .map(|call| call.ended(&interrupted))
             .collect();
+        state.ordered.end_run(&closed);
         // A message still being written when its run ends was never sent.
         let any_closed = !closed.is_empty() || !state.messages.is_empty();
         for frame in closed {
@@ -1007,6 +1089,7 @@ impl DisplayProjection {
         state.display_end_emitted = true;
         state.live = None;
         state.push_all(DisplayStreamFrame::DisplayEnd);
+        state.ordered.ring.push(DisplayStreamFrame::DisplayEnd);
         drop(state);
         self.signal_display_changed();
     }
@@ -1028,6 +1111,8 @@ impl DisplayProjection {
         state.shown_as.clear();
         state.push_gap();
         state.withdraw_messages();
+        let running = state.running.clone();
+        state.ordered.reset(&running);
         drop(state);
         self.signal_display_changed();
     }
@@ -1045,6 +1130,7 @@ impl DisplayProjection {
         state.message_calls.clear();
         state.push_all(DisplayStreamFrame::DisplayGap);
         state.withdraw_messages();
+        state.ordered.restart();
         drop(state);
         self.signal_display_changed();
     }
@@ -1075,6 +1161,7 @@ impl DisplayProjection {
                     })
                     .collect(),
                 messages: Vec::new(),
+                blocks: Vec::new(),
             },
             DisplayReadReply::Incremental { seq, mut frames } => {
                 for sequenced in &mut frames {
@@ -1125,6 +1212,7 @@ impl DisplayProjection {
                         frozen: say.frozen,
                     })
                     .collect(),
+                blocks: Vec::new(),
             },
             DisplayReadReply::Incremental { seq, mut frames } => {
                 frames.retain_mut(|sequenced| match &mut sequenced.frame {
@@ -1140,6 +1228,36 @@ impl DisplayProjection {
         }
     }
 
+    /// [`Self::display_read`] for an ordered reader: the ordered feed, whose
+    /// baseline places every live block of the unstored ordered messages.
+    pub fn display_read_ordered(&self, since_seq: Option<u64>, now_ms: u64) -> DisplayReadReply {
+        let state = self.state.lock().expect("display projection poisoned");
+        match state.ordered.ring.read(since_seq) {
+            DisplayReadReply::Baseline { seq, .. } => {
+                let (blocks, tools) =
+                    state
+                        .ordered
+                        .baseline(&state.running, &state.rich_ui, now_ms);
+                DisplayReadReply::Baseline {
+                    seq,
+                    frame: DisplayStreamFrame::DisplayGap,
+                    tools,
+                    messages: Vec::new(),
+                    blocks,
+                }
+            }
+            DisplayReadReply::Incremental { seq, mut frames } => {
+                for sequenced in &mut frames {
+                    if let DisplayStreamFrame::Tool(frame) = &mut sequenced.frame {
+                        frame.as_of_ms = Some(now_ms);
+                    }
+                }
+                DisplayReadReply::Incremental { seq, frames }
+            }
+            other => other,
+        }
+    }
+
     /// The read a reader gets for the frames it accepts.
     pub fn read_frames(
         &self,
@@ -1148,9 +1266,11 @@ impl DisplayProjection {
         accepts: FrameKinds,
     ) -> DisplayReadReply {
         match accepts {
+            FrameKinds { ordered: true, .. } => self.display_read_ordered(since_seq, now_ms),
             FrameKinds {
                 messages: true,
                 tools,
+                ..
             } => self.display_read_with_messages(since_seq, now_ms, tools),
             FrameKinds { tools: true, .. } => self.display_read_with_tools(since_seq, now_ms),
             _ => self.display_read(since_seq),
@@ -1167,6 +1287,8 @@ pub struct FrameKinds {
     pub tools: bool,
     /// `acceptMessageFrames`.
     pub messages: bool,
+    /// `acceptOrderedFrames`, which needs both of the others.
+    pub ordered: bool,
 }
 
 impl DisplayProjectionState {
@@ -1209,12 +1331,14 @@ impl DisplayProjectionState {
     }
 
     fn message_state(&mut self, call_id: String, withdrawn: bool, frozen: bool) {
-        self.message_ring
-            .push(DisplayStreamFrame::Message(MessageState {
-                call_id,
-                withdrawn,
-                frozen,
-            }));
+        let state = MessageState {
+            call_id,
+            withdrawn,
+            frozen,
+            order: None,
+        };
+        self.ordered.message_state(state.clone());
+        self.message_ring.push(DisplayStreamFrame::Message(state));
     }
 
     /// Freeze each message being written: its text keeps showing, and grows
@@ -1276,6 +1400,10 @@ pub struct DisplayReadRequest<'a> {
     /// `acceptMessageFrames`: the reader draws the agent's messages as they're
     /// written (`MessageText` and `MessageState` frames).
     pub accept_message_frames: bool,
+    /// `acceptOrderedFrames`: the reader places every live block by its order
+    /// and draws only ordered messages live (`display::ordered`). It needs
+    /// the two flags above, since calls and messages are blocks of the order.
+    pub accept_ordered_frames: bool,
 }
 
 impl<'a> DisplayReadRequest<'a> {
@@ -1289,6 +1417,7 @@ impl<'a> DisplayReadRequest<'a> {
                 && key != "sinceSeq"
                 && key != "acceptToolFrames"
                 && key != "acceptMessageFrames"
+                && key != "acceptOrderedFrames"
                 && !AMBIENT_CALLER_KEYS.contains(&key.as_str())
             {
                 return Err(DisplayReadError::invalid(format!(
@@ -1321,11 +1450,20 @@ impl<'a> DisplayReadRequest<'a> {
                 ))
             }),
         };
+        let accept_tool_frames = flag("acceptToolFrames")?;
+        let accept_message_frames = flag("acceptMessageFrames")?;
+        let accept_ordered_frames = flag("acceptOrderedFrames")?;
+        if accept_ordered_frames && !(accept_tool_frames && accept_message_frames) {
+            return Err(DisplayReadError::invalid(
+                "acceptOrderedFrames needs acceptToolFrames and acceptMessageFrames",
+            ));
+        }
         Ok(Self {
             session,
             since_seq,
-            accept_tool_frames: flag("acceptToolFrames")?,
-            accept_message_frames: flag("acceptMessageFrames")?,
+            accept_tool_frames,
+            accept_message_frames,
+            accept_ordered_frames,
         })
     }
 
@@ -1349,6 +1487,7 @@ impl<'a> DisplayReadRequest<'a> {
         FrameKinds {
             tools: self.accept_tool_frames,
             messages: self.accept_message_frames,
+            ordered: self.accept_ordered_frames,
         }
     }
 }
@@ -1363,6 +1502,7 @@ mod tests {
             message_id: "msg".into(),
             delta_text: text.into(),
             part_type,
+            order: None,
         }
     }
 
@@ -1385,6 +1525,7 @@ mod tests {
             chunk: "text".into(),
             part_type: DisplayPartType::Text,
             rich_ui: None,
+            order: None,
         });
         ring.push(DisplayStreamFrame::DisplayGap);
         ring.push(DisplayStreamFrame::DisplayGap);
@@ -1433,6 +1574,7 @@ mod tests {
             message_id: "msg_1".into(),
             chunk: text.into(),
             part_type: DisplayPartType::Text,
+            order: None,
         }
     }
 
@@ -1619,6 +1761,7 @@ fn appending_a_display_batch_reuses_the_reserved_baseline_buffer() {
             message_id: "m".into(),
             chunk: chunk.into(),
             part_type: DisplayPartType::Text,
+            order: None,
         })
     };
     ring.push(frame("hello"));

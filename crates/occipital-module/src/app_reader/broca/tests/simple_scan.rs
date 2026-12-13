@@ -60,7 +60,10 @@ impl BrocaRoute for BusyChat {
         }
     }
 
-    async fn subscribe(&self, _live_ids: bool) -> Result<Box<dyn EventStream>, ReadError> {
+    async fn subscribe(
+        &self,
+        _opt_ins: super::LiveOptIns,
+    ) -> Result<Box<dyn EventStream>, ReadError> {
         panic!("a page read subscribed")
     }
 }

@@ -24,8 +24,11 @@ impl BrocaRoute for PrunedRoute {
         Ok(page)
     }
 
-    async fn subscribe(&self, live_ids: bool) -> Result<Box<dyn EventStream>, ReadError> {
-        self.inner.subscribe(live_ids).await
+    async fn subscribe(
+        &self,
+        opt_ins: super::LiveOptIns,
+    ) -> Result<Box<dyn EventStream>, ReadError> {
+        self.inner.subscribe(opt_ins).await
     }
 }
 

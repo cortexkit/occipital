@@ -25,6 +25,8 @@ struct FakeRoute {
     attaches: AtomicUsize,
     /// Whether each subscribe asked for `live_ids`, in order.
     live_ids: Mutex<Vec<bool>>,
+    /// Whether each subscribe asked for `block_order`, in order.
+    block_orders: Mutex<Vec<bool>>,
     detaches: Arc<AtomicUsize>,
     history: AtomicU64,
     /// The log identity on every head and page.
@@ -237,6 +239,7 @@ impl FakeRoute {
             senders: Mutex::new(Vec::new()),
             attaches: AtomicUsize::new(0),
             live_ids: Mutex::new(Vec::new()),
+            block_orders: Mutex::new(Vec::new()),
             detaches: Arc::new(AtomicUsize::new(0)),
             history: AtomicU64::new(7),
             incarnation: Mutex::new("inc-a".into()),
@@ -524,9 +527,10 @@ impl BrocaRoute for FakeRoute {
             )),
         }
     }
-    async fn subscribe(&self, live_ids: bool) -> Result<Box<dyn EventStream>, ReadError> {
+    async fn subscribe(&self, opt_ins: LiveOptIns) -> Result<Box<dyn EventStream>, ReadError> {
         self.attaches.fetch_add(1, Ordering::Relaxed);
-        self.live_ids.lock().unwrap().push(live_ids);
+        self.live_ids.lock().unwrap().push(opt_ins.live_ids);
+        self.block_orders.lock().unwrap().push(opt_ins.block_order);
         let (sender, receiver) = mpsc::channel(16);
         self.senders.lock().unwrap().push(sender);
         Ok(Box::new(FakeEvents {
@@ -798,7 +802,8 @@ async fn unmatched_provider_frames_are_dropped_without_guessing_a_mid() {
         DisplayInput::Delta {
             mid: "m21".into(),
             text: "safe".into(),
-            part_type: occipital_app_reader::display::DisplayPartType::Text
+            part_type: occipital_app_reader::display::DisplayPartType::Text,
+            order: None,
         }
     );
     assert!(lease.events.try_recv().is_err());
@@ -855,7 +860,8 @@ async fn live_ids_are_asked_for_only_when_declared() {
         DisplayInput::Delta {
             mid: "live-1".into(),
             text: "hi".into(),
-            part_type: occipital_app_reader::display::DisplayPartType::Text
+            part_type: occipital_app_reader::display::DisplayPartType::Text,
+            order: None,
         }
     );
     route
@@ -871,12 +877,46 @@ async fn live_ids_are_asked_for_only_when_declared() {
 }
 
 #[test]
-fn subscribe_params_carry_live_ids_only_when_asked() {
-    assert_eq!(subscribe_params(false), json!({"from": "live"}));
+fn subscribe_params_carry_each_opt_in_only_when_asked() {
     assert_eq!(
-        subscribe_params(true),
+        subscribe_params(LiveOptIns::default()),
+        json!({"from": "live"})
+    );
+    assert_eq!(
+        subscribe_params(LiveOptIns {
+            live_ids: true,
+            block_order: false
+        }),
         json!({"from": "live", "live_ids": true})
     );
+    assert_eq!(
+        subscribe_params(LiveOptIns {
+            live_ids: false,
+            block_order: true
+        }),
+        json!({"from": "live", "block_order": true})
+    );
+}
+
+/// `block_order` is asked for only from a runner declaring it, since an older
+/// runner refuses the unknown member and with it the whole subscription.
+#[tokio::test]
+async fn block_order_is_asked_for_only_when_declared() {
+    let plain = FakeRoute::new();
+    *plain.describe.lock().unwrap() = Some(describe_with(&["live_events"]));
+    let source = BrocaSource::new(resolved(), plain.clone());
+    let _lease = source.acquire().await.unwrap();
+    assert_eq!(*plain.block_orders.lock().unwrap(), [false]);
+
+    let route = FakeRoute::new();
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "live_events",
+        "read_display_facts",
+        "block_order",
+    ]));
+    let source = BrocaSource::new(resolved(), route.clone());
+    let _lease = source.acquire().await.unwrap();
+    assert_eq!(*route.block_orders.lock().unwrap(), [true]);
 }
 
 #[tokio::test]

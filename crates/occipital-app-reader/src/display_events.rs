@@ -12,7 +12,12 @@ pub enum DisplayInput {
         mid: String,
         text: String,
         part_type: DisplayPartType,
+        /// The block's announced order, on an ordered message only (`block_order`).
+        order: Option<u32>,
     },
+    /// A block of an ordered message announced before it streams
+    /// (`block_started`, runner contract 0.10.24).
+    BlockStarted(BlockStart),
     Gap,
     /// The runner reset its display lane (`display_reset`, or an event type
     /// this reader doesn't know): the live words and reasoning are gone, while
@@ -72,6 +77,9 @@ impl DisplayInput {
             Self::ToolInput(input) => {
                 input.message = input.tool_name.as_deref() == Some(message_tool);
             }
+            Self::BlockStarted(block) => {
+                block.message = block.name.as_deref() == Some(message_tool);
+            }
             _ => {}
         }
     }
@@ -82,9 +90,29 @@ impl DisplayInput {
         match self {
             Self::ToolStarted(start) => Some(&start.tool),
             Self::ToolInput(input) => input.tool_name.as_deref(),
+            Self::BlockStarted(block) => block.name.as_deref(),
             _ => None,
         }
     }
+}
+
+/// A runner's `block_started`: a block of an ordered message, announced in
+/// stored order before any of its content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockStart {
+    /// The message's `mid`, or its `live_id` while unstored.
+    pub mid: String,
+    pub order: u32,
+    /// The `type` the stored display row will give the block's part: `text`,
+    /// `reasoning`, `tool_call`, `tool_result`, `file`, or `other` for a part
+    /// apps don't draw. A kind this reader doesn't know reads as `other`.
+    pub kind: String,
+    /// A call block's id and tool, when the runner knows them at announcement.
+    pub call_id: Option<String>,
+    pub name: Option<String>,
+    /// A call of the chat's message tool, set by
+    /// [`DisplayInput::mark_message_tool`].
+    pub message: bool,
 }
 
 /// A runner's `tool_started`, as the display lane's tool frames need it.
@@ -99,6 +127,8 @@ pub struct ToolStart {
     pub started_at: Option<u64>,
     pub call_key: Option<String>,
     pub schema_pin: Option<String>,
+    /// The order of the call's block, on an ordered message only.
+    pub order: Option<u32>,
     /// A call of the chat's message tool, set by
     /// [`DisplayInput::mark_message_tool`]: a reader of message frames sees it
     /// as the agent's message and never as a tool call.
@@ -119,6 +149,8 @@ pub struct ToolInput {
     pub mid: String,
     /// The key the stored message gives the call's part.
     pub part: Option<String>,
+    /// The order of the call's block, on an ordered message only.
+    pub order: Option<u32>,
     /// A chunk that begins a call of the chat's message tool, set by
     /// [`DisplayInput::mark_message_tool`].
     pub message: bool,
@@ -139,6 +171,7 @@ pub struct ToolEnd {
 enum Effect {
     Text,
     Reasoning,
+    BlockStarted,
     Ignore,
     Gap,
     Reset,
@@ -159,6 +192,8 @@ const EVENT_NAMES: &[(&str, &str, Effect)] = &[
     // Only a call of the chat's message tool shows its arguments: its text
     // streams as the agent's message. Every other call's chunks show nothing.
     ("display", "tool_input_delta", Effect::ToolInput),
+    // Sent only to a subscriber that asked for `block_order`.
+    ("display", "block_started", Effect::BlockStarted),
     ("display", "display_gap", Effect::Gap),
     ("display", "display_reset", Effect::Reset),
     // The live run's state changed (llm-runner 0.8.47); the module re-reads
@@ -183,6 +218,14 @@ const EVENT_NAMES: &[(&str, &str, Effect)] = &[
     ("control", "tool_changed", Effect::Ignore),
     ("control", "session_refresh_failed", Effect::Ignore),
 ];
+
+/// The block order an event carries, on an ordered message only.
+fn order(event: &Value) -> Option<u32> {
+    event
+        .get("order")
+        .and_then(Value::as_u64)
+        .and_then(|order| u32::try_from(order).ok())
+}
 
 /// The run an event names, when it names one.
 fn run_id(event: &Value) -> Option<String> {
@@ -235,7 +278,32 @@ pub fn map(envelope: &Value) -> Option<DisplayInput> {
                 } else {
                     DisplayPartType::Text
                 },
+                order: order(event),
             })
+        }
+        // An announcement without its message or order is dropped: the message
+        // then reads as unordered, and its stored row shows its blocks.
+        Effect::BlockStarted => {
+            let text = |name: &str| {
+                event
+                    .get(name)
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_owned)
+            };
+            Some(DisplayInput::BlockStarted(BlockStart {
+                mid: text("mid").or_else(|| text("live_id"))?,
+                order: order(event)?,
+                kind: match text("kind").as_deref() {
+                    Some(kind @ ("text" | "reasoning" | "tool_call" | "tool_result" | "file")) => {
+                        kind.to_owned()
+                    }
+                    _ => "other".to_owned(),
+                },
+                call_id: text("tool_call_id"),
+                name: text("name"),
+                message: false,
+            }))
         }
         Effect::Ignore => None,
         Effect::Gap => Some(DisplayInput::Gap),
@@ -293,6 +361,7 @@ pub fn map(envelope: &Value) -> Option<DisplayInput> {
                 started_at: event.get("started_at").and_then(Value::as_u64),
                 call_key: text("call_key").filter(|key| !key.is_empty()),
                 schema_pin: text("schema_pin").filter(|pin| !pin.is_empty()),
+                order: order(event),
                 message: false,
             }))
         }
@@ -306,6 +375,7 @@ pub fn map(envelope: &Value) -> Option<DisplayInput> {
                 tool_name: text("tool_name").filter(|name| !name.is_empty()),
                 mid: text("mid").or_else(|| text("live_id"))?,
                 part: text("part"),
+                order: order(event),
                 message: false,
             }))
         }
@@ -354,12 +424,14 @@ pub(crate) mod test_support {
                     mid,
                     text,
                     part_type,
+                    order,
                 } => {
                     let pushed = self.batcher.push(DisplayDeltaIngress {
                         session_id: self.session.clone(),
                         message_id: self.projection.message_key(&mid),
                         delta_text: text,
                         part_type,
+                        order,
                     });
                     for chunk in pushed.flushed {
                         self.projection.observe_display(chunk);
@@ -383,6 +455,11 @@ pub(crate) mod test_support {
                 }
                 DisplayInput::TurnStart => {
                     self.projection.start_display();
+                    None
+                }
+                DisplayInput::BlockStarted(block) => {
+                    self.flush();
+                    self.projection.start_block(&self.session, block);
                     None
                 }
                 DisplayInput::MessageStored { mid, live_id } => {
@@ -770,7 +847,8 @@ mod tests {
             Some(DisplayInput::Delta {
                 mid: "m".into(),
                 text: "why".into(),
-                part_type: DisplayPartType::Reasoning
+                part_type: DisplayPartType::Reasoning,
+                order: None,
             })
         );
     }
@@ -898,7 +976,8 @@ mod tests {
             Some(DisplayInput::Delta {
                 mid: "live-1".into(),
                 text: "hi".into(),
-                part_type: DisplayPartType::Text
+                part_type: DisplayPartType::Text,
+                order: None,
             })
         );
         let both = json!({"kind":"display", "event":{"type":"text_delta", "mid":"m1",

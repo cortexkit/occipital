@@ -680,6 +680,7 @@ pub(super) async fn serve(
             queue_lists = load(&host.queue_lists),
             accept_tool_frames = asked("acceptToolFrames"),
             accept_message_frames = asked("acceptMessageFrames"),
+            accept_ordered_frames = asked("acceptOrderedFrames"),
             accept_held_copy = asked("acceptHeldCopy"),
             held_copy_claim = host.params["claim"]["heldCopy"].is_string(),
             view = host.params["view"].as_str().unwrap_or("full"),

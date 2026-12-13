@@ -363,9 +363,9 @@ pub trait EventStream: Send {
 pub trait BrocaRoute: Send + Sync {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError>;
     /// Dropping the returned stream cancels only the subscription, never the run.
-    /// With `live_ids`, a message its host names only when storing it streams
-    /// under a `live_id` until then; ask for it only from a runner declaring it.
-    async fn subscribe(&self, live_ids: bool) -> Result<Box<dyn EventStream>, ReadError>;
+    /// Each opt-in is asked for only from a runner declaring it, since an older
+    /// runner refuses the unknown member.
+    async fn subscribe(&self, opt_ins: LiveOptIns) -> Result<Box<dyn EventStream>, ReadError>;
     /// Which build of the runner serves this session, as the daemon's catalog
     /// names it, or `None` when that isn't known. A cached `role.describe`
     /// answer is kept only while this stays the same.
@@ -939,13 +939,13 @@ impl BrocaRoute for DaemonRoute {
         .await
     }
 
-    async fn subscribe(&self, live_ids: bool) -> Result<Box<dyn EventStream>, ReadError> {
+    async fn subscribe(&self, opt_ins: LiveOptIns) -> Result<Box<dyn EventStream>, ReadError> {
         let subscription = self
             .streams
             .subscribe(
                 target(&self.resolved),
                 self.resolved.identity(),
-                json!({"method":"session.subscribe", "params":subscribe_params(live_ids)})
+                json!({"method":"session.subscribe", "params":subscribe_params(opt_ins)})
                     .to_string()
                     .into_bytes(),
                 SubscribeOptions {
@@ -962,11 +962,26 @@ impl BrocaRoute for DaemonRoute {
     }
 }
 
-/// `session.subscribe`'s params: from the live edge, and `live_ids` only when asked.
-fn subscribe_params(live_ids: bool) -> Value {
+/// What a subscription asks of its runner.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LiveOptIns {
+    /// A message its host names only when storing it streams under a
+    /// `live_id` until then, rather than being held (`live_ids`).
+    pub live_ids: bool,
+    /// Each block of an ordered message is announced before it streams, and
+    /// its content carries its order (`block_order`, runner contract 0.10.24),
+    /// for the apps' ordered feed.
+    pub block_order: bool,
+}
+
+/// `session.subscribe`'s params: from the live edge, and each opt-in only when asked.
+fn subscribe_params(opt_ins: LiveOptIns) -> Value {
     let mut params = json!({"from": "live"});
-    if live_ids {
+    if opt_ins.live_ids {
         params["live_ids"] = json!(true);
+    }
+    if opt_ins.block_order {
+        params["block_order"] = json!(true);
     }
     params
 }
@@ -1890,13 +1905,18 @@ impl BrocaSource {
         }
         // A runner that names some messages only when storing them streams them
         // under a `live_id` to a subscriber that asks; one that isn't asked holds
-        // their words until then.
-        let live_ids = self.describe().await.is_some_and(|describe| {
-            describe.declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS)
-        });
+        // their words until then. One declaring `block_order` announces each
+        // block of an ordered message, which only the apps' ordered feed uses;
+        // every other reader's frames stay as they were.
+        let describe = self.describe().await;
+        let declares = |group: &str| describe.as_ref().is_some_and(|d| d.declares(group));
+        let opt_ins = LiveOptIns {
+            live_ids: declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS),
+            block_order: declares(cortexkit_role_llm_runner::capabilities::BLOCK_ORDER),
+        };
         let runner = self.runner();
         let stream =
-            super::observe::remote(&runner, "session.subscribe", self.route.subscribe(live_ids))
+            super::observe::remote(&runner, "session.subscribe", self.route.subscribe(opt_ins))
                 .await?;
         // Attach before reading so control events committed during the cold read
         // stay queued, rather than disappearing between the snapshot and attach.
