@@ -627,3 +627,136 @@ async fn the_tool_tail_samples_are_what_the_reader_serves() {
     served.keep("03-records", &records_request, records);
     served.check();
 }
+
+/// `phone-reader-peer-send-record-v1`: a reply sent with `peer_send` naming
+/// only the message it answers (`reply_to_pmid`, no `agent`), in a chat whose
+/// page doesn't hold the message it answers. The call's input names no
+/// recipient, so the row learns who got it only from prefrontal's record,
+/// which names the agent as `toAgent`. The view is prefrontal's own, as
+/// Chat Views kept it from prefrontal (`tests/data/prefrontal-peer-send-view-1213/`);
+/// the record has the shape prefrontal writes, with synthetic ids.
+#[tokio::test]
+async fn the_peer_send_record_samples_are_what_the_reader_serves() {
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/prefrontal-peer-send-view-1213");
+    let read = |name: &str| std::fs::read(data.join(name)).unwrap();
+    let peer_pin =
+        "tp2:peer_send:fd7251a7343b1b088bfa7dc3c1a8014b74a3083c4796b38b77f971772113e3ca:1";
+    let dir = ScratchDir::new("occipital-peer-send-samples");
+    let descriptor = crate::store::tests::descriptor(&dir);
+    let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
+    store
+        .keep_view(
+            "prefrontal",
+            peer_pin,
+            &ViewState::View {
+                manifest: read("manifest.json"),
+                input_schema: read("input_schema.json"),
+            },
+            "1.0",
+            1,
+        )
+        .unwrap();
+    let record = json!({"durationMs": 281, "messageId": "pm_2222222222222222",
+        "outcome": "success", "state": "sent", "toAgent": "agent_a1a1a1a1a1a1a1a1"});
+    let write = DisplayWrite::new(
+        reserved(THALAMUS_RUNNER_MODULE_ID),
+        "ck_peer",
+        DisplayKind::Record,
+        peer_pin,
+        record.as_object().unwrap().clone(),
+    );
+    store.write(&reserved("prefrontal"), &write, 1).unwrap();
+    let slot = crate::display::call_pins::CallPinSlot::default();
+    let (call_pins, _task) = crate::display::call_pins::start(store.clone(), None);
+    let _ = slot.set(call_pins);
+    let hints = tokio::sync::broadcast::channel(crate::display::app::HINTS).0;
+    let tool = Arc::new(ToolDisplay::new(store.clone(), None, hints));
+
+    let route = FakeRoute::new();
+    *route.entries.lock().unwrap() = vec![json!({"mid": "msg_a", "ordinal": 1,
+        "tool_times": [{"tool_call_id": "call_peer", "started_at": 1_793_500_001_000_u64,
+            "finished_at": 1_793_500_001_281_u64, "call_key": "ck_peer", "schema_pin": peer_pin}],
+        "message": {"id": "msg_a", "type": "assistant",
+            "time": {"created": 1_793_500_000_400_u64, "completed": 1_793_500_002_000_u64},
+            "model": {"id": "claude-opus-5-5", "providerID": "anthropic"},
+            "content": [{"type": "tool", "id": "call_peer", "name": "peer_send",
+                "state": {"status": "completed",
+                    "input": {"message": "Thanks, that works.", "reply_to_pmid": "pm_1111111111111111"},
+                    "content": [{"type": "text", "text": "queued pmid=pm_2222222222222222"}]}}]}})];
+    *route.run_state.lock().unwrap() = Value::Null;
+    let app = Arc::new(super::super::super::AppReader::new(Arc::new(
+        BrocaSources::new(
+            Arc::new(Resolver::new(Arc::new(super::ByHarness(Some(
+                THALAMUS_RUNNER_MODULE_ID,
+            ))))),
+            Arc::new(AnyHarness(route)),
+        )
+        .with_call_pins(slot),
+    )));
+    app.set_tool_display(tool);
+    let mut served = Served::new("phone-reader-peer-send-record-v1", app);
+    let session = |method: &str, extra: Value| {
+        let mut params = json!({"session": "ses_head", "harness": "opencode2"});
+        for (name, value) in extra.as_object().unwrap() {
+            params[name] = value.clone();
+        }
+        json!({"method": method, "params": params})
+    };
+
+    // 01: the page holds the call, with its key and pin, and its input names
+    // only the message it answers.
+    let page_request = session(super::super::super::TRANSCRIPT_PAGE, json!({"limit": 50}));
+    let page = served.read(1, &page_request).await;
+    let part = decoded(&page)["result"]["messages"][0]["parts"][0].clone();
+    assert_eq!(part["callKey"], "ck_peer", "{part}");
+    assert_eq!(part["schemaPin"], peer_pin);
+    assert!(part["input"].get("agent").is_none(), "{part}");
+    served.keep("01-page", &page_request, page);
+    for _ in 0..1_000 {
+        if store
+            .call_pin(THALAMUS_RUNNER_MODULE_ID, "ck_peer")
+            .unwrap()
+            .is_some()
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+
+    // 02: prefrontal's view of the pin, whose record names the recipient.
+    let views_request = json!({"method": VIEWS, "params": {"pins": [peer_pin]}});
+    let views = served.read(2, &views_request).await;
+    let view = decoded(&views)["result"]["views"][peer_pin].clone();
+    assert_eq!(view["provider"], "prefrontal", "{view}");
+    assert_eq!(view["recordSchema"]["fields"]["toAgent"], "agent_id");
+    let (row, page_template) = (
+        view["row"].as_str().unwrap().to_owned(),
+        view["page"].as_str().unwrap().to_owned(),
+    );
+    served.keep("02-views", &views_request, views);
+
+    // 03 and 04: the row and page templates by digest.
+    for (n, (name, digest)) in [
+        ("03-template-row", row),
+        ("04-template-page", page_template),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let request = json!({"method": TEMPLATE, "params": {"digest": digest}});
+        let reply = served.read(3 + n as u64, &request).await;
+        assert!(decoded(&reply)["result"]["template"].is_object(), "{name}");
+        served.keep(name, &request, reply);
+    }
+
+    // 05: the record names the agent the reply went to.
+    let records_request = session(RECORDS, json!({"callKeys": ["ck_peer"]}));
+    let records = served.read(5, &records_request).await;
+    assert_eq!(
+        decoded(&records)["result"]["calls"]["ck_peer"]["record"],
+        record
+    );
+    served.keep("05-records", &records_request, records);
+    served.check();
+}
