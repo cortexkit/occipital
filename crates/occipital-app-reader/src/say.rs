@@ -131,7 +131,9 @@ pub fn resolve(display: &mut Value, say_is_the_message_tool: bool) {
         }
         let mut message = Map::new();
         message.insert("type".into(), json!("message"));
-        for kept in ["partIndex", "partKey", "callId", "callKey"] {
+        // The part's identity and its announced order, so an app keeps the
+        // message where its live block was.
+        for kept in ["partIndex", "partKey", "callId", "callKey", "order"] {
             if let Some(value) = fields.get(kept) {
                 message.insert(kept.into(), value.clone());
             }

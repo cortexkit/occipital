@@ -41,6 +41,17 @@ fn an_answered_say_becomes_the_message() {
     assert_eq!(display["parts"][2]["type"], "tool");
 }
 
+/// A reply stored from an ordered message keeps the call's order on the
+/// message, so an app replaces the live message block at that order.
+#[test]
+fn the_message_keeps_its_order() {
+    let mut display = row(json!({"outputBytes": 4}));
+    display["parts"][1]["order"] = json!(3);
+    resolve(&mut display, true);
+    assert_eq!(display["parts"][1]["type"], "message");
+    assert_eq!(display["parts"][1]["order"], 3);
+}
+
 /// The same call stays a plain tool card where the agent's `say` isn't
 /// prefrontal's, and the mark never reaches the apps.
 #[test]

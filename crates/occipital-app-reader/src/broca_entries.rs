@@ -183,6 +183,36 @@ impl Entry {
             .map(|fact| fact.order)
     }
 
+    /// Keep `part_orders` only as the contract allows them (llm-runner §4.2):
+    /// every one of the entry's `stored` parts listed once, in stored part
+    /// order, by its key where the runner serves one, with strictly ascending
+    /// orders. Anything else reads as absent, so the parts of a reply carry an
+    /// order each, or none do.
+    fn keep_valid_orders(&mut self, stored: usize) {
+        if self.part_orders.is_empty() {
+            return;
+        }
+        let listed = self.part_orders.len() == stored
+            && self
+                .part_orders
+                .iter()
+                .enumerate()
+                .all(|(at, fact)| self.part_key(at).is_none_or(|key| key == fact.part));
+        let mut parts = std::collections::HashSet::new();
+        let distinct = self
+            .part_orders
+            .iter()
+            .all(|fact| parts.insert(fact.part.as_str()));
+        let ascending = self
+            .part_orders
+            .windows(2)
+            .all(|pair| pair[0].order < pair[1].order);
+        if !(listed && distinct && ascending) {
+            tracing::debug!(mid = %self.mid, "ignoring part orders that break the contract");
+            self.part_orders.clear();
+        }
+    }
+
     /// The runner's key for the part at `stored`, if it serves one.
     fn part_key(&self, stored: usize) -> Option<&str> {
         match self.part_digests.get(stored) {
@@ -324,6 +354,7 @@ pub fn rows_with_pruned_reasoning(
     for (index, raw) in entries.iter().enumerate() {
         match serde_json::from_value::<Entry>(raw.clone()) {
             Ok(mut entry) if !entry.mid.is_empty() => {
+                entry.keep_valid_orders(entry.message.content.len());
                 let header = relay_header(raw, &entry.message.content);
                 entry.origin = header.as_ref().map(|fact| fact.module.clone());
                 let mut parts = Vec::new();
@@ -622,7 +653,7 @@ pub fn display_rows(
             _ if synthetic => "user".to_owned(),
             (_, role) => role.to_owned(),
         };
-        let entry = Entry {
+        let mut entry = Entry {
             mid: mid.to_owned(),
             ordinal,
             message: Message {
@@ -653,6 +684,7 @@ pub fn display_rows(
             origin: relayed.as_ref().map(|fact| fact.module.clone()),
             host_frames: Vec::new(),
         };
+        entry.keep_valid_orders(row.parts.len());
         let header_part = relayed.as_ref().map(|fact| fact.part.to_string());
         let mut parts = Vec::new();
         for (position, part) in row.parts.into_iter().enumerate() {
@@ -1660,9 +1692,21 @@ mod tests {
         asked["message"]["role"] = json!("user");
         asked["message"]["content"] = json!([{"type":"text", "text":"Hi"}]);
         assert_eq!(orders(&asked), [None]);
-        let mut malformed = reply.clone();
-        malformed["part_orders"] = json!([{"part":"m2#0", "order":"first"}]);
-        assert_eq!(orders(&malformed), [None, None]);
+        // Facts that break the contract cost the reply its orders, never the
+        // reply: a wrong type, a part left out, a part listed twice, a repeated
+        // or descending order, or a key the entry doesn't hold.
+        for broken in [
+            json!([{"part":"m2#0", "order":"first"}]),
+            json!([{"part":"m2#0", "order":0}]),
+            json!([{"part":"m2#0", "order":0}, {"part":"m2#0", "order":1}]),
+            json!([{"part":"m2#0", "order":1}, {"part":"m2#1", "order":1}]),
+            json!([{"part":"m2#0", "order":2}, {"part":"m2#1", "order":1}]),
+            json!([{"part":"m2#0", "order":0}, {"part":"m2#9", "order":1}]),
+        ] {
+            let mut malformed = reply.clone();
+            malformed["part_orders"] = broken.clone();
+            assert_eq!(orders(&malformed), [None, None], "{broken}");
+        }
     }
 
     #[test]
