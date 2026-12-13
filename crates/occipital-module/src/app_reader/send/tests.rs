@@ -22,6 +22,7 @@ mod resume_reply_thalamus;
 mod run_media_limit_thalamus;
 mod run_stopped_1127;
 mod runner_restart;
+mod send_awaits_1213;
 mod step_liveness_1126;
 mod stop_all_samples;
 mod structured_output_pi_1120;
