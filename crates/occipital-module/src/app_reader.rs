@@ -979,15 +979,72 @@ impl AppReader {
             return self.reader.read(None, params).await;
         };
         let session = request.session_id.clone();
+        let ordered = (params[ORDERED_OPT_IN] == true).then(|| params.clone());
         let source = self.source(&params).await?;
         let mut reply = self.reader.read(source.as_deref(), params).await?;
         // Every page reply carries the session's queued and unsent sends, whatever its
         // verdict: a queued send changes nothing stored, so an `unchanged` claim is the
         // only reply a polling phone gets while one waits.
         self.sends.attach_queued(&mut reply, &session).await;
+        if let Some(params) = ordered {
+            self.attach_live_ids(&mut reply, &params).await;
+        }
         Ok(reply)
     }
+
+    /// Add `liveIDs` to a transcript reply for an app on the ordered feed: for
+    /// each row in the reply that the chat streamed under a `live_id`, that
+    /// `live_id` with the row's `mid`, so the app joins the stored row to its
+    /// live blocks whichever reaches it first. It sits outside the rows, so the
+    /// page's version and the rows a claim compares don't change, and it is
+    /// absent when empty.
+    async fn attach_live_ids(&self, reply: &mut Value, params: &Value) {
+        let Some(session) = params["session"].as_str() else {
+            return;
+        };
+        let rows = [
+            &reply["messages"],
+            &reply["newTurns"],
+            &reply["resync"]["messages"],
+            &reply["resync"]["newTurns"],
+        ];
+        let mids: std::collections::HashSet<&str> = rows
+            .iter()
+            .filter_map(|rows| rows.as_array())
+            .flatten()
+            .filter_map(|row| row["messageId"].as_str())
+            .collect();
+        let mut renames = Vec::new();
+        if !mids.is_empty() {
+            let harness = occipital_app_reader::page::optional_transcript_harness(params)
+                .ok()
+                .flatten();
+            if let Ok(runner) = self.resolver.display_runner(session, harness).await {
+                if let Some(projection) = self.display.runner(&runner).projection(session) {
+                    renames = projection.live_ids(&mids);
+                }
+            }
+        }
+        let Some(object) = reply.as_object_mut() else {
+            return;
+        };
+        object.remove(LIVE_IDS);
+        if !renames.is_empty() {
+            let renames = renames
+                .into_iter()
+                .map(|(live_id, mid)| serde_json::json!({"liveID": live_id, "messageID": mid}))
+                .collect();
+            object.insert(LIVE_IDS.into(), Value::Array(renames));
+        }
+    }
 }
+
+/// The opt-in an app sends for the ordered feed, on its display and transcript
+/// reads.
+const ORDERED_OPT_IN: &str = "acceptOrderedFrames";
+/// A transcript reply's list of messages streamed under a `live_id`, for an app
+/// on the ordered feed.
+const LIVE_IDS: &str = "liveIDs";
 
 fn served(method: &str) -> bool {
     METHODS.contains(&method)

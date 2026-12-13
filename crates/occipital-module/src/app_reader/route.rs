@@ -250,8 +250,9 @@ async fn source_lost(receiver: Option<watch::Receiver<bool>>) {
 
 impl Watch {
     /// A transcript watch notice with the session's queued and unsent sends on it, as
-    /// every page reply carries them. A notice the list would push past the notice
-    /// bound goes out without it; the next page read carries the list.
+    /// every page reply carries them, and for an app on the ordered feed its
+    /// `liveIDs`. A notice they would push past the notice bound goes out without
+    /// them; the next page read carries them.
     async fn with_queued(&self, body: Vec<u8>) -> Vec<u8> {
         let Some(session) = self.params["session"].as_str() else {
             return body;
@@ -263,6 +264,9 @@ impl Watch {
             return body;
         }
         self.app.sends.attach_queued(&mut notice, session).await;
+        if self.params[super::ORDERED_OPT_IN] == true {
+            self.app.attach_live_ids(&mut notice, &self.params).await;
+        }
         match serde_json::to_vec(&notice) {
             Ok(enriched) if enriched.len() <= transcript_watch::NOTICE_BOUND => enriched,
             _ => body,

@@ -9,12 +9,14 @@
 //! order sends nothing live here until it is stored, when its stored row shows
 //! it: nothing known places its blocks before then.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{DisplayChunk, DisplayRing, DisplayStreamFrame, MessageState, MessageText, ToolFrame};
+use super::{
+    DisplayChunk, DisplayRing, DisplayStreamFrame, MessageState, MessageText, RekeyFrame, ToolFrame,
+};
 
 /// How an app draws a block of an ordered message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -126,6 +128,19 @@ pub(super) struct Ordered {
     /// The calls this ring shows, with the order each was placed at, so each
     /// later frame of theirs follows at that place.
     shown: HashMap<String, Option<u32>>,
+    /// The `mid` each `live_id` of this run was stored as. Frames about the
+    /// message carry the `mid` from then on, calls included, whose events the
+    /// projection keys by the `live_id`.
+    renamed: HashMap<String, String>,
+    /// Each `rekey` this ring sent, as (`live_id`, `mid`), oldest first, kept
+    /// past the run's end so a page can name a stored row's live blocks when
+    /// it reaches an app before the `rekey` does. A `rekey` follows at least
+    /// one block frame of its message, so half the ring's capacity covers every
+    /// `rekey` still in the ring: a reader further behind gets a baseline,
+    /// which drops its live blocks. A runner never reuses a `live_id`, so a
+    /// kept rename can never name a newer message's blocks.
+    renames: VecDeque<(String, String)>,
+    renames_kept: usize,
 }
 
 impl Ordered {
@@ -138,6 +153,35 @@ impl Ordered {
             stored: HashSet::new(),
             held: Vec::new(),
             shown: HashMap::new(),
+            renamed: HashMap::new(),
+            renames: VecDeque::new(),
+            renames_kept: capacity / 2,
+        }
+    }
+
+    /// The kept rename of each of `mids`, as (`live_id`, `mid`).
+    pub(super) fn renames_of(&self, mids: &HashSet<&str>) -> Vec<(String, String)> {
+        self.renames
+            .iter()
+            .filter(|(_, mid)| mids.contains(mid.as_str()))
+            .cloned()
+            .collect()
+    }
+
+    /// The name this ring's frames give the message keyed `key`.
+    fn named(&self, key: &str) -> String {
+        self.renamed
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| key.to_owned())
+    }
+
+    /// `call` as this ring sends it: named by its message's `mid`.
+    fn renamed_call(&self, call: &ToolFrame, order: Option<u32>) -> ToolFrame {
+        ToolFrame {
+            message_id: self.named(&call.message_id),
+            order,
+            ..call.clone()
         }
     }
 
@@ -157,6 +201,13 @@ impl Ordered {
         self.unordered.remove(&block.mid);
         let index = match self.find(&block.mid) {
             Some(index) => index,
+            // Orders are announced from 0, so a message first heard at a later
+            // order lost its first announcements to a gap: it shows only once
+            // stored.
+            None if block.order != 0 => {
+                self.paused.insert(block.mid.clone());
+                return false;
+            }
             None => {
                 self.messages.push(OrderedMessage {
                     key: block.mid.clone(),
@@ -286,6 +337,7 @@ impl Ordered {
     /// runner names it. A call of the message tool is the agent's message here,
     /// never a card. Returns whether a frame was sent.
     pub(super) fn tool(&mut self, mut frame: ToolFrame, mid: &str, order: Option<u32>) -> bool {
+        frame.message_id = self.named(&frame.message_id);
         let placed = self.messages.iter().find_map(|message| {
             message
                 .blocks
@@ -361,11 +413,42 @@ impl Ordered {
         )
     }
 
-    /// The runner stored the message it streamed under `live_id` as `mid`.
-    pub(super) fn rekey(&mut self, mid: &str, live_id: &str) {
-        if let Some(index) = self.find(live_id) {
-            self.messages[index].stored_as = Some(mid.to_owned());
+    /// The runner stored the message it streamed under `live_id` as `mid`:
+    /// its blocks, and every later frame about it, are named by `mid`, and a
+    /// `rekey` frame tells readers so. Returns whether a frame was sent.
+    pub(super) fn rekey(&mut self, mid: &str, live_id: &str) -> bool {
+        self.renamed.insert(live_id.to_owned(), mid.to_owned());
+        for call in &mut self.held {
+            if call.message_id == live_id {
+                mid.clone_into(&mut call.message_id);
+            }
         }
+        let Some(index) = self.find(live_id) else {
+            return false;
+        };
+        let message = &mut self.messages[index];
+        mid.clone_into(&mut message.key);
+        message.stored_as = Some(live_id.to_owned());
+        for block in &mut message.blocks {
+            mid.clone_into(&mut block.frame.message_id);
+        }
+        let Some(session_id) = message
+            .blocks
+            .first()
+            .map(|block| block.frame.session_id.clone())
+        else {
+            return false;
+        };
+        self.ring.push(DisplayStreamFrame::Rekey(RekeyFrame {
+            session_id,
+            live_id: live_id.to_owned(),
+            message_id: mid.to_owned(),
+        }));
+        self.renames.push_back((live_id.to_owned(), mid.to_owned()));
+        if self.renames.len() > self.renames_kept {
+            self.renames.pop_front();
+        }
+        true
     }
 
     /// Frames were lost, so an announcement may be missing: every unstored
@@ -411,10 +494,7 @@ impl Ordered {
     fn resend_stored(&mut self, running: &[ToolFrame]) {
         for call in running {
             if let Some(order) = self.shown.get(&call.call_id) {
-                let frame = ToolFrame {
-                    order: *order,
-                    ..call.clone()
-                };
+                let frame = self.renamed_call(call, *order);
                 self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
             }
         }
@@ -430,10 +510,7 @@ impl Ordered {
     pub(super) fn end_run(&mut self, closed: &[ToolFrame]) {
         for call in closed {
             if let Some(order) = self.shown.get(&call.call_id) {
-                let frame = ToolFrame {
-                    order: *order,
-                    ..call.clone()
-                };
+                let frame = self.renamed_call(call, *order);
                 self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
             }
         }
@@ -447,6 +524,7 @@ impl Ordered {
         self.stored.clear();
         self.held.clear();
         self.shown.clear();
+        self.renamed.clear();
     }
 
     /// Each live block, in order, with the call running in it; and the running
@@ -485,6 +563,7 @@ impl Ordered {
                     frozen: block.frozen,
                     rich_ui: if texty { rich_ui.clone() } else { None },
                     call: call.map(|call| ToolFrame {
+                        message_id: self.named(&call.message_id),
                         order: Some(block.frame.order),
                         ..stamped(call)
                     }),
@@ -497,6 +576,7 @@ impl Ordered {
             .filter_map(|call| {
                 let order = self.shown.get(&call.call_id)?;
                 Some(ToolFrame {
+                    message_id: self.named(&call.message_id),
                     order: *order,
                     ..stamped(call)
                 })

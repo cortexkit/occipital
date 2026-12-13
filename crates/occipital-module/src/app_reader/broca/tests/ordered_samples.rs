@@ -98,6 +98,72 @@ fn every_display_history_page_decodes() {
     }
 }
 
+/// A page read by an app on the ordered feed names the `live_id` of each row
+/// the chat streamed under one, from Pi's recorded reply
+/// (`tests/data/thalamus-block-order-v1/`), so the app can join a stored row
+/// that reaches it before the `rekey` frame. Other readers' pages, and pages
+/// without such a row, are as before.
+#[tokio::test]
+async fn an_ordered_page_names_each_stored_live_id() {
+    let (app, route) = recorded_chat();
+    // The stored reply, as Model Runner's recording holds it, under the `mid`
+    // Pi stored it as.
+    let mut stored = recorded("anthropic.session_read.display_facts.json")["messages"]
+        .as_array()
+        .unwrap()
+        .clone();
+    stored[0]["mid"] = json!("e5fe8ee1");
+    *route.entries.lock().unwrap() = stored.clone();
+    let pi: Value = serde_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/data/thalamus-block-order-v1/pi.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let runner = app.resolver.display_runner(SESSION, None).await.unwrap();
+    let display = app.display.runner(&runner);
+    let mut live_id = None;
+    for frame in pi["live"].as_array().unwrap() {
+        if let Some(id) = frame["event"]["live_id"].as_str() {
+            live_id.get_or_insert_with(|| id.to_owned());
+        }
+        if let Some(input) = occipital_app_reader::display_events::map(frame) {
+            display.ingest(SESSION, input);
+        }
+    }
+    let page = |ordered: bool| {
+        let mut params = json!({"session": SESSION, "harness": "broca", "limit": 20});
+        if ordered {
+            params["acceptOrderedFrames"] = json!(true);
+        }
+        params
+    };
+    let ordered = app
+        .read(super::super::super::TRANSCRIPT_PAGE, page(true))
+        .await
+        .unwrap();
+    assert_eq!(
+        ordered["liveIDs"],
+        json!([{"liveID": live_id.unwrap(), "messageID": "e5fe8ee1"}]),
+        "{ordered}"
+    );
+    let plain = app
+        .read(super::super::super::TRANSCRIPT_PAGE, page(false))
+        .await
+        .unwrap();
+    assert!(plain.get("liveIDs").is_none(), "{plain}");
+    stored[0]["mid"] = json!("another");
+    *route.entries.lock().unwrap() = stored;
+    route.history.fetch_add(1, Ordering::Relaxed);
+    let other = app
+        .read(super::super::super::TRANSCRIPT_PAGE, page(true))
+        .await
+        .unwrap();
+    assert!(other.get("liveIDs").is_none(), "{other}");
+}
+
 fn display(event: Value) -> Value {
     json!({"kind": "display", "event": event})
 }

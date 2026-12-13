@@ -67,6 +67,11 @@ pub enum DisplayStreamFrame {
     /// A block's place in an ordered message, on the ordered feed only
     /// (`acceptOrderedFrames`).
     Block(BlockFrame),
+    /// On the ordered feed only: a message announced under a `live_id` is now
+    /// named by its stored `mid`, which every later frame about it carries.
+    /// An app renames its live blocks, so the stored row's parts replace them
+    /// by `messageID` and `order`.
+    Rekey(RekeyFrame),
     /// A tool call starting or ending, sent only to readers that opted in with
     /// `acceptToolFrames`.
     Tool(Box<ToolFrame>),
@@ -77,6 +82,18 @@ pub enum DisplayStreamFrame {
     MessageText(Box<MessageText>),
     /// A live message withdrawn or frozen, for the same readers.
     Message(MessageState),
+}
+
+/// A message streamed under a `live_id`, renamed to the `mid` its host
+/// stored it as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RekeyFrame {
+    #[serde(rename = "sessionID")]
+    pub session_id: String,
+    #[serde(rename = "liveID")]
+    pub live_id: String,
+    #[serde(rename = "messageID")]
+    pub message_id: String,
 }
 
 /// A call of the chat's message tool, while the model writes it: the text
@@ -1028,20 +1045,33 @@ impl DisplayProjection {
     /// either name, the `live_id` or `mid`. Returns whether it did; when no words were shown under the
     /// `live_id`, the event is the message's start, as a reader that didn't ask
     /// for `live_id`s sees it, and the caller treats it as one.
+    /// Of `mids`, the messages this chat streamed under a `live_id` that the
+    /// ordered feed renamed, as (`live_id`, `mid`), oldest first.
+    pub fn live_ids(&self, mids: &std::collections::HashSet<&str>) -> Vec<(String, String)> {
+        self.state
+            .lock()
+            .expect("display projection poisoned")
+            .ordered
+            .renames_of(mids)
+    }
+
     pub fn store_message(&self, mid: &str, live_id: &str) -> bool {
         let mut state = self.state.lock().expect("display projection poisoned");
-        state.ordered.rekey(mid, live_id);
-        if state.display_end_emitted {
-            return false;
+        let rekeyed = state.ordered.rekey(mid, live_id);
+        let renamed = !state.display_end_emitted
+            && match state.live.as_mut().filter(|live| live.key == live_id) {
+                Some(live) => {
+                    live.stored_as = Some(mid.to_owned());
+                    state.shown_as.insert(mid.to_owned(), live_id.to_owned());
+                    true
+                }
+                None => false,
+            };
+        drop(state);
+        if rekeyed {
+            self.signal_display_changed();
         }
-        match state.live.as_mut().filter(|live| live.key == live_id) {
-            Some(live) => {
-                live.stored_as = Some(mid.to_owned());
-                state.shown_as.insert(mid.to_owned(), live_id.to_owned());
-                true
-            }
-            None => false,
-        }
+        renamed
     }
 
     /// The key words under `mid` are shown with: the `live_id` its words were

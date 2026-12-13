@@ -416,3 +416,188 @@ fn the_opt_in_needs_tool_and_message_frames() {
     let params = json!({"session":"s", "acceptOrderedFrames":true, "acceptToolFrames":true});
     assert!(crate::display::DisplayReadRequest::parse(&params).is_err());
 }
+
+/// Recordings of real OpenCode 2, Pi and Claude Code replies, made by the
+/// runner that hosts them (Thalamus) and copied unchanged into
+/// `occipital-module/tests/data/thalamus-block-order-v1/`. Claude Code's
+/// `after-rewrite` file is not pinned: it records a runner defect, where after
+/// the call returns the runner rereads the stored reply without its empty
+/// first block and renumbers it, though a stored message's orders must never
+/// change.
+fn thalamus(host: &str) -> Value {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../occipital-module/tests/data/thalamus-block-order-v1");
+    serde_json::from_slice(&std::fs::read(root.join(format!("{host}.json"))).unwrap()).unwrap()
+}
+
+/// Each block an app holds once the feed is replayed, as (message, order),
+/// with live blocks renamed as `rekey` frames say.
+fn placed(session: &FakeSession) -> std::collections::BTreeSet<(String, u64)> {
+    let mut renamed = std::collections::HashMap::new();
+    let mut blocks = std::collections::BTreeSet::new();
+    for sequenced in read(session, Some(0), true)["frames"].as_array().unwrap() {
+        let frame = &sequenced["frame"];
+        let message = frame["messageID"].as_str().unwrap_or_default().to_owned();
+        match frame["kind"].as_str().unwrap() {
+            "rekey" => {
+                renamed.insert(frame["liveID"].as_str().unwrap().to_owned(), message);
+            }
+            "block" => {
+                blocks.insert((message, frame["order"].as_u64().unwrap()));
+            }
+            _ => {}
+        }
+    }
+    blocks
+        .into_iter()
+        .map(|(message, order)| (renamed.get(&message).cloned().unwrap_or(message), order))
+        .collect()
+}
+
+/// The (message, order) of every part the stored replies carry.
+fn stored_orders(recording: &Value) -> std::collections::BTreeSet<(String, u64)> {
+    recording["read"]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|message| {
+            let mid = message["mid"].as_str().unwrap().to_owned();
+            message["part_orders"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |fact| (mid.clone(), fact["order"].as_u64().unwrap()))
+        })
+        .collect()
+}
+
+/// On every host the live view places each block where the stored reply
+/// puts its part. On Pi, whose host names a message only when it stores it,
+/// the live blocks are renamed to the stored `mid` before the call runs.
+#[test]
+fn thalamus_live_blocks_land_where_the_stored_parts_are() {
+    for host in ["opencode2", "pi", "claude-code"] {
+        let recording = thalamus(host);
+        let session = FakeSession::new("ses", 256);
+        for frame in recording["live"].as_array().unwrap() {
+            session.ingest(frame.clone());
+        }
+        session.flush();
+        let live = placed(&session);
+        let stored = stored_orders(&recording);
+        assert!(!stored.is_empty(), "{host}");
+        assert!(
+            live.is_superset(&stored),
+            "{host}: live {live:?} stored {stored:?}"
+        );
+        // The call runs in the block the stored reply gives it, named by the
+        // stored message.
+        let calls: Vec<(String, u64)> = read(&session, Some(0), true)["frames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|sequenced| &sequenced["frame"])
+            .filter(|frame| frame["kind"] == "tool")
+            .map(|frame| {
+                (
+                    frame["messageID"].as_str().unwrap().to_owned(),
+                    frame["order"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        assert!(!calls.is_empty(), "{host}");
+        for call in &calls {
+            assert!(stored.contains(call), "{host}: {call:?} not in {stored:?}");
+        }
+    }
+}
+
+/// The chat keeps each `live_id` it renamed, past the run's end, so a page
+/// served after the run can still name the stored message's live blocks; a
+/// page asks only for the messages it holds.
+#[test]
+fn pi_renames_are_kept_past_the_run() {
+    let recording = thalamus("pi");
+    let session = FakeSession::new("ses", 256);
+    for frame in recording["live"].as_array().unwrap() {
+        session.ingest(frame.clone());
+    }
+    session.ingest(control(json!({"type":"run_finished"})));
+    session.flush();
+    let renames = session
+        .projection
+        .live_ids(&["e5fe8ee1"].into_iter().collect());
+    assert_eq!(renames.len(), 1, "{renames:?}");
+    assert!(renames[0].0.starts_with("live-"), "{renames:?}");
+    assert_eq!(renames[0].1, "e5fe8ee1");
+    assert!(session
+        .projection
+        .live_ids(&["another"].into_iter().collect())
+        .is_empty());
+}
+
+/// A watch attaching mid-reply: the step's call replays before the
+/// snapshot's announcements, and waits for its block.
+#[test]
+fn thalamus_attach_places_the_replayed_call_in_its_block() {
+    for host in ["opencode2", "pi", "claude-code"] {
+        let recording = thalamus(host);
+        let session = FakeSession::new("ses", 256);
+        for frame in recording["attach"].as_array().unwrap() {
+            session.ingest(frame.clone());
+        }
+        session.flush();
+        let shown = feed(&session);
+        let block = shown.iter().position(|line| line == "block 2 tool");
+        let call = shown.iter().position(|line| line.starts_with("tool 2 "));
+        assert!(block.is_some(), "{host}: {shown:?}");
+        if let Some(call) = call {
+            assert!(block.unwrap() < call, "{host}: {shown:?}");
+        }
+    }
+}
+
+/// When the live words were lost, the runner announces each block when it
+/// stores the reply; the stored row then fixes every place.
+#[test]
+fn thalamus_blocks_announced_at_storage_follow_the_stored_reply() {
+    for host in ["opencode2-gap", "pi-gap", "claude-code-gap"] {
+        let recording = thalamus(host);
+        let session = FakeSession::new("ses", 256);
+        for frame in recording["live"].as_array().unwrap() {
+            session.ingest(frame.clone());
+        }
+        session.flush();
+        let live = placed(&session);
+        let stored = stored_orders(&recording);
+        assert!(
+            live.is_subset(&stored),
+            "{host}: live {live:?} stored {stored:?}"
+        );
+        assert_eq!(
+            feed(&session).last().map(String::as_str),
+            Some("display_end"),
+            "{host}"
+        );
+    }
+}
+
+/// A message first heard at a later order lost its first announcements, so it
+/// shows only once stored.
+#[test]
+fn a_message_first_heard_past_order_zero_waits_for_its_stored_row() {
+    let session = chat();
+    run(
+        &session,
+        &[
+            block("m1", 1, "text"),
+            text("m1", Some(1), "Late"),
+            call_block("m1", 2, "c1", Some("bash")),
+            started("m1", "c1", "bash", Some(2)),
+        ],
+    );
+    assert!(feed(&session).is_empty(), "{:?}", feed(&session));
+    run(&session, &[stored("m1")]);
+    assert_eq!(feed(&session), ["tool 2 c1 running"]);
+}

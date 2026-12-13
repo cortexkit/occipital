@@ -111,7 +111,10 @@ page back while the screen isn't full. The sample sets
 true`, with `acceptToolFrames` and `acceptMessageFrames`, for the ordered feed:
 each block of a reply the runner orders (`block_order`) is placed by a `block`
 frame the moment it is announced, and its content carries its `order`; a
-reply the runner didn't order shows only once stored. Stored reply parts carry
+reply streamed under a `live_id` is renamed to its stored `mid` by a `rekey`
+frame, and transcript pages and watches that take `acceptOrderedFrames` too name
+the `live_id` of each such row in `liveIDs`; a reply the runner didn't order shows only once
+stored. Stored reply parts carry
 the same `order`. Without the opt-in the frames are as before.
 
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
