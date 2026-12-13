@@ -255,6 +255,10 @@ pub struct OccipitalHandler {
     /// all belong to the connection the upgrade ends, and the SDK never
     /// reports them gone, so they are dropped once the new connection is up.
     upgrade_routes: Mutex<Vec<RouteHandle>>,
+    /// When this process finished opening its stores and services, until the
+    /// first route is bound. Logged with that bind, so a slow first bind after
+    /// a start shows whether the module or its connection held it up.
+    opened_at: Mutex<Option<std::time::Instant>>,
     /// The app reader's background work, each task with its name: receipt
     /// pruning, the follow-up of held sends, and upload cleanup. They run for
     /// the module's whole life, so one that has finished has failed.
@@ -284,6 +288,7 @@ impl OccipitalHandler {
             on_fatal,
             routes: Mutex::new(HashMap::new()),
             upgrade_routes: Mutex::new(Vec::new()),
+            opened_at: Mutex::new(None),
             background: Mutex::new(Vec::new()),
             #[cfg(feature = "show-ui")]
             executor: Box::new(crate::native::Executor(crate::native::Language)),
@@ -545,6 +550,12 @@ impl ModuleHandler for OccipitalHandler {
     }
 
     async fn on_bind(&self, request: &RouteBindRequest) -> BindDecision {
+        if let Some(opened) = self.opened_at.lock().ok().and_then(|mut at| at.take()) {
+            tracing::info!(
+                after_open_ms = opened.elapsed().as_millis(),
+                "first route bound since start"
+            );
+        }
         match self.routes.lock() {
             Ok(mut routes) => {
                 routes.insert(request.handle, app_reader::binding(request));
@@ -615,6 +626,7 @@ impl ModuleHandler for OccipitalHandler {
         if self.store.get().is_some() {
             return;
         }
+        let began = std::time::Instant::now();
         let opened = match store::open_from_ack(ack) {
             Ok(opened) => Arc::new(opened),
             Err(fatal) => return (self.on_fatal)(fatal),
@@ -638,6 +650,13 @@ impl ModuleHandler for OccipitalHandler {
             tracing::warn!(%error, "cannot write the Engram backup catalog");
         }
         let _ = self.store.set(opened);
+        tracing::info!(
+            elapsed_ms = began.elapsed().as_millis(),
+            "stores and services open"
+        );
+        if let Ok(mut at) = self.opened_at.lock() {
+            *at = Some(std::time::Instant::now());
+        }
     }
 
     async fn health(&self) -> HealthReport {
