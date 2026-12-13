@@ -488,6 +488,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         blocks,
         [
             (0, "reasoning".into()),
+            (1, "other".into()),
             (2, "text".into()),
             (3, "tool".into())
         ]
@@ -746,5 +747,75 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         let tail = &shown[shown.len().saturating_sub(expected.len())..];
         assert_eq!(tail, expected.as_slice(), "{case}: {shown:?}");
     }
+    // Contract-shaped: a frame too large for one notice. The watch sends a
+    // numbered `windowExpired` in its place and reads on after it; a watch
+    // opened while that text is still live finds its baseline too large too,
+    // so it gets the same notice and reads on.
+    let (app, route) = chat(true);
+    served.serve_with(app);
+    let huge = "x".repeat(200 * 1024);
+    let watch = ordered_watch();
+    let first = next();
+    served.keep_file(
+        "oversize-01-session.display_watch.request.json",
+        watch.to_string().into_bytes(),
+    );
+    served.send(first, &watch).await;
+    let mut kept = notices(served, first).await;
+    for _ in 0..1000 {
+        if route.attaches.load(Ordering::Relaxed) >= 1 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    for frame in [
+        run_started.clone(),
+        block(0, "text"),
+        text(0, "text_delta", &huge),
+        block(1, "text"),
+        text(1, "text_delta", "After"),
+    ] {
+        route.emit(frame).await;
+    }
+    kept.extend(notices(served, first).await);
+    let shown = feed(&kept);
+    assert!(
+        shown.iter().all(|line| !line.contains(&huge)),
+        "a frame too large went out"
+    );
+    let expired: Vec<Value> = kept
+        .iter()
+        .map(|body| decoded(body))
+        .filter(|notice| notice["windowExpired"].is_object())
+        .collect();
+    assert_eq!(expired.len(), 1, "{shown:?}");
+    assert_eq!(
+        shown[shown.len() - 2..],
+        ["block 1 text", "text 1 After"],
+        "{shown:?}"
+    );
+    for (index, body) in kept.iter().enumerate() {
+        served.keep_file(
+            &format!("oversize-{:02}-watch-notice.json", index + 2),
+            body.clone(),
+        );
+    }
+    let second = next();
+    served.keep_file(
+        "oversize-baseline-01-session.display_watch.request.json",
+        watch.to_string().into_bytes(),
+    );
+    served.send(second, &watch).await;
+    let opened = notices(served, second).await;
+    let first_notice = decoded(&opened[0]);
+    assert!(first_notice["windowExpired"].is_object(), "{first_notice}");
+    for (index, body) in opened.iter().enumerate() {
+        served.keep_file(
+            &format!("oversize-baseline-{:02}-watch-notice.json", index + 2),
+            body.clone(),
+        );
+    }
+    served.cancel(second);
+    served.cancel(first);
     recorder.check();
 }

@@ -376,16 +376,18 @@ fn a_baseline_places_every_live_block() {
             )
         })
         .collect();
+    // Order 2 is a block apps don't draw: placed, so the order has no hole.
     assert_eq!(
         blocks,
         [
             (0, "text", "Before"),
             (1, "message", "Half"),
+            (2, "other", ""),
             (3, "tool", "")
         ]
     );
-    assert_eq!(baseline["blocks"][2]["call"]["callId"], "c1");
-    assert_eq!(baseline["blocks"][2]["call"]["order"], 3);
+    assert_eq!(baseline["blocks"][3]["call"]["callId"], "c1");
+    assert_eq!(baseline["blocks"][3]["call"]["order"], 3);
     assert_eq!(baseline["frame"]["kind"], "display_gap");
     assert!(baseline.get("tools").is_none(), "{baseline}");
 }

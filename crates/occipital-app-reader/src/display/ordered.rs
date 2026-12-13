@@ -31,19 +31,23 @@ pub enum BlockKind {
     /// A result the provider produced inside the message, drawn in its call's row.
     ToolResult,
     File,
+    /// A block apps don't draw, such as hidden reasoning or a provider item.
+    /// It is announced like any other, so every order of a message has its
+    /// block frame and a reader can tell when an announcement is missing.
+    Other,
 }
 
 impl BlockKind {
-    /// The kind an announcement draws as, or `None` for a block apps don't draw.
-    fn of(block: &crate::display_events::BlockStart) -> Option<Self> {
+    /// The kind an announcement draws as.
+    fn of(block: &crate::display_events::BlockStart) -> Self {
         match block.kind.as_str() {
-            "text" => Some(Self::Text),
-            "reasoning" => Some(Self::Reasoning),
-            "tool_call" if block.message => Some(Self::Message),
-            "tool_call" => Some(Self::Tool),
-            "tool_result" => Some(Self::ToolResult),
-            "file" => Some(Self::File),
-            _ => None,
+            "text" => Self::Text,
+            "reasoning" => Self::Reasoning,
+            "tool_call" if block.message => Self::Message,
+            "tool_call" => Self::Tool,
+            "tool_result" => Self::ToolResult,
+            "file" => Self::File,
+            _ => Self::Other,
         }
     }
 }
@@ -217,10 +221,7 @@ impl Ordered {
                 self.messages.len() - 1
             }
         };
-        // A block apps don't draw leaves a hole in the order.
-        let Some(kind) = BlockKind::of(block) else {
-            return false;
-        };
+        let kind = BlockKind::of(block);
         let message = &mut self.messages[index];
         let frame = BlockFrame {
             session_id: session_id.to_owned(),
