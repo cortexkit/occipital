@@ -22,7 +22,7 @@ use cortexkit_role_tool_display::{
     WriteReply,
 };
 use cortexkit_store::{open_sqlite, SqliteStore, StorageBackend, StorageDescriptor, StoreError};
-use rusqlite::OptionalExtension;
+use rusqlite::{params, OptionalExtension};
 use subc_protocol::ErrorBody;
 
 use crate::store::OpenError;
@@ -605,49 +605,80 @@ impl DisplayStore {
 
     /// Drop records and completions past their age, and details past their
     /// age or beyond the total, oldest first. Returns how many writes went.
+    ///
+    /// Every read and write of a file waits on its one connection, so the
+    /// deletes run in transactions of at most [`PRUNE_CHUNK`] rows and each
+    /// finds its rows through an index. A pass over a large file that holds
+    /// the connection throughout keeps every reader of it waiting: a full
+    /// scan of the records file held a chat's first read after a start for
+    /// over ten seconds.
     pub fn prune(&self, now_ms: i64, retention: &Retention) -> Result<usize, StoreError> {
-        let records = self.records.with_conn_fenced(|tx| {
-            let cutoff = now_ms.saturating_sub(retention.record_age_ms);
-            // A call's pin goes with its records: past that age the call has
-            // nothing left to join.
-            tx.execute(
-                "DELETE FROM display_call_pins WHERE seen_at_ms < ?1",
-                [cutoff],
-            )?;
-            tx.execute(
-                "DELETE FROM display_writes WHERE stored_at_ms < ?1",
-                [cutoff],
-            )
-        })?;
-        let details = self.details.with_conn_fenced(|tx| {
-            let mut removed = tx.execute(
-                "DELETE FROM display_writes WHERE stored_at_ms < ?1",
-                [now_ms.saturating_sub(retention.detail_age_ms)],
-            )?;
-            // Every byte of a body is in one of the file's pages, so a file no
-            // larger than the limit holds no more than the limit. Totalling the
-            // bodies reads every row, which on a cold start takes seconds.
-            let file_bytes: i64 = tx.query_row(
+        let cutoff = now_ms.saturating_sub(retention.record_age_ms);
+        // A call's pin goes with its records: past that age the call has
+        // nothing left to join.
+        let mut removed = 0;
+        loop {
+            let pins = self.records.with_conn_fenced(|tx| {
+                tx.execute(
+                    "DELETE FROM display_call_pins WHERE (runner, call_key) IN (
+                       SELECT runner, call_key FROM display_call_pins
+                       WHERE seen_at_ms < ?1 LIMIT ?2)",
+                    params![cutoff, PRUNE_LIMIT],
+                )
+            })?;
+            if pins < PRUNE_CHUNK {
+                break;
+            }
+        }
+        removed += prune_older(&self.records, cutoff)?;
+        removed += prune_older(
+            &self.details,
+            now_ms.saturating_sub(retention.detail_age_ms),
+        )?;
+        removed += self.prune_details_beyond(retention.detail_total_bytes)?;
+        Ok(removed)
+    }
+
+    /// Drop the oldest details beyond `limit` bytes. The newest details whose
+    /// running total stays within it stay.
+    fn prune_details_beyond(&self, limit: i64) -> Result<usize, StoreError> {
+        // Every byte of a body is in one of the file's pages, so a file no
+        // larger than the limit holds no more than the limit. Totalling the
+        // bodies reads every row, which takes seconds, so it is done only
+        // past the limit, and on a reader, which no one else waits on.
+        let file_bytes: i64 = self.details.with_read(|conn| {
+            conn.query_row(
                 "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
                 [],
                 |row| row.get(0),
-            )?;
-            if file_bytes <= retention.detail_total_bytes {
-                return Ok(removed);
-            }
-            // The newest details whose running total stays within the limit stay.
-            removed += tx.execute(
-                "DELETE FROM display_writes WHERE key IN (
-                   SELECT key FROM (
-                     SELECT key, SUM(length(body)) OVER (
-                       ORDER BY stored_at_ms DESC, key DESC) AS total
-                     FROM display_writes)
-                   WHERE total > ?1)",
-                [retention.detail_total_bytes],
-            )?;
-            Ok(removed)
+            )
         })?;
-        Ok(records + details)
+        if file_bytes <= limit {
+            return Ok(0);
+        }
+        let beyond: Vec<Vec<u8>> = self.details.with_read(|conn| {
+            let mut statement = conn.prepare(
+                "SELECT key FROM (
+                   SELECT key, SUM(length(body)) OVER (
+                     ORDER BY stored_at_ms DESC, key DESC) AS total
+                   FROM display_writes)
+                 WHERE total > ?1",
+            )?;
+            let keys = statement.query_map([limit], |row| row.get(0))?;
+            keys.collect()
+        })?;
+        let mut removed = 0;
+        for chunk in beyond.chunks(PRUNE_CHUNK) {
+            removed += self.details.with_conn_fenced(|tx| {
+                let mut delete = tx.prepare("DELETE FROM display_writes WHERE key = ?1")?;
+                let mut removed = 0;
+                for key in chunk {
+                    removed += delete.execute([key])?;
+                }
+                Ok(removed)
+            })?;
+        }
+        Ok(removed)
     }
 }
 
@@ -735,6 +766,50 @@ pub(crate) fn open_file(
         Ok(())
     })?;
     Ok(sqlite)
+}
+
+/// The most rows one pruning transaction deletes. A reader of the file waits
+/// for its connection while a transaction runs, so a small one keeps that
+/// wait short.
+const PRUNE_CHUNK: usize = 500;
+/// [`PRUNE_CHUNK`] as SQLite takes it.
+const PRUNE_LIMIT: i64 = 500;
+
+/// Delete at most `?3` writes of kind `?1` stored before `?2`.
+const DELETE_OLDER: &str = "DELETE FROM display_writes WHERE key IN (
+    SELECT key FROM display_writes WHERE kind = ?1 AND stored_at_ms < ?2 LIMIT ?3)";
+
+/// Drop the writes in `file` stored before `cutoff_ms`, a chunk at a time.
+/// The age index leads with the kind, so the rows are found one kind at a
+/// time: a cutoff on its own can't seek it, and a delete that scans it reads
+/// every row of the table besides.
+fn prune_older(file: &SqliteStore, cutoff_ms: i64) -> Result<usize, StoreError> {
+    // Each kind is one seek on the index, however many rows it has.
+    let kinds: Vec<String> = file.with_read(|conn| {
+        let mut statement = conn.prepare(
+            "WITH RECURSIVE kinds(kind) AS (
+               SELECT MIN(kind) FROM display_writes
+               UNION ALL
+               SELECT (SELECT MIN(kind) FROM display_writes WHERE kind > kinds.kind)
+               FROM kinds WHERE kinds.kind IS NOT NULL)
+             SELECT kind FROM kinds WHERE kind IS NOT NULL",
+        )?;
+        let kinds = statement.query_map([], |row| row.get(0))?;
+        kinds.collect()
+    })?;
+    let mut removed = 0;
+    for kind in kinds {
+        loop {
+            let chunk = file.with_conn_fenced(|tx| {
+                tx.execute(DELETE_OLDER, params![kind, cutoff_ms, PRUNE_LIMIT])
+            })?;
+            removed += chunk;
+            if chunk < PRUNE_CHUNK {
+                break;
+            }
+        }
+    }
+    Ok(removed)
 }
 
 /// How often the pruning task runs. The first run is at startup.
@@ -1223,6 +1298,67 @@ mod tests {
         };
         assert_eq!(store.prune(1_000, &tight).unwrap(), 1);
         assert!(!kept("d2") && kept("d3"));
+    }
+
+    /// Pruning finds the old writes of each kind through the age index and
+    /// deletes them a chunk at a time, so it never scans the table while every
+    /// reader of the file waits on its connection. More than a chunk of one
+    /// kind goes over several transactions, and a kind no build writes now
+    /// is pruned too.
+    #[test]
+    fn pruning_seeks_each_kind_and_deletes_in_chunks() {
+        let dir = ScratchDir::new("occipital-display-prune-chunks");
+        let (_main, store) = opened(&dir);
+        let aft = reserved("aft");
+        let count = PRUNE_CHUNK + 7;
+        for n in 0..count {
+            let call = format!("old{n}");
+            let write = record(&call, json!({"durationMs": 1, "outcome": "success"}));
+            store.write(&aft, &write, 10).unwrap();
+        }
+        store
+            .write(
+                &aft,
+                &record("new", json!({"durationMs": 1, "outcome": "success"})),
+                900,
+            )
+            .unwrap();
+        store
+            .records
+            .with_conn_fenced(|tx| {
+                tx.execute(
+                    "UPDATE display_writes SET kind = 'retired' WHERE call_key = 'old0'",
+                    [],
+                )
+            })
+            .unwrap();
+        let plan: Vec<String> = store
+            .records
+            .with_read(|conn| {
+                let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {DELETE_OLDER}"))?;
+                let rows = statement.query_map(params!["record", 500, 2], |row| row.get(3))?;
+                rows.collect()
+            })
+            .unwrap();
+        assert!(
+            plan.iter()
+                .any(|step| step.contains("SEARCH display_writes USING COVERING INDEX display_writes_age (kind=? AND stored_at_ms<?)")),
+            "{plan:?}"
+        );
+        assert!(
+            !plan
+                .iter()
+                .any(|step| step.starts_with("SCAN display_writes")),
+            "{plan:?}"
+        );
+        let retention = Retention {
+            record_age_ms: 500,
+            ..Retention::DEFAULT
+        };
+        assert_eq!(store.prune(1_000, &retention).unwrap(), count);
+        let kept = |call: &str| !store.writes(&reserved("broca"), call).unwrap().is_empty();
+        assert!(kept("new"));
+        assert!(!kept("old0") && !kept("old1") && !kept(&format!("old{}", count - 1)));
     }
 
     /// A call is found in the session the app asks about: under the session's
