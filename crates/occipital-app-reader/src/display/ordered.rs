@@ -270,6 +270,7 @@ impl Ordered {
         else {
             return false;
         };
+        state.message_id = Some(block.frame.message_id.clone());
         if state.withdrawn {
             block.text.clear();
         }

@@ -133,6 +133,10 @@ pub struct MessageState {
     /// The call's block, on the ordered feed only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
+    /// The block's message, on the ordered feed only: a block is named by
+    /// its message and order together.
+    #[serde(rename = "messageID", skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
 }
 
 /// A live message on a baseline: its text so far.
@@ -1336,6 +1340,7 @@ impl DisplayProjectionState {
             withdrawn,
             frozen,
             order: None,
+            message_id: None,
         };
         self.ordered.message_state(state.clone());
         self.message_ring.push(DisplayStreamFrame::Message(state));

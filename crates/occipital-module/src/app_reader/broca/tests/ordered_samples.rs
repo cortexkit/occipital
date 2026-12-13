@@ -1,11 +1,16 @@
-//! The sample set `phone-reader-ordered-v1`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v2`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
 //! Recorded cases come from Model Runner's `block_order` streams
-//! (`tests/data/broca-block-order-v1/`, copied unchanged): an Anthropic and a
-//! Gemini reply, an OpenAI Chat reply the runner leaves unordered, a reset that
-//! withdraws a dropped call, and a watch attaching mid-step. The cases the apps
+//! (`tests/data/broca-block-order-v1.1/`, copied unchanged): an Anthropic, a
+//! Gemini and two OpenAI Responses replies (one whose reasoning has a summary,
+//! one without), an OpenAI Chat reply the runner leaves unordered, a reset
+//! that withdraws a dropped call, and a watch attaching mid-step.
+//! The frozen `phone-reader-ordered-v1` came from Model Runner's first
+//! recording, whose Responses reasoning was announced as a block apps don't
+//! draw, and its message state frames named no message, so Occipital no longer
+//! serves it. The cases the apps
 //! asked for that no recording holds yet (a `say` around a call, five blocks of
 //! one step, a call announced before its tool, a replayed call, a gap) feed
 //! contract-shaped events to the chat of `say_samples`, whose agent talks
@@ -19,10 +24,10 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v1";
+const SET: &str = "phone-reader-ordered-v2";
 
 fn recording() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-block-order-v1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-block-order-v1.1")
 }
 
 fn recorded(name: &str) -> Value {
@@ -42,7 +47,7 @@ fn stream(name: &str) -> Vec<Value> {
 #[test]
 fn the_block_order_recording_keeps_its_checksums() {
     let sums = std::fs::read(recording().join("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("abcfab69"));
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("4a8414c4"));
     for line in String::from_utf8(sums).unwrap().lines() {
         let (expected, name) = line.split_once("  ").unwrap();
         let bytes = std::fs::read(recording().join(name)).unwrap();
@@ -65,6 +70,31 @@ fn every_recorded_frame_keeps_the_feed() {
         for (index, frame) in stream(name).into_iter().enumerate() {
             assert!(source.observe(frame), "{name}:{index} ended the feed");
         }
+    }
+}
+
+/// Model Runner's display history now shows a Responses reasoning summary as a
+/// `reasoning` part. Occipital reads display history only for the person's
+/// rows (their `clientMessageId`), so every family's page still decodes and
+/// its replies are left to `session.read`.
+#[test]
+fn every_display_history_page_decodes() {
+    for family in [
+        "anthropic",
+        "gemini",
+        "openai_chat",
+        "openai_responses",
+        "openai_responses_no_summary",
+    ] {
+        let page: DisplayPage =
+            serde_json::from_value(recorded(&format!("{family}.session_history.display.json")))
+                .unwrap_or_else(|error| panic!("{family}: {error}"));
+        assert!(
+            page.messages
+                .iter()
+                .any(|entry| entry.row.role == "assistant"),
+            "{family}"
+        );
     }
 }
 
@@ -231,6 +261,12 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     for (case, family, ordered) in [
         ("anthropic", "anthropic", true),
         ("gemini", "gemini", true),
+        ("openai-responses", "openai_responses", true),
+        (
+            "openai-responses-no-summary",
+            "openai_responses_no_summary",
+            true,
+        ),
         ("openai-chat-unordered", "openai_chat", false),
     ] {
         let (app, route) = recorded_chat();
@@ -254,14 +290,20 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         let stored = page_orders(&reply);
         served.keep(&format!("{case}-page"), &page, reply);
         if ordered {
-            assert!(
-                shown.iter().any(|line| line.starts_with("block 0")),
-                "{case}: {shown:?}"
-            );
-            assert!(
-                stored.iter().all(|(_, order)| order.is_some()),
-                "{case}: {stored:?}"
-            );
+            // The reply's blocks are announced before its call runs, and each
+            // stored part sits at an order announced live: the live view and
+            // the stored row place the same blocks.
+            let announced: Vec<u64> = shown
+                .iter()
+                .take_while(|line| !line.starts_with("tool"))
+                .filter_map(|line| line.strip_prefix("block "))
+                .filter_map(|line| line.split(' ').next()?.parse().ok())
+                .collect();
+            assert!(!announced.is_empty(), "{case}: {shown:?}");
+            for (_, order) in &stored {
+                let order = order.unwrap_or_else(|| panic!("{case}: {stored:?}"));
+                assert!(announced.contains(&order), "{case}: {shown:?} {stored:?}");
+            }
         } else {
             // The wait rule: nothing of the unordered reply streams; only the
             // call of its stored message is shown.

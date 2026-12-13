@@ -283,6 +283,13 @@ fn a_say_announced_as_a_call_turns_into_a_message_in_place() {
             "state 0 withdrawn"
         ]
     );
+    // The state frame names its block by message as well as order.
+    let frames = read(&session, Some(0), true)["frames"].clone();
+    let state = frames.as_array().unwrap().last().unwrap()["frame"].clone();
+    assert_eq!(
+        (state["messageID"].as_str(), state["callId"].as_str()),
+        (Some("m1"), Some("s1"))
+    );
 }
 
 /// A reset withdraws the unstored blocks; the runner announces them again
