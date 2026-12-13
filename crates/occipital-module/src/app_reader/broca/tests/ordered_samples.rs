@@ -1,23 +1,27 @@
-//! The sample set `phone-reader-ordered-v3`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v4`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
 //! Recorded cases come from Model Runner's `block_order` streams
-//! (`tests/data/broca-block-order-v1.2/`, copied unchanged): an Anthropic, a
+//! (`tests/data/broca-block-order-v1.3/`, copied unchanged): an Anthropic, a
 //! Gemini and two OpenAI Responses replies (one whose reasoning has a summary,
 //! one without), an OpenAI Chat reply the runner leaves unordered, a reset
 //! that withdraws a dropped call, and a watch attaching mid-step. More come
-//! from Thalamus's real OpenCode 2 and Pi replies
-//! (`tests/data/thalamus-block-order-v1/`, copied unchanged): Pi streams
-//! under a `live_id`, renamed to its stored `mid` by a `rekey` frame and
-//! named on pages in `liveIDs`; a call with no streamed input; and replies
-//! whose live words were lost, announced at storage. A cursored read with
+//! from Thalamus's real OpenCode 2, Pi and Claude Code replies
+//! (`tests/data/thalamus-block-order-v1.3/`, copied unchanged), each served
+//! as its own harness, live and then as the stored page: Pi streams under a
+//! `live_id`, renamed to its stored `mid` by a `rekey` frame and named on
+//! pages in `liveIDs`; a call with no streamed input; replies whose live
+//! words were lost; replies stored without orders, whose stored parts didn't
+//! match what was announced; and Claude Code's reply as it rewrites it after
+//! its call returns, keeping its orders with a hole. A cursored read with
 //! another ring's identity is answered `windowExpired`.
 //! The frozen `phone-reader-ordered-v1` came from Model Runner's first
 //! recording, whose Responses reasoning was announced as a block apps don't
 //! draw, and its message state frames named no message; the frozen v2's
-//! ordered notices and reads named no `ring`. Occipital no longer serves
-//! either. The cases the apps
+//! ordered notices and reads named no `ring`. The frozen v3 holds Thalamus's
+//! first recordings, from before its runner stopped inventing orders for a
+//! reply it couldn't match, and no Claude Code. The cases the apps
 //! asked for that no recording holds yet (a `say` around a call, five blocks of
 //! one step, a call announced before its tool, a replayed call, a gap) feed
 //! contract-shaped events to the chat of `say_samples`, whose agent talks
@@ -31,7 +35,10 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v3";
+const SET: &str = "phone-reader-ordered-v4";
+/// The `mid` Pi stored its recorded reply as, after streaming it under a
+/// `live_id`.
+const PI_STORED: &str = "bdac2b21";
 /// What a served ring identity reads as in the set: each projection's is new,
 /// so the bytes would otherwise change on every run.
 const RING: &str = "@RING@";
@@ -65,7 +72,7 @@ fn thalamus(host: &str) -> Value {
     serde_json::from_slice(
         &std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join(format!("tests/data/thalamus-block-order-v1/{host}.json")),
+                .join(format!("tests/data/thalamus-block-order-v1.3/{host}.json")),
         )
         .unwrap(),
     )
@@ -73,7 +80,7 @@ fn thalamus(host: &str) -> Value {
 }
 
 fn recording() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-block-order-v1.2")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-block-order-v1.3")
 }
 
 fn recorded(name: &str) -> Value {
@@ -93,7 +100,7 @@ fn stream(name: &str) -> Vec<Value> {
 #[test]
 fn the_block_order_recording_keeps_its_checksums() {
     let sums = std::fs::read(recording().join("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("cfbf93f9"));
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("912d0ea3"));
     for line in String::from_utf8(sums).unwrap().lines() {
         let (expected, name) = line.split_once("  ").unwrap();
         let bytes = std::fs::read(recording().join(name)).unwrap();
@@ -146,7 +153,7 @@ fn every_display_history_page_decodes() {
 
 /// A page read by an app on the ordered feed names the `live_id` of each row
 /// the chat streamed under one, from Pi's recorded reply
-/// (`tests/data/thalamus-block-order-v1/`), so the app can join a stored row
+/// (`tests/data/thalamus-block-order-v1.3/`), so the app can join a stored row
 /// that reaches it before the `rekey` frame. Other readers' pages, and pages
 /// without such a row, are as before.
 #[tokio::test]
@@ -158,16 +165,9 @@ async fn an_ordered_page_names_each_stored_live_id() {
         .as_array()
         .unwrap()
         .clone();
-    stored[0]["mid"] = json!("e5fe8ee1");
+    stored[0]["mid"] = json!(PI_STORED);
     *route.entries.lock().unwrap() = stored.clone();
-    let pi: Value = serde_json::from_slice(
-        &std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/data/thalamus-block-order-v1/pi.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let pi = thalamus("pi");
     let runner = app.resolver.display_runner(SESSION, None).await.unwrap();
     let display = app.display.runner(&runner);
     let mut live_id = None;
@@ -192,7 +192,7 @@ async fn an_ordered_page_names_each_stored_live_id() {
         .unwrap();
     assert_eq!(
         ordered["liveIDs"],
-        json!([{"liveID": live_id.unwrap(), "messageID": "e5fe8ee1"}]),
+        json!([{"liveID": live_id.unwrap(), "messageID": PI_STORED}]),
         "{ordered}"
     );
     let plain = app
@@ -278,16 +278,44 @@ fn feed(bodies: &[Vec<u8>]) -> Vec<String> {
         .collect()
 }
 
-/// The ordered watch request every case opens.
-fn ordered_watch() -> Value {
+/// The ordered watch request every case opens, on a chat of `harness`.
+fn ordered_watch(harness: &str) -> Value {
     json!({"method": super::super::super::DISPLAY_WATCH, "params": {"session": SESSION,
-        "harness": "broca", "acceptToolFrames": true, "acceptMessageFrames": true,
+        "harness": harness, "acceptToolFrames": true, "acceptMessageFrames": true,
         "acceptOrderedFrames": true}})
 }
 
-/// A chat on a runner declaring `block_order`, with the recorded run's
-/// stored messages served at `moment` once the run ended.
+/// Entorhinal's record of the one chat, which Thalamus hosts as `harness`.
+struct HostChat(&'static str);
+
+#[async_trait]
+impl Entorhinal for HostChat {
+    async fn request(&self, method: &str, params: Value) -> Result<Value, ReadError> {
+        assert_eq!(params["session"], SESSION, "{method}");
+        Ok(
+            json!({"result":{"agent_id":"agent-test", "ref_kind":"alfonso", "ref":"test-ref",
+            "incarnation":"entorhinal-test", "ended_at_ms":null,
+            "runner":THALAMUS_RUNNER_MODULE_ID, "session":SESSION, "harness":self.0,
+            "project_root": crate::test_paths::absolute("/workspace/head"),
+            "network":"unknown", "network_history":[]}}),
+        )
+    }
+}
+
+/// A Model Runner chat on a runner declaring `block_order`. Each case serves
+/// the recorded run's stored messages once the run ended.
 fn recorded_chat() -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+    chat_of(Arc::new(OneChat))
+}
+
+/// A chat Thalamus hosts as `harness`, on a runner declaring `block_order`.
+fn host_chat(harness: &'static str) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+    chat_of(Arc::new(HostChat(harness)))
+}
+
+fn chat_of(
+    entorhinal: Arc<dyn Entorhinal>,
+) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
     let route = FakeRoute::new();
     *route.describe.lock().unwrap() = Some(describe_with(&[
         "live_events",
@@ -299,15 +327,51 @@ fn recorded_chat() -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
     *route.run_state.lock().unwrap() = Value::Null;
     let app = Arc::new(super::super::super::AppReader::new(Arc::new(
         BrocaSources::new(
-            Arc::new(Resolver::new(Arc::new(OneChat))),
+            Arc::new(Resolver::new(entorhinal)),
             Arc::new(OneRoute(route.clone())),
         ),
     )));
     (app, route)
 }
 
-/// Open the ordered watch `corr` on `app`'s chat, wait for its live feed,
-/// feed it `frames`, and keep every notice as `<case>-NN-watch-notice.json`.
+/// Serve `read`, a recorded `session.read` answer, as the chat's history.
+fn store(route: &FakeRoute, read: &Value) {
+    *route.entries.lock().unwrap() = read["messages"].as_array().unwrap().clone();
+    route
+        .history
+        .store(read["history_version"].as_u64().unwrap(), Ordering::Relaxed);
+    *route.incarnation.lock().unwrap() = read["incarnation"].as_str().unwrap().to_owned();
+}
+
+/// The ordered page read of a chat of `harness`.
+fn ordered_page(harness: &str) -> Value {
+    json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": harness, "limit": 20,
+            "acceptOrderedFrames": true}})
+}
+
+/// Each reply row of a served page, as the order of each of its parts.
+fn reply_orders(page: &[u8]) -> Vec<Vec<Option<u64>>> {
+    decoded(page)["result"]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["role"] == "assistant")
+        .map(|row| {
+            row["parts"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .map(|part| part.get("order").and_then(Value::as_u64))
+                .collect()
+        })
+        .collect()
+}
+
+/// Open the ordered watch `corr` on `app`'s Model Runner chat, wait for its
+/// live feed, feed it `frames`, and keep every notice as
+/// `<case>-NN-watch-notice.json`.
 async fn watch_case(
     served: &mut Served,
     route: &FakeRoute,
@@ -315,7 +379,19 @@ async fn watch_case(
     corr: u64,
     frames: &[Value],
 ) -> Vec<Vec<u8>> {
-    let watch = ordered_watch();
+    watch_case_on(served, route, "broca", case, corr, frames).await
+}
+
+/// [`watch_case`] on a chat of `harness`.
+async fn watch_case_on(
+    served: &mut Served,
+    route: &FakeRoute,
+    harness: &str,
+    case: &str,
+    corr: u64,
+    frames: &[Value],
+) -> Vec<Vec<u8>> {
+    let watch = ordered_watch(harness);
     served.keep_file(
         &format!("{case}-01-session.display_watch.request.json"),
         watch.to_string().into_bytes(),
@@ -393,12 +469,10 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         let frames = stream(&format!("{family}.subscribe.block_order.jsonl"));
         let watched = watch_case(served, &route, case, next(), &frames).await;
         let shown = feed(&watched);
-        let read = recorded(&format!("{family}.session_read.display_facts.json"));
-        *route.entries.lock().unwrap() = read["messages"].as_array().unwrap().clone();
-        route
-            .history
-            .store(read["history_version"].as_u64().unwrap(), Ordering::Relaxed);
-        *route.incarnation.lock().unwrap() = read["incarnation"].as_str().unwrap().to_owned();
+        store(
+            &route,
+            &recorded(&format!("{family}.session_read.display_facts.json")),
+        );
         let reply = served.read(next(), &page).await;
         let stored = page_orders(&reply);
         served.keep(&format!("{case}-page"), &page, reply);
@@ -495,25 +569,43 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     );
     served.keep("attach-baseline", &baseline_read, baseline);
 
-    // Recorded on OpenCode 2 and Pi: OpenCode 2's call with no streamed
-    // input, Pi's `rekey`, and each host's reply whose live words were lost.
-    for host in ["opencode2", "opencode2-gap", "pi", "pi-gap"] {
-        let (app, route) = recorded_chat();
-        served.serve_with(app);
+    // Recorded on OpenCode 2, Pi and Claude Code, each chat served as its own
+    // harness: the live reply, then the page once stored. OpenCode 2's call
+    // has no streamed input; Pi's reply is renamed by `rekey`, and its page
+    // names the `live_id` it streamed under; `-gap` replies lost their live
+    // words; `-unrepairable` replies didn't match what was announced, so the
+    // runner stored them without orders and the session's next reply as
+    // usual.
+    let mut pi_app = None;
+    for (host, harness) in [
+        ("opencode2", "opencode2"),
+        ("opencode2-gap", "opencode2"),
+        ("opencode2-unrepairable", "opencode2"),
+        ("pi", "pi"),
+        ("pi-gap", "pi"),
+        ("pi-unrepairable", "pi"),
+        ("claude-code", "claude-code"),
+        ("claude-code-gap", "claude-code"),
+        ("claude-code-unrepairable", "claude-code"),
+    ] {
+        let (app, route) = host_chat(harness);
+        served.serve_with(app.clone());
         let recording = thalamus(host);
         let shown = feed(
-            &watch_case(
+            &watch_case_on(
                 served,
                 &route,
+                harness,
                 host,
                 next(),
                 recording["live"].as_array().unwrap(),
             )
             .await,
         );
+        let renamed = harness == "pi" && !host.ends_with("-gap");
         assert_eq!(
             shown.iter().any(|line| line == "rekey"),
-            host == "pi",
+            renamed,
             "{host}: {shown:?}"
         );
         if host.ends_with("-gap") {
@@ -523,43 +615,61 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
                 "{host}"
             );
         }
+        store(&route, &recording["read"]);
+        let page = ordered_page(harness);
+        let reply = served.read(next(), &page).await;
+        let orders = reply_orders(&reply);
+        assert!(!orders.is_empty(), "{host}");
+        if host.ends_with("-gap") {
+            assert!(
+                orders.iter().flatten().all(Option::is_none),
+                "{host}: {orders:?}"
+            );
+        } else if host.ends_with("-unrepairable") {
+            assert!(orders[0].iter().all(Option::is_none), "{host}: {orders:?}");
+            assert!(orders[1].iter().all(Option::is_some), "{host}: {orders:?}");
+        } else {
+            assert!(
+                orders.iter().flatten().all(Option::is_some),
+                "{host}: {orders:?}"
+            );
+        }
+        let live_ids = decoded(&reply)["result"]["liveIDs"].clone();
+        assert_eq!(live_ids.is_array(), renamed, "{host}: {live_ids}");
+        if host == "pi" {
+            assert_eq!(live_ids[0]["messageID"], PI_STORED, "{live_ids}");
+            pi_app = Some(app);
+        }
+        served.keep(&format!("{host}-page"), &page, reply);
     }
 
-    // Pi's stored reply, as Model Runner's recording holds it, under the
-    // `mid` Pi stored it as: an ordered page names the `live_id` it streamed
-    // under, whether it reaches the app before or after the `rekey`.
-    let (app, route) = recorded_chat();
-    served.serve_with(app.clone());
-    let pi = thalamus("pi");
-    watch_case(
-        served,
-        &route,
-        "pi-stored",
-        next(),
-        pi["live"].as_array().unwrap(),
-    )
-    .await;
-    let read = recorded("anthropic.session_read.display_facts.json");
-    let mut stored = read["messages"].as_array().unwrap().clone();
-    stored[0]["mid"] = json!("e5fe8ee1");
-    *route.entries.lock().unwrap() = stored;
-    route
-        .history
-        .store(read["history_version"].as_u64().unwrap(), Ordering::Relaxed);
-    *route.incarnation.lock().unwrap() = read["incarnation"].as_str().unwrap().to_owned();
-    let ordered_page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-        "params": {"session": SESSION, "harness": "broca", "limit": 20,
-            "acceptOrderedFrames": true}});
-    let reply = served.read(next(), &ordered_page).await;
-    let live_ids = decoded(&reply)["result"]["liveIDs"].clone();
-    assert_eq!(live_ids[0]["messageID"], "e5fe8ee1", "{live_ids}");
-    assert!(live_ids[0]["liveID"].as_str().unwrap().starts_with("live-"));
-    served.keep("pi-stored-page", &ordered_page, reply);
+    // Recorded on Claude Code: after its call returns, it rewrites the stored
+    // reply under the same `mid` without the empty text block at order 0.
+    // The rewritten reply keeps orders 1 and 2, so the blocks an app placed
+    // don't move.
+    let (app, route) = host_chat("claude-code");
+    served.serve_with(app);
+    store(&route, &thalamus("claude-code-after-rewrite")["read"]);
+    let page = ordered_page("claude-code");
+    let reply = served.read(next(), &page).await;
+    assert_eq!(
+        reply_orders(&reply)[0],
+        [Some(1), Some(2)],
+        "{}",
+        String::from_utf8_lossy(&reply)
+    );
+    served.keep("claude-code-after-rewrite-page", &page, reply);
 
     // A cursored read names its ring: one from another ring, such as one
     // from before a restart, is answered `windowExpired`, so the app reads a
     // baseline again; one from this ring reads on.
-    let runner = app.resolver.display_runner(SESSION, None).await.unwrap();
+    let app: Arc<super::super::super::AppReader> = pi_app.unwrap();
+    served.serve_with(app.clone());
+    let runner = app
+        .resolver
+        .display_runner(SESSION, Some("pi"))
+        .await
+        .unwrap();
     let ring = app
         .display
         .runner(&runner)
@@ -572,7 +682,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         ("cursor-other-ring", "another"),
     ] {
         let mut cursored = json!({"method": super::super::super::DISPLAY_READ, "params": {
-            "session": SESSION, "harness": "broca", "acceptToolFrames": true,
+            "session": SESSION, "harness": "pi", "acceptToolFrames": true,
             "acceptMessageFrames": true, "acceptOrderedFrames": true, "sinceSeq": 1,
             "sinceRing": since_ring}});
         let reply = fixed_ring(fixed_clock(served.read(next(), &cursored).await));
@@ -754,7 +864,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     let (app, route) = chat(true);
     served.serve_with(app);
     let huge = "x".repeat(200 * 1024);
-    let watch = ordered_watch();
+    let watch = ordered_watch("broca");
     let first = next();
     served.keep_file(
         "oversize-01-session.display_watch.request.json",

@@ -448,14 +448,10 @@ fn the_opt_in_needs_tool_and_message_frames() {
 
 /// Recordings of real OpenCode 2, Pi and Claude Code replies, made by the
 /// runner that hosts them (Thalamus) and copied unchanged into
-/// `occipital-module/tests/data/thalamus-block-order-v1/`. Claude Code's
-/// `after-rewrite` file is not pinned: it records a runner defect, where after
-/// the call returns the runner rereads the stored reply without its empty
-/// first block and renumbers it, though a stored message's orders must never
-/// change.
+/// `occipital-module/tests/data/thalamus-block-order-v1.3/`.
 fn thalamus(host: &str) -> Value {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../occipital-module/tests/data/thalamus-block-order-v1");
+        .join("../occipital-module/tests/data/thalamus-block-order-v1.3");
     serde_json::from_slice(&std::fs::read(root.join(format!("{host}.json"))).unwrap()).unwrap()
 }
 
@@ -556,10 +552,10 @@ fn pi_renames_are_kept_past_the_run() {
     session.flush();
     let renames = session
         .projection
-        .live_ids(&["e5fe8ee1"].into_iter().collect());
+        .live_ids(&["bdac2b21"].into_iter().collect());
     assert_eq!(renames.len(), 1, "{renames:?}");
     assert!(renames[0].0.starts_with("live-"), "{renames:?}");
-    assert_eq!(renames[0].1, "e5fe8ee1");
+    assert_eq!(renames[0].1, "bdac2b21");
     assert!(session
         .projection
         .live_ids(&["another"].into_iter().collect())
@@ -587,10 +583,11 @@ fn thalamus_attach_places_the_replayed_call_in_its_block() {
     }
 }
 
-/// When the live words were lost, the runner announces each block when it
-/// stores the reply; the stored row then fixes every place.
+/// When the live words were lost, nothing more of the reply shows live, and
+/// no block placed is one the stored reply contradicts; the stored row then
+/// fixes every place.
 #[test]
-fn thalamus_blocks_announced_at_storage_follow_the_stored_reply() {
+fn thalamus_replies_that_lost_their_words_follow_the_stored_reply() {
     for host in ["opencode2-gap", "pi-gap", "claude-code-gap"] {
         let recording = thalamus(host);
         let session = FakeSession::new("ses", 256);
@@ -609,6 +606,74 @@ fn thalamus_blocks_announced_at_storage_follow_the_stored_reply() {
             Some("display_end"),
             "{host}"
         );
+    }
+}
+
+/// After its call returns, Claude Code rewrites the stored reply under the
+/// same `mid` without its empty first block. The rewritten reply keeps the
+/// orders the live view placed (a hole where the dropped block was), so the
+/// stored row never moves a block an app holds.
+#[test]
+fn a_claude_code_rewrite_keeps_the_live_orders() {
+    let live = thalamus("claude-code");
+    let session = FakeSession::new("ses", 256);
+    for frame in live["live"].as_array().unwrap() {
+        session.ingest(frame.clone());
+    }
+    session.flush();
+    let placed = placed(&session);
+    let first = stored_orders(&live);
+    let rewritten: std::collections::BTreeSet<_> =
+        stored_orders(&thalamus("claude-code-after-rewrite"))
+            .into_iter()
+            .filter(|(mid, _)| first.iter().any(|(stored, _)| stored == mid))
+            .collect();
+    let orders: Vec<u64> = rewritten.iter().map(|(_, order)| *order).collect();
+    assert_eq!(orders, [1, 2], "{rewritten:?}");
+    assert!(rewritten.is_subset(&placed), "{rewritten:?} {placed:?}");
+}
+
+/// A reply the runner can't give orders (its stored parts don't match what
+/// was announced live) is stored with none. Its live blocks were placed as
+/// announced, and its call still reaches the app, named by the stored
+/// message, so the app replaces the live blocks with the stored row whole and
+/// finds the call by its `callId`. The session's next reply is ordered as
+/// usual.
+#[test]
+fn an_unrepairable_reply_is_stored_without_orders() {
+    for host in [
+        "opencode2-unrepairable",
+        "pi-unrepairable",
+        "claude-code-unrepairable",
+    ] {
+        let recording = thalamus(host);
+        let replies: Vec<&Value> = recording["read"]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|message| message["role"] == "assistant")
+            .collect();
+        let unordered = replies[0]["mid"].as_str().unwrap();
+        assert!(replies[0].get("part_orders").is_none(), "{host}");
+        assert!(replies[1].get("part_orders").is_some(), "{host}");
+        let session = FakeSession::new("ses", 256);
+        for frame in recording["live"].as_array().unwrap() {
+            session.ingest(frame.clone());
+        }
+        session.flush();
+        let frames = read(&session, Some(0), true)["frames"].clone();
+        let calls: Vec<&Value> = frames
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|sequenced| &sequenced["frame"])
+            .filter(|frame| frame["kind"] == "tool")
+            .collect();
+        assert!(!calls.is_empty(), "{host}");
+        for call in calls {
+            assert_eq!(call["messageID"], unordered, "{host}: {call}");
+            assert!(call["callId"].is_string(), "{host}: {call}");
+        }
     }
 }
 

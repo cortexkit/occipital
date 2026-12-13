@@ -684,7 +684,20 @@ pub fn display_rows(
             origin: relayed.as_ref().map(|fact| fact.module.clone()),
             host_frames: Vec::new(),
         };
-        entry.keep_valid_orders(row.parts.len());
+        // One stored part can show as several display parts: OpenCode 2's
+        // tool part holds its call and its result under one key, and a split
+        // mid-turn wrapper keeps its stored key before `#host_frame:`. So the
+        // stored parts are the row's distinct stored keys.
+        let stored: std::collections::HashSet<&str> = row
+            .parts
+            .iter()
+            .map(|part| {
+                let key = part.part();
+                key.split_once("#host_frame:")
+                    .map_or(key, |(stored, _)| stored)
+            })
+            .collect();
+        entry.keep_valid_orders(stored.len());
         let header_part = relayed.as_ref().map(|fact| fact.part.to_string());
         let mut parts = Vec::new();
         for (position, part) in row.parts.into_iter().enumerate() {
