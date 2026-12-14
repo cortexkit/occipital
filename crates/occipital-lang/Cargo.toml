@@ -9,9 +9,9 @@ description = "The rich UI language the CortexKit apps draw agent replies, pages
 readme = "README.md"
 keywords = ["cortexkit", "rich-ui", "language", "layout"]
 categories = ["parser-implementations", "gui"]
-# Only what builds the library and its `traces` feature: the catalogs it
-# embeds and the golden trace sources. The crate's tests and tools stay in the
-# repository.
+# Only what builds the library and its `traces` feature: the catalogs and the
+# chat level table it embeds, and the §16 fixtures the `traces` feature
+# compiles in. The crate's tests and tools stay in the repository.
 include = [
     "Cargo.toml",
     "README.md",
@@ -19,6 +19,7 @@ include = [
     "src/**/*.rs",
     "catalog/catalog-v1.json",
     "catalog/catalog-tool-v1.1.json",
+    "chat/chat-levels.json",
     "fixtures/section16/**/*",
 ]
 

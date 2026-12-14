@@ -15,6 +15,7 @@
 
 pub mod tails;
 
+use occipital_lang::chat::who::{self, Speaker};
 use serde_json::Value;
 
 use crate::broca_entries::PART_KEY;
@@ -29,16 +30,9 @@ pub const RULE: u32 = 3;
 /// The full and Simple wire rows never carry this member.
 const FILES_ASK: &str = "_filesAsk";
 
-fn files_ask(input: &Value) -> bool {
-    match input.get("action") {
-        None | Some(Value::Null) => true,
-        Some(action) => action == "create",
-    }
-}
-
 pub(crate) fn note_ask(part: &mut Value, name: &str, arguments: &Value) {
-    if name == "ask" && files_ask(arguments) != files_ask(&part["input"]) {
-        part[FILES_ASK] = Value::Bool(files_ask(arguments));
+    if name == "ask" && who::files_ask(arguments) != who::files_ask(&part["input"]) {
+        part[FILES_ASK] = Value::Bool(who::files_ask(arguments));
     }
 }
 
@@ -72,7 +66,9 @@ pub(crate) fn claims_key(session: &str) -> String {
 /// Whether the Simple view shows the full row `display`, trimming it to what
 /// the view draws when it does. `answers_ask` says the row is a wake whose
 /// record holds the person's answer to an ask, which only the module that
-/// keeps wake records knows.
+/// keeps wake records knows. Whose words a row holds is decided by
+/// `occipital_lang::chat::who`, the rule the apps fold a chat with, so the
+/// Simple view never shows what their stretches fold away.
 ///
 /// - The person's message: role `user`, none of the marks that make it
 ///   someone else's words, and still some text, a file or an unreadable part
@@ -89,34 +85,20 @@ pub(crate) fn claims_key(session: &str) -> String {
 /// - The person's answer to an ask: a wake row, with no parts, since the apps
 ///   draw it from the wake record.
 pub fn admit(display: &mut Value, answers_ask: bool) -> bool {
-    let role = display["role"].as_str().unwrap_or_default().to_owned();
-    if display.get("notice").is_some() {
-        if !answers_ask {
-            return false;
+    match who::speaker(display, answers_ask) {
+        Speaker::AskAnswer => {
+            keep_parts(display, |_| false);
+            true
         }
-        keep_parts(display, |_| false);
-        return true;
-    }
-    match role.as_str() {
-        "user" => {
-            if display["handOff"] == true {
-                return keep_hand_off(display);
-            }
-            const OTHERS: [&str; 3] = ["speaksFor", "sentBy", "origin"];
-            if OTHERS.iter().any(|mark| display.get(*mark).is_some()) {
-                return false;
-            }
-            let parts = display["parts"].as_array().cloned().unwrap_or_default();
-            if !parts.iter().any(persons_own) {
-                return false;
-            }
+        Speaker::HandOff => keep_hand_off(display),
+        Speaker::Person => {
             if let Some(parts) = display["parts"].as_array_mut() {
-                parts.retain(|part| part["type"] != "injected" || persons_own(part));
+                parts.retain(|part| part["type"] != "injected" || who::persons_own(part));
             }
             trim_host_frames(display);
             true
         }
-        "assistant" => {
+        Speaker::Agent => {
             let parts = display["parts"].as_array().cloned().unwrap_or_default();
             if !parts.iter().any(drawn_for_agent) {
                 return false;
@@ -124,24 +106,17 @@ pub fn admit(display: &mut Value, answers_ask: bool) -> bool {
             keep_parts(display, drawn_for_agent);
             true
         }
-        _ => false,
+        Speaker::Other => false,
     }
 }
 
 /// Keep a hand-off's text parts, whatever spans they hold, since the module
 /// frames the person's words as it likes. One with no text left is not shown.
 fn keep_hand_off(display: &mut Value) -> bool {
-    let text = |part: &Value| {
-        matches!(part["type"].as_str(), Some("text" | "injected"))
-            && part["host"] != true
-            && part["text"]
-                .as_str()
-                .is_some_and(|text| !text.trim().is_empty())
-    };
     let Some(parts) = display["parts"].as_array_mut() else {
         return false;
     };
-    parts.retain(text);
+    parts.retain(who::hand_off_text);
     if parts.is_empty() {
         return false;
     }
@@ -214,25 +189,6 @@ fn trim_host_frames(display: &mut Value) {
     }
 }
 
-/// A part of a person's row the view draws: text that is still there once
-/// tagged spans a host put in are taken out, a file, or an unreadable part,
-/// which the apps draw as a small "couldn't be read" marker. A text block that starts with such a span is
-/// served `injected` whole, so the person's words after it count too; a part
-/// the host wrote (`host`) never does.
-fn persons_own(part: &Value) -> bool {
-    let words = || {
-        part["text"]
-            .as_str()
-            .is_some_and(|text| !without_tagged_spans(text).trim().is_empty())
-    };
-    match part["type"].as_str() {
-        Some("text") => words(),
-        Some("injected") => part["host"] != true && words(),
-        Some("file" | "unreadable") => true,
-        _ => false,
-    }
-}
-
 /// A part of an agent's row the view draws: a `say` message, or an `ask`
 /// call that files an ask (its input names no other action).
 fn drawn_for_agent(part: &Value) -> bool {
@@ -242,57 +198,8 @@ fn drawn_for_agent(part: &Value) -> bool {
             part["tool"] == "ask"
                 && part[FILES_ASK]
                     .as_bool()
-                    .unwrap_or_else(|| files_ask(&part["input"]))
+                    .unwrap_or_else(|| who::files_ask(&part["input"]))
         }
         _ => false,
     }
 }
-
-/// `text` with each balanced `<name …>…</name>` span taken out, as the apps
-/// strip blocks a host put into the person's text (a `<system-reminder>`, for
-/// one). A `<` that opens no such span stays.
-fn without_tagged_spans(text: &str) -> String {
-    let mut kept = String::new();
-    let mut rest = text;
-    while let Some(open) = rest.find('<') {
-        let span = tagged_span(&rest[open..]);
-        match span {
-            Some(length) => {
-                kept.push_str(&rest[..open]);
-                rest = &rest[open + length..];
-            }
-            None => {
-                kept.push_str(&rest[..=open]);
-                rest = &rest[open + 1..];
-            }
-        }
-    }
-    kept.push_str(rest);
-    kept
-}
-
-/// The length of the `<name …>…</name>` span `text` starts with, if it starts
-/// with one: a name of letters, digits, `-` and `_` that starts with a
-/// letter, then `>` or a space, and the first matching closing tag.
-fn tagged_span(text: &str) -> Option<usize> {
-    let after = text.strip_prefix('<')?;
-    let name_length = after
-        .bytes()
-        .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        .count();
-    let name = &after[..name_length];
-    if !name.bytes().next()?.is_ascii_alphabetic() {
-        return None;
-    }
-    let tag = &after[name_length..];
-    if !(tag.starts_with('>') || tag.starts_with(char::is_whitespace)) {
-        return None;
-    }
-    let body = 1 + name_length + tag.find('>')? + 1;
-    let close = format!("</{name}>");
-    let end = text[body..].find(&close)?;
-    Some(body + end + close.len())
-}
-
-#[cfg(test)]
-mod tests;

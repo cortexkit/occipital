@@ -13,6 +13,8 @@ description = "Transport-independent transcript claims, app page reads and live 
 [dependencies]
 async-trait = "0.1"
 cortexkit-role-llm-runner = "=0.10.24"
+# Whose words a row holds, shared with the apps' stretch rule (`chat::who`).
+occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Fingerprints of the rows the claim cache keeps (`claim::KeptVersion`).

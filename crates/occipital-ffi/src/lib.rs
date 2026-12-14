@@ -40,6 +40,7 @@ compile_error!(
 mod account;
 mod base64;
 mod boundary;
+mod chat;
 mod decimal;
 mod envelope;
 mod fact;

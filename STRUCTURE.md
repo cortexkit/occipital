@@ -8,7 +8,7 @@ A Cargo workspace of Rust crates, plus the Swift package the phone links. This f
 crates/
   occipital-module/      the ck-occipital daemon module: app reader, sends, uploads, tool display, notices, reply teaching
   occipital-app-reader/  the transcript engine: app rows, pages, claims, live-text ring, watches (no daemon code)
-  occipital-lang/        the interface language: parser, checker, evaluator, layout, fact wording (cortexkit-occipital-lang)
+  occipital-lang/        the interface language: parser, checker, evaluator, layout, fact wording, chat levels and stretches (cortexkit-occipital-lang)
   occipital-ffi/         the C interface apps embed, with its round-trip vectors
   occipital-registry/    the tool template contract and the occipital-check command (cortexkit-occipital-registry)
   occipital-refs/        issue, pull request and @agent mentions for links and chips, no dependencies (cortexkit-occipital-refs)

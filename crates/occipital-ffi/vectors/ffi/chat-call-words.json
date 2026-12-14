@@ -1,0 +1,8 @@
+{
+  "entry": "occ_chat_call_words",
+  "request": {
+    "request_json": "{\"start\":{\"path\":\"src/chat/fold.rs\"},\"summary\":[{\"kind\":\"read\",\"many\":\"files\",\"now\":\"Reading\",\"one\":\"file\",\"same\":\"path\",\"verb\":\"Read\",\"what\":{\"field\":\"path\",\"form\":\"file_name\"}}],\"tool\":\"read\"}"
+  },
+  "status": 0,
+  "response": "{\"kind\":\"read\",\"verb\":\"Read\",\"now\":\"Reading\",\"one\":\"file\",\"many\":\"files\",\"same\":[\"src/chat/fold.rs\"],\"what\":\"fold.rs\"}"
+}

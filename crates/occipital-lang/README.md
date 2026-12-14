@@ -34,6 +34,12 @@ assert!(result.ok());
   once with a call's input and view.
 - **Checking tool templates in CI:** the `occipital-check` command in
   `cortexkit-occipital-registry`.
+- **Chat levels and stretches:** the `chat` module folds a chat at a level of
+  detail, the same way in every app: the level table, whose words a row
+  holds, a call's words from its view's `summary`, the stretches of work with
+  their phrases ("Read 3 files"), and the line saying what the agent does
+  now. The repository's `crates/occipital-lang/vectors/chat-fold-v1` holds
+  its answers for apps to replay.
 - **Numbers:** the language's decimals are exact. The crate doesn't turn on
   serde_json's `arbitrary_precision`, which Cargo would apply to every
   serde_json user in your app. Numbers the crate reads from source text stay

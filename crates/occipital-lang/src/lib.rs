@@ -96,6 +96,10 @@ mod prepare;
 #[cfg_attr(not(test), allow(dead_code))]
 mod builtins;
 
+// A chat at a level of detail: whose words each row holds, the items it is
+// folded from, its stretches of work and the moving line.
+pub mod chat;
+
 // Facts a module reports, worded and toned the same way in every app.
 mod fact;
 pub use fact::{format_fact, FactError, FormattedFact, Tone};

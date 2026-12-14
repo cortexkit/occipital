@@ -1,0 +1,8 @@
+{
+  "entry": "occ_chat_moving_line",
+  "request": {
+    "words_json": "{\"kind\":\"read\",\"verb\":\"Read\",\"now\":\"Reading\",\"one\":\"file\",\"many\":\"files\",\"same\":[\"src/chat/fold.rs\"],\"what\":\"fold.rs\"}"
+  },
+  "status": 0,
+  "response": "{\"now\":\"Reading\",\"what\":\"fold.rs\"}"
+}

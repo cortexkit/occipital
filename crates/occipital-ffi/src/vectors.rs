@@ -42,6 +42,7 @@ use serde_json::{json, Value as Json};
 
 use crate::account::occ_account_free;
 use crate::base64;
+use crate::chat::{occ_chat_call_words, occ_chat_items, occ_chat_levels, occ_chat_moving_line};
 use crate::fact::{occ_format_fact, occ_format_schedule};
 use crate::measure::{occ_measure_block, occ_measure_blocks, occ_measure_tree};
 use crate::metrics::tests::{table, Script};
@@ -182,6 +183,13 @@ The `format-schedule-*` cases are `occ_format_schedule` on one schedule each,
 with `shift_minutes` the integer to pass: a weekly schedule in its own zone,
 the same schedule an hour east (its day moves past midnight), an hourly one,
 and a cron-only one, which answers its code.
+
+The `chat-*` cases are the chat module's entries that take JSON and answer
+JSON: `occ_chat_levels` (the level table), `occ_chat_items` on an agent's
+step for an agent with `say`, `occ_chat_call_words` on a running read with
+only its start record, and `occ_chat_moving_line` on those words and on
+`null`. A fold's updates are pinned by the `chat-fold-v1` vectors of
+cortexkit-occipital-lang; these cases pin the entry points' JSON.
 "#;
 
 /// One recorded call, or for a reply session the session.
@@ -1329,6 +1337,64 @@ fn format_schedules() -> Vec<(String, Vector)> {
     .collect()
 }
 
+/// The chat module's calls that take JSON and answer JSON: the level table,
+/// one row's items, a call's words and the moving line. The fold's own cases
+/// are the language library's `chat-fold-v1` set.
+fn chat_calls() -> Vec<(String, Vector)> {
+    let mut vectors = vec![];
+    // SAFETY: `out` is the helper's.
+    let levels = Vector::call(
+        "occ_chat_levels",
+        json!({}),
+        call(|out| unsafe { occ_chat_levels(out) }),
+    );
+    assert_eq!(json(levels.ok())["default_level"], "activity");
+    vectors.push(("chat-levels".to_owned(), levels));
+    let row = json!({"messageId": "r1", "role": "assistant", "parts": [
+        {"type": "reasoning", "order": 0, "partKey": "0", "text": "x"},
+        {"type": "tool", "order": 1, "partKey": "1", "callKey": "ck_1", "tool": "read",
+            "startedAtMs": 1000, "finishedAtMs": 1004, "outputBytes": 12},
+        {"type": "message", "order": 2, "partKey": "2", "text": "Done."},
+    ]})
+    .to_string();
+    let facts = r#"{"say":true}"#;
+    let (row_c, facts_c) = (c(&row), c(facts));
+    // SAFETY: both strings outlive the call; `out` is the helper's.
+    let result = call(|out| unsafe { occ_chat_items(row_c.as_ptr(), facts_c.as_ptr(), out) });
+    let items = Vector::call(
+        "occ_chat_items",
+        json!({"row_json": row, "facts_json": facts}),
+        result,
+    );
+    assert_eq!(json(items.ok()).as_array().map(Vec::len), Some(3));
+    vectors.push(("chat-items".to_owned(), items));
+    let request = json!({"tool": "read",
+        "summary": [{"verb": "Read", "now": "Reading", "one": "file", "many": "files",
+            "same": "path", "what": {"field": "path", "form": "file_name"}, "kind": "read"}],
+        "start": {"path": "src/chat/fold.rs"}})
+    .to_string();
+    let request_c = c(&request);
+    // SAFETY: `request_c` outlives the call; `out` is the helper's.
+    let result = call(|out| unsafe { occ_chat_call_words(request_c.as_ptr(), out) });
+    let words = Vector::call(
+        "occ_chat_call_words",
+        json!({"request_json": request}),
+        result,
+    );
+    let words_json = words.ok().to_owned();
+    assert_eq!(json(&words_json)["what"], "fold.rs");
+    vectors.push(("chat-call-words".to_owned(), words));
+    for (name, words) in [("running", words_json.as_str()), ("thinking", "null")] {
+        let words_c = c(words);
+        // SAFETY: `words_c` outlives the call; `out` is the helper's.
+        let result = call(|out| unsafe { occ_chat_moving_line(words_c.as_ptr(), out) });
+        let line = Vector::call("occ_chat_moving_line", json!({"words_json": words}), result);
+        line.ok();
+        vectors.push((format!("chat-moving-line-{name}"), line));
+    }
+    vectors
+}
+
 fn generate() -> BTreeMap<String, Vec<u8>> {
     let mut vectors: Vec<(String, Vector)> = vec![];
     let mixed = r#"{"m":"root","k":[{"c":"Badge","p":{"text":"Ready"},"k":[]},{"m":"p","k":[{"t":"Done"}]}]}"#;
@@ -1382,6 +1448,7 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
     vectors.push(("text-references".to_owned(), text_references()));
     vectors.extend(format_facts());
     vectors.extend(format_schedules());
+    vectors.extend(chat_calls());
     // The acceptance cases of `occ_program_check`: error diagnostics and
     // invalid UTF-8 are results, not failed calls.
     let show_ui = json!({ "context": context("show_ui", json!({}), Json::Null) });

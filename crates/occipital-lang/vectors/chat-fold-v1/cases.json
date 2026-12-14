@@ -1,0 +1,2155 @@
+{
+  "folds": [
+    {
+      "about": "At Activity, thinking is hidden, so the reads on either side of it are one stretch, shut to its line.",
+      "level": "activity",
+      "name": "hidden-between",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "collapsed"
+      },
+      "steps": [
+        {
+          "change": {
+            "reachesStart": true,
+            "replace": [
+              {
+                "id": "p1",
+                "kind": "person",
+                "messageId": "p1"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2000,
+                  "key": "ck_1",
+                  "running": false,
+                  "startedAtMs": 1000,
+                  "tool": "read"
+                },
+                "id": "ck_1",
+                "kind": "call",
+                "messageId": "r1"
+              },
+              {
+                "id": "r1#1",
+                "kind": "thinking",
+                "messageId": "r1"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2002,
+                  "key": "ck_2",
+                  "running": false,
+                  "startedAtMs": 1002,
+                  "tool": "read"
+                },
+                "id": "ck_2",
+                "kind": "call",
+                "messageId": "r1"
+              },
+              {
+                "id": "r2#k0",
+                "kind": "say",
+                "messageId": "r2"
+              }
+            ],
+            "words": {
+              "ck_1": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs"
+              },
+              "ck_2": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "b.rs"
+                ],
+                "verb": "Read",
+                "what": "b.rs"
+              }
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "id": "p1",
+                "type": "item"
+              },
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "line",
+                "id": "run:ck_1",
+                "items": [
+                  "ck_1",
+                  "ck_2"
+                ],
+                "lastMs": 2002,
+                "newest": true,
+                "phrases": [
+                  "Read 2 files"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": false
+              },
+              {
+                "id": "r2#k0",
+                "type": "item"
+              }
+            ],
+            "from": 0
+          }
+        }
+      ]
+    },
+    {
+      "about": "The person's message waiting to be sent ends nothing and stands at the chat's end; once sent it is removed and the stored row joins.",
+      "level": "activity",
+      "name": "queued",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "collapsed"
+      },
+      "steps": [
+        {
+          "change": {
+            "append": [
+              {
+                "id": "local-1",
+                "kind": "queued",
+                "messageId": ""
+              }
+            ],
+            "reachesStart": true,
+            "replace": [
+              {
+                "id": "p1",
+                "kind": "person",
+                "messageId": "p1"
+              }
+            ],
+            "working": true
+          },
+          "update": {
+            "entries": [
+              {
+                "id": "p1",
+                "type": "item"
+              },
+              {
+                "id": "local-1",
+                "type": "item"
+              }
+            ],
+            "from": 0
+          }
+        },
+        {
+          "change": {
+            "messages": [
+              {
+                "items": [
+                  {
+                    "call": {
+                      "failed": false,
+                      "finishedAtMs": 2000,
+                      "key": "ck_1",
+                      "running": false,
+                      "startedAtMs": 1000,
+                      "tool": "read"
+                    },
+                    "id": "ck_1",
+                    "kind": "call",
+                    "messageId": "r1"
+                  },
+                  {
+                    "id": "r1#1",
+                    "kind": "thinking",
+                    "messageId": "r1"
+                  },
+                  {
+                    "call": {
+                      "failed": false,
+                      "finishedAtMs": 2002,
+                      "key": "ck_2",
+                      "running": false,
+                      "startedAtMs": 1002,
+                      "tool": "read"
+                    },
+                    "id": "ck_2",
+                    "kind": "call",
+                    "messageId": "r1"
+                  }
+                ],
+                "messageId": "r1"
+              }
+            ],
+            "words": {
+              "ck_1": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs"
+              },
+              "ck_2": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "b.rs"
+                ],
+                "verb": "Read",
+                "what": "b.rs"
+              }
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "open",
+                "id": "run:ck_1",
+                "items": [
+                  "ck_1",
+                  "ck_2"
+                ],
+                "lastMs": 2002,
+                "newest": true,
+                "phrases": [
+                  "Read 2 files"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": true
+              },
+              {
+                "id": "local-1",
+                "type": "item"
+              }
+            ],
+            "from": 1
+          }
+        },
+        {
+          "change": {
+            "messages": [
+              {
+                "items": [
+                  {
+                    "id": "p2",
+                    "kind": "person",
+                    "messageId": "p2"
+                  }
+                ],
+                "messageId": "p2"
+              }
+            ],
+            "remove": [
+              "local-1"
+            ],
+            "working": false
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "line",
+                "id": "run:ck_1",
+                "items": [
+                  "ck_1",
+                  "ck_2"
+                ],
+                "lastMs": 2002,
+                "newest": true,
+                "phrases": [
+                  "Read 2 files"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": false
+              },
+              {
+                "id": "p2",
+                "type": "item"
+              }
+            ],
+            "from": 1
+          }
+        }
+      ]
+    },
+    {
+      "about": "At Work, a stored answer followed by reasoning: the answer stands, the reasoning after it is its own stretch, the closing word shows nowhere, and words to nobody alone still say something.",
+      "level": "work",
+      "name": "answer-then-reasoning",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "older"
+      },
+      "steps": [
+        {
+          "change": {
+            "reachesStart": true,
+            "replace": [
+              {
+                "id": "p1",
+                "kind": "person",
+                "messageId": "p1"
+              },
+              {
+                "id": "r4#k0",
+                "kind": "commentary",
+                "messageId": "r4"
+              },
+              {
+                "id": "r4#k1",
+                "kind": "commentary",
+                "messageId": "r4"
+              },
+              {
+                "id": "r3#k0",
+                "kind": "final",
+                "messageId": "r3"
+              },
+              {
+                "id": "r3#k1",
+                "kind": "thinking",
+                "messageId": "r3"
+              },
+              {
+                "id": "r3#k2",
+                "kind": "turnEnd",
+                "messageId": "r3"
+              }
+            ]
+          },
+          "update": {
+            "entries": [
+              {
+                "id": "p1",
+                "type": "item"
+              },
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "how": "line",
+                "id": "run:r4#k0",
+                "items": [
+                  "r4#k0",
+                  "r4#k1"
+                ],
+                "newest": false,
+                "phrases": [
+                  "Commented 2 times"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": false
+              },
+              {
+                "id": "r3#k0",
+                "type": "item"
+              },
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "how": "open",
+                "id": "run:r3#k1",
+                "items": [
+                  "r3#k1"
+                ],
+                "newest": true,
+                "phrases": [
+                  "Thought"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": false
+              }
+            ],
+            "from": 0
+          }
+        }
+      ]
+    },
+    {
+      "about": "Rows that don't reach the chat's start, a gap, and a call still running while the agent works: the first and last stretches aren't held from their start, and the last is open.",
+      "level": "activity",
+      "name": "page-edge",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "collapsed"
+      },
+      "steps": [
+        {
+          "change": {
+            "replace": [
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2000,
+                  "key": "ck_1",
+                  "running": false,
+                  "startedAtMs": 1000,
+                  "tool": "read"
+                },
+                "id": "ck_1",
+                "kind": "call",
+                "messageId": "r1"
+              },
+              {
+                "id": "r1#1",
+                "kind": "thinking",
+                "messageId": "r1"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2002,
+                  "key": "ck_2",
+                  "running": false,
+                  "startedAtMs": 1002,
+                  "tool": "read"
+                },
+                "id": "ck_2",
+                "kind": "call",
+                "messageId": "r1"
+              },
+              {
+                "id": "r2#k0",
+                "kind": "say",
+                "messageId": "r2"
+              },
+              {
+                "id": "gap-1",
+                "kind": "gap",
+                "messageId": ""
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2000,
+                  "key": "ck_3",
+                  "running": false,
+                  "startedAtMs": 1000,
+                  "tool": "read"
+                },
+                "id": "ck_3",
+                "kind": "call",
+                "messageId": "r5"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "key": "ck_4",
+                  "running": true,
+                  "startedAtMs": 1001,
+                  "tool": "bash"
+                },
+                "id": "ck_4",
+                "kind": "call",
+                "messageId": "r5"
+              }
+            ],
+            "words": {
+              "ck_1": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs"
+              },
+              "ck_2": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "b.rs"
+                ],
+                "verb": "Read",
+                "what": "b.rs"
+              },
+              "ck_3": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs",
+                  "c.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs",
+                "whatMore": 1
+              }
+            },
+            "working": true
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "line",
+                "id": "run:ck_1",
+                "items": [
+                  "ck_1",
+                  "ck_2"
+                ],
+                "lastMs": 2002,
+                "newest": false,
+                "phrases": [
+                  "Read 2 files"
+                ],
+                "startHeld": false,
+                "type": "stretch",
+                "working": false
+              },
+              {
+                "id": "r2#k0",
+                "type": "item"
+              },
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "open",
+                "id": "run:ck_3",
+                "items": [
+                  "ck_3",
+                  "ck_4"
+                ],
+                "lastMs": 2000,
+                "newest": true,
+                "phrases": [
+                  "Read 2 files",
+                  "Used bash"
+                ],
+                "startHeld": false,
+                "type": "stretch",
+                "working": true
+              }
+            ],
+            "from": 0
+          }
+        }
+      ]
+    },
+    {
+      "about": "Two reads of one file and a read whose record names none count as two files; a call with no words counts under its tool's name.",
+      "level": "work",
+      "name": "named-and-unnamed",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "older"
+      },
+      "steps": [
+        {
+          "change": {
+            "reachesStart": true,
+            "replace": [
+              {
+                "id": "p1",
+                "kind": "person",
+                "messageId": "p1"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2000,
+                  "key": "ck_5",
+                  "running": false,
+                  "startedAtMs": 1000,
+                  "tool": "read"
+                },
+                "id": "ck_5",
+                "kind": "call",
+                "messageId": "r6"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2001,
+                  "key": "ck_6",
+                  "running": false,
+                  "startedAtMs": 1001,
+                  "tool": "read"
+                },
+                "id": "ck_6",
+                "kind": "call",
+                "messageId": "r6"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2002,
+                  "key": "ck_7",
+                  "running": false,
+                  "startedAtMs": 1002,
+                  "tool": "read"
+                },
+                "id": "ck_7",
+                "kind": "call",
+                "messageId": "r6"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2003,
+                  "key": "ck_11",
+                  "running": false,
+                  "startedAtMs": 1003,
+                  "tool": "grep"
+                },
+                "id": "ck_11",
+                "kind": "call",
+                "messageId": "r6"
+              }
+            ],
+            "words": {
+              "ck_5": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs"
+              },
+              "ck_6": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs"
+              },
+              "ck_7": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "verb": "Read"
+              }
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "id": "p1",
+                "type": "item"
+              },
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "open",
+                "id": "run:ck_5",
+                "items": [
+                  "ck_5",
+                  "ck_6",
+                  "ck_7",
+                  "ck_11"
+                ],
+                "lastMs": 2003,
+                "newest": true,
+                "phrases": [
+                  "Read 2 files",
+                  "Used grep"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": false
+              }
+            ],
+            "from": 0
+          }
+        }
+      ]
+    },
+    {
+      "about": "A Pi reply streams under a live id while its stretch is open, is renamed when stored, then its stored row replaces its items in place.",
+      "level": "work",
+      "name": "pi-rename",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "older"
+      },
+      "steps": [
+        {
+          "change": {
+            "reachesStart": true,
+            "replace": [
+              {
+                "id": "p1",
+                "kind": "person",
+                "messageId": "p1"
+              },
+              {
+                "id": "live_7#0",
+                "kind": "thinking",
+                "messageId": "live_7"
+              },
+              {
+                "id": "live_7#1",
+                "kind": "commentary",
+                "messageId": "live_7"
+              }
+            ],
+            "working": true
+          },
+          "update": {
+            "entries": [
+              {
+                "id": "p1",
+                "type": "item"
+              },
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "how": "open",
+                "id": "run:live_7#0",
+                "items": [
+                  "live_7#0",
+                  "live_7#1"
+                ],
+                "newest": true,
+                "phrases": [
+                  "Thought"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": true
+              }
+            ],
+            "from": 0
+          }
+        },
+        {
+          "change": {
+            "rekey": {
+              "liveID": "live_7",
+              "messageID": "m7"
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "how": "open",
+                "id": "run:m7#0",
+                "items": [
+                  "m7#0",
+                  "m7#1"
+                ],
+                "newest": true,
+                "phrases": [
+                  "Thought"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": true
+              }
+            ],
+            "from": 1,
+            "renamed": [
+              {
+                "from": "run:live_7#0",
+                "to": "run:m7#0"
+              }
+            ]
+          }
+        },
+        {
+          "change": {
+            "messages": [
+              {
+                "items": [
+                  {
+                    "id": "m7#0",
+                    "kind": "thinking",
+                    "messageId": "m7"
+                  },
+                  {
+                    "id": "m7#1",
+                    "kind": "commentary",
+                    "messageId": "m7"
+                  },
+                  {
+                    "call": {
+                      "failed": false,
+                      "finishedAtMs": 2002,
+                      "key": "ck_8",
+                      "running": false,
+                      "startedAtMs": 1002,
+                      "tool": "read"
+                    },
+                    "id": "ck_8",
+                    "kind": "call",
+                    "messageId": "m7"
+                  }
+                ],
+                "messageId": "m7"
+              }
+            ],
+            "words": {
+              "ck_8": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "d.rs"
+                ],
+                "verb": "Read",
+                "what": "d.rs"
+              }
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1002,
+                "how": "open",
+                "id": "run:m7#0",
+                "items": [
+                  "m7#0",
+                  "m7#1",
+                  "ck_8"
+                ],
+                "lastMs": 2002,
+                "newest": true,
+                "phrases": [
+                  "Read 1 file"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": true
+              }
+            ],
+            "from": 1
+          }
+        }
+      ]
+    },
+    {
+      "about": "The rows held start in a stretch; an older page joins its front, so the stretch is renamed, and the page reaches the chat's start.",
+      "level": "activity",
+      "name": "older-page",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "collapsed"
+      },
+      "steps": [
+        {
+          "change": {
+            "replace": [
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2000,
+                  "key": "ck_1",
+                  "running": false,
+                  "startedAtMs": 1000,
+                  "tool": "read"
+                },
+                "id": "ck_1",
+                "kind": "call",
+                "messageId": "r1"
+              },
+              {
+                "id": "r1#1",
+                "kind": "thinking",
+                "messageId": "r1"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2002,
+                  "key": "ck_2",
+                  "running": false,
+                  "startedAtMs": 1002,
+                  "tool": "read"
+                },
+                "id": "ck_2",
+                "kind": "call",
+                "messageId": "r1"
+              },
+              {
+                "id": "r2#k0",
+                "kind": "say",
+                "messageId": "r2"
+              }
+            ],
+            "words": {
+              "ck_1": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs"
+              },
+              "ck_2": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "b.rs"
+                ],
+                "verb": "Read",
+                "what": "b.rs"
+              }
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "line",
+                "id": "run:ck_1",
+                "items": [
+                  "ck_1",
+                  "ck_2"
+                ],
+                "lastMs": 2002,
+                "newest": true,
+                "phrases": [
+                  "Read 2 files"
+                ],
+                "startHeld": false,
+                "type": "stretch",
+                "working": false
+              },
+              {
+                "id": "r2#k0",
+                "type": "item"
+              }
+            ],
+            "from": 0
+          }
+        },
+        {
+          "change": {
+            "prepend": [
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2000,
+                  "key": "ck_0",
+                  "running": false,
+                  "startedAtMs": 1000,
+                  "tool": "read"
+                },
+                "id": "ck_0",
+                "kind": "call",
+                "messageId": "r0"
+              }
+            ],
+            "reachesStart": true,
+            "words": {
+              "ck_0": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "z.rs"
+                ],
+                "verb": "Read",
+                "what": "z.rs"
+              }
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "line",
+                "id": "run:ck_0",
+                "items": [
+                  "ck_0",
+                  "ck_1",
+                  "ck_2"
+                ],
+                "lastMs": 2002,
+                "newest": true,
+                "phrases": [
+                  "Read 3 files"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": false
+              },
+              {
+                "id": "r2#k0",
+                "type": "item"
+              }
+            ],
+            "from": 0,
+            "renamed": [
+              {
+                "from": "run:ck_1",
+                "to": "run:ck_0"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "about": "The fold is rebuilt (an app restart), then a start record arrives for a call already in it: it is housekeeping, which Activity hides, so its stretch shrinks.",
+      "level": "activity",
+      "name": "late-start-record",
+      "settings": {
+        "kinds": {
+          "arrivals": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commands": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "commentary": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "edits": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "housekeeping": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "other": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "reads": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "rides": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "sent": {
+            "group": true,
+            "short": true,
+            "show": true
+          },
+          "thinking": {
+            "group": true,
+            "short": true,
+            "show": false
+          },
+          "workers": {
+            "group": true,
+            "short": true,
+            "show": true
+          }
+        },
+        "stretches": "collapsed"
+      },
+      "steps": [
+        {
+          "change": {
+            "reachesStart": true,
+            "replace": [
+              {
+                "id": "p1",
+                "kind": "person",
+                "messageId": "p1"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "finishedAtMs": 2000,
+                  "key": "ck_9",
+                  "running": false,
+                  "startedAtMs": 1000,
+                  "tool": "read"
+                },
+                "id": "ck_9",
+                "kind": "call",
+                "messageId": "r8"
+              },
+              {
+                "call": {
+                  "failed": false,
+                  "key": "ck_10",
+                  "running": true,
+                  "startedAtMs": 1001,
+                  "tool": "todo"
+                },
+                "id": "ck_10",
+                "kind": "call",
+                "messageId": "r8"
+              }
+            ],
+            "words": {
+              "ck_9": {
+                "kind": "read",
+                "many": "files",
+                "now": "Reading",
+                "one": "file",
+                "same": [
+                  "a.rs"
+                ],
+                "verb": "Read",
+                "what": "a.rs"
+              }
+            },
+            "working": true
+          },
+          "update": {
+            "entries": [
+              {
+                "id": "p1",
+                "type": "item"
+              },
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "open",
+                "id": "run:ck_9",
+                "items": [
+                  "ck_9",
+                  "ck_10"
+                ],
+                "lastMs": 2000,
+                "newest": true,
+                "phrases": [
+                  "Read 1 file",
+                  "Used todo"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": true
+              }
+            ],
+            "from": 0
+          }
+        },
+        {
+          "change": {
+            "words": {
+              "ck_10": {
+                "kind": "housekeeping",
+                "now": "Updating the plan",
+                "verb": "Updated the plan"
+              }
+            }
+          },
+          "update": {
+            "entries": [
+              {
+                "arrivals": 0,
+                "failed": 0,
+                "firstMs": 1000,
+                "how": "open",
+                "id": "run:ck_9",
+                "items": [
+                  "ck_9"
+                ],
+                "lastMs": 2000,
+                "newest": true,
+                "phrases": [
+                  "Read 1 file"
+                ],
+                "startHeld": true,
+                "type": "stretch",
+                "working": true
+              }
+            ],
+            "from": 1
+          }
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "about": "The person's own message.",
+      "facts": {},
+      "items": [
+        {
+          "id": "m1",
+          "kind": "person",
+          "messageId": "m1"
+        }
+      ],
+      "name": "person",
+      "row": {
+        "messageId": "m1",
+        "parts": [
+          {
+            "partKey": "0",
+            "text": "Did it pass?",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      }
+    },
+    {
+      "about": "A user row holding only text a host wrote: nothing.",
+      "facts": {},
+      "items": [],
+      "name": "person-host-only",
+      "row": {
+        "messageId": "m2",
+        "parts": [
+          {
+            "host": true,
+            "partKey": "0",
+            "text": "[Request interrupted by user]",
+            "type": "injected"
+          }
+        ],
+        "role": "user"
+      }
+    },
+    {
+      "about": "Another agent's message relayed into the chat: an arrival.",
+      "facts": {},
+      "items": [
+        {
+          "id": "m3",
+          "kind": "arrival",
+          "messageId": "m3"
+        }
+      ],
+      "name": "relayed",
+      "row": {
+        "messageId": "m3",
+        "parts": [
+          {
+            "partKey": "0",
+            "text": "Done on my side.",
+            "type": "text"
+          }
+        ],
+        "role": "user",
+        "sentBy": {
+          "agent": "agent_a1"
+        }
+      }
+    },
+    {
+      "about": "A wake: an arrival.",
+      "facts": {},
+      "items": [
+        {
+          "id": "w1",
+          "kind": "arrival",
+          "messageId": "w1"
+        }
+      ],
+      "name": "wake",
+      "row": {
+        "messageId": "w1",
+        "notice": {
+          "sender": "prefrontal"
+        },
+        "parts": [
+          {
+            "partKey": "0",
+            "text": "[wake]",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      }
+    },
+    {
+      "about": "A wake whose record holds the person's answer to an ask.",
+      "facts": {
+        "answersAsk": true
+      },
+      "items": [
+        {
+          "id": "w2",
+          "kind": "askAnswer",
+          "messageId": "w2"
+        }
+      ],
+      "name": "wake-answer",
+      "row": {
+        "messageId": "w2",
+        "notice": {
+          "sender": "prefrontal"
+        },
+        "parts": [
+          {
+            "partKey": "0",
+            "text": "[wake]",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      }
+    },
+    {
+      "about": "An agent's step: reasoning, words to nobody, two calls (one with no key, still running), an ask it files and a message to the person.",
+      "facts": {
+        "say": true
+      },
+      "items": [
+        {
+          "id": "r1#0",
+          "kind": "thinking",
+          "messageId": "r1"
+        },
+        {
+          "id": "r1#1",
+          "kind": "commentary",
+          "messageId": "r1"
+        },
+        {
+          "call": {
+            "failed": false,
+            "finishedAtMs": 2002,
+            "key": "ck_read",
+            "running": false,
+            "startedAtMs": 1002,
+            "tool": "read"
+          },
+          "id": "ck_read",
+          "kind": "call",
+          "messageId": "r1"
+        },
+        {
+          "call": {
+            "failed": false,
+            "key": "r1#3",
+            "running": true,
+            "startedAtMs": 1003,
+            "tool": "bash"
+          },
+          "id": "r1#3",
+          "kind": "call",
+          "messageId": "r1"
+        },
+        {
+          "id": "r1#4",
+          "kind": "ask",
+          "messageId": "r1"
+        },
+        {
+          "id": "r1#5",
+          "kind": "say",
+          "messageId": "r1"
+        }
+      ],
+      "name": "reply",
+      "row": {
+        "messageId": "r1",
+        "parts": [
+          {
+            "order": 0,
+            "partKey": "0",
+            "text": "x",
+            "type": "reasoning"
+          },
+          {
+            "order": 1,
+            "partKey": "1",
+            "text": "Reading the log.",
+            "type": "text"
+          },
+          {
+            "callKey": "ck_read",
+            "finishedAtMs": 2002,
+            "order": 2,
+            "outputBytes": 12,
+            "partKey": "2",
+            "startedAtMs": 1002,
+            "tool": "read",
+            "type": "tool"
+          },
+          {
+            "order": 3,
+            "partKey": "3",
+            "startedAtMs": 1003,
+            "tool": "bash",
+            "type": "tool"
+          },
+          {
+            "callKey": "ck_ask",
+            "finishedAtMs": 2004,
+            "input": {
+              "question": "Ship it?"
+            },
+            "order": 4,
+            "outputBytes": 2,
+            "partKey": "4",
+            "tool": "ask",
+            "type": "tool"
+          },
+          {
+            "callId": "call_say",
+            "order": 5,
+            "partKey": "5",
+            "text": "It passed.",
+            "type": "message"
+          }
+        ],
+        "role": "assistant"
+      }
+    },
+    {
+      "about": "The step Chat Views marks as ending its turn, for an agent without `say`: its text is the answer, its bare closing word is never shown, and reasoning after the answer is still reasoning.",
+      "facts": {},
+      "items": [
+        {
+          "id": "r2#k0",
+          "kind": "final",
+          "messageId": "r2"
+        },
+        {
+          "id": "r2#k1",
+          "kind": "thinking",
+          "messageId": "r2"
+        }
+      ],
+      "name": "final",
+      "row": {
+        "messageId": "r2",
+        "parts": [
+          {
+            "partKey": "0",
+            "text": "It passed: 1,651 tests.",
+            "type": "text"
+          },
+          {
+            "partKey": "1",
+            "text": "y",
+            "type": "reasoning"
+          }
+        ],
+        "role": "assistant",
+        "turnFinal": true
+      }
+    },
+    {
+      "about": "The bare closing word, marked `endsTurn`, and a reply that only contains the word, which is not marked.",
+      "facts": {
+        "say": true
+      },
+      "items": [
+        {
+          "id": "r3#k0",
+          "kind": "turnEnd",
+          "messageId": "r3"
+        },
+        {
+          "id": "r3#k1",
+          "kind": "commentary",
+          "messageId": "r3"
+        }
+      ],
+      "name": "closing-word",
+      "row": {
+        "messageId": "r3",
+        "parts": [
+          {
+            "endsTurn": true,
+            "partKey": "0",
+            "text": "sent",
+            "type": "text"
+          },
+          {
+            "partKey": "1",
+            "text": "The report was sent.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant",
+        "turnFinal": true
+      }
+    },
+    {
+      "about": "A message that couldn't be read: it always shows.",
+      "facts": {},
+      "items": [
+        {
+          "id": "u1",
+          "kind": "unreadable",
+          "messageId": "u1"
+        }
+      ],
+      "name": "unreadable",
+      "row": {
+        "messageId": "u1",
+        "parts": [],
+        "role": "assistant",
+        "unreadable": true
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "about": "An answer to the person's latest message shows no quote; an answer to an earlier one does.",
+      "hidden": [
+        "s1"
+      ],
+      "messages": [
+        {
+          "id": "p1",
+          "messageId": "p1",
+          "person": true
+        },
+        {
+          "id": "p2",
+          "messageId": "p2",
+          "person": true
+        },
+        {
+          "id": "s1",
+          "messageId": "s1",
+          "person": false,
+          "quotes": "p2"
+        },
+        {
+          "id": "s2",
+          "messageId": "s2",
+          "person": false,
+          "quotes": "p1"
+        }
+      ],
+      "name": "lone"
+    },
+    {
+      "about": "Two answers to the same message each show which one they answer.",
+      "hidden": [],
+      "messages": [
+        {
+          "id": "p1",
+          "messageId": "p1",
+          "person": true
+        },
+        {
+          "id": "s1",
+          "messageId": "s1",
+          "person": false,
+          "quotes": "p1"
+        },
+        {
+          "id": "s2",
+          "messageId": "s2",
+          "person": false,
+          "quotes": "p1"
+        }
+      ],
+      "name": "shared"
+    }
+  ],
+  "words": [
+    {
+      "about": "A read: its record names two paths, so it counts each once and the moving line names the first by its file name.",
+      "name": "read",
+      "request": {
+        "record": {
+          "durationMs": 4,
+          "outcome": "success",
+          "path": [
+            "src/chat/fold.rs",
+            "src/chat.rs"
+          ]
+        },
+        "summary": [
+          {
+            "kind": "read",
+            "many": "files",
+            "now": "Reading",
+            "one": "file",
+            "same": "path",
+            "verb": "Read",
+            "what": {
+              "field": "path",
+              "form": "file_name"
+            }
+          }
+        ],
+        "tool": "read"
+      },
+      "words": {
+        "kind": "read",
+        "many": "files",
+        "now": "Reading",
+        "one": "file",
+        "same": [
+          "src/chat/fold.rs",
+          "src/chat.rs"
+        ],
+        "verb": "Read",
+        "what": "fold.rs",
+        "whatMore": 1
+      }
+    },
+    {
+      "about": "A running call with only its start record.",
+      "name": "start-record",
+      "request": {
+        "start": {
+          "path": "README.md"
+        },
+        "summary": [
+          {
+            "kind": "read",
+            "many": "files",
+            "now": "Reading",
+            "one": "file",
+            "same": "path",
+            "verb": "Read",
+            "what": {
+              "field": "path",
+              "form": "file_name"
+            }
+          }
+        ],
+        "tool": "read"
+      },
+      "words": {
+        "kind": "read",
+        "many": "files",
+        "now": "Reading",
+        "one": "file",
+        "same": [
+          "README.md"
+        ],
+        "verb": "Read",
+        "what": "README.md"
+      }
+    },
+    {
+      "about": "The first case whose `when` holds.",
+      "name": "when",
+      "request": {
+        "record": {
+          "action": "update"
+        },
+        "summary": [
+          {
+            "kind": "housekeeping",
+            "now": "Updating the board",
+            "verb": "Updated the board",
+            "when": {
+              "field": "action",
+              "is": [
+                "create",
+                "update"
+              ]
+            }
+          },
+          {
+            "kind": "housekeeping",
+            "now": "Reading the board",
+            "verb": "Read the board"
+          }
+        ],
+        "tool": "board"
+      },
+      "words": {
+        "kind": "housekeeping",
+        "now": "Updating the board",
+        "verb": "Updated the board"
+      }
+    },
+    {
+      "about": "No `when` holds but a case without one does.",
+      "name": "when-else",
+      "request": {
+        "record": {
+          "action": "show"
+        },
+        "summary": [
+          {
+            "kind": "housekeeping",
+            "now": "Updating the board",
+            "verb": "Updated the board",
+            "when": {
+              "field": "action",
+              "is": [
+                "create",
+                "update"
+              ]
+            }
+          },
+          {
+            "kind": "housekeeping",
+            "now": "Reading the board",
+            "verb": "Read the board"
+          }
+        ],
+        "tool": "board"
+      },
+      "words": {
+        "kind": "housekeeping",
+        "now": "Reading the board",
+        "verb": "Read the board"
+      }
+    },
+    {
+      "about": "A tool whose view has no summary: other work, worded with the tool's name.",
+      "name": "no-summary",
+      "request": {
+        "tool": "grep"
+      },
+      "words": {
+        "kind": "other",
+        "now": "Using grep",
+        "verb": "Used grep"
+      }
+    }
+  ]
+}

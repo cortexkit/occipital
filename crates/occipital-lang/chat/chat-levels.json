@@ -1,0 +1,383 @@
+{
+  "kinds": [
+    {
+      "id": "thinking",
+      "label": "Thinking",
+      "short_form": "Three lines of each piece",
+      "can_stand_apart": true
+    },
+    {
+      "id": "commentary",
+      "label": "Commentary",
+      "short_form": "One line",
+      "can_stand_apart": true
+    },
+    {
+      "id": "commands",
+      "label": "Commands",
+      "short_form": "Without their output",
+      "can_stand_apart": true
+    },
+    {
+      "id": "edits",
+      "label": "Edits",
+      "short_form": null,
+      "can_stand_apart": true
+    },
+    {
+      "id": "reads",
+      "label": "Reading and searching",
+      "short_form": null,
+      "can_stand_apart": true
+    },
+    {
+      "id": "workers",
+      "label": "Workers",
+      "short_form": null,
+      "can_stand_apart": true
+    },
+    {
+      "id": "sent",
+      "label": "Messages to other Alfonsos",
+      "short_form": "One line each",
+      "can_stand_apart": true
+    },
+    {
+      "id": "arrivals",
+      "label": "What arrives from others",
+      "short_form": "One line each",
+      "can_stand_apart": true
+    },
+    {
+      "id": "rides",
+      "label": "What comes with a result",
+      "short_form": "A sign on the call",
+      "can_stand_apart": false
+    },
+    {
+      "id": "housekeeping",
+      "label": "Housekeeping",
+      "short_form": null,
+      "can_stand_apart": true
+    },
+    {
+      "id": "other",
+      "label": "Other tools",
+      "short_form": null,
+      "can_stand_apart": true
+    }
+  ],
+  "levels": [
+    {
+      "id": "conversation",
+      "name": "Conversation",
+      "sentence": "Messages only. While {agent} works, one line says what it is doing.",
+      "defaults": {
+        "thinking": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "commentary": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "commands": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "edits": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "reads": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "workers": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "sent": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "arrivals": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "rides": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "housekeeping": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "other": {
+          "show": false,
+          "group": true,
+          "short": true
+        }
+      },
+      "stretches": "hidden",
+      "bubbles": true,
+      "time": false,
+      "tokens": false,
+      "seal": false,
+      "lines": false
+    },
+    {
+      "id": "activity",
+      "name": "Activity",
+      "sentence": "Messages, and between them one line for each stretch of work. A press opens it.",
+      "defaults": {
+        "thinking": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "commentary": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "commands": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "edits": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "reads": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "workers": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "sent": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "arrivals": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "rides": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "housekeeping": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "other": {
+          "show": true,
+          "group": true,
+          "short": true
+        }
+      },
+      "stretches": "collapsed",
+      "bubbles": true,
+      "time": false,
+      "tokens": false,
+      "seal": false,
+      "lines": false
+    },
+    {
+      "id": "work",
+      "name": "Work",
+      "sentence": "The newest stretch open, call by call, with thinking and the mark of what is to be dropped. Older stretches are one line.",
+      "defaults": {
+        "thinking": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "commentary": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "commands": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "edits": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "reads": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "workers": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "sent": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "arrivals": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "rides": {
+          "show": true,
+          "group": true,
+          "short": true
+        },
+        "housekeeping": {
+          "show": false,
+          "group": true,
+          "short": true
+        },
+        "other": {
+          "show": true,
+          "group": true,
+          "short": true
+        }
+      },
+      "stretches": "older",
+      "bubbles": false,
+      "time": false,
+      "tokens": false,
+      "seal": true,
+      "lines": false
+    },
+    {
+      "id": "everything",
+      "name": "Everything",
+      "sentence": "Every call, housekeeping too, with all thinking, times, token costs and what arrived, in full.",
+      "defaults": {
+        "thinking": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "commentary": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "commands": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "edits": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "reads": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "workers": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "sent": {
+          "show": true,
+          "group": false,
+          "short": false
+        },
+        "arrivals": {
+          "show": true,
+          "group": false,
+          "short": false
+        },
+        "rides": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "housekeeping": {
+          "show": true,
+          "group": true,
+          "short": false
+        },
+        "other": {
+          "show": true,
+          "group": true,
+          "short": false
+        }
+      },
+      "stretches": "open",
+      "bubbles": false,
+      "time": true,
+      "tokens": true,
+      "seal": true,
+      "lines": false
+    }
+  ],
+  "stretches": [
+    {
+      "id": "hidden",
+      "label": "Not shown"
+    },
+    {
+      "id": "collapsed",
+      "label": "One line each"
+    },
+    {
+      "id": "older",
+      "label": "Newest open, older one line"
+    },
+    {
+      "id": "open",
+      "label": "All open"
+    }
+  ],
+  "widths": [
+    {
+      "id": "focused",
+      "label": "Focused",
+      "points": 560.0,
+      "default": false
+    },
+    {
+      "id": "comfortable",
+      "label": "Comfortable",
+      "points": 720.0,
+      "default": true
+    },
+    {
+      "id": "wide",
+      "label": "Wide",
+      "points": 960.0,
+      "default": false
+    }
+  ],
+  "default_level": "activity"
+}

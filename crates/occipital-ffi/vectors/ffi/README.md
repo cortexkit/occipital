@@ -106,3 +106,10 @@ The `format-schedule-*` cases are `occ_format_schedule` on one schedule each,
 with `shift_minutes` the integer to pass: a weekly schedule in its own zone,
 the same schedule an hour east (its day moves past midnight), an hourly one,
 and a cron-only one, which answers its code.
+
+The `chat-*` cases are the chat module's entries that take JSON and answer
+JSON: `occ_chat_levels` (the level table), `occ_chat_items` on an agent's
+step for an agent with `say`, `occ_chat_call_words` on a running read with
+only its start record, and `occ_chat_moving_line` on those words and on
+`null`. A fold's updates are pinned by the `chat-fold-v1` vectors of
+cortexkit-occipital-lang; these cases pin the entry points' JSON.

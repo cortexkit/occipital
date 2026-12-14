@@ -1,0 +1,8 @@
+{
+  "entry": "occ_chat_moving_line",
+  "request": {
+    "words_json": "null"
+  },
+  "status": 0,
+  "response": "{\"now\":\"Thinking\"}"
+}
