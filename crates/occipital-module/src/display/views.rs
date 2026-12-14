@@ -571,8 +571,12 @@ fn conflict(view: &ViewManifest, kept: &ViewManifest) -> String {
         "template revision {} served, {} kept",
         view.template_revision, kept.template_revision
     );
-    if view.reads != kept.reads {
-        return format!("its reads changed ({revisions})");
+    // Reads may only grow: the kept ones first, unchanged and in order, with
+    // new ones after them at a higher template revision.
+    let kept_reads_first =
+        view.reads.len() >= kept.reads.len() && view.reads[..kept.reads.len()] == kept.reads[..];
+    if !kept_reads_first {
+        return format!("its reads changed other than by adding new ones after them ({revisions})");
     }
     let same_schema = view.record_schema == kept.record_schema;
     match (&view.tool, &kept.tool) {
@@ -614,6 +618,12 @@ fn conflict(view: &ViewManifest, kept: &ViewManifest) -> String {
         }
         if view.tool != kept.tool {
             changed.push("tool");
+        }
+        if view.reads != kept.reads {
+            changed.push("reads");
+        }
+        if view.summary != kept.summary {
+            changed.push("summary");
         }
         return format!(
             "its {} changed without a higher template revision ({revisions})",
@@ -780,12 +790,25 @@ impl Providers for DaemonProviders {
 
     async fn views(&self, writer: &str, request: &ViewsRequest) -> Result<ViewsReply, String> {
         let arguments = serde_json::to_value(request).map_err(|error| error.to_string())?;
-        decode(
-            writer,
-            "tool.views",
-            self.named(writer, "tool.views", arguments).await?,
-        )
+        let answer = self.named(writer, "tool.views", arguments).await?;
+        decode_views(writer, answer)
     }
+}
+
+/// A writer's `tool.views` answer, decoded for display: a view whose
+/// `summary` is malformed or breaks its rules is kept without it
+/// (tool-provider §2.1), so a bad summary never costs a call its card.
+pub(crate) fn decode_views(writer: &str, answer: Value) -> Result<ViewsReply, String> {
+    let bytes = serde_json::to_vec(&answer).map_err(|error| error.to_string())?;
+    ViewsReply::decode_for_display(&bytes).map_err(|error| {
+        match answer["code"]
+            .as_str()
+            .or_else(|| answer["error"]["code"].as_str())
+        {
+            Some(code) => format!("{writer}: tool.views refused: {code}"),
+            None => format!("{writer}: tool.views: {error}"),
+        }
+    })
 }
 
 /// A writer's answer to `op`, decoded. An answer that doesn't decode is named
@@ -1527,6 +1550,101 @@ mod tests {
                 Decision::Replace(ViewState::View { .. })
             ),
             "a view that grows a label field replaces the kept one"
+        );
+    }
+
+    /// The contract's own view with summary words and named reads
+    /// (`view-summary.json` in tool-provider's vectors).
+    fn summary_vector() -> (String, Value) {
+        let vector: Value =
+            serde_json::from_str(cortexkit_role_tool_provider::vectors::VIEW_SUMMARY_JSON).unwrap();
+        (
+            vector["pin"].as_str().unwrap().to_owned(),
+            vector["view"].clone(),
+        )
+    }
+
+    /// A view's summary words are kept with it, and one that breaks the
+    /// summary rules is dropped without dropping the view, its reads or its
+    /// template (tool-provider §2.1).
+    #[test]
+    fn a_bad_summary_is_dropped_and_its_view_kept() {
+        let (pin, view) = summary_vector();
+        let decoded = |view: &Value| match decode_views("aft", json!({"views": {&pin: view}}))
+            .unwrap()
+            .views
+            .remove(&pin)
+        {
+            Some(ViewEntry::Manifest(view)) => view,
+            other => panic!("a view decodes as a manifest, got {other:?}"),
+        };
+        let kept = decoded(&view);
+        assert_eq!(
+            kept.summary.as_ref().map(|summary| summary.cases.len()),
+            Some(2)
+        );
+        let mut bad = view.clone();
+        bad["summary"][0]["verb"] = json!("");
+        let without = decoded(&bad);
+        assert_eq!(without.summary, None);
+        assert_eq!(without.reads, kept.reads);
+        assert_eq!(without.template, kept.template);
+    }
+
+    /// Reads may grow under a pin, the kept ones first and unchanged, at a
+    /// higher template revision. Reordering them is a conflict, and the kept
+    /// view stays.
+    #[test]
+    fn reads_grow_only_by_adding_after_the_kept_ones() {
+        use cortexkit_role_tool_provider::catalog::ToolVersion;
+        use cortexkit_role_tool_provider::views::{ViewRead, ViewReadFrom, ViewReadIds, ViewTool};
+        let tool = ViewTool::new_versioned(
+            "bash",
+            json!({"type": "object", "properties": {"command": {"type": "string"}}}),
+            ToolVersion::new(1, 0, 0),
+        );
+        let output = ViewRead::new("bash.output");
+        let lines = ViewRead::new("bash.lines")
+            .with_ids("lines", ViewReadIds::new(ViewReadFrom::Record, "taskId"));
+        let view = |template_revision: u64, reads: Vec<ViewRead>| {
+            let schema: RecordSchema = serde_json::from_value(
+                json!({"name": "aft.bash", "revision": 1, "fields": {"taskId": "id"}}),
+            )
+            .unwrap();
+            ViewManifest::new(schema, reads, json!({"row": {"source": "x"}}))
+                .with_template_revision(template_revision)
+                .with_tool(tool.clone())
+        };
+        let held = view(1, vec![output.clone()]);
+        let pin = tool.schema_pin().unwrap();
+        let Decision::Keep(kept) = decide(None, Some(&held), Some(&tool.input_schema)).unwrap()
+        else {
+            panic!("a first view with its tool is kept");
+        };
+        let fetch = |fetched: ViewManifest| {
+            let entry = ViewEntry::Manifest(fetched);
+            let (fetched, input) = resolve(&pin, &entry, None);
+            decide(Some(&kept), fetched, input).unwrap()
+        };
+        assert!(matches!(
+            fetch(view(2, vec![output.clone(), lines.clone()])),
+            Decision::Replace(ViewState::View { .. })
+        ));
+        assert_eq!(
+            fetch(view(2, vec![lines.clone(), output.clone()])),
+            Decision::Stamp(Some(
+                "its reads changed other than by adding new ones after them \
+                 (template revision 2 served, 1 kept)"
+                    .into()
+            ))
+        );
+        assert_eq!(
+            fetch(view(1, vec![output, lines])),
+            Decision::Stamp(Some(
+                "its reads changed without a higher template revision \
+                 (template revision 1 served, 1 kept)"
+                    .into()
+            ))
         );
     }
 

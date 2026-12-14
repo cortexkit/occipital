@@ -389,7 +389,9 @@ pub(crate) fn served_view(key: &str, value: &[u8]) -> Result<(String, ViewsReply
         .collect::<Option<Vec<u8>>>()
         .ok_or("the key isn't lowercase hex")?;
     let pin = String::from_utf8(pin).map_err(|_| "the key's pin isn't UTF-8")?;
-    let reply = serde_json::from_slice(value).map_err(|error| format!("the value: {error}"))?;
+    // As a fetched answer: a malformed summary is dropped, never the view.
+    let reply =
+        ViewsReply::decode_for_display(value).map_err(|error| format!("the value: {error}"))?;
     Ok((pin, reply))
 }
 

@@ -115,6 +115,13 @@ with a unit and `approx`, a state with progress, `unavailable` (not reported
 yet, toned neutral), `failed` (a fault, toned danger), and a fact the rules
 refuse, which answers its code.
 
+The `format-page-fact-*` cases are `occ_format_page_fact` on one tool page
+fact each, as a `Fact` node's props come from an evaluated tree, with the
+page's title: text, a list of text, a yes or no, a number as the tree
+writes it (`{"number": "2048"}`) both as a size and as a count, the same
+number as a bare JSON number, a fact left out because it repeats the title,
+and the same fact kept because it has a `detail`.
+
 The `format-schedule-*` cases are `occ_format_schedule` on one schedule each,
 with `shift_minutes` the integer to pass: a weekly schedule in its own zone,
 the same schedule an hour east (its day moves past midnight), an hourly one,

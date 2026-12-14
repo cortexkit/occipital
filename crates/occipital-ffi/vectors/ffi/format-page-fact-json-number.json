@@ -1,0 +1,8 @@
+{
+  "entry": "occ_format_page_fact",
+  "request": {
+    "request_json": "{\"fact\":{\"value\":2048},\"title\":\"Build the app\"}"
+  },
+  "status": 0,
+  "response": "{\"text\":\"2,048\"}"
+}

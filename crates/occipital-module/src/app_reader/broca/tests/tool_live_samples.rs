@@ -1,7 +1,8 @@
-//! The sample set `phone-reader-tool-live-v1`: a command as it runs, with
+//! The sample set `phone-reader-tool-live-v2`: a command as it runs, with
 //! the start record and the live output its provider writes, then its record
 //! and detail when it ends (tool-display §3.2 and §4.1). Its README says what
-//! each file shows.
+//! each file shows. v2 is v1 with the view's row and page templates added,
+//! so the set carries the template bytes its view names.
 //!
 //! A test chat on Model Runner holds one call that is still running, since
 //! Model Runner stores a step before its calls run. Each write goes through
@@ -11,13 +12,13 @@ use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::{input_schema, pin, reserved, template};
 use super::*;
-use crate::display::app::{ToolDisplay, DETAIL, RECORDS, RECORDS_WATCH, VIEWS};
+use crate::display::app::{ToolDisplay, DETAIL, RECORDS, RECORDS_WATCH, TEMPLATE, VIEWS};
 use crate::display::store::{DisplayStore, ViewState};
 use cortexkit_role_tool_provider::views::{RecordSchema, ViewManifest};
 use cortexkit_test_support::ScratchDir;
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-tool-live-v1";
+const SET: &str = "phone-reader-tool-live-v2";
 const CALL: &str = "ck_test";
 
 /// The row draws the command and, once the call ends, how it ended. The page
@@ -136,27 +137,32 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
     // 02: the view: its page reads the live output while there's no detail.
     let views_request = json!({"method": VIEWS, "params": {"pins": [pin("bash", 'b')]}});
     let views = served.read(2, &views_request).await;
-    let view = &decoded(&views)["result"]["views"][pin("bash", 'b')];
+    let view = decoded(&views)["result"]["views"][pin("bash", 'b')].clone();
     assert!(
         view["row"].is_string() && view["page"].is_string(),
         "{view}"
     );
     served.keep("02-views", &views_request, views);
+    // 12 and 13: the row and page templates the view names, by digest.
+    for (corr, name, slot) in [
+        (12, "12-template-row", "row"),
+        (13, "13-template-page", "page"),
+    ] {
+        let template_request = json!({"method": TEMPLATE, "params": {"digest": view[slot]}});
+        let template = served.read(corr, &template_request).await;
+        assert!(decoded(&template)["result"]["template"]["source"].is_string());
+        served.keep(name, &template_request, template);
+    }
 
-    // 03: a watch that reads live output says it is listening. A watch that
-    // doesn't ask for live output is never told of it.
+    // 03: a watch that reads live output says it is listening.
     let watch_request = session(RECORDS_WATCH, json!({"acceptLive": true}));
     served.send(3, &watch_request).await;
     let (ty, open) = served.next(3, Duration::from_secs(5)).await.unwrap();
     assert_eq!(ty, FrameType::StreamData);
     assert_eq!(decoded(&open), json!({"callKeys": []}));
     served.keep("03-watch-open", &watch_request, open);
-    let plain_request = session(RECORDS_WATCH, json!({}));
-    served.send(4, &plain_request).await;
-    let (_, plain_open) = served.next(4, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&plain_open), json!({"callKeys": []}));
 
-    // 04: the provider's start record arrives, and both watches name the call.
+    // 04: the provider's start record arrives, and the watch names the call.
     let start = json!({"description": "Run the module tests"});
     assert_eq!(
         write(&store, &hints, "start", start.clone()).await,
@@ -165,8 +171,6 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
     let (_, started) = served.next(3, Duration::from_secs(5)).await.unwrap();
     assert_eq!(decoded(&started), json!({"callKeys": [CALL]}));
     served.keep("04-watch-start", &watch_request, started);
-    let (_, plain_started) = served.next(4, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&plain_started), json!({"callKeys": [CALL]}));
 
     // 05: while the call has no record, its start record is served as `start`.
     let records_request = session(RECORDS, json!({"callKeys": [CALL]}));
@@ -178,7 +182,14 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
     served.keep("05-records-running", &records_request, records);
 
     // 06: live output arrives twice inside one gathering window, and the
-    // watch names only the newest `seq`. The other watch hears nothing.
+    // watch names only the newest `seq`. A watch that doesn't ask for live
+    // output hears nothing of it. That watch opens only now: `Served::next`
+    // reads one request's frames and drops others', so two watches told of
+    // the same write would race for each other's notices.
+    let plain_request = session(RECORDS_WATCH, json!({}));
+    served.send(4, &plain_request).await;
+    let (_, plain_open) = served.next(4, Duration::from_secs(5)).await.unwrap();
+    assert_eq!(decoded(&plain_open), json!({"callKeys": []}));
     for (seq, output) in [
         (1, "running 12 tests\n"),
         (2, "running 12 tests\ntest a ... ok\n"),
@@ -194,10 +205,20 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
             json!({"result": "stored"})
         );
     }
-    let (_, grown) = served.next(3, Duration::from_secs(5)).await.unwrap();
+    // On a slow machine the second write can miss the window, and the watch
+    // then names `seq` 1 first. It always names the newest in the end.
+    let grown = loop {
+        let (_, grown) = served.next(3, Duration::from_secs(5)).await.unwrap();
+        match decoded(&grown)["liveSeq"].as_u64() {
+            Some(2) => break grown,
+            Some(1) => continue,
+            _ => panic!("{}", String::from_utf8_lossy(&grown)),
+        }
+    };
     assert_eq!(decoded(&grown), json!({"callKey": CALL, "liveSeq": 2}));
     served.keep("06-watch-live", &watch_request, grown);
     assert!(served.next(4, Duration::from_millis(600)).await.is_none());
+    served.cancel(4);
 
     // 07: the call's detail read is its live output so far, with its `seq`.
     let detail_request = session(DETAIL, json!({"callKey": CALL}));
@@ -247,6 +268,5 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
     );
     served.keep("11-detail", &detail_request, detail);
     served.cancel(3);
-    served.cancel(4);
     served.check();
 }

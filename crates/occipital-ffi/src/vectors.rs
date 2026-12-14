@@ -21,8 +21,9 @@
 //! with error diagnostics and a source with invalid UTF-8, have no golden
 //! trace and are checked by assertions instead, as are the tool row cases
 //! (a long command beside a Slot, evaluated and measured as a row), the
-//! version descriptor, one call of `occ_text_references`, the three
-//! `occ_format_fact` calls and the four `occ_format_schedule` calls. The
+//! version descriptor, one call of `occ_text_references`, the
+//! `occ_format_fact`, `occ_format_page_fact` and `occ_format_schedule` calls,
+//! and the notice row cases. The
 //! scheduler traces drive a program session, which no entry point exposes, so
 //! they have no vectors.
 //!
@@ -43,7 +44,7 @@ use serde_json::{json, Value as Json};
 use crate::account::occ_account_free;
 use crate::base64;
 use crate::chat::{occ_chat_call_words, occ_chat_items, occ_chat_levels, occ_chat_moving_line};
-use crate::fact::{occ_format_fact, occ_format_schedule};
+use crate::fact::{occ_format_fact, occ_format_page_fact, occ_format_schedule};
 use crate::measure::{occ_measure_block, occ_measure_blocks, occ_measure_tree};
 use crate::metrics::tests::{table, Script};
 use crate::occ_version;
@@ -191,6 +192,13 @@ The `format-fact-*` cases are `occ_format_fact` on one fact each: a number
 with a unit and `approx`, a state with progress, `unavailable` (not reported
 yet, toned neutral), `failed` (a fault, toned danger), and a fact the rules
 refuse, which answers its code.
+
+The `format-page-fact-*` cases are `occ_format_page_fact` on one tool page
+fact each, as a `Fact` node's props come from an evaluated tree, with the
+page's title: text, a list of text, a yes or no, a number as the tree
+writes it (`{"number": "2048"}`) both as a size and as a count, the same
+number as a bare JSON number, a fact left out because it repeats the title,
+and the same fact kept because it has a `detail`.
 
 The `format-schedule-*` cases are `occ_format_schedule` on one schedule each,
 with `shift_minutes` the integer to pass: a weekly schedule in its own zone,
@@ -1383,6 +1391,56 @@ fn format_facts() -> Vec<(String, Vector)> {
     .collect()
 }
 
+/// `occ_format_page_fact` on one tool page fact each, under the title
+/// "Build the app".
+fn format_page_facts() -> Vec<(String, Vector)> {
+    [
+        ("text", json!({"value": "main"}), json!("main")),
+        (
+            "list",
+            json!({"value": ["read", "outline"]}),
+            json!("read, outline"),
+        ),
+        ("yes-no", json!({"value": false}), json!("No")),
+        (
+            "tree-number-bytes",
+            json!({"value": {"number": "2048"}, "unit": "bytes"}),
+            json!("2 KiB"),
+        ),
+        (
+            "tree-number-count",
+            json!({"value": {"number": "1234567"}, "unit": "count"}),
+            json!("1,234,567"),
+        ),
+        ("json-number", json!({"value": 2048}), json!("2,048")),
+        (
+            "title-left-out",
+            json!({"value": "Build the app"}),
+            json!(null),
+        ),
+        (
+            "title-with-detail",
+            json!({"value": "Build the app", "detail": "wi_7f3a"}),
+            json!("Build the app"),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, fact, expected)| {
+        let request = json!({"fact": fact, "title": "Build the app"}).to_string();
+        let request_c = c(&request);
+        // SAFETY: `request_c` outlives the call; `out` is the helper's.
+        let result = call(|out| unsafe { occ_format_page_fact(request_c.as_ptr(), out) });
+        let vector = Vector::call(
+            "occ_format_page_fact",
+            json!({ "request_json": request }),
+            result,
+        );
+        assert_eq!(json(vector.ok()), json!({ "text": expected }), "{name}");
+        (format!("format-page-fact-{name}"), vector)
+    })
+    .collect()
+}
+
 /// `occ_format_schedule` on a weekly schedule as given and shifted past
 /// midnight, an hourly one, and a cron-only one.
 fn format_schedules() -> Vec<(String, Vector)> {
@@ -1541,6 +1599,7 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
     vectors.push(("version".to_owned(), version));
     vectors.push(("text-references".to_owned(), text_references()));
     vectors.extend(format_facts());
+    vectors.extend(format_page_facts());
     vectors.extend(format_schedules());
     vectors.extend(chat_calls());
     // The acceptance cases of `occ_program_check`: error diagnostics and

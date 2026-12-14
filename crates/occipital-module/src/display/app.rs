@@ -192,6 +192,14 @@ impl ToolDisplay {
                 if let Some(half_of) = &view.half_of {
                     answer["halfOf"] = json!(half_of);
                 }
+                // The words the apps use for this tool's calls when they shut
+                // a stretch of work to one line, and for the line saying what
+                // a running call does now (tool-provider §2.1). Passed on as
+                // the writer served it; one that broke its rules was dropped
+                // when the view was fetched.
+                if let Some(summary) = &view.summary {
+                    answer["summary"] = json!(summary);
+                }
                 Some(answer)
             }
             // A module whose catalog holds the pin said it has no view.
@@ -723,6 +731,30 @@ fn unavailable(error: impl std::fmt::Display) -> ReadError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `display.views` passes a view's summary words on as its writer served
+    /// them, beside its reads.
+    #[tokio::test]
+    async fn a_view_s_summary_is_served_with_it() {
+        let vector: Value =
+            serde_json::from_str(cortexkit_role_tool_provider::vectors::VIEW_SUMMARY_JSON).unwrap();
+        let pin = vector["pin"].as_str().unwrap();
+        let view: ViewManifest = serde_json::from_value(vector["view"].clone()).unwrap();
+        let dir = cortexkit_test_support::ScratchDir::new("occipital-display-summary");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
+        let state = ViewState::View {
+            manifest: serde_jcs::to_vec(&view).unwrap(),
+            input_schema: b"{}".to_vec(),
+        };
+        store.keep_view("aft", pin, &state, "1.0", 1).unwrap();
+        let hints = broadcast::channel(HINTS).0;
+        let display = Arc::new(ToolDisplay::new(store, None, hints));
+        let answer = display.views(&json!({ "pins": [pin] })).await.unwrap();
+        let served = &answer["views"][pin];
+        assert_eq!(served["summary"], vector["view"]["summary"], "{served}");
+        assert_eq!(served["reads"], vector["view"]["reads"], "{served}");
+    }
 
     /// A `label` field, the record field kind for short text a person reads
     /// (tool-display §3.1), joins as the text the writer wrote. One that breaks the kind's rules, here with a space at its end,

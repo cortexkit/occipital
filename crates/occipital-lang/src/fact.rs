@@ -366,17 +366,23 @@ pub struct PageFact {
 ///   the page's checks refuse such a template, so only a template that
 ///   slipped past them can reach this.
 pub fn format_page_fact(fact: &PageFact, title: Option<&str>) -> Option<String> {
+    let unit = match fact.unit.as_deref() {
+        Some("bytes") => Unit::Bytes,
+        _ => Unit::Count,
+    };
     let text = match &fact.value {
         Json::String(text) => text.clone(),
         Json::Bool(yes) => (if *yes { "Yes" } else { "No" }).to_owned(),
-        Json::Number(number) => {
-            let unit = match fact.unit.as_deref() {
-                Some("bytes") => Unit::Bytes,
-                _ => Unit::Count,
-            };
-            decimal(number)
-                .and_then(|x| number_words(x, unit, None))
-                .unwrap_or_else(|_| number.to_string())
+        Json::Number(number) => decimal(number)
+            .and_then(|x| number_words(x, unit, None))
+            .unwrap_or_else(|_| number.to_string()),
+        // A number as an evaluated tree writes it, `{"number": "2048"}`: a
+        // decimal in a string, so no digit is lost on the way.
+        Json::Object(members) if members.len() == 1 && members.contains_key("number") => {
+            let digits = members["number"].as_str()?;
+            Decimal::parse_text(digits)
+                .ok()
+                .and_then(|x| number_words(x, unit, None).ok())?
         }
         Json::Array(items) => {
             let words: Option<Vec<&str>> = items.iter().map(Json::as_str).collect();

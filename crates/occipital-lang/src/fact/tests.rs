@@ -230,6 +230,15 @@ fn a_page_fact_words_each_kind_of_value() {
     assert_eq!(shown(json!(2048), None).as_deref(), Some("2,048"));
     assert_eq!(shown(json!(2048), Some("count")).as_deref(), Some("2,048"));
     assert_eq!(shown(json!(2048), Some("bytes")).as_deref(), Some("2 KiB"));
+    // A number as an evaluated tree writes it.
+    assert_eq!(
+        shown(json!({"number": "2048"}), Some("bytes")).as_deref(),
+        Some("2 KiB")
+    );
+    assert_eq!(
+        shown(json!({"number": "1234567"}), None).as_deref(),
+        Some("1,234,567")
+    );
     assert_eq!(shown(json!(true), None).as_deref(), Some("Yes"));
     assert_eq!(shown(json!(false), None).as_deref(), Some("No"));
     assert_eq!(
@@ -242,6 +251,8 @@ fn a_page_fact_words_each_kind_of_value() {
         json!("  "),
         json!([]),
         json!({"a": 1}),
+        json!({"number": 2048}),
+        json!({"number": "two"}),
     ] {
         assert_eq!(shown(nothing.clone(), None), None, "{nothing}");
     }
