@@ -1123,11 +1123,13 @@ mod tests {
         let reply = harness.read_reply(tools, corr).await;
         assert_eq!(reply.header.ty, FrameType::Response);
         describe::check_describe(&reply_body(&reply)).unwrap();
-        // The display server's served limits (tool-display §5).
+        // The display server's served limits (tool-display §5), which also
+        // tell providers it takes start records and live output.
         assert_eq!(
             reply_body(&reply)["tool_display"],
             json!({"max_record_bytes": 16384, "max_detail_bytes": 3145728,
-                   "max_completion_bytes": 16384, "loading_window_ms": 5000})
+                   "max_completion_bytes": 16384, "loading_window_ms": 5000,
+                   "start": true, "max_live_bytes": 65536})
         );
         harness.shutdown().await;
     }

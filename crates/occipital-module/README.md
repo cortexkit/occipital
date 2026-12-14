@@ -118,6 +118,13 @@ which a cursored `session.display_read` sends back as `sinceRing`; a reply the r
 stored. Stored reply parts carry
 the same `order`. Without the opt-in the frames are as before.
 
+While a tool call runs, `session.tool_records` serves its provider's start
+record as `start` until its record arrives, and `session.tool_detail` serves
+what the call has produced so far as `live`, with its `seq`, until its detail
+arrives. `session.tool_records_watch` with `acceptLive: true` adds a notice
+`{callKey, liveSeq}` when that output grows. `phone-reader-tool-live-v1` shows
+every case.
+
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that
 sends it back is checked against exactly that copy while it is kept, so one

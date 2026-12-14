@@ -1,0 +1,9 @@
+{
+  "entry": "occ_template_evaluate",
+  "request": {
+    "ctx_json": "{\"context\":{\"catalog\":\"1.1\",\"execution_dialect\":\"1.0\",\"handles\":[],\"profile\":\"tool_row\",\"references\":{},\"registry\":{},\"show_ui\":{\"data_columns\":{},\"data_format\":null,\"summary\":\"\",\"title\":\"\"},\"tool\":{\"input\":{\"schema\":{},\"value\":{\"command\":\"cargo build\",\"description\":\"Build the module\",\"duration_ms\":64000,\"exit_code\":0,\"kind\":\"finished\",\"output_cut\":false,\"output_preview\":\"Finished\\n\",\"status\":\"completed\",\"task_id\":\"bash-7f3a\"}},\"truncated\":false,\"truncated_fields\":[],\"view\":{\"schema\":{},\"value\":{\"call\":{\"finishedAtMs\":null,\"isError\":null,\"outputBytes\":null,\"phase\":\"answered\",\"startedAtMs\":null,\"unanswered\":null},\"completion\":null,\"record\":null,\"start\":null}}}}}",
+    "src": "ZXhwb3J0IGNvbnN0IHRpdGxlID0gaW5wdXQuZGVzY3JpcHRpb24gPz8gaW5wdXQuY29tbWFuZApleHBvcnQgY29uc3QgdG9vayA9IEZvcm1hdER1cmF0aW9uKGlucHV0LmR1cmF0aW9uX21zID8/IDAsICJjb21wYWN0IikKCjxUb29sSGVhZGVyIGljb249InRlcm1pbmFsIiB0aXRsZT17dGl0bGV9IC8+Cgo8VG9vbFRleHQgdGV4dD17IkZpbmlzaGVkIGluICIgKyB0b29rfSB0b25lPSJtdXRlZCIgbWF4TGluZXM9ezF9IC8+Cg=="
+  },
+  "status": 3,
+  "response": "{\"diagnostics\":[{\"code\":\"E_ROW_TIME\",\"message\":\"A tool row shows no time; the apps show it themselves.\",\"phase\":\"check\",\"severity\":\"error\",\"span\":{\"column\":21,\"endColumn\":70,\"endLine\":2,\"line\":2},\"subject\":\"FormatDuration\"}],\"error\":\"rejected\"}"
+}

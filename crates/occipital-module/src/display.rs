@@ -91,6 +91,11 @@ pub(crate) async fn store_write(
         Principal::Reserved { module_id } => module_id.clone(),
         _ => String::new(),
     };
+    // Live output is announced with its `seq`, so a watch can name the
+    // newest body without anyone reading it.
+    let live_seq = (write.kind == cortexkit_role_tool_display::DisplayKind::Live)
+        .then(|| cortexkit_role_tool_display::schema::validate_live(&write.body).ok())
+        .flatten();
     let stored =
         tokio::task::spawn_blocking(move || store.write(&writer, &write, store::now_ms())).await;
     if let Ok(Ok(WriteReply::Stored)) = &stored {
@@ -99,7 +104,14 @@ pub(crate) async fn store_write(
         }
         if let (Some(hints), Some(runner)) = (hints, runner) {
             // No watch open is no one to tell, not a failure.
-            let _ = hints.send(app::Hint::Write { runner, call_key });
+            let _ = hints.send(match live_seq {
+                Some(seq) => app::Hint::Live {
+                    runner,
+                    call_key,
+                    seq,
+                },
+                None => app::Hint::Write { runner, call_key },
+            });
         }
     }
     match stored {

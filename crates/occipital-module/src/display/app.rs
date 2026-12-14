@@ -44,6 +44,13 @@ const MAX_ID_BYTES: usize = 256;
 pub enum Hint {
     /// A write was stored for a call of `runner`.
     Write { runner: String, call_key: String },
+    /// Newer live output, numbered `seq`, was stored for a running call of
+    /// `runner`.
+    Live {
+        runner: String,
+        call_key: String,
+        seq: u64,
+    },
     /// A newer template revision was kept for a pin.
     Pin(String),
 }
@@ -75,9 +82,15 @@ struct Verdict {
 #[derive(Debug, Default)]
 struct Joined {
     record: Option<Value>,
+    /// What the writer knew when the call started, served only until the
+    /// record joins.
+    start: Option<Value>,
     completion: Option<Value>,
     has_detail: bool,
     detail: Option<Value>,
+    /// What the running call has produced so far, served only until the
+    /// detail is stored, which drops it.
+    live: Option<Value>,
 }
 
 impl ToolDisplay {
@@ -384,7 +397,10 @@ impl ToolDisplay {
 
     /// `session.tool_records`: for each call of `runner`'s `session` that a
     /// writer may join, its record, its completion, and whether it has a
-    /// detail. A call with none of these is left out.
+    /// detail. A call with none of these is left out. While a call has no
+    /// record, its start record is served as `start` (tool-display §3.2);
+    /// once the record joins, the start record is never served again, so data
+    /// that arrives late never replaces final data.
     pub async fn records(
         self: &Arc<Self>,
         runner: &str,
@@ -400,8 +416,10 @@ impl ToolDisplay {
                     continue;
                 };
                 let mut call = json!({ "detail": joined.has_detail });
-                if let Some(record) = joined.record {
-                    call["record"] = record;
+                match (joined.record, joined.start) {
+                    (Some(record), _) => call["record"] = record,
+                    (None, Some(start)) => call["start"] = start,
+                    (None, None) => {}
                 }
                 if let Some(completion) = joined.completion {
                     call["completion"] = completion;
@@ -416,7 +434,10 @@ impl ToolDisplay {
         .await
     }
 
-    /// `session.tool_detail {callKey}`: the call's detail, when it has one.
+    /// `session.tool_detail {callKey}`: the call's detail, when it has one;
+    /// otherwise its live output as `live`, with the `seq` it was written
+    /// under, when its writer sent any (tool-display §4.1). That includes the
+    /// last body kept for a call whose writer never wrote a detail.
     pub async fn detail(
         self: &Arc<Self>,
         runner: &str,
@@ -426,12 +447,11 @@ impl ToolDisplay {
         let call_key = id(params, "callKey")?;
         let (this, runner, session) = (self.clone(), runner.to_owned(), session.to_owned());
         blocking(move || {
-            let detail = this
-                .join(&runner, &session, &call_key, true)?
-                .and_then(|joined| joined.detail);
-            Ok(match detail {
-                Some(detail) => json!({ "detail": detail }),
-                None => json!({}),
+            let joined = this.join(&runner, &session, &call_key, true)?;
+            Ok(match joined.map(|joined| (joined.detail, joined.live)) {
+                Some((Some(detail), _)) => json!({ "detail": detail }),
+                Some((None, Some(live))) => json!({ "live": live }),
+                _ => json!({}),
             })
         })
         .await
@@ -529,17 +549,31 @@ impl ToolDisplay {
             };
             match stored.kind {
                 DisplayKind::Record => joined.record = checked(false),
+                DisplayKind::Start => {
+                    joined.start = schema
+                        .as_ref()
+                        .and_then(|schema| match checked_start(body.clone()?, schema) {
+                            Ok(body) => Some(body),
+                            Err(error) => {
+                                tracing::warn!(%writer, %pin, %call_key, %error, "left out a start record that breaks its record schema");
+                                None
+                            }
+                        })
+                }
                 DisplayKind::Completion => joined.completion = checked(true),
                 DisplayKind::Detail => joined.detail = body,
+                DisplayKind::Live => joined.live = body,
                 // A kind this build doesn't know is never stored (the write
                 // is refused), so nothing else can be read back.
                 _ => {}
             }
         }
         Ok((joined.record.is_some()
+            || joined.start.is_some()
             || joined.completion.is_some()
             || joined.has_detail
-            || joined.detail.is_some())
+            || joined.detail.is_some()
+            || joined.live.is_some())
         .then_some(joined))
     }
 
@@ -580,6 +614,22 @@ fn checked_body(
         join_record(body, schema)?
     };
     Ok(Value::Object(joined))
+}
+
+/// A start record as the apps may read it (tool-display §3.2): only the
+/// fields its view declares for records, since a start record carries no
+/// standard field. An undeclared field is dropped, as in a record, and a
+/// declared one of the wrong kind leaves the whole start record out.
+fn checked_start(
+    body: Value,
+    schema: &RecordSchema,
+) -> Result<Value, cortexkit_role_tool_display::InvalidParams> {
+    let Value::Object(mut body) = body else {
+        return Err(cortexkit_role_tool_display::InvalidParams::new("body"));
+    };
+    body.retain(|field, _| schema.fields.contains_key(field));
+    cortexkit_role_tool_display::schema::validate_start(&body, schema)?;
+    Ok(Value::Object(body))
 }
 
 /// The record schema a notice view's templates are checked with: one with no

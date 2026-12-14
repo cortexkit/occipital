@@ -171,6 +171,13 @@ opens a work item, `Parties`, and facts: one with a `detail`, a list of text,
 a yes or no, a number of bytes, a count and an empty value, which the table
 leaves out. The app measures these parts.
 
+The `template-notice-row` case is a notice view's row: a header and a line
+on how long a command took, evaluated with `notice: true` in the context
+over the notice record's `data`. The `template-notice-row-as-call` case is
+the same row evaluated without it, which the row rules for calls refuse
+(`E_ROW_TIME`), since a call's row shows no time. Both use a call's view,
+answered with nothing written.
+
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
 The `text-references` case is `occ_text_references` on a reply naming an
@@ -1092,6 +1099,58 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
     );
 }
 
+/// A notice view's row: a header and a line on how long the command took. A
+/// call's row shows no time, since the apps show a call's time themselves,
+/// but a notice isn't a call, and its data is all the apps have.
+const NOTICE_ROW: &str = "export const title = input.description ?? input.command\nexport const took = FormatDuration(input.duration_ms ?? 0, \"compact\")\n\n<ToolHeader icon=\"terminal\" title={title} />\n\n<ToolText text={\"Finished in \" + took} tone=\"muted\" maxLines={1} />\n";
+
+/// A notice's row, evaluated with `notice: true` over the notice record's
+/// `data`, and the same row evaluated as a call's, which the row rules for
+/// calls refuse.
+fn notice_rows(files: &mut Vec<(String, Vector)>) {
+    let data = json!({"kind": "finished", "task_id": "bash-7f3a", "status": "completed",
+        "exit_code": 0, "command": "cargo build", "description": "Build the module",
+        "duration_ms": 64_000, "output_preview": "Finished\n", "output_cut": false});
+    // The view a notice is evaluated with: a call's, answered, with nothing
+    // written, as Chat Views checks every template with.
+    let view = json!({
+        "call": {"phase": "answered", "startedAtMs": null, "finishedAtMs": null,
+            "isError": null, "outputBytes": null, "unanswered": null},
+        "record": null, "completion": null, "start": null,
+    });
+    for (name, notice) in [
+        ("template-notice-row", true),
+        ("template-notice-row-as-call", false),
+    ] {
+        let mut ctx = context(
+            "tool_row",
+            json!({}),
+            json!({
+                "input": {"value": data, "schema": {}},
+                "view": {"value": view, "schema": {}},
+                "truncated": false,
+                "truncated_fields": [],
+            }),
+        );
+        ctx["catalog"] = json!("1.1");
+        if notice {
+            ctx["notice"] = json!(true);
+        }
+        let ctx = json!({ "context": ctx }).to_string();
+        let ctx_c = c(&ctx);
+        // SAFETY: `NOTICE_ROW` is valid for its length and `ctx_c` a live C string.
+        let result = call(|out| unsafe {
+            occ_template_evaluate(NOTICE_ROW.as_ptr(), NOTICE_ROW.len(), ctx_c.as_ptr(), out)
+        });
+        let evaluated = Vector::call(
+            "occ_template_evaluate",
+            json!({ "src": base64::encode(NOTICE_ROW.as_bytes()), "ctx_json": ctx }),
+            result,
+        );
+        files.push((name.into(), evaluated));
+    }
+}
+
 /// Evaluate the page `source` over `input` and the view's `detail`, keep it as
 /// the vector `name`, and return its tree.
 fn tool_page(
@@ -1470,6 +1529,7 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
     reserved_writes(&mut vectors);
     tool_rows(&mut vectors);
     tool_pages(&mut vectors);
+    notice_rows(&mut vectors);
     // The version descriptor, with the tool catalog a template must name.
     // SAFETY: `call` passes a valid pointer for `out`.
     let result = call(|out| unsafe { occ_version(out) });

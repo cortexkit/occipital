@@ -31,6 +31,10 @@ extension Occipital {
     ///   - view: the call's view, as a JSON object text.
     ///   - nowMs: the current time, in Unix milliseconds.
     ///   - zone: the time zone times are shown in, such as `Europe/Madrid`.
+    ///   - notice: `true` for a template from a notice view (`nv1:` key),
+    ///     whose `input` is the notice record's `data` and whose view has no
+    ///     call and no record. A notice template is checked by the rules for
+    ///     notices, so it is refused without this.
     /// - Returns: the evaluation JSON `{"tree", "diagnostics", "outcome"}`.
     ///   `tree` is the tree JSON for `measureTree`, or null when the evaluation
     ///   stopped, and then `outcome` names why.
@@ -44,12 +48,14 @@ extension Occipital {
         truncatedFields: [String],
         view: String,
         nowMs: UInt64,
-        zone: String
+        zone: String,
+        notice: Bool = false
     ) throws(OccipitalError) -> String {
         let fields = truncatedFields.map(jsonString).joined(separator: ",")
         let context = """
             {"context":{"profile":\(jsonString(profile.rawValue)),\
             "execution_dialect":\(jsonString(executionDialect)),"catalog":"1.1",\
+            "notice":\(notice ? "true" : "false"),\
             "registry":{},"tool":{"input":{"value":\(input),"schema":{}},\
             "view":{"value":\(view),"schema":{}},\
             "truncated":\(truncatedFields.isEmpty ? "false" : "true"),\

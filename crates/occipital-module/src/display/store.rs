@@ -13,6 +13,11 @@
 //! different bytes are refused. Bodies are not checked against a view here,
 //! since the view is fetched later and off the write path; the join checks
 //! them.
+//!
+//! Live output, what a running call has produced so far, is the exception
+//! (tool-display §4.1): one body per call, which a write with a higher `seq`
+//! replaces, until the call's detail arrives and takes its place. It lives
+//! with the details, which it is a draft of.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -110,14 +115,19 @@ const SCHEMA_VERSION: i64 = 4;
 
 /// The limits this server serves in `role.describe.tool_display`: the
 /// contract's ceilings for now. They come down only once a measured week of
-/// real records and details says by how much (the design's §10).
+/// real records and details says by how much. Start
+/// records and live output are accepted and advertised, so providers write
+/// them, since the apps read both.
 pub fn served_limits() -> DisplayLimits {
-    DisplayLimits::new(
+    let mut limits = DisplayLimits::new(
         cortexkit_role_tool_display::MAX_RECORD_BYTES,
         cortexkit_role_tool_display::MAX_DETAIL_BYTES,
         cortexkit_role_tool_display::MAX_COMPLETION_BYTES,
         LOADING_WINDOW_MS,
-    )
+    );
+    limits.start = true;
+    limits.max_live_bytes = Some(cortexkit_role_tool_display::MAX_LIVE_BYTES);
+    limits
 }
 
 /// How long after a call's answer a reader shows its record as loading. A
@@ -247,7 +257,7 @@ impl DisplayStore {
     /// The file a write of `kind` lives in.
     fn file_for(&self, kind: &DisplayKind) -> &SqliteStore {
         match kind {
-            DisplayKind::Detail => &self.details,
+            DisplayKind::Detail | DisplayKind::Live => &self.details,
             _ => &self.records,
         }
     }
@@ -277,6 +287,14 @@ impl DisplayStore {
         let key = idempotency_key(writer, write).map_err(|_| invalid("body"))?;
         let writer_text = principal_json(writer).map_err(|_| invalid("writer"))?;
         let runner_text = principal_json(&write.runner).map_err(|_| invalid("runner"))?;
+        if write.kind == DisplayKind::Live {
+            return self.write_live(writer, write, &key, &body, now_ms);
+        }
+        // A stored detail replaces the call's live output from that writer.
+        let live_key = match write.kind {
+            DisplayKind::Detail => Some(sibling_key(writer, write, DisplayKind::Live)?),
+            _ => None,
+        };
         self.file_for(&write.kind)
             .with_conn_fenced(|tx| {
                 let previous: Option<Vec<u8>> = tx
@@ -305,10 +323,78 @@ impl DisplayStore {
                             now_ms
                         ],
                     )?;
+                    if let Some(live_key) = &live_key {
+                        tx.execute("DELETE FROM display_writes WHERE key = ?1", [live_key])?;
+                    }
                 }
                 Ok(decided)
             })
             .map_err(|error| unavailable(&error))?
+    }
+
+    /// Store a call's live output: the first body, or one with a higher `seq`
+    /// than the one kept, which it replaces. Once the writer's detail for the
+    /// call is stored, live output has nothing left to show and is answered
+    /// `already_stored` without being kept (tool-display §4.1).
+    fn write_live(
+        &self,
+        writer: &Principal,
+        write: &DisplayWrite,
+        key: &[u8],
+        body: &[u8],
+        now_ms: i64,
+    ) -> Result<WriteReply, ErrorBody> {
+        let seq = cortexkit_role_tool_display::schema::validate_live(&write.body)
+            .map_err(|error| error.refusal())?;
+        let detail_key = sibling_key(writer, write, DisplayKind::Detail)?;
+        let writer_text = principal_json(writer).map_err(|_| invalid("writer"))?;
+        let runner_text = principal_json(&write.runner).map_err(|_| invalid("runner"))?;
+        self.details
+            .with_conn_fenced(|tx| {
+                let detail_stored = tx
+                    .query_row(
+                        "SELECT 1 FROM display_writes WHERE key = ?1",
+                        [&detail_key],
+                        |_| Ok(()),
+                    )
+                    .optional()?
+                    .is_some();
+                let previous: Option<Vec<u8>> = tx
+                    .query_row(
+                        "SELECT body FROM display_writes WHERE key = ?1",
+                        [key],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                let previous_seq = previous.as_deref().and_then(live_seq);
+                let decided = cortexkit_role_tool_display::live_write_outcome(
+                    previous_seq,
+                    seq,
+                    detail_stored,
+                );
+                if decided == WriteReply::Stored {
+                    tx.execute(
+                        "INSERT INTO display_writes
+                         (key, writer, runner, call_key, kind, schema_pin, body, stored_at_ms)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                         ON CONFLICT (key) DO UPDATE SET
+                           schema_pin = excluded.schema_pin, body = excluded.body,
+                           stored_at_ms = excluded.stored_at_ms",
+                        rusqlite::params![
+                            key,
+                            writer_text,
+                            runner_text,
+                            write.call_key,
+                            write.kind.as_str(),
+                            write.schema_pin,
+                            body,
+                            now_ms
+                        ],
+                    )?;
+                }
+                Ok(decided)
+            })
+            .map_err(|error| unavailable(&error))
     }
 
     /// Every stored write for one call of `runner`, from both files, oldest
@@ -859,6 +945,28 @@ fn invalid(field: &str) -> ErrorBody {
     cortexkit_role_tool_display::InvalidParams::new(field).refusal()
 }
 
+/// The key the same writer's write of `kind` for the same call is stored
+/// under: a detail and the live output it replaces find each other by it.
+fn sibling_key(
+    writer: &Principal,
+    write: &DisplayWrite,
+    kind: DisplayKind,
+) -> Result<Vec<u8>, ErrorBody> {
+    let sibling = DisplayWrite::new(
+        write.runner.clone(),
+        write.call_key.clone(),
+        kind,
+        write.schema_pin.clone(),
+        serde_json::Map::new(),
+    );
+    idempotency_key(writer, &sibling).map_err(|_| invalid("body"))
+}
+
+/// The `seq` of a kept live body: a validated body always has one.
+fn live_seq(body: &[u8]) -> Option<u64> {
+    serde_json::from_slice::<serde_json::Value>(body).ok()?["seq"].as_u64()
+}
+
 /// A store failure, as the provider sees it: retryable, and the write wasn't
 /// stored. Providers may retry it or drop it, as for any refused write.
 fn unavailable(error: &dyn std::fmt::Display) -> ErrorBody {
@@ -1080,6 +1188,83 @@ mod tests {
                 DisplayKind::Record,
                 DisplayKind::Completion
             ]
+        );
+    }
+
+    /// A call's live output is one body, replaced only by a higher `seq`, and
+    /// the writer's detail takes its place: the body goes, and a late live
+    /// write is answered `already_stored` without being kept. Another
+    /// writer's live output for the call is its own.
+    #[test]
+    fn live_output_is_replaced_by_seq_until_the_detail_arrives() {
+        let dir = ScratchDir::new("occipital-display-live");
+        let (_main, store) = opened(&dir);
+        let write = |kind: DisplayKind, value: Value| {
+            DisplayWrite::new(
+                reserved("broca"),
+                "call-1",
+                kind,
+                "tp1:bash:0123:1",
+                body(value),
+            )
+        };
+        let live =
+            |seq: u64, text: &str| write(DisplayKind::Live, json!({"seq": seq, "out": text}));
+        let aft = reserved("aft");
+        for (seq, text, answer) in [
+            (1, "a", WriteReply::Stored),
+            (1, "b", WriteReply::AlreadyStored),
+            (3, "abc", WriteReply::Stored),
+            (2, "ab", WriteReply::AlreadyStored),
+        ] {
+            assert_eq!(
+                store.write(&aft, &live(seq, text), seq as i64),
+                Ok(answer),
+                "{seq}"
+            );
+        }
+        assert_eq!(
+            store.write(&reserved("other"), &live(1, "x"), 4),
+            Ok(WriteReply::Stored)
+        );
+        let kept = |writer: &str| -> Vec<(DisplayKind, Value)> {
+            store
+                .writes(&reserved("broca"), "call-1")
+                .unwrap()
+                .into_iter()
+                .filter(|stored| stored.writer == reserved(writer))
+                .map(|stored| (stored.kind, serde_json::from_slice(&stored.body).unwrap()))
+                .collect()
+        };
+        assert_eq!(
+            kept("aft"),
+            [(DisplayKind::Live, json!({"seq": 3, "out": "abc"}))]
+        );
+        assert_eq!(
+            store.write(&aft, &write(DisplayKind::Detail, json!({"out": "abcd"})), 5),
+            Ok(WriteReply::Stored)
+        );
+        assert_eq!(
+            store.write(&aft, &live(4, "abcd"), 6),
+            Ok(WriteReply::AlreadyStored)
+        );
+        assert_eq!(kept("aft"), [(DisplayKind::Detail, json!({"out": "abcd"}))]);
+        assert_eq!(
+            kept("other"),
+            [(DisplayKind::Live, json!({"seq": 1, "out": "x"}))]
+        );
+        // A start record is stored once, as a record is.
+        let start = |value: Value| write(DisplayKind::Start, value);
+        assert_eq!(
+            store.write(&aft, &start(json!({"command": "ls"})), 7),
+            Ok(WriteReply::Stored)
+        );
+        assert_eq!(
+            store
+                .write(&aft, &start(json!({"command": "pwd"})), 8)
+                .unwrap_err()
+                .code,
+            "display_write_conflict"
         );
     }
 

@@ -94,6 +94,13 @@ opens a work item, `Parties`, and facts: one with a `detail`, a list of text,
 a yes or no, a number of bytes, a count and an empty value, which the table
 leaves out. The app measures these parts.
 
+The `template-notice-row` case is a notice view's row: a header and a line
+on how long a command took, evaluated with `notice: true` in the context
+over the notice record's `data`. The `template-notice-row-as-call` case is
+the same row evaluated without it, which the row rules for calls refuse
+(`E_ROW_TIME`), since a call's row shows no time. Both use a call's view,
+answered with nothing written.
+
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
 The `text-references` case is `occ_text_references` on a reply naming an

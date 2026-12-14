@@ -2405,6 +2405,7 @@ mod thalamus_retract_describe_1208;
 mod thalamus_tool_media_1129;
 mod thalamus_tool_routes_1129;
 mod tool_display_samples;
+mod tool_live_samples;
 mod tool_routes_1128;
 mod tool_times_samples;
 mod tool_versions_samples;

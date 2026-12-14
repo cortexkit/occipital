@@ -372,6 +372,12 @@ const GATHER: std::time::Duration = std::time::Duration::from_millis(250);
 /// The first notice, `{callKeys: []}`, says the watch is listening, so a
 /// records read after it misses nothing. A watch that falls behind ends, and
 /// the app reads everything again when it reopens.
+///
+/// An app that asks with `acceptLive: true` is also told when a running
+/// call's live output grows, as one `{callKey, liveSeq}` notice per call,
+/// naming the newest body's `seq`; it reads the body with
+/// `session.tool_detail`. Other apps are never told, since they don't read
+/// live output.
 pub(super) async fn serve_records_watch(
     app: Arc<AppReader>,
     params: Value,
@@ -379,11 +385,12 @@ pub(super) async fn serve_records_watch(
     slot: WatchSlot,
 ) -> HandlerOutcome {
     use crate::display::app::Hint;
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use tokio::sync::broadcast::error::RecvError;
 
     let cancelled = exchange.cancellation();
     let ended = slot.ended();
+    let accept_live = params.get("acceptLive").and_then(Value::as_bool) == Some(true);
     let work = async {
         let tool = app.tool_display()?.clone();
         let reference = app.session_reference(&params).await?;
@@ -398,6 +405,7 @@ pub(super) async fn serve_records_watch(
         loop {
             let mut call_keys = BTreeSet::new();
             let mut pins = BTreeSet::new();
+            let mut live: BTreeMap<String, u64> = BTreeMap::new();
             let mut gathering: Option<std::pin::Pin<Box<tokio::time::Sleep>>> = None;
             loop {
                 let next = match gathering.as_mut() {
@@ -421,10 +429,26 @@ pub(super) async fn serve_records_watch(
                     Ok(Hint::Pin(pin)) => {
                         pins.insert(pin);
                     }
+                    Ok(Hint::Live {
+                        runner,
+                        call_key,
+                        seq,
+                    }) => {
+                        if accept_live
+                            && tool
+                                .is_session_call(&runner, &reference.session, &call_key)
+                                .await
+                        {
+                            let newest = live.entry(call_key).or_insert(seq);
+                            *newest = (*newest).max(seq);
+                        }
+                    }
                     // Behind or closing: end, and the reopened watch starts over.
                     Err(RecvError::Lagged(_) | RecvError::Closed) => return Ok(()),
                 }
-                if gathering.is_none() && !(call_keys.is_empty() && pins.is_empty()) {
+                if gathering.is_none()
+                    && !(call_keys.is_empty() && pins.is_empty() && live.is_empty())
+                {
                     gathering = Some(Box::pin(tokio::time::sleep(GATHER)));
                 }
             }
@@ -437,6 +461,12 @@ pub(super) async fn serve_records_watch(
             }
             if !pins.is_empty() && emit(serde_json::json!({ "pins": pins })).await.is_err() {
                 return Ok(());
+            }
+            for (call_key, seq) in live {
+                let notice = serde_json::json!({ "callKey": call_key, "liveSeq": seq });
+                if emit(notice).await.is_err() {
+                    return Ok(());
+                }
             }
         }
     };
