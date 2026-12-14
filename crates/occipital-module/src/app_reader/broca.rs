@@ -2135,6 +2135,7 @@ impl BrocaSource {
             activity_token,
             input,
             model: meta.model.as_ref().map(app_model).transpose()?,
+            fallback: meta.fallback.as_ref().map(fallback_value),
             // Passed on as the head states it. A runner declaring `head_selection`
             // leaves it out when it is standard; an app that offers the choice
             // knows the runner selects heads, so it reads a missing tier as
@@ -3120,11 +3121,14 @@ fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta,
     Ok(meta)
 }
 
-/// `head` without the last run's facts that don't decode: its `awaits`, such
-/// as an `attempt` of 0 or an overlong message, and its spend limit, such as
-/// one naming a scope or period this build doesn't know. The contract reads an
-/// absent wait as no information, and an absent spend limit leaves a plain
-/// pause, so a malformed one costs only itself, never the whole head: the
+/// `head` without the facts that don't decode: the last run's `awaits`, such
+/// as an `attempt` of 0 or an overlong message, its spend limit, such as one
+/// naming a scope or period this build doesn't know, and a fallback round the
+/// contract's check refuses, such as an `idle` round without its deadline or
+/// one naming the same model twice.
+/// The contract reads an absent wait as no information, an absent spend limit
+/// leaves a plain pause, and an absent round only hides the apps' fallback
+/// indicator, so a malformed one costs only itself, never the whole head: the
 /// chat still reads and still takes sends.
 pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Value> {
     let wait = &head["last_run_state"]["awaits"];
@@ -3135,7 +3139,13 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
     let limit_reads = limit.is_null()
         || serde_json::from_value::<cortexkit_role_budget::SpendLimitReached>(limit.clone())
             .is_ok();
-    if wait_reads && limit_reads {
+    let fallback = &head["fallback"];
+    let fallback_reads = fallback.is_null()
+        || serde_json::from_value::<cortexkit_role_llm_runner::read::HeadFallback>(
+            fallback.clone(),
+        )
+        .is_ok_and(|round| round.check().is_ok());
+    if wait_reads && limit_reads && fallback_reads {
         return std::borrow::Cow::Borrowed(head);
     }
     let mut head = head.clone();
@@ -3152,6 +3162,12 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
         tracing::debug!("a runner's last-run spend limit didn't decode; it is left out");
         if let Some(head) = head.as_object_mut() {
             head.remove("last_run_spend_limit");
+        }
+    }
+    if !fallback_reads {
+        tracing::debug!("a runner's fallback round failed the contract's check; it is left out");
+        if let Some(head) = head.as_object_mut() {
+            head.remove("fallback");
         }
     }
     std::borrow::Cow::Owned(head)
@@ -3175,6 +3191,33 @@ fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Valu
     }
     if let Some(card) = &reached.card_id {
         value["cardId"] = json!(card);
+    }
+    value
+}
+
+/// The fallback round in force as the apps read it: the plan's model
+/// (`requested`) and the one answering now (`answered`), when the refusal that
+/// started it was recorded (`sinceMs`), what ends it (`until`: `idle`, with its
+/// deadline `untilMs`, or `probe`; a value this build doesn't know is passed
+/// on as written), the replies left on the fallback model when the runner
+/// knows (`remainingReplies`), and the provider's refusal `category`, as a
+/// reply's `modelFallback` note carries it. The round has passed the
+/// contract's check ([`without_malformed_facts`]).
+fn fallback_value(round: &cortexkit_role_llm_runner::read::HeadFallback) -> Value {
+    let mut value = json!({
+        "requested": round.requested,
+        "answered": round.answered,
+        "sinceMs": round.since_ms,
+        "until": round.until,
+    });
+    if let Some(at) = round.until_ms {
+        value["untilMs"] = json!(at);
+    }
+    if let Some(category) = &round.category {
+        value["category"] = json!(category);
+    }
+    if let Some(left) = round.remaining_replies {
+        value["remainingReplies"] = json!(left);
     }
     value
 }

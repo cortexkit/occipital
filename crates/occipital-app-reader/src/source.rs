@@ -150,6 +150,12 @@ pub struct Head {
     /// What a send naming no model would use next, `{provider, model, variant?}`.
     /// `None` means unknown.
     pub model: Option<Value>,
+    /// While another model answers in place of the one `model` names, that
+    /// round as the apps read it (`fallback`): `{requested, answered, sinceMs,
+    /// until, untilMs?, category?, remainingReplies?}`. The runner computes it
+    /// when the head is read, so a round that has ended is never in it. `None`
+    /// means no round, or a runner that doesn't say.
+    pub fallback: Option<Value>,
     /// The service tier a send naming none would use next, such as `standard` or
     /// `fast`, as the runner's head states it. `None` means the head named none:
     /// standard on a runner that selects heads, unknown on any other.
@@ -290,6 +296,7 @@ pub const SESSION_FACTS: &[&str] = &[
     "historyIntake",
     "host",
     "model",
+    "fallback",
     "serviceTier",
     "sender",
     SENDER_UNKNOWN,
@@ -305,8 +312,9 @@ impl Head {
     }
 
     /// The session facts every newest page and every turn-carrying claim reply
-    /// repeats from the head read in the same request: the next send's model and
-    /// service tier, whether the app may send, the most recent run's outcome,
+    /// repeats from the head read in the same request: the next send's model, the
+    /// fallback model answering for it now, the service tier, whether the app may
+    /// send, the most recent run's outcome,
     /// `historyIntake: "running"` while the runner is still taking in history, and
     /// `host` while the runner can't show the session's host program is alive.
     pub(crate) fn describe_session(&self, reply: &mut Value) {
@@ -318,6 +326,9 @@ impl Head {
         }
         if let Some(model) = &self.model {
             reply["model"] = model.clone();
+        }
+        if let Some(fallback) = &self.fallback {
+            reply["fallback"] = fallback.clone();
         }
         if let Some(tier) = &self.service_tier {
             reply["serviceTier"] = json!(tier);

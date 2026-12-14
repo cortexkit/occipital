@@ -1472,6 +1472,10 @@ fn matched_watch_notices_report_changed_session_facts_without_new_turns() {
         ("senderUnknown", json!(true)),
         ("historyIntake", json!("running")),
         ("model", json!({"model":"other"})),
+        (
+            "fallback",
+            json!({"requested":"a/one","answered":"a/two","sinceMs":1,"until":"probe"}),
+        ),
         ("serviceTier", json!("fast")),
     ] {
         let mut changed = quiet.clone();
