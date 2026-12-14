@@ -312,7 +312,9 @@ fn recorded_chat() -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
 }
 
 /// A chat Thalamus hosts as `harness`, on a runner declaring `block_order`.
-fn host_chat(harness: &'static str) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+pub(super) fn host_chat(
+    harness: &'static str,
+) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
     chat_of(Arc::new(HostChat(harness)))
 }
 
@@ -338,7 +340,7 @@ fn chat_of(
 }
 
 /// Serve `read`, a recorded `session.read` answer, as the chat's history.
-fn store(route: &FakeRoute, read: &Value) {
+pub(super) fn store(route: &FakeRoute, read: &Value) {
     *route.entries.lock().unwrap() = read["messages"].as_array().unwrap().clone();
     route
         .history
@@ -347,14 +349,14 @@ fn store(route: &FakeRoute, read: &Value) {
 }
 
 /// The ordered page read of a chat of `harness`.
-fn ordered_page(harness: &str) -> Value {
+pub(super) fn ordered_page(harness: &str) -> Value {
     json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION, "harness": harness, "limit": 20,
             "acceptOrderedFrames": true}})
 }
 
 /// Each reply row of a served page, as the order of each of its parts.
-fn reply_orders(page: &[u8]) -> Vec<Vec<Option<u64>>> {
+pub(super) fn reply_orders(page: &[u8]) -> Vec<Vec<Option<u64>>> {
     decoded(page)["result"]["messages"]
         .as_array()
         .unwrap()
