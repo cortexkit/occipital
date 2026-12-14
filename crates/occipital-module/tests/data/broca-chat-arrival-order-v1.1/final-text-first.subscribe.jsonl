@@ -1,0 +1,9 @@
+{"kind":"display","event":{"type":"display_reset"},"seq":1}
+{"kind":"display","event":{"type":"block_started","mid":"g540284e25d85d108.6","order":0,"kind":"text"},"seq":2}
+{"kind":"display","event":{"type":"text_delta","mid":"g540284e25d85d108.6","part":"0","message_id":"chat-reply","delta":"Answer text.","order":0},"seq":3}
+{"kind":"display","event":{"type":"block_started","mid":"g540284e25d85d108.6","order":1,"kind":"reasoning"},"seq":4}
+{"kind":"display","event":{"type":"reasoning_delta","mid":"g540284e25d85d108.6","part":"1","message_id":"chat-reply","delta":"Consider the task.","order":1},"seq":5}
+{"kind":"control","cursor":{"wal_seq":6,"sub_index":0,"incarnation":"bb596e4b5ff5eb1ecfff636016bc1263","digest":"9f5f203774033602"},"unit":{"type":"step_started","step_id":1},"seq":6,"event":{"type":"message_started","mid":"g540284e25d85d108.6"}}
+{"kind":"control","cursor":{"wal_seq":8,"sub_index":0,"incarnation":"bb596e4b5ff5eb1ecfff636016bc1263","digest":"ae469e8a4de12a94"},"unit":{"type":"assistant_message","message":{"message_id":"chat-reply","content":[{"type":"text","text":"Answer text."},{"type":"reasoning","text":"Consider the task."}]}},"seq":7,"event":{"type":"message_finished","mid":"g540284e25d85d108.6"}}
+{"kind":"control","cursor":{"wal_seq":8,"sub_index":1,"incarnation":"bb596e4b5ff5eb1ecfff636016bc1263","digest":"ae469e8a4de12a94"},"unit":{"type":"step_finished","step_id":1,"usage":{},"finish_reason":"stop"},"seq":8}
+{"kind":"control","cursor":{"wal_seq":10,"sub_index":0,"incarnation":"bb596e4b5ff5eb1ecfff636016bc1263","digest":"49bd26178d308a92"},"unit":{"type":"run_finished","run_id":"run-sid-r16X5gzBTdMKhWHriY1dk1","reason":"completed","usage":{},"final_step_finish_reason":"stop","retries_used":0},"seq":9,"event":{"type":"run_finished","run_id":"run-sid-r16X5gzBTdMKhWHriY1dk1","reason":"completed"}}

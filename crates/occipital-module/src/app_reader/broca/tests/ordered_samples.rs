@@ -975,19 +975,20 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
 }
 
 /// Model Runner's OpenAI Chat replies stored in the order they streamed
-/// (`tests/data/broca-chat-arrival-order-v1/`, copied unchanged): text and
+/// (`tests/data/broca-chat-arrival-order-v1.1/`, copied unchanged): text and
 /// reasoning stored whole in the order they started, calls at the tail, and a
-/// call that streams first reset once for each block that starts after it.
+/// call that streams first reset once for each block that starts after it,
+/// and a final answer whose text starts before its reasoning.
 fn arrival(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/broca-chat-arrival-order-v1")
+        .join("tests/data/broca-chat-arrival-order-v1.1")
         .join(name)
 }
 
 #[test]
 fn the_chat_arrival_recording_keeps_its_checksums() {
     let sums = std::fs::read(arrival("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("e9aec26c321597ff"));
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("38452937f89b755d"));
     for line in String::from_utf8(sums).unwrap().lines() {
         let (digest, name) = line.split_once("  ").unwrap();
         let bytes = std::fs::read(arrival(name)).unwrap();
@@ -1015,6 +1016,7 @@ async fn the_chat_arrival_samples_are_what_the_reader_serves() {
         ("reasoning-first", vec!["reasoning", "text", "tool"]),
         ("call-only", vec!["tool"]),
         ("call-before-text", vec!["text", "tool"]),
+        ("final-text-first", vec!["text", "reasoning"]),
     ] {
         let (app, route) = recorded_chat();
         let served = match served.as_mut() {
