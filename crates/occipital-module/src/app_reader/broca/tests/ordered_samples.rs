@@ -973,3 +973,117 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     served.cancel(first);
     recorder.check();
 }
+
+/// Model Runner's OpenAI Chat replies stored in the order they streamed
+/// (`tests/data/broca-chat-arrival-order-v1/`, copied unchanged): text and
+/// reasoning stored whole in the order they started, calls at the tail, and a
+/// call that streams first reset once for each block that starts after it.
+fn arrival(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/broca-chat-arrival-order-v1")
+        .join(name)
+}
+
+#[test]
+fn the_chat_arrival_recording_keeps_its_checksums() {
+    let sums = std::fs::read(arrival("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("e9aec26c321597ff"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (digest, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(arrival(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(&bytes)), digest, "{name}");
+    }
+}
+
+/// `phone-reader-chat-arrival-v1`: each recorded Chat reply on the ordered
+/// feed, then its stored row on an ordered page and on a plain one. A stored
+/// part sits at the order its block was last announced at, so the stored row
+/// replaces the live blocks in place, text before reasoning when the text
+/// started first.
+#[tokio::test(start_paused = true)]
+async fn the_chat_arrival_samples_are_what_the_reader_serves() {
+    let mut served: Option<Served> = None;
+    let mut corr = 0;
+    let mut next = || {
+        corr += 10;
+        corr
+    };
+    let plain = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": "broca", "limit": 20}});
+    for (case, expected) in [
+        ("text-first", vec!["text", "reasoning", "tool"]),
+        ("reasoning-first", vec!["reasoning", "text", "tool"]),
+        ("call-only", vec!["tool"]),
+        ("call-before-text", vec!["text", "tool"]),
+    ] {
+        let (app, route) = recorded_chat();
+        let served = match served.as_mut() {
+            Some(served) => {
+                served.serve_with(app);
+                served
+            }
+            None => served.insert(Served::new("phone-reader-chat-arrival-v1", app)),
+        };
+        let frames: Vec<Value> =
+            std::fs::read_to_string(arrival(&format!("{case}.subscribe.jsonl")))
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+        let watched = watch_case(served, &route, case, next(), &frames).await;
+        let shown = feed(&watched);
+        let read: Value = serde_json::from_slice(
+            &std::fs::read(arrival(&format!("{case}.session-read.json"))).unwrap(),
+        )
+        .unwrap();
+        store(&route, &read["result"]);
+        let ordered = served.read(next(), &ordered_page("broca")).await;
+        let stored = page_orders(&ordered);
+        served.keep(
+            &format!("{case}-page-ordered"),
+            &ordered_page("broca"),
+            ordered,
+        );
+        let reply = served.read(next(), &plain).await;
+        served.keep(&format!("{case}-page"), &plain, reply);
+        // The first step's stored row: its parts in the stored order, each at
+        // the order its block was last announced at.
+        let first: Vec<&str> = stored
+            .iter()
+            .take(expected.len())
+            .map(|(kind, _)| kind.as_str())
+            .collect();
+        assert_eq!(first, expected, "{case}: {stored:?}");
+        if case == "call-before-text" {
+            // The call streamed first, then the text started: one reset,
+            // after which the text is announced at 0 and the call at 1.
+            let gaps = shown.iter().filter(|line| *line == "display_gap").count();
+            assert_eq!(gaps, 2, "the attach reset and one more: {shown:?}");
+            assert_eq!(shown[1], "block 0 tool", "{shown:?}");
+        }
+        // A reset reaches the feed as a gap; the blocks announced after the
+        // last one are the ones the stored row replaces.
+        let last_reset = shown
+            .iter()
+            .rposition(|line| line == "display_gap")
+            .map_or(0, |at| at + 1);
+        let announced: Vec<String> = shown[last_reset..]
+            .iter()
+            .filter(|line| line.starts_with("block "))
+            .cloned()
+            .collect();
+        for (index, (kind, order)) in stored.iter().take(expected.len()).enumerate() {
+            assert_eq!(*order, Some(index as u64), "{case}: {stored:?}");
+            let block = if kind == "tool" {
+                "tool"
+            } else {
+                kind.as_str()
+            };
+            assert!(
+                announced.contains(&format!("block {index} {block}")),
+                "{case}: {shown:?}"
+            );
+        }
+    }
+    served.unwrap().check();
+}
