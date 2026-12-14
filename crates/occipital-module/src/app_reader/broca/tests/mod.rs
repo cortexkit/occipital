@@ -1183,6 +1183,10 @@ impl Entorhinal for Lookup {
             return Ok(json!({"code":"not_found", "detail":null, "message":"no agent session"}));
         }
         assert_eq!(method, "agent.session_for_runner");
+        // Nor of any session another runner hosts.
+        if params["runner"] != "broca" {
+            return Ok(json!({"code":"not_found", "detail":null, "message":"no agent session"}));
+        }
         assert_eq!(params, json!({"runner":"broca", "session":"alfonso:s1"}));
         Ok(
             json!({"result":{"agent_id":"agent-test", "ref_kind":"alfonso", "ref":"test-ref", "incarnation":"entorhinal-test", "ended_at_ms":null,
@@ -1260,9 +1264,10 @@ impl Entorhinal for ByHarness {
 #[tokio::test]
 async fn a_session_of_a_runner_this_reader_does_not_serve_is_refused_naming_it() {
     let opened = FakeRoute::new();
+    // A session Entorhinal has no record of at all is opened on Thalamus's
+    // runner instead (`an_unrecorded_session_of_another_harness_opens_on_thalamus`).
     for (recorded, code, runner) in [
         (None, "session_unknown", json!(null)),
-        (Some("missing"), "session_unknown", json!(null)),
         (Some("elsewhere"), "session_unknown", json!("elsewhere")),
         // This module hosts no sessions of its own.
         (
@@ -1463,6 +1468,108 @@ async fn a_send_routes_by_the_runner_entorhinal_records() {
         assert_eq!(error.detail, Some(json!({"runner": runner})));
     }
     assert_eq!(routes.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+/// An Entorhinal with no record of any session, as for a quick session, or
+/// one whose lookups fail.
+struct NoRecords {
+    fails: bool,
+}
+#[async_trait]
+impl Entorhinal for NoRecords {
+    async fn request(&self, _: &str, _: Value) -> Result<Value, ReadError> {
+        if self.fails {
+            return Err(ReadError::new("provider_unavailable", "entorhinal is down"));
+        }
+        Ok(json!({"code":"not_found", "detail":null, "message":"no agent session"}))
+    }
+}
+
+/// The routes opened, each as (runner, harness, whether it has a project
+/// folder), on one fake route.
+struct Opened(Mutex<Vec<(String, String, bool)>>, Arc<FakeRoute>);
+#[async_trait]
+impl BrocaRoutes for Opened {
+    async fn open(&self, resolved: &Resolved) -> Result<Arc<dyn BrocaRoute>, ReadError> {
+        self.0.lock().unwrap().push((
+            resolved.reference.runner.clone(),
+            resolved.harness.clone(),
+            !resolved.project_root.as_os_str().is_empty(),
+        ));
+        Ok(self.1.clone())
+    }
+    fn sender(&self, resolved: &Resolved) -> Option<Arc<dyn SendTarget>> {
+        Some(Arc::new(NoCalls(resolved.reference.clone())))
+    }
+}
+
+/// A session Entorhinal has no record of, because no agent owns it, is
+/// opened on its runner with the harness the app named: Thalamus's main runner
+/// for a Thalamus harness, which then decides from the session's plan. Its
+/// send path opens too, and it has no project folder. A failed lookup is
+/// never taken for no record.
+#[tokio::test]
+async fn an_unrecorded_session_of_another_harness_opens_on_thalamus() {
+    for (harness, runner) in [
+        ("opencode2", THALAMUS_RUNNER_MODULE_ID),
+        ("claude-code", THALAMUS_RUNNER_MODULE_ID),
+        ("pi", THALAMUS_RUNNER_MODULE_ID),
+        ("broca", BROCA_RUNNER_MODULE_ID),
+    ] {
+        let routes = Arc::new(Opened(Mutex::default(), FakeRoute::new()));
+        let sources = BrocaSources::new(
+            Arc::new(Resolver::new(Arc::new(NoRecords { fails: false }))),
+            routes.clone(),
+        );
+        assert!(
+            SourceResolver::resolve(&sources, "quick-1", Some(harness))
+                .await
+                .is_ok(),
+            "{harness}"
+        );
+        assert_eq!(
+            *routes.0.lock().unwrap(),
+            vec![(runner.to_owned(), harness.to_owned(), false)],
+            "{harness}"
+        );
+        let target = sources.send_target("quick-1", Some(harness)).await.unwrap();
+        assert_eq!(target.reference().runner, runner, "{harness}");
+        assert_eq!(
+            SourceResolver::project_root(&sources, "quick-1", Some(harness))
+                .await
+                .unwrap(),
+            None,
+            "{harness}"
+        );
+    }
+    let routes = Arc::new(Opened(Mutex::default(), FakeRoute::new()));
+    let sources = BrocaSources::new(
+        Arc::new(Resolver::new(Arc::new(NoRecords { fails: true }))),
+        routes.clone(),
+    );
+    for harness in ["opencode2", "broca"] {
+        let error = match SourceResolver::resolve(&sources, "quick-1", Some(harness)).await {
+            Err(error) => error,
+            Ok(_) => panic!("{harness}: a failed lookup opened a source"),
+        };
+        assert_eq!(error.code, "provider_unavailable", "{harness}");
+        assert!(sources.send_target("quick-1", Some(harness)).await.is_err());
+    }
+    assert!(routes.0.lock().unwrap().is_empty());
+}
+
+/// A runner that finds a session's name under more than one project refuses
+/// it, and the app hears that the chat can't be found, not to wait and retry.
+#[test]
+fn an_ambiguous_session_name_is_refused_as_unknown() {
+    assert_eq!(
+        super::read_code(Some("session_address_ambiguous")),
+        "session_unknown"
+    );
+    assert_eq!(
+        super::read_code(Some("module_warming")),
+        "provider_unavailable"
+    );
 }
 
 struct Routes(Arc<FakeRoute>);
@@ -1688,18 +1795,7 @@ async fn a_plain_read_starts_no_subscription() {
         .runner("broca")
         .projection("alfonso:s1")
         .is_none());
-    // A session named under another harness opens no Broca route either: one
-    // Entorhinal doesn't know is refused naming no runner.
-    for harness in ["opencode2", "pi"] {
-        let refused =
-            match SourceResolver::resolve(sources.as_ref(), "not-broca", Some(harness)).await {
-                Err(error) => error,
-                Ok(_) => panic!("{harness}: a source was opened"),
-            };
-        assert_eq!(refused.code, "session_unknown", "{harness}");
-        assert_eq!(refused.detail, Some(json!({"runner": null})), "{harness}");
-    }
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 0);
+    let _ = sources;
 }
 
 #[tokio::test]

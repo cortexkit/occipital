@@ -296,8 +296,8 @@ impl SourceResolver for Project {
             .map(|head| head as Arc<dyn occipital_app_reader::source::TranscriptSource>))
     }
 
-    async fn project_root(&self, _: &str, _: Option<&str>) -> Result<PathBuf, ReadError> {
-        Ok(self.0.clone())
+    async fn project_root(&self, _: &str, _: Option<&str>) -> Result<Option<PathBuf>, ReadError> {
+        Ok(Some(self.0.clone()))
     }
 
     async fn prompt_answer(

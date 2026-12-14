@@ -66,20 +66,27 @@ pub struct Resolved {
 }
 
 impl Resolved {
-    /// A Broca session Entorhinal has no record of, such as one a module started
-    /// for its own work (Magic Context's dreamer runs). Broca finds it by harness
-    /// and session alone, and decides whether this module may read it. It has no
-    /// project folder and no network facts here, so it is read only: the send
-    /// path, uploads and commands, which all resolve through Entorhinal, still
-    /// refuse it.
-    pub fn unrecorded_broca(reference: SessionRef) -> Self {
+    /// A session Entorhinal has no record of, because no agent owns it: a
+    /// quick session, or a run a module started for its own work (Magic
+    /// Context's dreamer runs). Its runner finds it by harness and session
+    /// alone, and decides from the session's plan what this module may do:
+    /// read it, and send, stop and upload when the plan names this module a
+    /// sender. It has no project folder, so files go only into the prompt, and
+    /// no network facts or command subject.
+    pub fn unrecorded(reference: SessionRef, harness: &str) -> Self {
         Self {
             reference,
-            harness: "broca".into(),
+            harness: harness.into(),
             project_root: PathBuf::new(),
             network: Network::Unknown,
             network_history: Vec::new(),
         }
+    }
+
+    /// Whether this is a session Entorhinal has no record of
+    /// ([`Resolved::unrecorded`]), which has no project folder.
+    pub fn is_unrecorded(&self) -> bool {
+        self.project_root.as_os_str().is_empty()
     }
 
     /// The identity a route to the session's runner opens with. Runners find an
@@ -512,12 +519,20 @@ fn resolved(
     })
 }
 
-/// Whether `error` says Entorhinal has no record of a Broca session at all, the
-/// one case [`Resolved::unrecorded_broca`] reads. A record under another runner
-/// names that runner in `detail.runner`, and is never read this way.
-pub fn unrecorded_broca(reference: &SessionRef, error: &ReadError) -> bool {
-    reference.runner == BROCA_RUNNER_MODULE_ID
-        && error.code == "session_unknown"
+/// Whether `error` is Entorhinal's definite answer that it has no record of the
+/// session at all, the one case [`Resolved::unrecorded`] reads, on a runner this
+/// reader serves. A record under another runner names that runner in
+/// `detail.runner`, and a lookup that failed carries another code: neither is
+/// ever read this way, so a moved chat or a slow lookup never takes the direct
+/// path.
+pub fn unrecorded(reference: &SessionRef, error: &ReadError) -> bool {
+    !served_harnesses(&reference.runner).is_empty() && no_record(error)
+}
+
+/// Whether `error` is Entorhinal's answer that it has no record of a session:
+/// `session_unknown` naming no runner.
+pub fn no_record(error: &ReadError) -> bool {
+    error.code == "session_unknown"
         && error
             .detail
             .as_ref()

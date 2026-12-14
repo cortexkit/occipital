@@ -235,7 +235,7 @@ impl SourceResolver for PromptResolver {
         &self,
         session: &str,
         harness: Option<&str>,
-    ) -> Result<PathBuf, ReadError> {
+    ) -> Result<Option<PathBuf>, ReadError> {
         SourceResolver::project_root(&self.inner, session, harness).await
     }
 

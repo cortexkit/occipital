@@ -473,10 +473,6 @@ async fn session_details_reads_one_head_and_no_messages() {
         let app = app.clone();
         async move { app.read(DETAILS, params).await.unwrap_err().code }
     };
-    assert_eq!(
-        refused(json!({"session":"alfonso:s1", "harness":"opencode2"})).await,
-        "session_unknown"
-    );
     assert_eq!(refused(json!({"session":" "})).await, "invalid_request");
     assert_eq!(refused(json!({"harness":"broca"})).await, "invalid_request");
     assert_eq!(calls(&route, "session.read"), 0);
@@ -824,18 +820,23 @@ async fn a_session_broca_never_wrote_is_unknown_unless_recorded() {
     }
 }
 
-/// A Broca session Entorhinal has no record of is read straight from Broca,
-/// read only: its replies carry no `sender` (so the apps offer no composer or
-/// Stop) and no command subject, and the send path and uploads refuse it. Once
-/// Entorhinal records it, it is read through Entorhinal again and takes sends.
-/// The replies are kept as the sample set `phone-reader-unrecorded-v2`; its
-/// README says what each file shows.
+/// A Broca session Entorhinal has no record of, such as a quick session, is
+/// opened straight on Broca, whose plan for it decides what this module may
+/// do: its replies carry the `sender` the plan grants (so the apps offer a
+/// composer and Stop only then) and no command subject, and the send path
+/// opens. It has no project folder, so uploads go only into the prompt. Once
+/// Entorhinal records it, it is read through Entorhinal again. The replies
+/// are kept as the sample set `phone-reader-unrecorded-v3`; its README says
+/// what each file shows. `phone-reader-unrecorded-v2` stays frozen: it shows
+/// such a chat read only.
 #[tokio::test]
-async fn a_session_entorhinal_does_not_record_is_read_only() {
+async fn a_session_entorhinal_does_not_record_is_opened_on_its_runner() {
     use crate::app_reader::SourceResolver;
     let route = sample_route();
     set_head(&route, "model", model());
     set_head(&route, "sender", grant());
+    // Both runners say when a head grants this module nothing.
+    *route.describe.lock().unwrap() = Some(describe_with(&[HEAD_SENDER]));
     let lookup = Arc::new(Unrecorded::default());
     let sources = Arc::new(BrocaSources::new(
         Arc::new(Resolver::new(lookup.clone())),
@@ -843,7 +844,7 @@ async fn a_session_entorhinal_does_not_record_is_read_only() {
     ));
     let app = Arc::new(AppReader::new(sources.clone()));
     // The v1 claim vouched below the page; phone-reader-unrecorded-v2 checks the bounded vouch.
-    let mut served = super::served_samples::Served::new("phone-reader-unrecorded-v2", app.clone());
+    let mut served = super::served_samples::Served::new("phone-reader-unrecorded-v3", app.clone());
     let session = "mc-dream:1.59:0.0";
     let request = json!({"session": session, "harness": "broca", "limit": 3});
     let details_request = json!({"session": session, "harness": "broca", "commandSubject": true});
@@ -867,7 +868,7 @@ async fn a_session_entorhinal_does_not_record_is_read_only() {
         ("03-details.json", &details),
     ] {
         assert_send_members(name, reply);
-        assert!(reply.get("sender").is_none(), "{name}: {reply}");
+        assert_eq!(reply["sender"], grant(), "{name}: {reply}");
         assert!(reply.get(SENDER_UNKNOWN).is_none(), "{name}: {reply}");
         served.keep_file(name, serde_json::to_vec(reply).unwrap());
     }
@@ -878,27 +879,25 @@ async fn a_session_entorhinal_does_not_record_is_read_only() {
         .unwrap()
         .iter()
         .all(|row| row["network"] == "unknown"));
-    // The send path and the upload folder resolve through Entorhinal.
-    let refused = |error: ReadError| (error.code, error.detail);
+    // The send path opens on Broca, which checks the plan; there is no
+    // project folder.
+    let target = sources.send_target(session, Some("broca")).await.unwrap();
+    assert_eq!(target.reference().session, session);
     assert_eq!(
-        refused(
-            sources
-                .send_target(session, Some("broca"))
-                .await
-                .err()
-                .unwrap()
-        ),
-        ("session_unknown", Some(json!({"runner": null})))
+        sources.project_root(session, Some("broca")).await.unwrap(),
+        None
     );
-    assert_eq!(
-        refused(
-            sources
-                .project_root(session, Some("broca"))
-                .await
-                .unwrap_err()
-        ),
-        ("session_unknown", Some(json!({"runner": null})))
+    // A plan that names this module no sender gives no `sender`: the apps
+    // offer no composer, as for a dreamer run.
+    clear_head(&route, "sender");
+    let quiet = app.read(DETAILS, details_request.clone()).await.unwrap();
+    assert!(quiet.get("sender").is_none(), "{quiet}");
+    assert!(quiet.get(SENDER_UNKNOWN).is_none(), "{quiet}");
+    served.keep_file(
+        "04-details-no-grant.json",
+        serde_json::to_vec(&quiet).unwrap(),
     );
+    set_head(&route, "sender", grant());
 
     // Recorded now: the next read opens it through Entorhinal, with its grant
     // and subject.
@@ -910,7 +909,7 @@ async fn a_session_entorhinal_does_not_record_is_read_only() {
         json!({"runner":"broca", "harness":"broca", "session": session})
     );
     served.keep_file(
-        "04-details-once-recorded.json",
+        "05-details-once-recorded.json",
         serde_json::to_vec(&details).unwrap(),
     );
     assert!(sources.send_target(session, Some("broca")).await.is_ok());

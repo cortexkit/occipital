@@ -250,10 +250,13 @@ async fn sessions_resolve_through_entorhinal_and_a_held_one_is_refused() {
         wire.call(PHONE_ROUTE, BEGIN, params.clone()).await.code(),
         codes::SESSION_ON_OTHER_MACHINE
     );
+    // A chat Entorhinal has no record of, such as a quick session, has no
+    // project folder: a file for the folder is refused, and whether the chat
+    // exists is its runner's to say at the send.
     params["session"] = json!("nobody");
     assert_eq!(
         wire.call(PHONE_ROUTE, BEGIN, params).await.code(),
-        "session_unknown"
+        "media_unsupported"
     );
 }
 

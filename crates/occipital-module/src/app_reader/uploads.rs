@@ -170,6 +170,16 @@ fn invalid(message: impl Into<String>) -> ReadError {
     ReadError::new("invalid_request", message)
 }
 
+/// A file for a chat with no project folder that the prompt can't take: a
+/// quick session's file goes only into the prompt, so this file can't go
+/// anywhere. It is the send's own refusal for a file the model can't take.
+fn no_folder() -> ReadError {
+    refusal(
+        "media_unsupported",
+        "this chat has no project folder, and the model can't take this file",
+    )
+}
+
 fn storage(error: impl std::fmt::Display) -> ReadError {
     ReadError::new("provider_unavailable", format!("upload storage: {error}"))
 }
@@ -365,6 +375,29 @@ impl Uploads {
             let project_root = resolver
                 .project_root(&request.session, request.harness.as_deref())
                 .await?;
+            // A chat no agent owns has no project folder: its files go
+            // only into the prompt, and one the prompt can't take is refused.
+            // Whether the chat exists and the file may be sent there is its
+            // runner's to say, at the send: begin never asks the runner.
+            let Some(project_root) = project_root else {
+                if !request.prompt || request.size > PROMPT_MAX_BYTES {
+                    return Err(no_folder());
+                }
+                let held = resolver.prompt_answer(
+                    &request.session,
+                    request.harness.as_deref(),
+                    &request.mime,
+                );
+                let answer = tokio::time::timeout(PROMPT_ANSWER_WAIT, held)
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .unwrap_or(PromptAnswer::Unknown);
+                if answer == PromptAnswer::Refused {
+                    return Err(no_folder());
+                }
+                return blocking(move || this.begin(device, request, PathBuf::new(), answer)).await;
+            };
             // The folder only when what is held says the runner or model refuses
             // the file. Not knowing isn't a no: the file stays headed for the
             // prompt, and the send checks again before it copies it.
@@ -413,7 +446,8 @@ impl Uploads {
     }
 
     /// Refuse unless both volumes keep [`DISK_FLOOR_BYTES`] free after `incoming` more
-    /// bytes land on the project's volume and `blob_incoming` on the data volume.
+    /// bytes land on the project's volume and `blob_incoming` on the data volume. A
+    /// chat with no project folder (an empty `project_root`) has only the data volume.
     fn disk_floor(
         &self,
         project_root: &Path,
@@ -421,6 +455,9 @@ impl Uploads {
         blob_incoming: u64,
     ) -> Result<(), ReadError> {
         self.check_space("data", &self.blobs, blob_incoming)?;
+        if project_root.as_os_str().is_empty() {
+            return Ok(());
+        }
         self.check_space("project", project_root, incoming)
     }
 
@@ -694,6 +731,9 @@ impl Uploads {
         let lock = self.lock(upload_id);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let row = self.lookup(device, upload_id)?;
+        if row.project_root.as_os_str().is_empty() {
+            return Err(no_folder());
+        }
         match (row.state, &row.placed) {
             (State::Finished, Some(placed)) => return Ok(placed_answer(placed, row.size)),
             (State::Sent, _) => {

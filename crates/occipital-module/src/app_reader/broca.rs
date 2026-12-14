@@ -47,6 +47,7 @@ use super::{
     display_hub::DisplayHub,
     resolve::{
         served_harnesses, DaemonEntorhinal, Resolved, Resolver, SessionRef, BROCA_RUNNER_MODULE_ID,
+        THALAMUS_RUNNER_MODULE_ID,
     },
     send::{RunnerError, SendTarget, SendTargets},
     SourceResolver, SourceWatch,
@@ -215,7 +216,7 @@ impl SourceResolver for LazyBrocaSources {
         &self,
         session: &str,
         harness: Option<&str>,
-    ) -> Result<std::path::PathBuf, ReadError> {
+    ) -> Result<Option<std::path::PathBuf>, ReadError> {
         self.connected().await?.project_root(session, harness).await
     }
 
@@ -718,7 +719,11 @@ pub(crate) const CHAT_NOT_READABLE: &str = "chat_not_readable";
 fn read_code(code: Option<&str>) -> &'static str {
     match code {
         Some("unknown_mid" | "unknown_ordinal" | "cursor_expired") => "cursor_expired",
-        Some("session_unknown" | "unknown_session") => "session_unknown",
+        // A runner that finds the session's name under more than one project
+        // can't tell which chat is meant; nothing the app retries changes it.
+        Some("session_unknown" | "unknown_session" | "session_address_ambiguous") => {
+            "session_unknown"
+        }
         Some("scope_owner_mismatch") => CHAT_NOT_READABLE,
         _ => "provider_unavailable",
     }
@@ -731,8 +736,13 @@ fn call_error(runner: &str, error: CallError) -> ReadError {
         _ => None,
     };
     let cause = refusal_cause(detail);
+    // A runner can refuse the route to a session as it binds, before any
+    // request: its code is on the refusal, not the call.
+    let code = error
+        .code()
+        .or_else(|| error.route_open_refusal().map(|body| body.code.as_str()));
     with_cause(
-        ReadError::new(read_code(error.code()), format!("{runner}: {error}")),
+        ReadError::new(read_code(code), format!("{runner}: {error}")),
         cause,
     )
 }
@@ -1023,7 +1033,15 @@ pub struct BrocaSources {
     notices: NoticeSlot,
     /// The image sizes every session's pages share.
     sizes: Arc<crate::media::Sizes>,
+    /// The harness the app named for each Thalamus session Entorhinal has no
+    /// record of, which its [`SessionRef`] doesn't carry, for opening it
+    /// ([`Resolved::unrecorded`]). Written by each request before it needs it.
+    unrecorded: Mutex<HashMap<SessionRef, String>>,
 }
+
+/// The most entries [`BrocaSources::unrecorded`] holds before it starts again.
+/// An entry is needed only within the request that wrote it.
+const UNRECORDED_HARNESSES: usize = 1024;
 
 type SourceSlot = Arc<tokio::sync::Mutex<Weak<BrocaSource>>>;
 
@@ -1052,6 +1070,7 @@ impl BrocaSources {
             call_pins: CallPinSlot::default(),
             notices: NoticeSlot::default(),
             sizes: Arc::default(),
+            unrecorded: Mutex::default(),
         }
     }
 
@@ -1116,10 +1135,50 @@ impl BrocaSources {
         harness: Option<&str>,
     ) -> Result<Arc<dyn SendTarget>, ReadError> {
         let reference = self.reference(session, harness).await?;
-        let resolved = self.resolver.resolve(&reference).await?;
+        let resolved = self.resolve_or_unrecorded(&reference).await?;
         self.routes
             .sender(&resolved)
             .ok_or_else(|| ReadError::new("provider_unavailable", "no send path is connected"))
+    }
+
+    /// Admit `reference` without serving it: a session Entorhinal records, or
+    /// one it has no record of that its runner then answers a head read for,
+    /// since only the runner decides whether such a session exists and this
+    /// module may read it.
+    async fn admit(&self, reference: &SessionRef) -> Result<(), ReadError> {
+        match self.resolver.resolve(reference).await {
+            Ok(_) => Ok(()),
+            Err(error) if super::resolve::unrecorded(reference, &error) => {
+                self.source(reference).await?.head().await.map(|_| ())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The session `reference` names, through Entorhinal, or, when Entorhinal
+    /// answers that it has no record of it, as an unrecorded session of the
+    /// harness the app named ([`Resolved::unrecorded`]). A failed lookup is an
+    /// error, never an unrecorded session.
+    async fn resolve_or_unrecorded(&self, reference: &SessionRef) -> Result<Resolved, ReadError> {
+        match self.resolver.resolve(reference).await {
+            Ok(resolved) => Ok(resolved),
+            Err(error) if super::resolve::unrecorded(reference, &error) => {
+                match self.unrecorded_harness(reference) {
+                    Some(harness) => Ok(Resolved::unrecorded(reference.clone(), &harness)),
+                    None => Err(error),
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The harness of an unrecorded session: Broca's own, or the one the app
+    /// named when [`BrocaSources::reference`] found no record of it.
+    fn unrecorded_harness(&self, reference: &SessionRef) -> Option<String> {
+        if reference.runner == BROCA_RUNNER_MODULE_ID {
+            return Some("broca".into());
+        }
+        self.unrecorded.guard().get(reference).cloned()
     }
 
     pub async fn source(&self, reference: &SessionRef) -> Result<Arc<BrocaSource>, ReadError> {
@@ -1148,19 +1207,13 @@ impl BrocaSources {
                 Err(error) => return Err(error),
             }
         }
-        // A Broca session Entorhinal has no record of is read straight from
-        // Broca, which decides whether it exists and whether this module may
-        // read it. Only reads come this way: sends, uploads and Stop resolve
-        // through Entorhinal themselves and still refuse it.
-        let (resolved, recorded) = match self.resolver.resolve(reference).await {
-            Ok(resolved) => (resolved, true),
-            Err(error) if super::resolve::unrecorded_broca(reference, &error) => {
-                (Resolved::unrecorded_broca(reference.clone()), false)
-            }
-            Err(error) => return Err(error),
-        };
+        // A session Entorhinal has no record of is opened straight on its
+        // runner, which decides from the session's plan whether it exists and
+        // what this module may do there.
+        let resolved = self.resolve_or_unrecorded(reference).await?;
+        let recorded = !resolved.is_unrecorded();
         let route = self.routes.open(&resolved).await?;
-        let sendable = recorded && self.routes.sender(&resolved).is_some();
+        let sendable = self.routes.sender(&resolved).is_some();
         let (lease, describe, message_tool) =
             metadata::Metadata::acquire(&self.metadata, reference);
         let source = BrocaSource::with_send_path(resolved, route, sendable, describe);
@@ -1183,6 +1236,8 @@ impl BrocaSources {
     /// OpenCode 2 and Claude Code, one for Pi) are read like Broca, and any other runner,
     /// or none, is refused
     /// `session_unknown` naming it (null for none), so the phone reads the runner again.
+    /// A session Entorhinal has no record of at all, such as a quick session, is
+    /// one Thalamus's main runner hosts: its runner is never taken from the app.
     async fn reference(
         &self,
         session: &str,
@@ -1194,7 +1249,28 @@ impl BrocaSources {
                 session: session.into(),
             });
         };
-        match self.resolver.runner_by_harness(harness, session).await? {
+        let runner = match self.resolver.runner_by_harness(harness, session).await {
+            Ok(runner) => runner,
+            Err(error)
+                if super::resolve::no_record(&error)
+                    && served_harnesses(THALAMUS_RUNNER_MODULE_ID).contains(&harness) =>
+            {
+                let reference = SessionRef {
+                    runner: THALAMUS_RUNNER_MODULE_ID.into(),
+                    session: session.into(),
+                };
+                let mut unrecorded = self.unrecorded.guard();
+                // An entry is needed only until this request resolves its source,
+                // and every request writes its own first.
+                if unrecorded.len() >= UNRECORDED_HARNESSES {
+                    unrecorded.clear();
+                }
+                unrecorded.insert(reference.clone(), harness.to_owned());
+                return Ok(reference);
+            }
+            Err(error) => return Err(error),
+        };
+        match runner {
             Some(runner)
                 if runner != BROCA_RUNNER_MODULE_ID && !served_harnesses(&runner).is_empty() =>
             {
@@ -1222,14 +1298,7 @@ impl SourceResolver for BrocaSources {
         harness: Option<&str>,
     ) -> Result<String, ReadError> {
         let reference = self.reference(session, harness).await?;
-        match self.resolver.resolve(&reference).await {
-            Ok(_) => {}
-            Err(error) if super::resolve::unrecorded_broca(&reference, &error) => {
-                // Only a successful read from Broca admits an unregistered chat.
-                self.source(&reference).await?.head().await?;
-            }
-            Err(error) => return Err(error),
-        }
+        self.admit(&reference).await?;
         Ok(reference.runner)
     }
 
@@ -1239,29 +1308,35 @@ impl SourceResolver for BrocaSources {
         harness: Option<&str>,
     ) -> Result<(), ReadError> {
         let reference = self.reference(session, harness).await?;
-        self.resolver.resolve(&reference).await?;
-        Ok(())
+        self.admit(&reference).await
     }
 
     async fn project_root(
         &self,
         session: &str,
         harness: Option<&str>,
-    ) -> Result<std::path::PathBuf, ReadError> {
-        if let Some(harness) = harness.filter(|harness| *harness != "broca") {
-            return self
+    ) -> Result<Option<std::path::PathBuf>, ReadError> {
+        let found = match harness.filter(|harness| *harness != "broca") {
+            Some(harness) => {
+                self.resolver
+                    .project_root_by_harness(harness, session)
+                    .await
+            }
+            None => self
                 .resolver
-                .project_root_by_harness(harness, session)
-                .await;
+                .resolve(&SessionRef {
+                    runner: BROCA_RUNNER_MODULE_ID.into(),
+                    session: session.into(),
+                })
+                .await
+                .map(|resolved| resolved.project_root),
+        };
+        match found {
+            Ok(root) => Ok(Some(root)),
+            // No agent owns the chat, so it has no project folder.
+            Err(error) if super::resolve::no_record(&error) => Ok(None),
+            Err(error) => Err(error),
         }
-        Ok(self
-            .resolver
-            .resolve(&SessionRef {
-                runner: BROCA_RUNNER_MODULE_ID.into(),
-                session: session.into(),
-            })
-            .await?
-            .project_root)
     }
 
     async fn resolve(
@@ -1379,7 +1454,7 @@ pub struct BrocaSource {
     /// send refuses it, so replies say the app may not send whatever the runner grants.
     sendable: bool,
     /// Whether Entorhinal records this session. One it doesn't is read only
-    /// (see [`Resolved::unrecorded_broca`]), and is read again through
+    /// (see [`Resolved::unrecorded`]), and is read again through
     /// Entorhinal once it is recorded.
     recorded: AtomicBool,
     describe: DescribeSlot,
@@ -1976,7 +2051,7 @@ impl BrocaSource {
                 // Still unrecorded: nothing to refresh.
                 Err(error)
                     if !self.recorded.load(Ordering::Acquire)
-                        && super::resolve::unrecorded_broca(&reference, &error) =>
+                        && super::resolve::unrecorded(&reference, &error) =>
                 {
                     return Ok(());
                 }

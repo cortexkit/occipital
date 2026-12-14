@@ -99,6 +99,48 @@ async fn without_the_opt_in_or_a_taker_the_file_goes_to_the_folder() {
     assert_eq!(begun["destination"], "folder");
 }
 
+/// A chat Entorhinal has no record of, such as a quick session, has no project
+/// folder: its files go only into the prompt. One the model takes begins headed
+/// there and finishes ready for a send, and placing it in a folder is refused;
+/// one the model refuses, or one too large for a send, is refused at begin.
+#[tokio::test]
+async fn a_chat_with_no_project_folder_takes_files_only_into_the_prompt() {
+    let f = Fixture::new();
+    let data = content(100);
+    let quick = |name: &str| {
+        json!({"session": "nobody", "name": name, "mime": "image/png",
+            "size": data.len(), "sha256": sha(&data), "prompt": true})
+    };
+    let mut wire = f.prompt_wire(true);
+    wire.bind_all().await;
+    let begun = wire.call(PHONE_ROUTE, BEGIN, quick("a.png")).await.ok();
+    assert_eq!(begun["destination"], "prompt", "{begun}");
+    let id = begun["upload_id"].as_str().unwrap().to_owned();
+    wire.chunk(&id, 0, &data).await.ok();
+    assert_eq!(
+        wire.id_call(FINISH, &id).await.ok(),
+        json!({"attachment_id": id, "size": 100})
+    );
+    assert_eq!(wire.id_call(PLACE, &id).await.code(), "media_unsupported");
+    assert!(f.blob(&id).exists(), "the bytes still wait for a send");
+
+    let mut refusing = f.prompt_wire(false);
+    refusing.bind_all().await;
+    assert_eq!(
+        refusing
+            .call(PHONE_ROUTE, BEGIN, quick("b.png"))
+            .await
+            .code(),
+        "media_unsupported"
+    );
+    let large = json!({"session": "nobody", "name": "big.png", "mime": "image/png",
+        "size": PROMPT_MAX_BYTES + 1, "sha256": sha(b""), "prompt": true});
+    assert_eq!(
+        wire.call(PHONE_ROUTE, BEGIN, large).await.code(),
+        "media_unsupported"
+    );
+}
+
 /// Not knowing isn't a no. With nothing held for the session, the file stays
 /// headed for the prompt, and the reply carries none of the model's facts.
 #[tokio::test]
