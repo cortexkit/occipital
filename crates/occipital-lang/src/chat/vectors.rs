@@ -18,6 +18,56 @@ use super::*;
 
 const BLESS: &str = "OCCIPITAL_BLESS_VECTORS";
 const SET: &str = "chat-fold-v1";
+const SET_V2: &str = "chat-fold-v2";
+
+const README_V2: &str = r#"# chat-fold-v2
+
+What cortexkit-occipital-lang's `chat` module answers, for the apps to replay
+through its C interface (`occ_chat_*`) or Swift wrappers. Every row is
+synthetic, in the shape Chat Views serves. This set is `chat-fold-v1` with
+three fold cases added after v1's; v1 stays published unchanged.
+
+`cases.json` holds four lists:
+
+- `items`: `{name, about, row, facts, items}`. `occ_chat_items(row, facts)`
+  answers `items`.
+- `words`: `{name, about, request, words}`. `occ_chat_call_words(request)`
+  answers `words`.
+- `folds`: `{name, about, level, settings, steps}`. Make a fold with
+  `occ_chat_fold_new(settings)`; `level` names the level of the table
+  (`occ_chat_levels`) the settings start from, and a case may change some
+  of its kinds as the person can. Then for each step,
+  `occ_chat_fold_update(fold, step.change)` answers `step.update`. An app
+  replaying a step replaces its entries from `update.from` with
+  `update.entries`, and moves the person's open or shut choice for each
+  stretch in `update.renamed`.
+- `quotes`: `{name, about, messages, hidden}`. `hidden_quotes(messages)`
+  (Rust only in this release; the apps apply the same rule) answers
+  `hidden`.
+
+The cases v2 adds:
+
+- `apart-and-rides`: Work with commands set to show ungrouped. Calls and
+  thinking a level shows ungrouped stand apart, and the ones next to each
+  other share one `apart` entry (`apart:` and its first item's id), which
+  ends the stretch before it. A ride is a notice that rode a call's result.
+  The app makes it (`kind: "ride"`, `of`: its call's key) and puts it right
+  after its call among its message's items. It follows its call: into the
+  call's stretch, into its apart entry, or nowhere when the level hides the
+  call; and only where the level shows rides.
+- `settings-change`: the person picks Activity, then sets commands ungrouped
+  again. Each change folds the whole chat again and answers from the first
+  entry that changed, here position 1, after the person's message. At
+  Activity the reads and commands join one stretch, and `renamed` moves the
+  open or shut choice of the stretch that ended the chat to the joined one.
+- `several-at-once`: one update with two messages' items, words for two
+  calls, a queued message and the end of the agent's work, applied in the
+  order `occipital.h` gives.
+
+A call's item id is its call key, which a runner never repeats, so the fold
+expects no two calls with one key. A part's item id is its message id and its
+place (`#<order>`, or `#k<part key>` when the runner orders nothing).
+"#;
 
 const README: &str = r#"# chat-fold-v1
 
@@ -232,7 +282,19 @@ fn words_cases() -> Vec<Value> {
 
 /// A fold case: its settings' level and each change with its update.
 fn fold_case(name: &str, about: &str, level: &str, changes: Vec<Change>) -> Value {
-    let mut fold = Fold::new(settings(level));
+    fold_case_with(name, about, level, settings(level), changes)
+}
+
+/// A fold case under `settings`: the settings of the level `level` names, or
+/// those settings with some of the person's own changes on top.
+fn fold_case_with(
+    name: &str,
+    about: &str,
+    level: &str,
+    settings: Settings,
+    changes: Vec<Change>,
+) -> Value {
+    let mut fold = Fold::new(settings.clone());
     let steps: Vec<Value> = changes
         .into_iter()
         .map(|change| {
@@ -241,7 +303,194 @@ fn fold_case(name: &str, about: &str, level: &str, changes: Vec<Change>) -> Valu
         })
         .collect();
     json!({"name": name, "about": about, "level": level,
-        "settings": settings(level), "steps": steps})
+        "settings": settings, "steps": steps})
+}
+
+fn command_words(command: &str) -> Words {
+    call_words(
+        "bash",
+        Some(
+            &json!([{"verb": "Ran", "now": "Running", "one": "command", "many": "commands",
+            "what": {"field": "command", "form": "text"}, "kind": "command"}]),
+        ),
+        Some(&json!({"command": command})),
+        None,
+    )
+}
+
+fn plan_words() -> Words {
+    call_words(
+        "todo",
+        Some(
+            &json!([{"verb": "Updated the plan", "now": "Updating the plan",
+            "kind": "housekeeping"}]),
+        ),
+        Some(&json!({})),
+        None,
+    )
+}
+
+/// A notice that rode a call's result, as the app makes it: placed right
+/// after its call among its message's items.
+fn ride(id: &str, message_id: &str, call: &str) -> Item {
+    Item {
+        id: id.into(),
+        kind: ItemKind::Ride,
+        message_id: message_id.into(),
+        call: None,
+        of: Some(call.into()),
+    }
+}
+
+/// `items` with each ride put right after the item of its call.
+fn with_rides(items: Vec<Item>, rides: &[Item]) -> Vec<Item> {
+    let mut out = Vec::new();
+    for item in items {
+        let id = item.id.clone();
+        out.push(item);
+        out.extend(
+            rides
+                .iter()
+                .filter(|ride| ride.of.as_deref() == Some(&id))
+                .cloned(),
+        );
+    }
+    out
+}
+
+/// The cases `chat-fold-v2` adds: calls standing apart, rides, a change of
+/// settings mid-chat, and several changes in one update.
+fn more_fold_cases() -> Vec<Value> {
+    let ask = person("p1", "Build and test it.");
+    let step = reply(
+        "r1",
+        json!([
+            tool(0, "ck_a", "read", true),
+            tool(1, "ck_b", "bash", true),
+            tool(2, "ck_c", "bash", true),
+            tool(3, "ck_d", "read", true),
+            tool(4, "ck_e", "todo", true)
+        ]),
+    );
+    let words: BTreeMap<String, Words> = [
+        ("ck_a".to_owned(), read_words(&["a.rs"])),
+        ("ck_b".to_owned(), command_words("cargo build")),
+        ("ck_c".to_owned(), command_words("cargo test")),
+        ("ck_d".to_owned(), read_words(&["d.rs"])),
+        ("ck_e".to_owned(), plan_words()),
+    ]
+    .into();
+    let rides = [
+        ride("ride-a", "r1", "ck_a"),
+        ride("ride-b", "r1", "ck_b"),
+        ride("ride-e", "r1", "ck_e"),
+    ];
+    let say = reply(
+        "r2",
+        json!([{"type": "message", "partKey": "0", "callId": "c", "text": "Built and tested."}]),
+    );
+    let chat = || {
+        let mut items = items_of(&ask, true);
+        items.extend(with_rides(items_of(&step, true), &rides));
+        items.extend(items_of(&say, true));
+        items
+    };
+    // The person's own choice on top of Work: commands show, each on its own.
+    let mut apart = settings("work");
+    if let Some(commands) = apart.kinds.get_mut("commands") {
+        commands.group = false;
+    }
+    let mut cases = vec![fold_case_with(
+        "apart-and-rides",
+        "Work with commands set to show ungrouped: the two commands stand apart, between the reads' stretches. A ride follows its call: into the read's stretch, into the commands' apart entry, and nowhere for the plan update, which Work hides.",
+        "work",
+        apart.clone(),
+        vec![Change {
+            replace: Some(chat()),
+            words: words.clone(),
+            reaches_start: Some(true),
+            ..Change::default()
+        }],
+    )];
+    cases.push(fold_case_with(
+        "settings-change",
+        "The same chat, then the person picks Activity, then sets commands ungrouped again: each change of settings folds the whole chat again and answers from the first entry that changed.",
+        "work",
+        apart.clone(),
+        vec![
+            Change {
+                replace: Some(chat()),
+                words: words.clone(),
+                reaches_start: Some(true),
+                ..Change::default()
+            },
+            Change {
+                settings: Some(settings("activity")),
+                ..Change::default()
+            },
+            Change {
+                settings: Some(apart.clone()),
+                ..Change::default()
+            },
+        ],
+    ));
+    let running = reply(
+        "r1",
+        json!([
+            tool(0, "ck_a", "read", true),
+            tool(1, "ck_b", "bash", false)
+        ]),
+    );
+    let queued = Item {
+        id: "local-2".into(),
+        kind: ItemKind::Queued,
+        message_id: String::new(),
+        call: None,
+        of: None,
+    };
+    cases.push(fold_case(
+        "several-at-once",
+        "One update brings the step's stored row with its finished command and a new read, the command's words, the agent's message, a queued message from the person, and the end of the agent's work.",
+        "activity",
+        vec![
+            Change {
+                replace: Some(with_items(&[(&ask, true), (&running, true)])),
+                words: [("ck_a".to_owned(), read_words(&["a.rs"]))].into(),
+                reaches_start: Some(true),
+                working: Some(true),
+                ..Change::default()
+            },
+            Change {
+                messages: vec![
+                    MessageItems {
+                        message_id: "r1".into(),
+                        items: items_of(
+                            &reply(
+                                "r1",
+                                json!([tool(0, "ck_a", "read", true),
+                                    tool(1, "ck_b", "bash", true),
+                                    tool(2, "ck_d", "read", true)]),
+                            ),
+                            true,
+                        ),
+                    },
+                    MessageItems {
+                        message_id: "r2".into(),
+                        items: items_of(&say, true),
+                    },
+                ],
+                append: vec![queued],
+                words: [
+                    ("ck_b".to_owned(), command_words("cargo build")),
+                    ("ck_d".to_owned(), read_words(&["d.rs"])),
+                ]
+                .into(),
+                working: Some(false),
+                ..Change::default()
+            },
+        ],
+    ));
+    cases
 }
 
 fn with_items(rows: &[(&Value, bool)]) -> Vec<Item> {
@@ -536,18 +785,28 @@ fn quote_cases() -> Vec<Value> {
     .collect()
 }
 
-fn generate() -> BTreeMap<String, Vec<u8>> {
+/// One set's files: `chat-fold-v1`, frozen, or `chat-fold-v2`, which is v1
+/// with [`more_fold_cases`] after its fold cases.
+fn generate(set: &str) -> BTreeMap<String, Vec<u8>> {
+    let (folds, readme) = match set {
+        SET => (fold_cases(), README),
+        _ => {
+            let mut folds = fold_cases();
+            folds.extend(more_fold_cases());
+            (folds, README_V2)
+        }
+    };
     let cases = json!({
         "items": item_cases(),
         "words": words_cases(),
-        "folds": fold_cases(),
+        "folds": folds,
         "quotes": quote_cases(),
     });
     let mut text = serde_json::to_string_pretty(&cases).unwrap();
     text.push('\n');
     let mut files = BTreeMap::new();
     files.insert("cases.json".to_owned(), text.into_bytes());
-    files.insert("README.md".to_owned(), README.as_bytes().to_vec());
+    files.insert("README.md".to_owned(), readme.as_bytes().to_vec());
     let mut sums = String::new();
     for (name, bytes) in &files {
         for byte in hmac_sha256::Hash::hash(bytes) {
@@ -561,22 +820,25 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
 
 #[test]
 fn the_chat_vectors_are_current() {
-    let files = generate();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("vectors/{SET}"));
-    if std::env::var_os(BLESS).is_some() {
-        fs::create_dir_all(&dir).unwrap();
-        for (name, bytes) in &files {
-            fs::write(dir.join(name), bytes).unwrap();
+    for set in [SET, SET_V2] {
+        let files = generate(set);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("vectors/{set}"));
+        if std::env::var_os(BLESS).is_some() {
+            fs::create_dir_all(&dir).unwrap();
+            for (name, bytes) in &files {
+                fs::write(dir.join(name), bytes).unwrap();
+            }
+            continue;
         }
-        return;
-    }
-    for (name, bytes) in &files {
-        let on_disk = fs::read(dir.join(name))
-            .unwrap_or_else(|error| panic!("{name}: {error}; run the tests with {BLESS}=1"));
-        assert!(
-            on_disk == *bytes,
-            "{name} differs from a regeneration; run the tests with {BLESS}=1 and review the result"
-        );
+        for (name, bytes) in &files {
+            let on_disk = fs::read(dir.join(name)).unwrap_or_else(|error| {
+                panic!("{set}/{name}: {error}; run the tests with {BLESS}=1")
+            });
+            assert!(
+                on_disk == *bytes,
+                "{set}/{name} differs from a regeneration; run the tests with {BLESS}=1 and review the result"
+            );
+        }
     }
 }
 
@@ -584,10 +846,11 @@ fn the_chat_vectors_are_current() {
 /// here by hand so a regeneration can't record a wrong answer.
 #[test]
 fn the_chat_vectors_say_what_they_claim() {
-    let folds = fold_cases();
+    let mut folds = fold_cases();
+    folds.extend(more_fold_cases());
     let last = |name: &str| -> Vec<Value> {
         let case = folds.iter().find(|case| case["name"] == name).unwrap();
-        let mut fold = Fold::new(settings(case["level"].as_str().unwrap()));
+        let mut fold = Fold::new(serde_json::from_value(case["settings"].clone()).unwrap());
         let mut entries = Vec::new();
         for step in case["steps"].as_array().unwrap() {
             let change: Change = serde_json::from_value(step["change"].clone()).unwrap();
@@ -629,4 +892,33 @@ fn the_chat_vectors_say_what_they_claim() {
     );
     let late = last("late-start-record");
     assert_eq!(late[1]["items"], json!(["ck_9"]));
+    let apart = last("apart-and-rides");
+    assert_eq!(apart[1]["items"], json!(["ck_a", "ride-a"]));
+    assert_eq!(apart[2]["type"], "apart");
+    assert_eq!(apart[2]["items"], json!(["ck_b", "ride-b", "ck_c"]));
+    assert_eq!(apart[3]["items"], json!(["ck_d"]));
+    assert!(
+        !apart
+            .iter()
+            .any(|entry| entry.to_string().contains("ride-e")),
+        "a ride of a hidden call shows nowhere"
+    );
+    let changed = folds
+        .iter()
+        .find(|case| case["name"] == "settings-change")
+        .unwrap();
+    assert_eq!(changed["steps"][1]["update"]["from"], 1);
+    assert_eq!(
+        changed["steps"][1]["update"]["entries"][0]["items"],
+        json!(["ck_a", "ck_b", "ck_c", "ck_d"])
+    );
+    assert_eq!(changed["steps"][2]["update"]["entries"], json!(apart[1..]));
+    let several = last("several-at-once");
+    assert_eq!(
+        several[1]["phrases"],
+        json!(["Read 2 files", "Ran 1 command"])
+    );
+    assert_eq!(several[1]["working"], false);
+    assert_eq!(several[2]["id"], "r2#k0");
+    assert_eq!(several[3]["id"], "local-2");
 }
