@@ -1163,6 +1163,28 @@ fn a_tool_row_starts_with_its_header_and_one_preview() {
     clean("<Badge text=\"x\" />", Profile::ToolRow);
 }
 
+/// Declarations on consecutive lines leave a paragraph of line breaks between
+/// them, which draws nothing, so it is neither a row's first line nor a block
+/// beside an `AppPage`.
+#[test]
+fn line_breaks_between_declarations_are_not_blocks() {
+    let row = tool(Profile::ToolRow);
+    let declarations = "export const title = input.description ?? input.command\nexport const line = input.status\n";
+    clean_in(
+        &format!("{declarations}\n<ToolHeader icon=\"terminal\" title={{title}} />\n\n<ToolText text={{line}} />\n"),
+        &row,
+    );
+    clean_in(
+        &format!("{declarations}\n<Slot width=\"fill\">\n<ToolHeader icon=\"terminal\" title={{title}} />\n</Slot>\n\n<ToolText text={{line}} />\n"),
+        &row,
+    );
+    let page = tool(Profile::ToolPage);
+    clean_in(
+        "export const kind = \"ask_\"\nexport const id = kind + \"1\"\n\n<AppPage id={id} />\n",
+        &page,
+    );
+}
+
 /// A row says how the call ended, never how long it took: no clock, no
 /// formatted duration, and no read of the call's times or the time now, even
 /// inside a Slot.

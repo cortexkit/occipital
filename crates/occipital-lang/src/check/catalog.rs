@@ -789,9 +789,13 @@ fn fact_value(ty: &Type) -> bool {
     }
 }
 
+/// Whether `node` draws something: not blank text, not a declaration, and not
+/// the paragraph of line breaks a line break between two declarations parses
+/// as, which the evaluator drops ([`crate::eval::tree::insignificant`]).
 fn meaningful(node: &Node) -> bool {
     !matches!(&node.kind, Kind::Text(text) if text.trim_matches([' ', '\t', '\n', '\r']).is_empty())
         && !matches!(node.kind, Kind::Declaration { .. })
+        && !crate::eval::tree::insignificant(node)
 }
 
 fn catalog_literal(node: &Node) -> bool {

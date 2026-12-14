@@ -330,7 +330,8 @@ fn own_text(kind: &MarkdownKind) -> u64 {
 
 /// A paragraph holding only line breaks or white space. Removing
 /// declarations from the body leaves these between them; they show nothing.
-pub(super) fn insignificant(node: &Node) -> bool {
+/// The checker's row and page shape rules skip them for the same reason.
+pub(crate) fn insignificant(node: &Node) -> bool {
     use cortexkit_rich_ui_syntax::Kind;
     matches!(node.kind, Kind::Markdown(Markdown::Paragraph))
         && node.children.iter().all(|child| match &child.kind {
