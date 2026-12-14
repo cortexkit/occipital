@@ -105,15 +105,27 @@ async fn a_round_the_contract_refuses_is_left_out_and_the_chat_still_reads() {
     }
 }
 
+/// The head's `model` for a round: the plan's model, which the round names as
+/// `requested`, in the head's `{provider, model}` shape.
+fn plan_model(round: &Value) -> Value {
+    let (provider, model) = round["requested"]
+        .as_str()
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    json!({"provider": provider, "model": model})
+}
+
 #[tokio::test]
 async fn the_fallback_round_samples_are_what_the_handlers_answer() {
     let route = sample_route();
-    set_head(&route, "model", model());
+    let recorded = super::super::head_fallback_samples::recorded_idle_round();
+    set_head(&route, "model", plan_model(&recorded));
     set_head(&route, "sender", grant());
     *route.incarnation.lock().unwrap() = "6a6ce2eb-b065-4df0-806e-44bcf531e128".into();
     let app = sending(&route);
     let mut served =
-        super::super::served_samples::Served::new("phone-reader-fallback-round-v1", app.clone());
+        super::super::served_samples::Served::new("phone-reader-fallback-round-v2", app.clone());
     let details_request = json!({"method": DETAILS,
         "params": {"session": "alfonso:s1", "harness": "broca"}});
     let page_request = json!({"method": TRANSCRIPT_PAGE, "params": params()});
@@ -123,15 +135,11 @@ async fn the_fallback_round_samples_are_what_the_handlers_answer() {
     assert!(decoded(&reply).get("fallback").is_none());
     served.keep("01-details-no-round", &details_request, reply);
 
-    let rounds = [
-        (
-            "idle",
-            super::super::head_fallback_samples::recorded_idle_round(),
-            2_u64,
-        ),
-        ("probe", round(1), 5),
-    ];
+    // While a round is in force, the head's `model` is still the plan's: the
+    // model the round names as `requested`.
+    let rounds = [("idle", recorded.clone(), 2_u64), ("probe", round(1), 5)];
     for (name, round, corr) in rounds {
+        set_head(&route, "model", plan_model(&round));
         set_head(&route, "fallback", round.clone());
         let expected = expected(&round);
         let reply = served.read(corr, &details_request).await;
@@ -167,6 +175,7 @@ async fn the_fallback_round_samples_are_what_the_handlers_answer() {
     }
 
     // Once the round has ended, the head names none, and neither do details.
+    set_head(&route, "model", plan_model(&recorded));
     clear_head(&route, "fallback");
     let reply = served.read(8, &details_request).await;
     assert!(decoded(&reply).get("fallback").is_none());

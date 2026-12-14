@@ -90,8 +90,9 @@ memory, and a `Hint`. The `template-call-page-more-parts` case is a page of
 the other parts: `FileChanges` with an edited file (one added line marks
 the changed words), a new file and a moved one; `FileLines`, `SparseLines`,
 a `Picture` naming a media id, a Markdown `Fold`, `Rows` whose second row
-opens a work item, `Parties`, and a fact with a `detail`. The app measures
-these parts.
+opens a work item, `Parties`, and facts: one with a `detail`, a list of text,
+a yes or no, a number of bytes, a count and an empty value, which the table
+leaves out. The app measures these parts.
 
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 

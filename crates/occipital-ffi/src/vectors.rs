@@ -167,8 +167,9 @@ memory, and a `Hint`. The `template-call-page-more-parts` case is a page of
 the other parts: `FileChanges` with an edited file (one added line marks
 the changed words), a new file and a moved one; `FileLines`, `SparseLines`,
 a `Picture` naming a media id, a Markdown `Fold`, `Rows` whose second row
-opens a work item, `Parties`, and a fact with a `detail`. The app measures
-these parts.
+opens a work item, `Parties`, and facts: one with a `detail`, a list of text,
+a yes or no, a number of bytes, a count and an empty value, which the table
+leaves out. The app measures these parts.
 
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
@@ -952,7 +953,7 @@ const CALL_PAGE: &str = "<State kind={view.detail.state} text={view.detail.state
 
 /// The other page parts for what a call did, with a fact whose detail is an
 /// id.
-const CALL_PAGE_MORE: &str = "<FileChanges files={view.detail.files} />\n\n<FileLines path=\"src/send.rs\" start={40} text={view.detail.read} total={212} />\n\n<SparseLines path=\"src/send.rs\" lines={view.detail.outline} />\n\n<Picture media=\"img_1\" />\n\n<Fold text={view.detail.brief} markdown={true} />\n\n<Rows rows={view.detail.rows} />\n\n<Parties from=\"agent_a1\" to={[\"agent_b2\"]} note=\"Delivered\" />\n\n<Facts>\n<Fact label=\"App\" value=\"Finder\" detail=\"com.apple.finder\" />\n</Facts>\n";
+const CALL_PAGE_MORE: &str = "<FileChanges files={view.detail.files} />\n\n<FileLines path=\"src/send.rs\" start={40} text={view.detail.read} total={212} />\n\n<SparseLines path=\"src/send.rs\" lines={view.detail.outline} />\n\n<Picture media=\"img_1\" />\n\n<Fold text={view.detail.brief} markdown={true} />\n\n<Rows rows={view.detail.rows} />\n\n<Parties from=\"agent_a1\" to={[\"agent_b2\"]} note=\"Delivered\" />\n\n<Facts>\n<Fact label=\"App\" value=\"Finder\" detail=\"com.apple.finder\" />\n<Fact label=\"Flows\" value={[\"nightly\", \"weekly\"]} />\n<Fact label=\"Held\" value={true} />\n<Fact label=\"Size\" value={2048} unit=\"bytes\" />\n<Fact label=\"Calls\" value={3} unit=\"count\" />\n<Fact label=\"Note\" value=\"\" />\n</Facts>\n";
 
 /// Tool pages, each evaluated with no diagnostic: an edit page's `Diff` with
 /// hunks holding only the members the catalog documents, `{title?, oldStart?,

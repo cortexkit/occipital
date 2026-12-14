@@ -601,6 +601,52 @@ mod tests {
         );
     }
 
+    /// Prefrontal's wake records with each item's `refs.subject` (wake records
+    /// v1.1: one line naming the room, work, campaign, flow or question the
+    /// item is about), copied unchanged with their checksums into
+    /// `tests/data/prefrontal-wake-records-v1.1/`. Each is stored and served as
+    /// written, the subject with it, and the notice without one has none.
+    #[tokio::test]
+    async fn prefrontal_wake_records_keep_their_subjects() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/prefrontal-wake-records-v1.1");
+        let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
+        let digest = |bytes: &[u8]| -> String {
+            use sha2::Digest;
+            format!("{:x}", sha2::Sha256::digest(bytes))
+        };
+        assert!(digest(&sums).starts_with("70a6f5b67e5123c8"));
+        let sums = String::from_utf8(sums).unwrap();
+        assert_eq!(sums.lines().count(), 9);
+        let dir = ScratchDir::new("occipital-wake-subjects");
+        let (_main, notices) = started(&dir);
+        for line in sums.lines() {
+            let (expected, name) = line.split_once("  ").unwrap();
+            let bytes = std::fs::read(root.join(name)).unwrap();
+            assert_eq!(digest(&bytes), expected, "{name}");
+            let case: Value = serde_json::from_slice(&bytes).unwrap();
+            let write = &case["write"];
+            let reply = answer(write_one(&notices, "prefrontal", write).await);
+            assert_eq!(reply, Ok(json!({"result": "stored"})), "{name}");
+            let kept = notices
+                .store
+                .wake_of(
+                    write["session"].as_str().unwrap(),
+                    "prefrontal",
+                    write["send_id"].as_str().unwrap(),
+                )
+                .unwrap()
+                .unwrap();
+            assert_eq!(kept, write["body"], "{name}");
+            let subject = &kept["items"][0]["refs"]["subject"];
+            if name == "notice_without_subject.json" {
+                assert!(subject.is_null(), "{name}");
+            } else {
+                assert!(subject.as_str().is_some_and(|s| !s.is_empty()), "{name}");
+            }
+        }
+    }
+
     async fn write_one(notices: &Arc<Notices>, sender: &str, write: &Value) -> HandlerOutcome {
         super::write(Some(notices), writer(sender), write).await
     }

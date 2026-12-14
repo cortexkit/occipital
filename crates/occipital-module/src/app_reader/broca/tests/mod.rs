@@ -2162,6 +2162,7 @@ mod account_waits_v2;
 mod aft_notice_1120;
 mod app_readers_1112;
 mod archived_samples;
+mod basal_tool_views_samples;
 mod bounded_reads;
 mod cache_write_split_1113;
 mod call_pins;
