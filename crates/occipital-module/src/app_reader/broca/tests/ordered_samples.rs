@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-ordered-v6`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v7`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
@@ -8,7 +8,7 @@
 //! one without), an OpenAI Chat reply the runner leaves unordered, a reset
 //! that withdraws a dropped call, and a watch attaching mid-step. More come
 //! from Thalamus's real OpenCode 2, Pi and Claude Code replies
-//! (`tests/data/thalamus-block-order-v1.3/`, copied unchanged), each served
+//! (`tests/data/thalamus-block-order-v1.4/`, copied unchanged), each served
 //! as its own harness, live and then as the stored page: Pi streams under a
 //! `live_id`, renamed to its stored `mid` by a `rekey` frame and named on
 //! pages in `liveIDs`; a call with no streamed input; replies whose live
@@ -24,7 +24,11 @@
 //! reply it couldn't match, and no Claude Code. The frozen v4 has no `say`
 //! sent whole when its call starts, as a runner that streams no argument
 //! pieces (OpenCode 2) sends it; the frozen v5 has that `say` without a call
-//! key, and no baseline naming a `say` block's call key. The cases the apps
+//! key, and no baseline naming a `say` block's call key. The frozen v6 has
+//! Thalamus's earlier recordings (v1.3); this set's (v1.4) come from its
+//! released build and put a few independent events the other way round: a
+//! Claude Code call starting and its reply being stored, and an OpenCode 2
+//! tool reply being stored and the next reply starting. The cases the apps
 //! asked for that no recording holds yet (a `say` around a call, five blocks of
 //! one step, a call announced before its tool, a replayed call, a gap) feed
 //! contract-shaped events to the chat of `say_samples`, whose agent talks
@@ -38,10 +42,10 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v6";
+const SET: &str = "phone-reader-ordered-v7";
 /// The `mid` Pi stored its recorded reply as, after streaming it under a
 /// `live_id`.
-const PI_STORED: &str = "bdac2b21";
+const PI_STORED: &str = "0810dc5a";
 /// What a served ring identity reads as in the set: each projection's is new,
 /// so the bytes would otherwise change on every run.
 const RING: &str = "@RING@";
@@ -75,7 +79,7 @@ fn thalamus(host: &str) -> Value {
     serde_json::from_slice(
         &std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join(format!("tests/data/thalamus-block-order-v1.3/{host}.json")),
+                .join(format!("tests/data/thalamus-block-order-v1.4/{host}.json")),
         )
         .unwrap(),
     )
@@ -156,7 +160,7 @@ fn every_display_history_page_decodes() {
 
 /// A page read by an app on the ordered feed names the `live_id` of each row
 /// the chat streamed under one, from Pi's recorded reply
-/// (`tests/data/thalamus-block-order-v1.3/`), so the app can join a stored row
+/// (`tests/data/thalamus-block-order-v1.4/`), so the app can join a stored row
 /// that reaches it before the `rekey` frame. Other readers' pages, and pages
 /// without such a row, are as before.
 #[tokio::test]
