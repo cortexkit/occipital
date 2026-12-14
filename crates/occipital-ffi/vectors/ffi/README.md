@@ -86,7 +86,12 @@ did: a `State`, a `Facts` table whose values are text, a number and a list
 of text, an `Output` with two streams (the first with a gap of 190 lines
 between its start and end), `Matches` with a numbered line whose span starts
 past a non-ASCII character and an unnumbered group whose `open` names a
-memory, and a `Hint`. The app measures these parts.
+memory, and a `Hint`. The `template-call-page-more-parts` case is a page of
+the other parts: `FileChanges` with an edited file (one added line marks
+the changed words), a new file and a moved one; `FileLines`, `SparseLines`,
+a `Picture` naming a media id, a Markdown `Fold`, `Rows` whose second row
+opens a work item, `Parties`, and a fact with a `detail`. The app measures
+these parts.
 
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 

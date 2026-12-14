@@ -1108,8 +1108,8 @@ fn only_numbers_every_build_reads_exactly_are_folded() {
     }
 }
 
-/// A row's first line stands alone: it starts with a `ToolHeader`, and at
-/// most one block, the preview, follows it.
+/// A row's first line stands alone: it starts with a `ToolHeader`, alone or
+/// alone in a `Slot`, and at most one block, the preview, follows it.
 #[test]
 fn a_tool_row_starts_with_its_header_and_one_preview() {
     let row = tool(Profile::ToolRow);
@@ -1141,6 +1141,23 @@ fn a_tool_row_starts_with_its_header_and_one_preview() {
         )),
         2,
         "each block past the preview is refused"
+    );
+    // The header may sit alone in a Slot, so its title can read the record.
+    clean_in(
+        "<Slot width=\"fill\">\n<ToolHeader icon=\"edit\" title={view.record.path ?? \"Patch\"} />\n</Slot>",
+        &row,
+    );
+    assert_eq!(
+        shape(&format!(
+            "<Slot width=\"fill\">\n{header}\n<Badge text=\"x\" />\n</Slot>"
+        )),
+        1,
+        "the Slot holds the header alone"
+    );
+    assert_eq!(
+        shape("<Slot width=\"fill\">\n<Badge text=\"x\" />\n</Slot>"),
+        1,
+        "a Slot without the header is no first line"
     );
     // A row on catalog 1.0 has no ToolHeader, so the rule doesn't apply.
     clean("<Badge text=\"x\" />", Profile::ToolRow);

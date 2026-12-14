@@ -347,7 +347,7 @@
         "kind": "text",
         "h": "prose",
         "hIn": [],
-        "note": "The app measures it. A fact whose value is null or empty is left out, and so is one whose label repeats the page's title; a table left empty takes no room. true and false read Yes and No and a list is joined with commas, as format_fact words them."
+        "note": "The app measures it. A fact whose value is null or empty is left out, and so is one whose label repeats the page's title; a table left empty takes no room. true and false read Yes and No and a list is joined with commas, as format_fact words them. A fact's detail, an id or a code, is drawn in a monospace font at its line's end, under the value where the line is too narrow."
       },
       "states": {"text": "each fact as label and value"},
       "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
@@ -361,7 +361,8 @@
       "props": {
         "label": {"t": "string", "req": true, "lit": true, "d": "written text that starts with a capital letter and names no field of the tool's input"},
         "value": {"t": "string|number|boolean|list<string>", "d": "text, a number, a yes or no, or a list of text"},
-        "unit": {"t": "enum", "enum": ["bytes", "count"], "lit": true, "d": "how a number is worded"}
+        "unit": {"t": "enum", "enum": ["bytes", "count"], "lit": true, "d": "how a number is worded"},
+        "detail": {"t": "string", "d": "an id or a code beside the value, such as an app id or a refusal code, drawn in a monospace font at the line's end"}
       },
       "geo": {
         "kind": "text",

@@ -682,12 +682,21 @@ impl Checker<'_> {
     }
 
     /// A row's first line stands alone: the row starts with a `ToolHeader`,
-    /// and at most one block, its preview, follows it.
+    /// and at most one block, its preview, follows it. The header may sit
+    /// alone in a `Slot`, so its title and subtitle can read the call's
+    /// record while the line keeps one height.
     pub(super) fn row_shape(&mut self, nodes: &[Node]) {
         let roots: Vec<&Node> = nodes.iter().filter(|node| meaningful(node)).collect();
-        match roots.first() {
-            Some(first) if matches!(&first.kind, Kind::Tag { name, .. } if name == "ToolHeader") => {
+        let header =
+            |node: &Node| matches!(&node.kind, Kind::Tag { name, .. } if name == "ToolHeader");
+        let slotted_header = |node: &Node| {
+            matches!(&node.kind, Kind::Tag { name, .. } if name == "Slot") && {
+                let inside: Vec<&Node> = node.children.iter().filter(|c| meaningful(c)).collect();
+                inside.len() == 1 && header(inside[0])
             }
+        };
+        match roots.first() {
+            Some(first) if header(first) || slotted_header(first) => {}
             Some(first) => {
                 self.report(Code::RowShape, first, "ToolHeader", None);
                 return;

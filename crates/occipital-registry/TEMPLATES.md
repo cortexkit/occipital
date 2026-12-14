@@ -98,6 +98,9 @@ part, and how the call ended.
   follows it: the preview, at most three lines. The apps draw the preview only
   where the chat's settings show it, so the header says what was done and how
   it ended by itself. A row that breaks this is refused with `E_ROW_SHAPE`.
+  The header may sit alone in a `Slot` (`<Slot width="fill">`), so its title
+  and subtitle can read the record, such as a patch's file name, while the
+  line keeps one height.
 - **It shows no time.** The apps show how long a call took themselves. `Elapsed`,
   `FormatDuration`, `FormatRelative`, `now`, `view.call.startedAtMs`,
   `view.call.finishedAtMs` and the `durationMs`, `queuedMs` and `heldMs`

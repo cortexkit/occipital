@@ -163,7 +163,12 @@ did: a `State`, a `Facts` table whose values are text, a number and a list
 of text, an `Output` with two streams (the first with a gap of 190 lines
 between its start and end), `Matches` with a numbered line whose span starts
 past a non-ASCII character and an unnumbered group whose `open` names a
-memory, and a `Hint`. The app measures these parts.
+memory, and a `Hint`. The `template-call-page-more-parts` case is a page of
+the other parts: `FileChanges` with an edited file (one added line marks
+the changed words), a new file and a moved one; `FileLines`, `SparseLines`,
+a `Picture` naming a media id, a Markdown `Fold`, `Rows` whose second row
+opens a work item, `Parties`, and a fact with a `detail`. The app measures
+these parts.
 
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
@@ -945,6 +950,10 @@ const SHELL_PAGE: &str = "<ToolText font=\"mono\" text={input.command} />\n<Shel
 /// search's matches with a span past a non-ASCII character, and a hint.
 const CALL_PAGE: &str = "<State kind={view.detail.state} text={view.detail.stateText} />\n\n<Facts>\n<Fact label=\"Folder\" value={Text(input.folder)} />\n<Fact label=\"Exit code\" value={Number(Text(view.detail.exitCode))} />\n<Fact label=\"Tags\" value={[\"slow\", \"network\"]} />\n</Facts>\n\n<Output streams={view.detail.streams} lines={view.detail.lines} exitCode={view.detail.exitCode} />\n\n<Matches groups={view.detail.groups} shown={1} total={4} />\n\n<Hint text=\"No pictures came back.\" />\n";
 
+/// The other page parts for what a call did, with a fact whose detail is an
+/// id.
+const CALL_PAGE_MORE: &str = "<FileChanges files={view.detail.files} />\n\n<FileLines path=\"src/send.rs\" start={40} text={view.detail.read} total={212} />\n\n<SparseLines path=\"src/send.rs\" lines={view.detail.outline} />\n\n<Picture media=\"img_1\" />\n\n<Fold text={view.detail.brief} markdown={true} />\n\n<Rows rows={view.detail.rows} />\n\n<Parties from=\"agent_a1\" to={[\"agent_b2\"]} note=\"Delivered\" />\n\n<Facts>\n<Fact label=\"App\" value=\"Finder\" detail=\"com.apple.finder\" />\n</Facts>\n";
+
 /// Tool pages, each evaluated with no diagnostic: an edit page's `Diff` with
 /// hunks holding only the members the catalog documents, `{title?, oldStart?,
 /// newStart?, lines}` (a titled hunk with line numbers, and one without
@@ -1033,6 +1042,30 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
             ]}, {"title": "A memory", "open": "memory:42", "lines": [
                 {"text": "Sends are held while the runner restarts.", "how": "meaning"}
             ]}]
+        }),
+    );
+    tool_page(
+        files,
+        "template-call-page-more-parts",
+        CALL_PAGE_MORE,
+        json!({}),
+        json!({
+            "files": [
+                {"path": "src/send.rs", "change": "edit", "hunks": [{"oldStart": 12, "newStart": 12,
+                    "lines": [line("delete", "send(sent);"), {"kind": "add", "text": "send(sent).await;",
+                        "marks": [{"start": 10, "end": 16}]}]}]},
+                {"path": "docs/held.md", "change": "new", "hunks": [{"newStart": 1,
+                    "lines": [line("add", "# Held messages")]}]},
+                {"path": "src/sending.rs", "change": "move", "from": "src/send_old.rs", "hunks": []}
+            ],
+            "read": "fn send(sent: Message) {\n    queue.push(sent);\n}\n",
+            "outline": [{"n": 12, "text": "fn send(sent: Message)"}, {"n": 88, "text": "fn hold(sent: Message)"}],
+            "brief": "Check **every** held message, then restart the runner.",
+            "rows": [
+                {"label": "Write the release notes", "state": {"kind": "ended", "text": "Done"}},
+                {"label": "Check the held sends", "detail": "Two left", "state": {"kind": "running", "text": "Working"},
+                    "open": "wi_12ab"}
+            ]
         }),
     );
 

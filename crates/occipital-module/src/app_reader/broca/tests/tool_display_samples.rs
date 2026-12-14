@@ -1,4 +1,4 @@
-//! The tool display samples the apps pin, `phone-reader-tool-display-v11`. Its
+//! The tool display samples the apps pin, `phone-reader-tool-display-v12`. Its
 //! README says what each file shows and what changed from v7. A test session
 //! on the OpenCode 2 runner serves four calls with their keys and pins; the display store holds
 //! the views and writes a provider would have sent. `served_samples` says how
@@ -45,7 +45,7 @@ const RECORDED_TOOL_CATALOG: &str =
 /// catalog has no aliases until the apps' first release, so a template naming
 /// any other digest is refused.
 const SAMPLE_TOOL_CATALOG: &str =
-    "sha256:ec7d53365fa0d805076e5d8b4e73a09f62b9368395459a1c4ebbc2f44bec4296";
+    "sha256:91c70fc8da7937f8c1acfa4d7b41c0ac4a716fde3a224d14124b65bcaaedc0e1";
 
 pub(super) fn template(profile: &str, source: &str) -> Value {
     assert_eq!(
@@ -80,7 +80,7 @@ pub(super) fn input_schema(required: &str, properties: Value) -> Vec<u8> {
         .unwrap()
 }
 
-pub(super) const BASH_ROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"short\" needs={view.completion ?? view.record}>\n<Badge text={(view.completion ?? view.record).exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</ToolHeader>\n";
+pub(super) const BASH_ROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"short\" needs={view.completion ?? view.record}>\n<Badge text={(view.completion ?? view.record).outcome == \"held\" ? \"Running\" : (view.completion ?? view.record).exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</ToolHeader>\n";
 pub(super) const BASH_PAGE: &str = "<TextContent text={view.output ?? \"\"} />\n";
 const EDIT_ROW: &str = "<ToolHeader icon=\"edit\" title={input.path} truncate=\"middle\">\n<Slot width=\"short\" needs={view.record}>\n<TextContent text={\"+\" + Text(view.record.added) + \" \u{2212}\" + Text(view.record.removed)} />\n</Slot>\n</ToolHeader>\n";
 const EDIT_PAGE: &str = "<TextContent text={view.detail.diff ?? \"\"} />\n";
@@ -242,7 +242,7 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
         .with_call_pins(slot),
     )));
     app.set_tool_display(tool);
-    let mut served = Served::new("phone-reader-tool-display-v11", app);
+    let mut served = Served::new("phone-reader-tool-display-v12", app);
     let session = json!({"session": "ses_head", "harness": "opencode2"});
     let request = |method: &str, extra: Value| {
         let mut params = session.clone();
@@ -557,7 +557,7 @@ async fn the_view_halves_samples_are_what_the_reader_serves() {
     served.check();
 }
 
-/// `phone-reader-tool-tail-v6`: a command whose view declares its last output
+/// `phone-reader-tool-tail-v7`: a command whose view declares its last output
 /// lines as a completion-only field (`completion_fields`, `text_lines`,
 /// tool-display 0.1.12). `display.views` serves the field in the view's
 /// `recordSchema`, and `session.tool_records` serves the completion with the
@@ -634,7 +634,7 @@ async fn the_tool_tail_samples_are_what_the_reader_serves() {
         .with_call_pins(slot),
     )));
     app.set_tool_display(tool);
-    let mut served = Served::new("phone-reader-tool-tail-v6", app);
+    let mut served = Served::new("phone-reader-tool-tail-v7", app);
     let session = |method: &str, extra: Value| {
         let mut params = json!({"session": "ses_head", "harness": "opencode2"});
         for (name, value) in extra.as_object().unwrap() {
@@ -683,7 +683,7 @@ async fn the_tool_tail_samples_are_what_the_reader_serves() {
     served.check();
 }
 
-/// `phone-reader-peer-send-record-v2`: a reply sent with `peer_send` naming
+/// `phone-reader-peer-send-record-v3`: a reply sent with `peer_send` naming
 /// only the message it answers (`reply_to_pmid`, no `agent`), in a chat whose
 /// page doesn't hold the message it answers. The call's input names no
 /// recipient, so the row learns who got it only from prefrontal's record,
@@ -756,7 +756,7 @@ async fn the_peer_send_record_samples_are_what_the_reader_serves() {
         .with_call_pins(slot),
     )));
     app.set_tool_display(tool);
-    let mut served = Served::new("phone-reader-peer-send-record-v2", app);
+    let mut served = Served::new("phone-reader-peer-send-record-v3", app);
     let session = |method: &str, extra: Value| {
         let mut params = json!({"session": "ses_head", "harness": "opencode2"});
         for (name, value) in extra.as_object().unwrap() {
