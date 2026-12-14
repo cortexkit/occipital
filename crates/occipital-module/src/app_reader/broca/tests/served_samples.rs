@@ -71,6 +71,12 @@ impl Served {
 
     /// Send `request` (`{method, params}`) as request `corr` on the set's route.
     pub(crate) async fn send(&mut self, corr: u64, request: &Value) {
+        self.send_with(corr, request, None).await;
+    }
+
+    /// Send `request` with `payload` after it, as an upload's piece travels
+    /// beside its request.
+    pub(crate) async fn send_with(&mut self, corr: u64, request: &Value, payload: Option<Vec<u8>>) {
         let frame = Frame::build(
             FrameType::Request,
             Flags::new(false, Priority::Interactive, false),
@@ -86,7 +92,7 @@ impl Served {
                 Some(self.route.clone()),
                 request["method"].as_str().unwrap().into(),
                 request["params"].clone(),
-                None,
+                payload,
                 &self.tx,
             )
             .await

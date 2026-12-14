@@ -1,0 +1,1 @@
+{"method":"session.enqueue_user_message","params":{"clientMessageId":"quick-picture","harness":"broca","parts":[{"attachment_id":"00000000000000000000000000000001","filename":"picture.png","mime":"image/png","type":"file"}],"session":"quick-session","text":"What's on this picture?"}}
