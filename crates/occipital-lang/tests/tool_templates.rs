@@ -29,7 +29,7 @@ impl Metrics for Fixed {
     }
 }
 
-const ROW: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.command} />\n<Slot width=\"medium\" needs={view.record}>\n<TextContent text={\"took \" + Text(view.record.durationMs) + \" ms and wrote a long line of text that does not fit\"} />\n</Slot>\n</Card>\n";
+const ROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"medium\" needs={view.record}>\n<TextContent text={\"ended with \" + view.record.outcome + \" and wrote a long line of text that does not fit\"} />\n</Slot>\n</ToolHeader>\n";
 
 fn context(view: Value) -> CheckContext {
     let mut context = CheckContext::new(Profile::ToolRow);
@@ -80,10 +80,10 @@ fn a_row_measures_the_same_before_and_after_its_record_arrives() {
     let filled = row(json!({"durationMs": 1234, "outcome": "success"}));
     assert_ne!(waiting, filled, "the record fills the Slot in");
     assert_eq!(height(&waiting), height(&filled));
-    // The tallest part is the code chip, one line plus 4 of padding. The
-    // record's text would wrap to several lines unclipped, so the Slot's
-    // one-line box is what keeps the row at this height.
-    assert_eq!(height(&filled), Height::Known(d(24)));
+    // The header is one headline line. The record's text would wrap to
+    // several lines unclipped, so the Slot's one-line box is what keeps the
+    // row at this height.
+    assert_eq!(height(&filled), Height::Known(d(20)));
 }
 
 #[test]

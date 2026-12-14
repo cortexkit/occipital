@@ -22,6 +22,7 @@ impl Checker<'_> {
         let inherited = Place {
             slot: place.slot || name == "Slot",
             declared: place.declared,
+            repeated: place.repeated,
             ..Place::default()
         };
         let signature = signature(name, component);
@@ -67,6 +68,26 @@ impl Checker<'_> {
         self.forms(node, component, props, has_children, &signature);
         if name == "ToolText" {
             self.tool_text(node, props, &signature);
+        }
+        if self.row && name == "Elapsed" {
+            self.report(Code::RowTime, node, name, Some(&signature));
+        }
+        if self.page {
+            if PAGE_CUTTERS.contains(&name) {
+                if let Some(cut) = prop(props, "maxLines") {
+                    self.report(Code::PageCut, cut, "maxLines", Some(&signature));
+                }
+            }
+            if name == "OpenItem" {
+                self.open_items += 1;
+                if self.open_items > 1 || place.repeated {
+                    self.report(Code::PageButtons, node, name, Some(&signature));
+                }
+            }
+        }
+        // A fact is drawn the same on any page, a notice's included.
+        if name == "Fact" {
+            self.fact(props, &signature);
         }
         for p in props {
             if p.name == "children" {
@@ -553,7 +574,131 @@ impl Checker<'_> {
     }
 }
 
+/// The fields of a tool view that hold a time or a duration, which a row never
+/// shows: the call's own times, and the standard record and completion fields.
+const ROW_TIMES: &[(&str, &str)] = &[
+    ("call", "startedAtMs"),
+    ("call", "finishedAtMs"),
+    ("record", "durationMs"),
+    ("record", "queuedMs"),
+    ("record", "heldMs"),
+    ("completion", "durationMs"),
+    ("completion", "queuedMs"),
+    ("completion", "heldMs"),
+];
+
+/// The components whose `maxLines` would cut a page's text, which the app
+/// folds itself.
+const PAGE_CUTTERS: &[&str] = &["ToolText", "TextContent", "CodeBlock", "FileContent"];
+
 impl Checker<'_> {
+    /// A row says how the call ended, never how long it took: the apps show a
+    /// call's time themselves. So a row reads no time and formats none.
+    pub(super) fn row_time(&mut self, node: &Node) {
+        match &node.kind {
+            Kind::Expression(E::Name(name)) if name == "now" => {
+                self.report(Code::RowTime, node, name, None);
+            }
+            Kind::Expression(E::Call(name))
+                if matches!(name.as_str(), "FormatDuration" | "FormatRelative") =>
+            {
+                self.report(Code::RowTime, node, name, None);
+            }
+            Kind::Expression(E::Member(field)) => {
+                let Some(object) = node.children.first() else {
+                    return;
+                };
+                let Kind::Expression(E::Member(part)) = &object.kind else {
+                    return;
+                };
+                let on_view = object.children.first().is_some_and(
+                    |root| matches!(&root.kind, Kind::Expression(E::Name(name)) if name == "view"),
+                );
+                if on_view
+                    && ROW_TIMES
+                        .iter()
+                        .any(|(member, time)| part == member && field == time)
+                {
+                    self.report(Code::RowTime, node, field, None);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A page gives each part its whole text and the app folds it, so a page
+    /// cuts no text itself.
+    pub(super) fn page_cut(&mut self, node: &Node) {
+        let Kind::Expression(E::Call(name)) = &node.kind else {
+            return;
+        };
+        let cuts_text = match name.as_str() {
+            "Truncate" => true,
+            "Slice" => node
+                .children
+                .first()
+                .is_some_and(|text| matches!(self.ty(text), Type::String)),
+            _ => false,
+        };
+        if cuts_text {
+            self.report(Code::PageCut, node, name, None);
+        }
+    }
+
+    /// A fact table shows words: a label is written text that starts with a
+    /// capital letter and is no field name of the tool's input, and a value is
+    /// text, a number, a yes or no or a list of text, never an object or a
+    /// value whose type isn't known.
+    fn fact(&mut self, props: &[Prop], signature: &str) {
+        if let Some(label) = prop(props, "label") {
+            let text = self
+                .known(label)
+                .and_then(|value| value.as_str().map(str::to_owned));
+            let field_name = |name: &str| {
+                self.context
+                    .tool
+                    .as_ref()
+                    .is_some_and(|tool| names_field(&tool.input.schema, name))
+            };
+            let written = text.as_deref().is_some_and(|text| {
+                text.chars().next().is_some_and(char::is_uppercase)
+                    && !text.contains('_')
+                    && !field_name(text)
+            });
+            if !written {
+                self.report(Code::FactLabel, label, "label", Some(signature));
+            }
+        }
+        if let Some(value) = prop(props, "value") {
+            let ty = self.ty(value);
+            // A record field holds one value of its kind or a list of them,
+            // and every kind but completion lines is text, a number or a
+            // boolean, so a field read straight from the record passes.
+            let record_field = matches!(ty, Type::Unknown) && reads_record_field(value);
+            if !fact_value(&ty) && !record_field {
+                self.report(Code::FactValue, value, "value", Some(signature));
+            }
+        }
+    }
+
+    /// A row's first line stands alone: the row starts with a `ToolHeader`,
+    /// and at most one block, its preview, follows it.
+    pub(super) fn row_shape(&mut self, nodes: &[Node]) {
+        let roots: Vec<&Node> = nodes.iter().filter(|node| meaningful(node)).collect();
+        match roots.first() {
+            Some(first) if matches!(&first.kind, Kind::Tag { name, .. } if name == "ToolHeader") => {
+            }
+            Some(first) => {
+                self.report(Code::RowShape, first, "ToolHeader", None);
+                return;
+            }
+            None => return,
+        }
+        for extra in roots.iter().skip(2) {
+            self.report(Code::RowShape, extra, "preview", None);
+        }
+    }
+
     /// An `AppPage` replaces the whole page with the app's own screen, so it
     /// must be the page's only node: anything beside it would never draw.
     /// Placing it below the root is refused by its catalog `parent` rule.
@@ -586,6 +731,52 @@ impl Checker<'_> {
             let at = prop(props, "size").unwrap_or(node);
             self.report(Code::PropType, at, "size", Some(signature));
         }
+    }
+}
+
+/// Whether `label` is a property name of `schema`, at any depth, written as a
+/// parameter: a snake_case or camelCase name, whatever the case of its first
+/// letter. A plain word such as "Command" for `command` is a label.
+fn names_field(schema: &crate::Schema, label: &str) -> bool {
+    let parameter = |key: &str| key.contains('_') || key.chars().skip(1).any(char::is_uppercase);
+    schema.properties.iter().any(|(key, inner)| {
+        (key.eq_ignore_ascii_case(label) && parameter(key)) || names_field(inner, label)
+    }) || schema
+        .items
+        .as_deref()
+        .is_some_and(|items| names_field(items, label))
+}
+
+/// Whether `node` reads one field of the call's record, start record or
+/// completion, possibly with a `??` fallback: `view.record.exitCode`.
+fn reads_record_field(node: &Node) -> bool {
+    match &node.kind {
+        Kind::Expression(E::Binary(op)) if op == "??" => {
+            node.children.first().is_some_and(reads_record_field)
+        }
+        Kind::Expression(E::Member(_)) => node.children.first().is_some_and(|object| {
+            matches!(&object.kind, Kind::Expression(E::Member(written))
+                if matches!(written.as_str(), "record" | "start" | "completion"))
+                && object.children.first().is_some_and(
+                    |root| matches!(&root.kind, Kind::Expression(E::Name(name)) if name == "view"),
+                )
+        }),
+        _ => false,
+    }
+}
+
+/// Whether a fact may show a value of type `ty`: text, a number, a boolean or
+/// a list of text, possibly absent.
+fn fact_value(ty: &Type) -> bool {
+    match ty {
+        Type::String | Type::Number | Type::Boolean | Type::Null | Type::Missing => true,
+        Type::Enum(inner, _) => fact_value(inner),
+        Type::List(item) => {
+            matches!(item.as_ref(), Type::String)
+                || matches!(item.as_ref(), Type::Enum(inner, _) if matches!(inner.as_ref(), Type::String))
+        }
+        Type::Union(members) => members.iter().all(fact_value),
+        _ => false,
     }
 }
 

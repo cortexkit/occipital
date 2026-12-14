@@ -150,12 +150,13 @@ impl<M: Metrics> Engine<'_, M> {
                 if matches!(prop(p, "markdown"), Some(TreeValue::Boolean(true))) {
                     return Err(LayoutError::Prose);
                 }
-                self.t(
-                    text(p, "text"),
-                    tool_text_style(p),
-                    w,
-                    Some(number(p, "maxLines", 24).integer().unwrap_or(24) as u32),
-                )?
+                // A page cuts no text, so there it has no default cap; its
+                // checks refuse `maxLines` on a page.
+                let cap = match (prop(p, "maxLines"), self.context.placement) {
+                    (None, Placement::Page) => None,
+                    _ => Some(number(p, "maxLines", 24).integer().unwrap_or(24) as u32),
+                };
+                self.t(text(p, "text"), tool_text_style(p), w, cap)?
             }
             "Diff" => {
                 // Gaps sit only between the hunks drawn: an entry that isn't a
@@ -186,6 +187,12 @@ impl<M: Metrics> Engine<'_, M> {
             // The app's own screen replaces the page; a file's text is drawn
             // by its kind, formatted Markdown included, so the app measures it.
             "AppPage" | "FileContent" => return Err(LayoutError::Prose),
+            // A page's parts for what a call did, each drawn and measured by the
+            // app, which folds long text and picks one column or two by its room.
+            "Output" | "FileChanges" | "FileLines" | "SparseLines" | "Picture" | "Matches"
+            | "Facts" | "Fact" | "State" | "Fold" | "Rows" | "Parties" | "Hint" => {
+                return Err(LayoutError::Prose)
+            }
             // Drawn by the app at one body line: the clock, the creature and
             // name, and the model's name are each cut to their fixed width.
             "Elapsed" | "Agent" | "Model" => self.l(Body)?,

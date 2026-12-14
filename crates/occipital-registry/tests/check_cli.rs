@@ -6,7 +6,7 @@ use std::process::Command;
 use occipital_registry::view::tool_catalog_digest;
 use serde_json::json;
 
-const ROW: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.command} />\n<Slot width=\"narrow\" needs={view.record}>\n<Badge text={view.record.exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</Card>\n";
+const ROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"narrow\" needs={view.record}>\n<Badge text={view.record.exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</ToolHeader>\n";
 
 fn fixture(digest: &str) -> serde_json::Value {
     json!({

@@ -59,6 +59,9 @@ pub(crate) fn check_parsed(mut parsed: crate::prepare::Parsed, context: &CheckCo
         diagnostics: vec![],
         sites: [0; 3],
         slots: tool_catalog && context.profile == Profile::ToolRow,
+        row: tool_catalog && !context.notice && context.profile == Profile::ToolRow,
+        page: tool_catalog && !context.notice && context.profile == Profile::ToolPage,
+        open_items: 0,
         changing: if tool_catalog && context.profile == Profile::ToolRow {
             changing_declarations(&resolved, catalog)
         } else {
@@ -70,6 +73,9 @@ pub(crate) fn check_parsed(mut parsed: crate::prepare::Parsed, context: &CheckCo
         checker.visit(node, Place::default());
     }
     checker.app_page(&resolved.parsed.document.nodes);
+    if checker.row {
+        checker.row_shape(&resolved.parsed.document.nodes);
+    }
     checker.unused();
     let diagnostics = checker.diagnostics;
     resolved.diagnostics.extend(diagnostics);
@@ -89,6 +95,8 @@ struct Place<'a> {
     /// Inside a declaration's expression, which draws nothing by itself: a
     /// read there counts where the declared name is used.
     declared: bool,
+    /// Inside what `Each` draws once per item.
+    repeated: bool,
 }
 
 impl Default for Place<'_> {
@@ -101,6 +109,7 @@ impl Default for Place<'_> {
             render: true,
             slot: false,
             declared: false,
+            repeated: false,
         }
     }
 }
@@ -114,6 +123,14 @@ struct Checker<'a> {
     /// Whether this is a tool row checked against the tool catalog, which has
     /// `Slot` and so the rule that changing data is read only inside one.
     slots: bool,
+    /// Whether this is a call's tool row checked against the tool catalog,
+    /// which starts with a `ToolHeader` and shows no time.
+    row: bool,
+    /// Whether this is a call's tool page checked against the tool catalog,
+    /// which never cuts text and holds at most one `OpenItem`.
+    page: bool,
+    /// The `OpenItem`s met so far on such a page.
+    open_items: usize,
     /// In such a row, the declarations whose values read `view` or `now`
     /// outside a `Slot`, directly or through other declarations.
     changing: std::collections::BTreeSet<String>,
@@ -319,6 +336,12 @@ impl Checker<'_> {
                 self.report(Code::UnslottedRead, node, name, None);
             }
         }
+        if self.row {
+            self.row_time(node);
+        }
+        if self.page {
+            self.page_cut(node);
+        }
         let ty = self.ty(node);
         if place.render {
             self.render_value(node, &ty, place);
@@ -347,11 +370,14 @@ impl Checker<'_> {
                 ) => false,
                 _ => place.render,
             };
+            let repeated = place.repeated
+                || matches!(&node.kind, Kind::Expression(E::Call(name)) if name == "Each" && index == 2);
             self.visit(
                 child,
                 Place {
                     site: false,
                     render,
+                    repeated,
                     ..place
                 },
             );

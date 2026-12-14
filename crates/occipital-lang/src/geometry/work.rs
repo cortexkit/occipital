@@ -30,6 +30,26 @@ fn items(value: Option<&TreeValue>) -> &[TreeValue] {
     }
 }
 
+/// The characters of every string a prop holds, through its lists and
+/// records, and how many records it holds: the work of drawing a page part
+/// whose data is a list of records.
+fn extent(value: Option<&TreeValue>) -> (u64, u64) {
+    match data(value) {
+        Some(TreeValue::String(text)) => (text.as_str().chars().count() as u64, 0),
+        Some(TreeValue::List(items)) => items.iter().fold((0, 0), |(chars, records), item| {
+            let (more, nested) = extent(Some(item));
+            (chars.saturating_add(more), records.saturating_add(nested))
+        }),
+        Some(TreeValue::Record(fields)) => {
+            fields.iter().fold((0, 1), |(chars, records), (_, value)| {
+                let (more, nested) = extent(Some(value));
+                (chars.saturating_add(more), records.saturating_add(nested))
+            })
+        }
+        _ => (0, 0),
+    }
+}
+
 fn field<'a>(value: &'a TreeValue, key: &str) -> Option<&'a TreeValue> {
     match value {
         TreeValue::Record(fields) => prop(fields, key),
@@ -163,6 +183,17 @@ pub(crate) fn known_work(tree: &Tree, placement: Placement) -> Result<u64, Measu
                             .min(number(props, "maxLines", 12).integer().unwrap_or(12) as u64)
                     }
                     "Select" => 2 + list(props, "items").len() as u64,
+                    // A page part for what a call did: one visit, one more per
+                    // 256 characters of its text and per 64 records it holds.
+                    "Output" | "FileChanges" | "FileLines" | "SparseLines" | "Picture"
+                    | "Matches" | "Facts" | "Fact" | "State" | "Fold" | "Rows" | "Parties"
+                    | "Hint" => {
+                        let (chars, records) = props.iter().fold((0u64, 0u64), |(c, r), (_, v)| {
+                            let (more, nested) = extent(Some(v));
+                            (c.saturating_add(more), r.saturating_add(nested))
+                        });
+                        1 + chars.div_ceil(256) + records.div_ceil(64)
+                    }
                     "Tabs" => 1 + children.len() as u64,
                     "List" => 2 + 3 * rows,
                     "LiveOutput" => 2 + rows,

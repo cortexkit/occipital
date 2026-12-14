@@ -48,27 +48,26 @@ an absent block. Each path gets the measurement or status it would get from
 `occ_measure_block`, in request order.
 
 The `template-bash-row-*` cases evaluate a tool row with
-`occ_template_evaluate`: a command far wider than the row, then a short Slot
-for its outcome, once while the outcome is still to come (`waiting`) and once
-with it (`filled`). Each `measure-tree-bash-row-*` case measures that tree as
-a 200-wide transcript row: the Slot keeps its width, the command is cut to
-what the Slot leaves, and both trees have the same height.
+`occ_template_evaluate`: a `ToolHeader` whose title is a command far wider
+than the row, with a short or narrow Slot for its outcome, once while the
+outcome is still to come (`waiting`) and once with it (`filled`). Each
+`measure-tree-bash-row-*` case measures that tree as a 200-wide transcript
+row: the Slot keeps its width, and both trees have the same height.
 
 The `template-edit-row-header-*` and `template-bash-row-preview-*` cases do
 the same for rows in the rich-row shape. The edit row is one `ToolHeader`
 line: `FileName` and `Folder` of the path, and the change counts in its
 short trailing Slot. The bash row is a `ToolHeader` with the exit status in
-a narrow Slot, the command as monospace `ToolText` on at most 2 lines, and a
-3-line code box (`Slot box="code"`) holding the record's last output lines,
-each a monospace `ToolText` with its own tone. Each row measures the same
-waiting and filled.
+a narrow Slot and, as its one preview, a 3-line code box (`Slot box="code"`)
+holding the record's last output lines, each a monospace `ToolText` with its
+own tone. Each row measures the same waiting and filled.
 
 The `template-bash-row-one-line-*` case is a bash row of one `ToolHeader`
 line whose `failed` prop reads the record outside a Slot: it is false while
 the record is to come and true once its exit code is 1, and both trees
-measure the same. The `template-edit-row-natural-*` case is a row with a
-`ToolText` at `width="natural"`: the one-word label takes its own width,
-and the path beside it takes the rest.
+measure the same. The `template-edit-row-natural-*` case is a row whose
+preview holds a `ToolText` at `width="natural"`: the one-word label takes
+its own width, and the path beside it takes the rest.
 
 The `template-edit-page-diff` case evaluates an edit page's `Diff` whose
 hunks hold only the members the catalog documents (`title`, `oldStart` and
@@ -80,9 +79,14 @@ The `template-patch-page-two-files` case is a patch page of two files whose
 `Diff`s each carry `path`, so each draws a head naming its file;
 `measure-tree-patch-page-two-files` measures it, the heads included. The
 `template-write-page-*` cases are write pages whose `FileContent` holds a
-Markdown file (`markdown`), a code file (`code`), a plain text file (`plain`),
-and a code file cut to three lines by `maxLines` (`max-lines`). The app draws
-each by the file's kind and measures it itself.
+Markdown file (`markdown`), a code file (`code`) and a plain text file
+(`plain`). The app draws each by the file's kind and measures it itself.
+The `template-call-page-parts` case is a page of the parts for what a call
+did: a `State`, a `Facts` table whose values are text, a number and a list
+of text, an `Output` with two streams (the first with a gap of 190 lines
+between its start and end), `Matches` with a numbered line whose span starts
+past a non-ASCII character and an unnumbered group whose `open` names a
+memory, and a `Hint`. The app measures these parts.
 
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 

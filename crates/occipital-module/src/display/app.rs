@@ -154,8 +154,13 @@ impl ToolDisplay {
                 if held.is_some_and(|held| held >= view.template_revision) {
                     return None;
                 }
-                let verdict =
-                    self.verdict(manifest, input_schema, &view.template, &view.record_schema);
+                let verdict = self.verdict(
+                    manifest,
+                    input_schema,
+                    &view.template,
+                    &view.record_schema,
+                    false,
+                );
                 let mut answer = json!({
                     "provider": writer,
                     "recordSchema": view.record_schema,
@@ -225,7 +230,8 @@ impl ToolDisplay {
                     return None;
                 }
                 let template = serde_json::to_value(&view.template).unwrap_or(Value::Null);
-                let verdict = self.verdict(manifest, input_schema, &template, &notice_records());
+                let verdict =
+                    self.verdict(manifest, input_schema, &template, &notice_records(), true);
                 let mut answer = json!({
                     "provider": writer,
                     "templateRevision": view.template_revision,
@@ -271,13 +277,15 @@ impl ToolDisplay {
 
     /// Check a kept view's templates once, keeping each passing one by digest.
     /// `template` is the view's `{row?, page?}`, checked against
-    /// `record_schema` and the input schema kept with it.
+    /// `record_schema` and the input schema kept with it; `notice` for a
+    /// notice view's, which the rules for a call's row and page don't cover.
     fn verdict(
         &self,
         manifest: &[u8],
         input_schema: &[u8],
         template: &Value,
         record_schema: &RecordSchema,
+        notice: bool,
     ) -> Verdict {
         let key = [manifest, b"\0", input_schema].concat();
         if let Some(verdict) = self.verdicts.lock().ok().and_then(|v| v.get(&key).cloned()) {
@@ -285,7 +293,12 @@ impl ToolDisplay {
         }
         let mut verdict = Verdict::default();
         let input_schema: Value = serde_json::from_slice(input_schema).unwrap_or(Value::Null);
-        match occipital_registry::view::check_view(template, record_schema, &input_schema) {
+        let checked = if notice {
+            occipital_registry::view::check_notice_view(template, record_schema, &input_schema)
+        } else {
+            occipital_registry::view::check_view(template, record_schema, &input_schema)
+        };
+        match checked {
             Ok(reports) => {
                 for report in reports {
                     let Some(digest) = report.digest.clone() else {
@@ -346,10 +359,11 @@ impl ToolDisplay {
                         &input_schema,
                         &view.template,
                         &view.record_schema,
+                        false,
                     );
                 } else if let Ok(view) = serde_json::from_slice::<NoticeView>(&manifest) {
                     let template = serde_json::to_value(&view.template).unwrap_or(Value::Null);
-                    this.verdict(&manifest, &input_schema, &template, &notice_records());
+                    this.verdict(&manifest, &input_schema, &template, &notice_records(), true);
                 }
             }
             this.kept_template(&digest)

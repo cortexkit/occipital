@@ -301,7 +301,8 @@ pub(crate) struct CheckEnvelope {
 }
 
 /// The `context` member: a [`CheckContext`] field for field. Every member is
-/// required except `catalog`, which is absent for catalog 1.0; `tool` may be
+/// required except `catalog`, which is absent for catalog 1.0, and `notice`,
+/// which is absent for anything but a notice view's template; `tool` may be
 /// `null`.
 #[derive(Debug, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
@@ -315,6 +316,9 @@ struct ContextEnvelope {
     registry: OperationRegistry,
     #[serde(deserialize_with = "nullable")]
     tool: Option<ToolInputs>,
+    /// `true` for a notice view's template.
+    #[serde(default)]
+    notice: bool,
     show_ui: ShowUiArguments,
     references: Indexed<ReferenceRecord>,
     handles: Vec<HandleRecord>,
@@ -366,6 +370,7 @@ impl CheckEnvelope {
             execution_dialect: context.execution_dialect,
             registry: context.registry,
             tool: context.tool,
+            notice: context.notice,
             show_ui: context.show_ui,
             references: context.references.0,
             handles: context.handles,

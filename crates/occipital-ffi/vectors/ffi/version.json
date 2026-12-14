@@ -2,5 +2,5 @@
   "entry": "occ_version",
   "request": {},
   "status": 0,
-  "response": "{\"executionDialect\":\"1.0\",\"catalog\":{\"version\":\"1.0\",\"digest\":\"a6ea6f5d65a8e71f9794c1a19da76730fe3c83eb22387d3d2aeaa0d9fc440963\",\"layout\":\"1\"},\"toolCatalog\":{\"version\":\"1.1\",\"digest\":\"fca1248f9ad2f6247c80fcb24fb139bd78605390c41e4b4c1de8df96a1e72ecb\",\"layout\":\"1\"}}"
+  "response": "{\"executionDialect\":\"1.0\",\"catalog\":{\"version\":\"1.0\",\"digest\":\"a6ea6f5d65a8e71f9794c1a19da76730fe3c83eb22387d3d2aeaa0d9fc440963\",\"layout\":\"1\"},\"toolCatalog\":{\"version\":\"1.1\",\"digest\":\"ec7d53365fa0d805076e5d8b4e73a09f62b9368395459a1c4ebbc2f44bec4296\",\"layout\":\"1\"}}"
 }

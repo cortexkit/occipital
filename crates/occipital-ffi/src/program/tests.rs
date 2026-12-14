@@ -179,7 +179,7 @@ fn row_context(view: Json) -> Json {
 
 #[test]
 fn a_tool_template_evaluates_to_a_tree_that_follows_its_view() {
-    let row = "<Slot width=\"short\" needs={view.record}>\n<Badge text={\"exit \" + Text(view.record.exitCode)} />\n</Slot>\n";
+    let row = "<ToolHeader icon=\"terminal\" title=\"ls\">\n<Slot width=\"short\" needs={view.record}>\n<Badge text={\"exit \" + Text(view.record.exitCode)} />\n</Slot>\n</ToolHeader>\n";
     let (status, out) = evaluate(row.as_bytes(), &row_context(json!({"record": null})));
     assert_eq!(status, OCC_OK, "{out:?}");
     let waiting = json(&out.unwrap());

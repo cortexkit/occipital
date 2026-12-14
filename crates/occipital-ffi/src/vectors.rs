@@ -124,27 +124,26 @@ an absent block. Each path gets the measurement or status it would get from
 `occ_measure_block`, in request order.
 
 The `template-bash-row-*` cases evaluate a tool row with
-`occ_template_evaluate`: a command far wider than the row, then a short Slot
-for its outcome, once while the outcome is still to come (`waiting`) and once
-with it (`filled`). Each `measure-tree-bash-row-*` case measures that tree as
-a 200-wide transcript row: the Slot keeps its width, the command is cut to
-what the Slot leaves, and both trees have the same height.
+`occ_template_evaluate`: a `ToolHeader` whose title is a command far wider
+than the row, with a short or narrow Slot for its outcome, once while the
+outcome is still to come (`waiting`) and once with it (`filled`). Each
+`measure-tree-bash-row-*` case measures that tree as a 200-wide transcript
+row: the Slot keeps its width, and both trees have the same height.
 
 The `template-edit-row-header-*` and `template-bash-row-preview-*` cases do
 the same for rows in the rich-row shape. The edit row is one `ToolHeader`
 line: `FileName` and `Folder` of the path, and the change counts in its
 short trailing Slot. The bash row is a `ToolHeader` with the exit status in
-a narrow Slot, the command as monospace `ToolText` on at most 2 lines, and a
-3-line code box (`Slot box="code"`) holding the record's last output lines,
-each a monospace `ToolText` with its own tone. Each row measures the same
-waiting and filled.
+a narrow Slot and, as its one preview, a 3-line code box (`Slot box="code"`)
+holding the record's last output lines, each a monospace `ToolText` with its
+own tone. Each row measures the same waiting and filled.
 
 The `template-bash-row-one-line-*` case is a bash row of one `ToolHeader`
 line whose `failed` prop reads the record outside a Slot: it is false while
 the record is to come and true once its exit code is 1, and both trees
-measure the same. The `template-edit-row-natural-*` case is a row with a
-`ToolText` at `width="natural"`: the one-word label takes its own width,
-and the path beside it takes the rest.
+measure the same. The `template-edit-row-natural-*` case is a row whose
+preview holds a `ToolText` at `width="natural"`: the one-word label takes
+its own width, and the path beside it takes the rest.
 
 The `template-edit-page-diff` case evaluates an edit page's `Diff` whose
 hunks hold only the members the catalog documents (`title`, `oldStart` and
@@ -156,9 +155,14 @@ The `template-patch-page-two-files` case is a patch page of two files whose
 `Diff`s each carry `path`, so each draws a head naming its file;
 `measure-tree-patch-page-two-files` measures it, the heads included. The
 `template-write-page-*` cases are write pages whose `FileContent` holds a
-Markdown file (`markdown`), a code file (`code`), a plain text file (`plain`),
-and a code file cut to three lines by `maxLines` (`max-lines`). The app draws
-each by the file's kind and measures it itself.
+Markdown file (`markdown`), a code file (`code`) and a plain text file
+(`plain`). The app draws each by the file's kind and measures it itself.
+The `template-call-page-parts` case is a page of the parts for what a call
+did: a `State`, a `Facts` table whose values are text, a number and a list
+of text, an `Output` with two streams (the first with a gap of 190 lines
+between its start and end), `Matches` with a numbered line whose span starts
+past a non-ASCII character and an unnumbered group whose `open` names a
+memory, and a `Hint`. The app measures these parts.
 
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
@@ -821,49 +825,49 @@ fn measure(tree_json: &str, path_json: Option<&str>) -> Vector {
 }
 
 /// The bash row of the tool display sample set, as its provider serves it:
-/// the command, then a short Slot for the outcome.
-const BASH_ROW: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.command} />\n<Slot width=\"short\" needs={view.completion ?? view.record}>\n<Badge text={(view.completion ?? view.record).exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</Card>\n";
+/// the command as the header's title, then a short Slot for the outcome.
+const BASH_ROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"short\" needs={view.completion ?? view.record}>\n<Badge text={(view.completion ?? view.record).exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</ToolHeader>\n";
 
-/// A one-line bash row: the command, then a narrow Slot for the status and
-/// one for the duration, each 8 zeros wide.
-const BASH_ROW_NARROW: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.command} />\n<Slot width=\"narrow\" needs={view.record}>\n<TextContent text={view.record.exitCode == 0 ? \"Done\" : \"Exit \" + Text(view.record.exitCode)} />\n</Slot>\n<Slot width=\"narrow\" needs={view.record}>\n<TextContent text={FormatDuration(view.record.durationMs, \"compact\")} />\n</Slot>\n</Card>\n";
+/// A one-line bash row: the command as the header's title, then a narrow Slot
+/// for the status, 8 zeros wide.
+const BASH_ROW_NARROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"narrow\" needs={view.record}>\n<TextContent text={view.record.exitCode == 0 ? \"Done\" : \"Exit \" + Text(view.record.exitCode)} />\n</Slot>\n</ToolHeader>\n";
 
 /// An edit row in the approved rich-row shape: one `ToolHeader` line with the
 /// file's name and folders, and the change counts in its trailing Slot.
 const EDIT_ROW: &str = "<ToolHeader icon=\"edit\" title={FileName(input.path)} subtitle={Folder(input.path)} truncate=\"middle\">\n<Slot width=\"short\" needs={view.record}>\n<Badge tone=\"success\" text={\"+\" + Text(view.record.added) + \" \u{2212}\" + Text(view.record.removed)} />\n</Slot>\n</ToolHeader>\n";
 
 /// A bash row in the approved rich-row shape: the header with the exit status,
-/// the command in monospace on at most 2 lines, and a 3-line code box for the
-/// last output lines from the record.
-const BASH_ROW_PREVIEW: &str = "<ToolHeader icon=\"terminal\" title={input.description ?? input.command}>\n<Slot width=\"narrow\" needs={view.record}>\n<ToolText tone={view.record.exitCode == 0 ? \"muted\" : \"danger\"} text={\"Exit \" + Text(view.record.exitCode)} />\n</Slot>\n</ToolHeader>\n\n<ToolText font=\"mono\" maxLines={2} text={input.command} />\n\n<Slot width=\"fill\" lines={3} box=\"code\" needs={view.record}>\n{Each(view.record.tail, \"line\", <ToolText font=\"mono\" size=\"small\" maxLines={1} tone={line.tone ?? \"neutral\"} text={line.text} />)}\n</Slot>\n";
+/// and as its one preview a 3-line code box for the last output lines from
+/// the record.
+const BASH_ROW_PREVIEW: &str = "<ToolHeader icon=\"terminal\" title={input.description ?? input.command}>\n<Slot width=\"narrow\" needs={view.record}>\n<ToolText tone={view.record.exitCode == 0 ? \"muted\" : \"danger\"} text={\"Exit \" + Text(view.record.exitCode)} />\n</Slot>\n</ToolHeader>\n\n<Slot width=\"fill\" lines={3} box=\"code\" needs={view.record}>\n{Each(view.record.tail, \"line\", <ToolText font=\"mono\" size=\"small\" maxLines={1} tone={line.tone ?? \"neutral\"} text={line.text} />)}\n</Slot>\n";
 
 /// A one-line bash row whose failure marks the header's icon: `failed` reads
 /// the record outside a Slot, since it only colours the icon.
 const BASH_ROW_ONE_LINE: &str = "<ToolHeader icon=\"terminal\" title={input.description ?? input.command} failed={(view.record.exitCode ?? 0) != 0} />\n";
 
-/// A row with a one-word label at its own width beside the path.
-const EDIT_ROW_NATURAL: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<ToolText width=\"natural\" text=\"edit\" />\n<ToolText text={input.path} />\n</Card>\n";
+/// A row whose preview is a one-word label at its own width beside the path.
+const EDIT_ROW_NATURAL: &str = "<ToolHeader icon=\"edit\" title={input.path} truncate=\"middle\" />\n\n<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<ToolText width=\"natural\" text=\"edit\" />\n<ToolText text={input.path} />\n</Card>\n";
 
 /// A transcript row 200 wide: narrow enough that the fixed metrics' longest
 /// code (256 characters plus padding) is wider than the row.
 const ROW_LAYOUT: &str =
     r#"{"width":"200","content_size_category":"normal","network":"yes","placement":"row"}"#;
 
-/// Each bash row with a command far wider than the row, evaluated while its
-/// outcome is still to come and once it has arrived, each tree then measured
-/// as a row. Both measure the same, and in both every Slot keeps its width
-/// (a short one 12 zeros, a narrow one 8; the fixed metrics make a zero 1
-/// wide) while the command is cut to what the Slots and the gaps of 4 leave.
+/// Each bash row with a command far wider than the row as its title, evaluated
+/// while its outcome is still to come and once it has arrived, each tree then
+/// measured as a row. Both measure the same, and in both the header's Slot
+/// keeps its width (a short one 12 zeros, a narrow one 8; the fixed metrics
+/// make a zero 1 wide), while the title takes what is left.
 fn tool_rows(files: &mut Vec<(String, Vector)>) {
-    let short: &[(&str, &str)] = &[("/0/1", "12"), ("/0/0", "184")];
-    let narrow: &[(&str, &str)] = &[("/0/1", "8"), ("/0/2", "8"), ("/0/0", "176")];
+    let short: &[(&str, &str)] = &[("/0/0", "12")];
+    let narrow: &[(&str, &str)] = &[("/0/0", "8")];
     let command = json!({"command": format!("ls {}", "-l ".repeat(700))});
     for (name, source, record, widths) in [
         ("bash-row", BASH_ROW, json!({"exitCode": 0}), short),
         (
             "bash-row-narrow",
             BASH_ROW_NARROW,
-            json!({"exitCode": 0, "durationMs": 2400}),
+            json!({"exitCode": 0}),
             narrow,
         ),
     ] {
@@ -888,7 +892,7 @@ fn tool_rows(files: &mut Vec<(String, Vector)>) {
             {"text": "✘ Suite SendMovedTests failed", "stream": "stdout"},
             {"text": "** TEST FAILED **", "stream": "stdout", "tone": "danger"}
         ]}),
-        &[("/0/0", "8"), ("/2", "200")],
+        &[("/0/0", "8"), ("/1", "200")],
     );
     // No width for the mark: the header has no Slot, and `failed` is false
     // while the record is to come and true once its exit code is 1.
@@ -907,7 +911,7 @@ fn tool_rows(files: &mut Vec<(String, Vector)>) {
         EDIT_ROW_NATURAL,
         json!({"path": "Sources/App/Chat/SendProblem.swift"}),
         json!({}),
-        &[("/0/0", "4"), ("/0/1", "192")],
+        &[("/1/0", "4"), ("/1/1", "192")],
     );
 }
 
@@ -928,17 +932,18 @@ const WRITE_PAGE: &str = "<FileContent path={input.path} text={input.content} />
 /// way a bash page draws it: the fallback says the command waits for output.
 const SHELL_PAGE: &str = "<ToolText font=\"mono\" text={input.command} />\n<ShellOutput task={view.completion.taskId ?? view.record.taskId}>\n<ToolText text=\"Waiting for output…\" />\n</ShellOutput>\n<ToolText size=\"small\" text={input.description} />\n";
 
-/// A write page that shows at most three of the file's lines.
-const WRITE_PAGE_CAPPED: &str =
-    "<FileContent path={input.path} text={input.content} maxLines={3} />\n";
+/// A command page drawn from the parts for what a call did: how it stands,
+/// its facts, its output in two streams with a gap between start and end, a
+/// search's matches with a span past a non-ASCII character, and a hint.
+const CALL_PAGE: &str = "<State kind={view.detail.state} text={view.detail.stateText} />\n\n<Facts>\n<Fact label=\"Folder\" value={Text(input.folder)} />\n<Fact label=\"Exit code\" value={Number(Text(view.detail.exitCode))} />\n<Fact label=\"Tags\" value={[\"slow\", \"network\"]} />\n</Facts>\n\n<Output streams={view.detail.streams} lines={view.detail.lines} exitCode={view.detail.exitCode} />\n\n<Matches groups={view.detail.groups} shown={1} total={4} />\n\n<Hint text=\"No pictures came back.\" />\n";
 
 /// Tool pages, each evaluated with no diagnostic: an edit page's `Diff` with
 /// hunks holding only the members the catalog documents, `{title?, oldStart?,
 /// newStart?, lines}` (a titled hunk with line numbers, and one without
 /// either); a two-file patch page whose `Diff`s carry `path`; and write pages
-/// whose `FileContent` holds a Markdown, a code and a plain file, and one
-/// capped by `maxLines`. The two `Diff` pages are then measured as pages; a
-/// `FileContent` is measured by the app.
+/// whose `FileContent` holds a Markdown, a code and a plain file; and a page
+/// of the parts for what a call did. The two `Diff` pages are then measured as
+/// pages; the other parts are measured by the app.
 fn tool_pages(files: &mut Vec<(String, Vector)>) {
     let line = |kind: &str, text: &str| json!({"kind": kind, "text": text});
     let hunks = json!([
@@ -1004,10 +1009,23 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
     }
     tool_page(
         files,
-        "template-write-page-max-lines",
-        WRITE_PAGE_CAPPED,
-        json!({"path": "src/send.rs", "content": "fn send(sent: Message) {\n    queue.push(sent);\n    log(sent);\n    notify(sent);\n}\n"}),
-        json!({}),
+        "template-call-page-parts",
+        CALL_PAGE,
+        json!({"folder": "crates/occipital-module"}),
+        json!({
+            "state": "ended", "stateText": "Finished",
+            "exitCode": 0, "lines": 194,
+            "streams": [
+                {"name": "out", "start": "running 210 tests\n", "end": "test result: ok\n",
+                    "omittedLines": 190, "omittedBytes": 18_204},
+                {"name": "err", "start": "warning: unused import\n"}
+            ],
+            "groups": [{"title": "src/send.rs", "lines": [
+                {"n": 12, "text": "café: send(sent).await;", "spans": [{"start": 7, "end": 11}], "how": "words"}
+            ]}, {"title": "A memory", "open": "memory:42", "lines": [
+                {"text": "Sends are held while the runner restarts.", "how": "meaning"}
+            ]}]
+        }),
     );
 
     // A command page whose `ShellOutput` sits between two lines. With a task,

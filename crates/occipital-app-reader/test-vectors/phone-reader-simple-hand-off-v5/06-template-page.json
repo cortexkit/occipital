@@ -1,0 +1,1 @@
+{"result":{"template":{"catalog":{"digest":"sha256:ec7d53365fa0d805076e5d8b4e73a09f62b9368395459a1c4ebbc2f44bec4296","version":"1.1"},"executionDialect":"1.0","profile":"tool_page","reads":[],"schema":"occipital.template/1","source":"<TextContent text={input.said} />\n"}}}

@@ -34,7 +34,8 @@ Each template is an `occipital.template/1` document:
 - `profile` is `tool_row` for `template.row` and `tool_page` for `template.page`.
 - `catalog` names the tool catalog. `occipital-check --catalog` prints the exact
   version and digest to put here.
-- `reads` is empty: templates make no reads in this version.
+- `reads` names the view's declared reads the template uses (below), or is
+  empty.
 - `source` is the program, at most 64 KiB of UTF-8.
 
 To fix or improve a template later, serve the new one with a higher
@@ -53,14 +54,59 @@ pin never change.
   or null until it arrives. Each holds the standard fields (`durationMs`,
   `outcome`, `reason`, `queuedMs`, `heldMs`, `location`) and the record
   schema's own fields, each of which may be absent.
+- **`view.start`:** the start record the provider wrote when the call started
+  (the record schema's own fields only), or null. Once the record arrives it
+  is null again, so `needs={view.record}` still means the call has ended.
 - **`view.output` and `view.detail`,** on a page only: the call's whole output
   text, and the detail the provider wrote, either of which may be null.
+- **`view.media`,** on a page only: the pictures and files the call's result
+  returned, each `{id, mime, bytes?, width?, height?}`. `Picture` names one by
+  `id`.
+- **`view.live`,** on a page only: while the call runs, the newest live output
+  its provider wrote (with its `seq`), or null. It is gone once the detail
+  lands.
+- **`view.reads.<name>`,** on a page only: a declared read's answer. It is
+  null until the answer arrives, then `{status: "ready", value}` with the
+  provider's answer, or `{status: "failed", code}`. Draw a failed read as
+  unavailable (a `Hint`), never as an empty result.
+
+A call made before its provider wrote records has no record, completion,
+detail, start or live output, and never gets them. Every page must still draw
+it from `input` and `view.output`: what was asked and the reply as written.
+`occipital-check` evaluates each page with all of them null and fails a page
+whose evaluation then fails.
+
+**Records hold facts, details hold page data.** A record's fields take only
+the tool-display contract's kinds (`code`, `id`, `label`, `integer`,
+`timestamp` and the rest); a record never holds long text or a list of
+records. Anything structured or long (a diff's hunks, a read's lines, a
+search's groups, output) goes in the detail. Text the person should read now,
+which no record holds, comes from a read: the view declares `{op, name, ids:
+{from, field}}`, and when a page opens, Occipital calls `op` with the ids it
+takes from the call, held to that call's session.
 - **`now` and `zone`:** the time in Unix milliseconds, and the person's time
   zone.
 
 A template sees nothing outside its own call.
 
-## The row rule: `Slot`
+## The row rules
+
+A row is one line with fixed places: a sign, what was done, a quiet second
+part, and how the call ended.
+
+- **It starts with a `ToolHeader`,** at the top level, and at most one block
+  follows it: the preview, at most three lines. The apps draw the preview only
+  where the chat's settings show it, so the header says what was done and how
+  it ended by itself. A row that breaks this is refused with `E_ROW_SHAPE`.
+- **It shows no time.** The apps show how long a call took themselves. `Elapsed`,
+  `FormatDuration`, `FormatRelative`, `now`, `view.call.startedAtMs`,
+  `view.call.finishedAtMs` and the `durationMs`, `queuedMs` and `heldMs`
+  fields are refused in a row with `E_ROW_TIME`, inside a `Slot` too.
+
+A row that fails a check draws as the plain chip. The row and the page are
+judged apart: a refused row doesn't refuse a usable page.
+
+### `Slot`
 
 A row is measured once, before it is drawn, and never changes height. So
 everything that can change while the row is on screen, which is all of `view`
@@ -102,8 +148,8 @@ each time they open, so they have no such rule.
   - `ToolHeader {icon, title, subtitle?, truncate?, failed?}`: the row's first
     line, with at most one `Slot` child for the trailing status. `icon` is one
     of `edit`, `terminal`, `file`, `search`, `message`, `room`, `question`,
-    `globe`, `window`, `agent`, `task` and `tool`, which each app draws as its
-    own symbol. The Slot takes its width first, then the icon, then the
+    `globe`, `window`, `agent`, `task`, `tool`, `checklist`, `worker`,
+    `reader`, `stamp` and `memory`, which each app draws as its own symbol. The Slot takes its width first, then the icon, then the
     subtitle (at most 40% of what's left), and the title gets the rest, cut at
     its end, or in the middle with `truncate="middle"` for paths.
     `failed={true}` marks the call as failed: each app draws the icon in its
@@ -199,26 +245,25 @@ doesn't, and 2 when a file can't be read.
 
 ## An example: a shell command
 
-A row with the command, its state and how long it took:
+A row that says what the command was for and how it ended, with the command
+itself as its preview:
 
 ```occipital-row
-<Card appearance="clear" direction="row" gap="s" align="center">
-<InlineCode code={input.command} />
-<Slot width="short">
-{view.call.phase == "running" ? <Badge text="Running" tone="info" /> : view.call.isError == true ? <Badge text="Failed" tone="danger" /> : <Badge text="Done" tone="success" />}
-</Slot>
+<ToolHeader icon="terminal" title={input.description ?? input.command} truncate="end" failed={view.call.isError == true}>
 <Slot width="short" needs={view.record}>
-<TextContent text={FormatDuration(view.record.durationMs ?? 0)} size="small" maxLines={1} />
+<Badge text={(view.record.exitCode ?? 0) == 0 ? "Done" : "Exit " + Text(view.record.exitCode)} tone={(view.record.exitCode ?? 0) == 0 ? "success" : "danger"} />
 </Slot>
-</Card>
+</ToolHeader>
+
+<ToolText font="mono" size="small" maxLines={2} text={input.command} />
 ```
 
-And its page:
+And its page, which draws a call with no record from its input and its reply:
 
 ```occipital-page
 <CardHeader title={input.description ?? "Shell command"} />
 
-<CodeBlock language="bash" codeString={input.command} maxLines={12} />
+<CodeBlock language="bash" codeString={input.command} />
 
 <TextContent text={view.output ?? "No output was kept."} />
 ```

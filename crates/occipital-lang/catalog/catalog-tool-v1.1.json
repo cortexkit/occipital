@@ -113,7 +113,7 @@
       "flow": "block",
       "kids": {"kind": "block", "only": ["Slot"], "items": [0, 1]},
       "props": {
-        "icon": {"t": "enum", "enum": ["edit", "terminal", "file", "search", "message", "room", "question", "globe", "window", "agent", "task", "tool"], "req": true, "lit": true, "d": "each app maps the name to its own symbol"},
+        "icon": {"t": "enum", "enum": ["edit", "terminal", "file", "search", "message", "room", "question", "globe", "window", "agent", "task", "tool", "checklist", "worker", "reader", "stamp", "memory"], "req": true, "lit": true, "d": "each app maps the name to its own symbol"},
         "title": {"t": "string", "req": true, "clip": "title"},
         "subtitle": {"t": "string", "clip": "title"},
         "truncate": {"t": "enum", "enum": ["end", "middle"], "def": "end", "lit": true, "d": "how the title is cut; middle for paths"},
@@ -224,6 +224,244 @@
       },
       "states": {"text": "the content's text form"},
       "work": {"visits": "1"}
+    },
+    "Output": {
+      "sum": "What a command printed, on a tool page: each stream's start and end with a bar naming what lies between, the error stream set apart, and a moving end while the command runs.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "streams": {"t": "list<record>", "req": true, "items": [0, 2], "record": "{name: out|err, start: string, end?: string, omittedLines?: number, omittedBytes?: number}", "d": "each stream once, out before err; start and end never overlap: without end, start is the whole stream, and with it omittedLines and omittedBytes count what lies between them"},
+        "lines": {"t": "number", "int": true, "d": "the lines the command printed in all"},
+        "bytes": {"t": "number", "int": true, "d": "the bytes the command printed in all"},
+        "exitCode": {"t": "number", "int": true, "d": "the command's exit code, shown in the caption"},
+        "running": {"t": "boolean", "def": false, "d": "the command still runs, so its end moves"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. A caption names the output, its line count and its exit code (\"Output · 194 lines · Exit 0\"). Each stream shows its start, then, when it has an end, a bar naming the lines and bytes left out, which opens them where the app holds them, then its end. The error stream is set apart from the output. With no streams the part says no output is held for this call. Copy takes the streams in order, with a line naming each gap between a start and its end, never joining them as one text."
+      },
+      "states": {"text": "each stream's start, a line naming the gap, and its end"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "FileChanges": {
+      "sum": "Changes to one or more files on a tool page, each with its name, its counts and its changes with old and new line numbers, side by side or in one column by the room the app has.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "files": {"t": "list<record>", "req": true, "items": [1, 200], "record": "{path: string, change?: edit|new|delete|move, from?: string, hunks: list<{title?: string, oldStart?: number, newStart?: number, lines: list<{kind: context|add|delete|plain, text: string, marks?: list<{start: number, end: number}>}>}>}", "d": "one entry per file; hunks are Diff's; from is a moved file's earlier path"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. Each file has a head with its name, its folder and its added and deleted line counts, then its hunks as Diff draws them. A new file shows as itself. The app draws old and new side by side when it has the room, in one column otherwise. At most 2,000 lines show in all."
+      },
+      "states": {"text": "each file's path, then its lines with their markers"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "FileLines": {
+      "sum": "Lines of a file on a tool page, numbered from where they start, with which part of the file they are.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "path": {"t": "string", "d": "the file's path"},
+        "start": {"t": "number", "int": true, "req": true, "d": "the first line's number"},
+        "text": {"t": "string", "req": true, "d": "the lines, as the call read them"},
+        "total": {"t": "number", "int": true, "d": "the file's line count"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. Lines are monospace with their numbers, never wrap and scroll sideways. A line above them says which lines they are, and of how many when total is given."
+      },
+      "states": {"text": "{text}"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "SparseLines": {
+      "sum": "Numbered lines of one file that aren't next to each other on a tool page, such as a file's outline.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "path": {"t": "string", "d": "the file's path"},
+        "lines": {"t": "list<record>", "req": true, "items": [1, 2000], "record": "{n: number, text: string}", "d": "each line with its number"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. Each line is monospace with its number; a mark sets apart lines that aren't next to each other."
+      },
+      "states": {"text": "each line with its number"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Picture": {
+      "sum": "A picture the call's result returned, on a tool page, named by its media id; the app fetches it.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "media": {"t": "string", "req": true, "d": "the id of an entry of view.media"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. It draws the picture it fetches for the id with session.media, with its kind and size; while it loads, or when the id names no picture the call returned, a quiet line says so."
+      },
+      "states": {"text": "the picture's kind and size"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Matches": {
+      "sum": "What a search found on a tool page, in groups: a file with numbered lines, or a memory, a message, a commit or a note, each line with what matched marked.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "groups": {"t": "list<record>", "req": true, "items": [1, 200], "record": "{title: string, subtitle?: string, open?: string, lines: list<{n?: number, text: string, spans?: list<{start: number, end: number}>, how?: words|meaning|both}>}", "d": "spans are UTF-8 byte ranges into text, start inclusive and end exclusive, on character boundaries; open takes OpenItem's ids"},
+        "shown": {"t": "number", "int": true, "d": "the matches shown"},
+        "total": {"t": "number", "int": true, "d": "the matches found before any cut"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. Each group has its title, its second line and its lines; a line shows its number when it has one and its matched spans marked. A span that isn't on a character boundary is dropped. A line found by meaning alone has no span. A group whose open id the app can open offers it; one it can't keeps its words and offers nothing. A line under the groups says how many were shown of how many found."
+      },
+      "states": {"text": "each group's title, then its lines"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Facts": {
+      "sum": "A few facts on a tool page, as a small table or one line when the app has room.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "block", "only": ["Fact"], "items": [1, 12]},
+      "props": {},
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. A fact whose value is null or empty is left out, and so is one whose label repeats the page's title; a table left empty takes no room. true and false read Yes and No and a list is joined with commas, as format_fact words them."
+      },
+      "states": {"text": "each fact as label and value"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Fact": {
+      "sum": "One fact in Facts: a written label and its value.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "parent": ["Facts"],
+      "props": {
+        "label": {"t": "string", "req": true, "lit": true, "d": "written text that starts with a capital letter and names no field of the tool's input"},
+        "value": {"t": "string|number|boolean|list<string>", "d": "text, a number, a yes or no, or a list of text"},
+        "unit": {"t": "enum", "enum": ["bytes", "count"], "lit": true, "d": "how a number is worded"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "Drawn by its Facts."
+      },
+      "states": {"text": "{label}: {value}"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "State": {
+      "sum": "One line on how the thing a tool page is about stands now, marked by its kind.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "kind": {"t": "enum", "enum": ["running", "ended", "accepted", "failed", "info"], "req": true, "d": "running; ended; accepted by a person or a reviewer; failed; info has no mark. A kind the app doesn't know draws as info"},
+        "text": {"t": "string", "req": true},
+        "delivery": {"t": "boolean", "def": false, "d": "the thing is delivered work, which ended and accepted mark with a package"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. The kind picks the mark and its colour; the part has no tone or icon of its own."
+      },
+      "states": {"text": "{text}"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Fold": {
+      "sum": "A long text on a tool page kept to its start, with a control that shows all of it.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "text": {"t": "string", "req": true},
+        "markdown": {"t": "boolean", "def": false, "lit": true, "d": "draws the text as Markdown"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it and picks where to fold."
+      },
+      "states": {"text": "{text}"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Rows": {
+      "sum": "A list on a tool page where each row has a label, an optional second line and a state at its end.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "rows": {"t": "list<record>", "req": true, "items": [1, 500], "record": "{label: string, detail?: string, state?: {kind: string, text: string}, open?: string}", "d": "state's kind is State's; open takes OpenItem's ids"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. A state draws at the row's end with State's mark; where label and state don't fit side by side the state goes under the label. A row whose open id the app can open offers it."
+      },
+      "states": {"text": "each row's label, second line and state"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Parties": {
+      "sum": "Who wrote to whom on a tool page: the sender, the recipients or the room, and a quiet note on delivery.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "from": {"t": "string", "req": true, "d": "the sender's agent id"},
+        "to": {"t": "list<string>", "items": [0, 64], "d": "the recipients' agent ids"},
+        "room": {"t": "string", "d": "the room's title, for a post"},
+        "note": {"t": "string", "d": "one quiet line on delivery"}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it. Agents draw as Agent draws them."
+      },
+      "states": {"text": "the sender, then the recipients or the room"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
+    },
+    "Hint": {
+      "sum": "One quiet sentence on a tool page in place of a part that has nothing to show.",
+      "in": ["tool_page"],
+      "flow": "block",
+      "kids": {"kind": "none"},
+      "props": {
+        "text": {"t": "string", "req": true}
+      },
+      "geo": {
+        "kind": "text",
+        "h": "prose",
+        "hIn": [],
+        "note": "The app measures it."
+      },
+      "states": {"text": "{text}"},
+      "work": {"visits": "1 + ceil(chars / 256) + ceil(records / 64)"}
     }
   },
   "textStyles": {
@@ -232,6 +470,6 @@
   },
   "profilesAllow": {
     "tool_row": ["Slot", "Elapsed", "Agent", "Model", "ToolHeader", "ToolText"],
-    "tool_page": ["Slot", "Elapsed", "Agent", "Model", "OpenItem", "ToolHeader", "ToolText", "Diff", "AppPage", "FileContent", "ShellOutput"]
+    "tool_page": ["Slot", "Elapsed", "Agent", "Model", "OpenItem", "ToolHeader", "ToolText", "Diff", "AppPage", "FileContent", "ShellOutput", "Output", "FileChanges", "FileLines", "SparseLines", "Picture", "Matches", "Facts", "Fact", "State", "Fold", "Rows", "Parties", "Hint"]
   }
 }

@@ -1,4 +1,4 @@
-//! The tool display samples the apps pin, `phone-reader-tool-display-v10`. Its
+//! The tool display samples the apps pin, `phone-reader-tool-display-v11`. Its
 //! README says what each file shows and what changed from v7. A test session
 //! on the OpenCode 2 runner serves four calls with their keys and pins; the display store holds
 //! the views and writes a provider would have sent. `served_samples` says how
@@ -36,11 +36,16 @@ pub(super) fn reserved(module: &str) -> Principal {
     }
 }
 
+/// The digest prefrontal's recorded `peer_send` view names, from before the
+/// row rules.
+const RECORDED_TOOL_CATALOG: &str =
+    "sha256:fca1248f9ad2f6247c80fcb24fb139bd78605390c41e4b4c1de8df96a1e72ecb";
+
 /// The tool catalog digest the sample templates name, the current one: the
 /// catalog has no aliases until the apps' first release, so a template naming
 /// any other digest is refused.
 const SAMPLE_TOOL_CATALOG: &str =
-    "sha256:fca1248f9ad2f6247c80fcb24fb139bd78605390c41e4b4c1de8df96a1e72ecb";
+    "sha256:ec7d53365fa0d805076e5d8b4e73a09f62b9368395459a1c4ebbc2f44bec4296";
 
 pub(super) fn template(profile: &str, source: &str) -> Value {
     assert_eq!(
@@ -75,9 +80,9 @@ pub(super) fn input_schema(required: &str, properties: Value) -> Vec<u8> {
         .unwrap()
 }
 
-pub(super) const BASH_ROW: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.command} />\n<Slot width=\"short\" needs={view.completion ?? view.record}>\n<Badge text={(view.completion ?? view.record).exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</Card>\n";
+pub(super) const BASH_ROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"short\" needs={view.completion ?? view.record}>\n<Badge text={(view.completion ?? view.record).exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</ToolHeader>\n";
 pub(super) const BASH_PAGE: &str = "<TextContent text={view.output ?? \"\"} />\n";
-const EDIT_ROW: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.path} />\n<Slot width=\"short\" needs={view.record}>\n<TextContent text={\"+\" + Text(view.record.added) + \" \u{2212}\" + Text(view.record.removed)} />\n</Slot>\n</Card>\n";
+const EDIT_ROW: &str = "<ToolHeader icon=\"edit\" title={input.path} truncate=\"middle\">\n<Slot width=\"short\" needs={view.record}>\n<TextContent text={\"+\" + Text(view.record.added) + \" \u{2212}\" + Text(view.record.removed)} />\n</Slot>\n</ToolHeader>\n";
 const EDIT_PAGE: &str = "<TextContent text={view.detail.diff ?? \"\"} />\n";
 
 /// An OpenCode 2 answer with four calls, each served with its key and pin: a
@@ -163,19 +168,14 @@ fn seed(store: &DisplayStore) {
         store.write(&reserved(writer), &write, 1).unwrap();
     };
     let done = json!({"durationMs": 40, "outcome": "success", "exitCode": 0});
+    // The command was held: its record is stored, and its completion is
+    // written later, while the watch is open (12 and 13).
     write(
         "aft",
         "ck_ls",
         DisplayKind::Record,
         pin("bash", 'b'),
         json!({"durationMs": 40, "outcome": "held"}),
-    );
-    write(
-        "aft",
-        "ck_ls",
-        DisplayKind::Completion,
-        pin("bash", 'b'),
-        done.clone(),
     );
     // Another module's write for the same call: it serves no view of the
     // call's pin, so it never joins.
@@ -242,7 +242,7 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
         .with_call_pins(slot),
     )));
     app.set_tool_display(tool);
-    let mut served = Served::new("phone-reader-tool-display-v10", app);
+    let mut served = Served::new("phone-reader-tool-display-v11", app);
     let session = json!({"session": "ses_head", "harness": "opencode2"});
     let request = |method: &str, extra: Value| {
         let mut params = session.clone();
@@ -318,9 +318,9 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
     );
     served.keep("04-template", &template_request, template);
 
-    // 05: records by call. The command has its record and completion, the
-    // edit its record and a detail; the read, the twice-served call and an
-    // unknown call are left out.
+    // 05: records by call. The held command has its record and no completion
+    // yet, the edit its record and a detail; the read, the twice-served call
+    // and an unknown call are left out.
     let records_request = request(
         RECORDS,
         json!({"callKeys": ["ck_ls", "ck_edit", "ck_read", "ck_two", "ck_missing"]}),
@@ -334,7 +334,7 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
         "{result}"
     );
     assert_eq!(calls["ck_ls"]["record"]["outcome"], "held");
-    assert_eq!(calls["ck_ls"]["completion"]["exitCode"], 0);
+    assert!(calls["ck_ls"].get("completion").is_none(), "{result}");
     assert_eq!(calls["ck_ls"]["detail"], false);
     assert_eq!(calls["ck_edit"]["detail"], true);
     assert_eq!(result["loadingWindowMs"], 5_000);
@@ -389,10 +389,65 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
         .unwrap();
     let (_, revised) = served.next(7, Duration::from_secs(5)).await.unwrap();
     assert_eq!(decoded(&revised), json!({"pins": [pin("bash", 'b')]}));
+    // 12: the held command's completion is stored, and the watch names the
+    // call only after the write has committed.
+    crate::display::write(
+        Some(&crate::display::State::Open(store.clone())),
+        None,
+        Some(&hints),
+        Some(reserved("aft")),
+        &json!({
+            "runner": reserved(THALAMUS_RUNNER_MODULE_ID),
+            "call_key": "ck_ls",
+            "kind": "completion",
+            "schema_pin": pin("bash", 'b'),
+            "body": {"durationMs": 40, "outcome": "success", "exitCode": 0},
+        }),
+    )
+    .await;
+    let (_, completed) = served.next(7, Duration::from_secs(5)).await.unwrap();
+    assert_eq!(decoded(&completed), json!({"callKeys": ["ck_ls"]}));
+    // 13: read again, the call has its record and its completion, and no
+    // detail yet.
+    let ls_request = request(RECORDS, json!({"callKeys": ["ck_ls"]}));
+    let completed_read = served.read(13, &ls_request).await;
+    let call = &decoded(&completed_read)["result"]["calls"]["ck_ls"];
+    assert_eq!(call["record"]["outcome"], "held", "{call}");
+    assert_eq!(call["completion"]["exitCode"], 0, "{call}");
+    assert_eq!(call["detail"], false, "{call}");
+    // 14: the command's detail is stored after its completion, and the watch
+    // names the call again.
+    crate::display::write(
+        Some(&crate::display::State::Open(store.clone())),
+        None,
+        Some(&hints),
+        Some(reserved("aft")),
+        &json!({
+            "runner": reserved(THALAMUS_RUNNER_MODULE_ID),
+            "call_key": "ck_ls",
+            "kind": "detail",
+            "schema_pin": pin("bash", 'b'),
+            "body": {"output": "README.md\nsrc\n"},
+        }),
+    )
+    .await;
+    let (_, detailed) = served.next(7, Duration::from_secs(5)).await.unwrap();
+    assert_eq!(decoded(&detailed), json!({"callKeys": ["ck_ls"]}));
     served.cancel(7);
     served.keep("07-records-watch-open", &watch_request, open);
     served.keep("08-records-watch-hint", &watch_request, hint);
     served.keep("09-records-watch-pins", &watch_request, revised);
+    served.keep("12-records-watch-completion", &watch_request, completed);
+    served.keep("13-records-after-completion", &ls_request, completed_read);
+    served.keep("14-records-watch-detail", &watch_request, detailed);
+
+    // 15: read again, the call now has a detail to read.
+    let ls = served.read(15, &ls_request).await;
+    let call = &decoded(&ls)["result"]["calls"]["ck_ls"];
+    assert_eq!(call["record"]["outcome"], "held", "{call}");
+    assert_eq!(call["completion"]["exitCode"], 0, "{call}");
+    assert_eq!(call["detail"], true, "{call}");
+    served.keep("15-records-after-detail", &ls_request, ls);
 
     // 10 and 11: refusals.
     let many: Vec<String> = (0..65)
@@ -502,7 +557,7 @@ async fn the_view_halves_samples_are_what_the_reader_serves() {
     served.check();
 }
 
-/// `phone-reader-tool-tail-v5`: a command whose view declares its last output
+/// `phone-reader-tool-tail-v6`: a command whose view declares its last output
 /// lines as a completion-only field (`completion_fields`, `text_lines`,
 /// tool-display 0.1.12). `display.views` serves the field in the view's
 /// `recordSchema`, and `session.tool_records` serves the completion with the
@@ -579,7 +634,7 @@ async fn the_tool_tail_samples_are_what_the_reader_serves() {
         .with_call_pins(slot),
     )));
     app.set_tool_display(tool);
-    let mut served = Served::new("phone-reader-tool-tail-v5", app);
+    let mut served = Served::new("phone-reader-tool-tail-v6", app);
     let session = |method: &str, extra: Value| {
         let mut params = json!({"session": "ses_head", "harness": "opencode2"});
         for (name, value) in extra.as_object().unwrap() {
@@ -628,7 +683,7 @@ async fn the_tool_tail_samples_are_what_the_reader_serves() {
     served.check();
 }
 
-/// `phone-reader-peer-send-record-v1`: a reply sent with `peer_send` naming
+/// `phone-reader-peer-send-record-v2`: a reply sent with `peer_send` naming
 /// only the message it answers (`reply_to_pmid`, no `agent`), in a chat whose
 /// page doesn't hold the message it answers. The call's input names no
 /// recipient, so the row learns who got it only from prefrontal's record,
@@ -650,7 +705,13 @@ async fn the_peer_send_record_samples_are_what_the_reader_serves() {
             "prefrontal",
             peer_pin,
             &ViewState::View {
-                manifest: read("manifest.json"),
+                // Prefrontal's recorded view names the catalog it was recorded
+                // on; its row already keeps the row rules, so it is kept as
+                // prefrontal re-declares it on the current catalog.
+                manifest: String::from_utf8(read("manifest.json"))
+                    .unwrap()
+                    .replace(RECORDED_TOOL_CATALOG, SAMPLE_TOOL_CATALOG)
+                    .into_bytes(),
                 input_schema: read("input_schema.json"),
             },
             "1.0",
@@ -695,7 +756,7 @@ async fn the_peer_send_record_samples_are_what_the_reader_serves() {
         .with_call_pins(slot),
     )));
     app.set_tool_display(tool);
-    let mut served = Served::new("phone-reader-peer-send-record-v1", app);
+    let mut served = Served::new("phone-reader-peer-send-record-v2", app);
     let session = |method: &str, extra: Value| {
         let mut params = json!({"session": "ses_head", "harness": "opencode2"});
         for (name, value) in extra.as_object().unwrap() {

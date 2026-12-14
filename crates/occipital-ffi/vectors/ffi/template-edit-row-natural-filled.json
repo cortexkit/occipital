@@ -2,8 +2,8 @@
   "entry": "occ_template_evaluate",
   "request": {
     "ctx_json": "{\"context\":{\"catalog\":\"1.1\",\"execution_dialect\":\"1.0\",\"handles\":[],\"profile\":\"tool_row\",\"references\":{},\"registry\":{},\"show_ui\":{\"data_columns\":{},\"data_format\":null,\"summary\":\"\",\"title\":\"\"},\"tool\":{\"input\":{\"schema\":{},\"value\":{\"path\":\"Sources/App/Chat/SendProblem.swift\"}},\"truncated\":false,\"truncated_fields\":[],\"view\":{\"schema\":{},\"value\":{\"record\":{}}}}}}",
-    "src": "PENhcmQgYXBwZWFyYW5jZT0iY2xlYXIiIGRpcmVjdGlvbj0icm93IiBnYXA9InMiPgo8VG9vbFRleHQgd2lkdGg9Im5hdHVyYWwiIHRleHQ9ImVkaXQiIC8+CjxUb29sVGV4dCB0ZXh0PXtpbnB1dC5wYXRofSAvPgo8L0NhcmQ+Cg=="
+    "src": "PFRvb2xIZWFkZXIgaWNvbj0iZWRpdCIgdGl0bGU9e2lucHV0LnBhdGh9IHRydW5jYXRlPSJtaWRkbGUiIC8+Cgo8Q2FyZCBhcHBlYXJhbmNlPSJjbGVhciIgZGlyZWN0aW9uPSJyb3ciIGdhcD0icyI+CjxUb29sVGV4dCB3aWR0aD0ibmF0dXJhbCIgdGV4dD0iZWRpdCIgLz4KPFRvb2xUZXh0IHRleHQ9e2lucHV0LnBhdGh9IC8+CjwvQ2FyZD4K"
   },
   "status": 0,
-  "response": "{\"tree\":{\"m\":\"root\",\"k\":[{\"c\":\"Card\",\"p\":{\"appearance\":\"clear\",\"direction\":\"row\",\"gap\":\"s\"},\"k\":[{\"c\":\"ToolText\",\"p\":{\"width\":\"natural\",\"text\":\"edit\"},\"k\":[]},{\"c\":\"ToolText\",\"p\":{\"text\":\"Sources/App/Chat/SendProblem.swift\"},\"k\":[]}]}]},\"diagnostics\":[],\"outcome\":\"ok\"}"
+  "response": "{\"tree\":{\"m\":\"root\",\"k\":[{\"c\":\"ToolHeader\",\"p\":{\"icon\":\"edit\",\"title\":\"Sources/App/Chat/SendProblem.swift\",\"truncate\":\"middle\"},\"k\":[]},{\"c\":\"Card\",\"p\":{\"appearance\":\"clear\",\"direction\":\"row\",\"gap\":\"s\"},\"k\":[{\"c\":\"ToolText\",\"p\":{\"width\":\"natural\",\"text\":\"edit\"},\"k\":[]},{\"c\":\"ToolText\",\"p\":{\"text\":\"Sources/App/Chat/SendProblem.swift\"},\"k\":[]}]}]},\"diagnostics\":[],\"outcome\":\"ok\"}"
 }

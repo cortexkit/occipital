@@ -215,6 +215,50 @@ fn every_section_12_4_code_is_produced_by_a_real_call() {
         &checked(b"<Badge text={view.call.phase} />", &tool_row),
         "the view read outside a Slot in a tool row",
     );
+    covered.expect(
+        Code::RowShape,
+        &checked(b"<Badge text=\"x\" />", &tool_row),
+        "a tool row that doesn't start with a ToolHeader",
+    );
+    covered.expect(
+        Code::RowTime,
+        &checked(
+            b"<ToolHeader icon=\"tool\" title=\"x\">\n<Slot width=\"short\">\n<Elapsed start={1} />\n</Slot>\n</ToolHeader>",
+            &tool_row,
+        ),
+        "a duration in a tool row",
+    );
+    let mut tool_page = context(Profile::ToolPage);
+    tool_page.catalog = crate::CatalogVersion::Tool1_1;
+    covered.expect(
+        Code::PageCut,
+        &checked(b"<ToolText text=\"x\" maxLines={3} />", &tool_page),
+        "a cut text on a tool page",
+    );
+    covered.expect(
+        Code::PageButtons,
+        &checked(
+            b"<OpenItem id=\"ask_1\" label=\"One\" />\n\n<OpenItem id=\"ask_2\" label=\"Two\" />",
+            &tool_page,
+        ),
+        "two buttons on a tool page",
+    );
+    covered.expect(
+        Code::FactLabel,
+        &checked(
+            b"<Facts>\n<Fact label=\"folder\" value=\"x\" />\n</Facts>",
+            &tool_page,
+        ),
+        "a fact label that doesn't start with a capital",
+    );
+    covered.expect(
+        Code::FactValue,
+        &checked(
+            b"<Facts>\n<Fact label=\"Thing\" value={{a: 1}} />\n</Facts>",
+            &tool_page,
+        ),
+        "a record as a fact's value",
+    );
     let reply = context(Profile::Reply);
     covered.expect(
         Code::ReplyForbidden,

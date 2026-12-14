@@ -75,6 +75,26 @@ pub fn check_view(
     record_schema: &RecordSchema,
     input_schema: &Json,
 ) -> Result<Vec<TemplateReport>, String> {
+    check_templates(template, record_schema, input_schema, false)
+}
+
+/// Check the templates of a notice view, as [`check_view`] does a call's, with
+/// the record's `data` schema as `input_schema`. A notice is drawn as a card,
+/// so the rules for a call's row and page don't apply.
+pub fn check_notice_view(
+    template: &Json,
+    record_schema: &RecordSchema,
+    data_schema: &Json,
+) -> Result<Vec<TemplateReport>, String> {
+    check_templates(template, record_schema, data_schema, true)
+}
+
+fn check_templates(
+    template: &Json,
+    record_schema: &RecordSchema,
+    input_schema: &Json,
+    notice: bool,
+) -> Result<Vec<TemplateReport>, String> {
     let Some(members) = template.as_object() else {
         return Err("the view's template is not an object".into());
     };
@@ -95,6 +115,7 @@ pub fn check_view(
                 document,
                 record_schema,
                 input_schema,
+                notice,
             ));
         }
     }
@@ -107,6 +128,7 @@ fn check_template(
     document: &Json,
     record_schema: &RecordSchema,
     input_schema: &Json,
+    notice: bool,
 ) -> TemplateReport {
     let mut report = TemplateReport {
         slot,
@@ -165,7 +187,7 @@ fn check_template(
         .cloned()
         .unwrap_or_else(|| json!({}));
     input.required.clear();
-    let context = tool_context(
+    let mut context = tool_context(
         profile,
         &template,
         placeholder,
@@ -173,6 +195,7 @@ fn check_template(
         waiting_view(profile),
         record_schema,
     );
+    context.notice = notice;
     match occipital_lang::check_program(
         template.source.as_bytes(),
         &context,
@@ -491,8 +514,10 @@ pub fn view(record_schema: &RecordSchema, profile: Profile) -> Schema {
         ("heldMs".to_owned(), typed(SchemaType::Number)),
         ("location".to_owned(), typed(SchemaType::String)),
     ]);
+    let mut declared = BTreeMap::new();
     for (name, kind) in &record_schema.fields {
         written.insert(name.clone(), field(kind));
+        declared.insert(name.clone(), field(kind));
     }
     // A record and a completion hold only these fields, each optional.
     let record = Schema {
@@ -501,14 +526,57 @@ pub fn view(record_schema: &RecordSchema, profile: Profile) -> Schema {
         properties: written,
         ..Schema::default()
     };
+    // A start record holds only the schema's own fields, never a standard one.
+    let start = Schema {
+        kind: Some(SchemaType::Object),
+        nullable: true,
+        properties: declared,
+        ..Schema::default()
+    };
     let mut members = vec![
         ("call", call),
         ("record", record.clone()),
         ("completion", record),
+        ("start", start),
     ];
     if profile == Profile::ToolPage {
         members.push(("output", typed(SchemaType::String)));
         members.push(("detail", typed(SchemaType::Object)));
+        members.push(("live", typed(SchemaType::Object)));
+        members.push(("reads", typed(SchemaType::Object)));
+        let media = object(
+            [
+                (
+                    "id",
+                    Schema {
+                        kind: Some(SchemaType::String),
+                        ..Schema::default()
+                    },
+                ),
+                (
+                    "mime",
+                    Schema {
+                        kind: Some(SchemaType::String),
+                        ..Schema::default()
+                    },
+                ),
+            ],
+            false,
+        );
+        let mut media = media;
+        for size in ["bytes", "width", "height"] {
+            media
+                .properties
+                .insert(size.into(), typed(SchemaType::Number));
+        }
+        members.push((
+            "media",
+            Schema {
+                kind: Some(SchemaType::Array),
+                items: Some(Box::new(media)),
+                ..Schema::default()
+            },
+        ));
     }
     object(members, false)
 }
@@ -545,10 +613,14 @@ fn waiting_view(profile: Profile) -> Json {
         },
         "record": null,
         "completion": null,
+        "start": null,
     });
     if profile == Profile::ToolPage {
         view["output"] = Json::Null;
         view["detail"] = Json::Null;
+        view["live"] = Json::Null;
+        view["reads"] = Json::Null;
+        view["media"] = json!([]);
     }
     view
 }

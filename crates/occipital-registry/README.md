@@ -30,7 +30,7 @@ use occipital_registry::Template;
 
 let template = Template::parse(br#"{"schema": "occipital.template/1",
     "profile": "tool_row", "executionDialect": "1.0",
-    "catalog": {"version": "1.1", "digest": "sha256:fca1248f9ad2f6247c80fcb24fb139bd78605390c41e4b4c1de8df96a1e72ecb"},
+    "catalog": {"version": "1.1", "digest": "sha256:ec7d53365fa0d805076e5d8b4e73a09f62b9368395459a1c4ebbc2f44bec4296"},
     "reads": [], "source": "export const row = Text(\"done\")\n"}"#)
 .expect("a valid template");
 assert!(template.digest().expect("canonical").starts_with("sha256:"));

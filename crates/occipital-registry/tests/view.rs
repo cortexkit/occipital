@@ -66,7 +66,7 @@ fn only_the_current_tool_catalog_digest_passes() {
     assert!(reports(json!({"row": template("tool_row", &narrow)}))[0].passed());
 }
 
-const ROW: &str = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.command} />\n<Slot width=\"short\" needs={view.record}>\n<Badge text={view.record.exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</Card>\n";
+const ROW: &str = "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"short\" needs={view.record}>\n<Badge text={view.record.exitCode == 0 ? \"Done\" : \"Failed\"} />\n</Slot>\n</ToolHeader>\n";
 
 fn reports(view_template: Value) -> Vec<TemplateReport> {
     check_view(&view_template, &record_schema(), &bash_input()).unwrap()
@@ -93,7 +93,7 @@ fn a_row_that_reads_its_record_inside_a_slot_passes_with_a_digest() {
 
 #[test]
 fn a_row_that_reads_its_record_outside_a_slot_fails() {
-    let source = "<Badge text={view.record.exitCode == 0 ? \"Done\" : \"Failed\"} />\n";
+    let source = "<ToolHeader icon=\"terminal\" title={input.command} />\n\n<Badge text={view.record.exitCode == 0 ? \"Done\" : \"Failed\"} />\n";
     let reports = reports(json!({"row": template("tool_row", source)}));
     assert!(!reports[0].passed());
     assert!(reports[0]
@@ -142,9 +142,9 @@ fn a_view_holds_only_row_and_page_templates() {
 /// refused.
 #[test]
 fn the_input_is_typed_from_the_tool_schema() {
-    let source = "<Badge text={input.command} />\n";
+    let source = "<ToolHeader icon=\"terminal\" title={input.command} />\n\n<Badge text={input.command} />\n";
     assert!(reports(json!({"row": template("tool_row", source)}))[0].passed());
-    let wrong = "<Badge text={input.command * 2} />\n";
+    let wrong = "<ToolHeader icon=\"terminal\" title={input.command} />\n\n<Badge text={input.command * 2} />\n";
     let report = &reports(json!({"row": template("tool_row", wrong)}))[0];
     assert!(!report.passed(), "{:?}", report.diagnostics);
 }
@@ -179,7 +179,7 @@ fn the_guide_examples_pass_cleanly() {
 fn sample_rows_keep_their_height_and_bad_records_are_reported() {
     let row = template(
         "tool_row",
-        "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={input.command} />\n<Slot width=\"short\" needs={view.record}>\n<TextContent text={\"exit \" + Text(view.record.exitCode) + \" after a long run with plenty of output\"} />\n</Slot>\n</Card>\n",
+        "<ToolHeader icon=\"terminal\" title={input.command}>\n<Slot width=\"short\" needs={view.record}>\n<TextContent text={\"exit \" + Text(view.record.exitCode) + \" after a long run with plenty of output\"} />\n</Slot>\n</ToolHeader>\n",
     );
     let input = json!({"command": "cargo test --workspace"});
     let record = json!({"durationMs": 1500, "outcome": "success", "exitCode": 0});
@@ -226,7 +226,7 @@ fn completion_only_lines_are_read_from_the_completion() {
         template(
             "tool_row",
             &format!(
-                "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<InlineCode code={{input.command}} />\n<Slot width=\"fill\" lines={{3}} box=\"code\" needs={{view.{member}}}>\n<ToolText text={{Join(Each(view.{member}.tail ?? [], \"line\", line.text), \" \")}} font=\"mono\" />\n</Slot>\n</Card>\n"
+                "<ToolHeader icon=\"terminal\" title={{input.command}} />\n\n<Slot width=\"fill\" lines={{3}} box=\"code\" needs={{view.{member}}}>\n<ToolText text={{Join(Each(view.{member}.tail ?? [], \"line\", line.text), \" \")}} font=\"mono\" />\n</Slot>\n"
             ),
         )
     };
@@ -269,12 +269,13 @@ fn completion_only_lines_are_read_from_the_completion() {
     assert!(error.contains("refuses the sample's completion"), "{error}");
 }
 
-/// The clock, the agent and the model draw in rows and pages, and the item
-/// link in pages only, since tapping a row already opens its page.
+/// The agent and the model draw in rows and pages; the clock and the item
+/// link in pages only, since a row shows no time and tapping a row already
+/// opens its page.
 #[test]
 fn the_app_drawn_parts_check_in_their_profiles() {
-    let row = "<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<Agent id={input.command} />\n<Model id=\"anthropic/opus-5.5\" />\n<Slot width=\"short\" needs={view.call.startedAtMs}>\n<Elapsed start={view.call.startedAtMs ?? 0} />\n</Slot>\n</Card>\n";
-    let page = "Opened <OpenItem id=\"ask_1\" label=\"the question\" />.\n";
+    let row = "<ToolHeader icon=\"terminal\" title={input.command} />\n\n<Card appearance=\"clear\" direction=\"row\" gap=\"s\">\n<Agent id={input.command} />\n<Model id=\"anthropic/opus-5.5\" />\n</Card>\n";
+    let page = "<ToolText text={Text(view.call.startedAtMs ?? 0)} />\n\n<Elapsed start={view.call.startedAtMs ?? 0} />\n\nOpened <OpenItem id=\"ask_1\" label=\"the question\" />.\n";
     let reports =
         reports(json!({"row": template("tool_row", row), "page": template("tool_page", page)}));
     for report in &reports {
@@ -286,7 +287,9 @@ fn the_app_drawn_parts_check_in_their_profiles() {
             report.diagnostics
         );
     }
-    let report = &reports_for_row(page)[0];
+    let report = &reports_for_row(
+        "<ToolHeader icon=\"terminal\" title={input.command} />\n\nOpened <OpenItem id=\"ask_1\" label=\"the question\" />.\n",
+    )[0];
     assert!(!report.passed(), "OpenItem is not a row part");
 }
 
@@ -298,7 +301,10 @@ fn reports_for_row(source: &str) -> Vec<TemplateReport> {
 fn constant_row_with_a_valid_enumerated_input() {
     let schema = json!({"type":"object", "properties":{"mode":{"type":"string"}},
         "required":["mode"], "enum":[{"mode":"fast"},{"mode":"safe"}]});
-    let row = template("tool_row", "<Badge text=\"Ready\" />");
+    let row = template(
+        "tool_row",
+        "<ToolHeader icon=\"terminal\" title={input.command} />\n\n<Badge text=\"Ready\" />",
+    );
     let heights = row_heights(
         &row,
         &record_schema(),

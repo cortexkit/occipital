@@ -378,6 +378,11 @@ pub struct CheckContext {
     pub registry: OperationRegistry,
     /// `input` and `view`, for tool views.
     pub tool: Option<ToolInputs>,
+    /// Whether a tool template is a notice view's rather than a call's. The
+    /// rules for a call's row and page (`E_ROW_SHAPE`, `E_ROW_TIME`,
+    /// `E_PAGE_CUT`, `E_PAGE_BUTTONS`) don't apply to a notice, which the
+    /// apps draw as a card from what arrived, not as a call.
+    pub notice: bool,
     /// The `show_ui` call's arguments.
     pub show_ui: ShowUiArguments,
     /// Snapshot records stamped at store time, keyed by N in `$$tc(N)`.
@@ -395,6 +400,7 @@ impl CheckContext {
             execution_dialect: EXECUTION_DIALECT.into(),
             registry: OperationRegistry::default(),
             tool: None,
+            notice: false,
             show_ui: ShowUiArguments::default(),
             references: BTreeMap::new(),
             handles: vec![],

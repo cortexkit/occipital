@@ -100,20 +100,23 @@ fn a_tool_row_reads_the_view_and_the_time_only_inside_a_slot() {
     );
     // A Slot is a block, so it stands on its own lines.
     clean_in(
-        "<Slot width=\"short\">\n<Badge text={view.call.phase} />\n</Slot>",
+        "<ToolHeader icon=\"tool\" title=\"x\" />\n\n<Slot width=\"short\">\n<Badge text={view.call.phase} />\n</Slot>",
         &row,
     );
     clean_in(
-        "export const phase = view.call.phase\n\n<Slot width=\"medium\" lines={2}>\n<Badge text={phase} />\n</Slot>",
+        "export const phase = view.call.phase\n\n<ToolHeader icon=\"tool\" title=\"x\" />\n\n<Slot width=\"medium\" lines={2}>\n<Badge text={phase} />\n</Slot>",
         &row,
     );
     clean_in(
-        "export const status = <Slot width=\"long\" needs={view.record}><Badge text=\"Done\" /></Slot>\n\n<Card direction=\"row\">\n{status}\n</Card>",
+        "export const status = <Slot width=\"long\" needs={view.record}><Badge text=\"Done\" /></Slot>\n\n<ToolHeader icon=\"tool\" title=\"x\" />\n\n<Card direction=\"row\">\n{status}\n</Card>",
         &row,
     );
     // The input never changes once the row is drawn, and a page is measured
     // again each time it opens.
-    clean_in("<Badge text={input.command} />", &row);
+    clean_in(
+        "<ToolHeader icon=\"tool\" title=\"x\" />\n\n<Badge text={input.command} />",
+        &row,
+    );
     clean_in("<Badge text={view.call.phase} />", &tool(Profile::ToolPage));
     // A row written for catalog 1.0 has no Slot to put things in, so the rule
     // doesn't apply to it.
@@ -130,7 +133,7 @@ fn a_failure_mark_reads_the_view_outside_a_slot() {
         &row,
     );
     clean_in(
-        "export const failed = view.call.isError == true\nexport const header = <ToolHeader icon=\"terminal\" title={input.command} failed={failed} />\n\n<Card>\n{header}\n</Card>",
+        "export const failed = view.call.isError == true\n\n<ToolHeader icon=\"terminal\" title={input.command} failed={failed} />",
         &row,
     );
     let title = codes(
@@ -158,7 +161,7 @@ fn a_failure_mark_reads_the_view_outside_a_slot() {
 fn a_natural_tool_text_is_plain() {
     let row = tool(Profile::ToolRow);
     clean_in(
-        "<Card direction=\"row\" gap=\"s\">\n<ToolText width=\"natural\" text=\"edit\" />\n<ToolText text={input.path} />\n</Card>",
+        "<ToolHeader icon=\"tool\" title=\"x\" />\n\n<Card direction=\"row\" gap=\"s\">\n<ToolText width=\"natural\" text=\"edit\" />\n<ToolText text={input.path} />\n</Card>",
         &row,
     );
     assert!(codes(
@@ -207,15 +210,15 @@ fn the_rich_row_parts_check_their_rules() {
     assert!(unknown_icon.contains(&Code::Enum), "{unknown_icon:?}");
 
     clean_in(
-        "<ToolText font=\"mono\" maxLines={2} text={input.command} />",
+        "<ToolHeader icon=\"tool\" title=\"x\" />\n\n<ToolText font=\"mono\" maxLines={2} text={input.command} />",
         &row,
     );
     clean_in(
-        "<ToolText font=\"serif\" size=\"large\" text={input.question} />",
+        "<ToolHeader icon=\"tool\" title=\"x\" />\n\n<ToolText font=\"serif\" size=\"large\" text={input.question} />",
         &row,
     );
     clean_in(
-        "<ToolText markdown={true} maxLines={3} text={input.message} />",
+        "<ToolHeader icon=\"tool\" title=\"x\" />\n\n<ToolText markdown={true} maxLines={3} text={input.message} />",
         &row,
     );
     for (font, size) in [("mono", "large"), ("serif", "small")] {
@@ -236,7 +239,7 @@ fn the_rich_row_parts_check_their_rules() {
     .contains(&Code::UnslottedRead));
 
     clean_in(
-        "<Slot width=\"fill\" lines={3} box=\"code\">\n<ToolText font=\"mono\" size=\"small\" maxLines={1} text={view.record.last} />\n</Slot>",
+        "<ToolHeader icon=\"tool\" title=\"x\" />\n\n<Slot width=\"fill\" lines={3} box=\"code\">\n<ToolText font=\"mono\" size=\"small\" maxLines={1} text={view.record.last} />\n</Slot>",
         &row,
     );
 
@@ -247,8 +250,14 @@ fn the_rich_row_parts_check_their_rules() {
         &page,
     );
 
-    let file = "<FileContent path={input.path} text={input.content} maxLines={3} />";
+    let file = "<FileContent path={input.path} text={input.content} />";
     clean_in(file, &page);
+    // A page gives the part its whole text, and the app folds it.
+    assert!(codes(
+        "<FileContent path={input.path} text={input.content} maxLines={3} />",
+        &page
+    )
+    .contains(&Code::PageCut));
     assert!(codes(file, &row).contains(&Code::Placement));
     assert!(codes("<FileContent path=\"a.md\" />", &page).contains(&Code::MissingProp));
 
@@ -1096,5 +1105,210 @@ fn only_numbers_every_build_reads_exactly_are_folded() {
         if let Some(Json::Number(number)) = number {
             assert_eq!(Decimal::parse_text(&number.to_string()).unwrap(), d(text));
         }
+    }
+}
+
+/// A row's first line stands alone: it starts with a `ToolHeader`, and at
+/// most one block, the preview, follows it.
+#[test]
+fn a_tool_row_starts_with_its_header_and_one_preview() {
+    let row = tool(Profile::ToolRow);
+    let header = "<ToolHeader icon=\"terminal\" title={input.command} />";
+    clean_in(header, &row);
+    clean_in(
+        &format!("{header}\n\n<ToolText font=\"mono\" text={{input.command}} />"),
+        &row,
+    );
+    let shape = |source: &str| {
+        codes(source, &row)
+            .iter()
+            .filter(|code| **code == Code::RowShape)
+            .count()
+    };
+    assert_eq!(
+        shape(&format!("<Divider />\n\n{header}")),
+        1,
+        "the header comes first"
+    );
+    assert_eq!(
+        shape(&format!("<Card>\n{header}\n</Card>")),
+        1,
+        "the header stands at the top level"
+    );
+    assert_eq!(
+        shape(&format!(
+            "{header}\n\n<Divider />\n\n<Divider />\n\n<Divider />"
+        )),
+        2,
+        "each block past the preview is refused"
+    );
+    // A row on catalog 1.0 has no ToolHeader, so the rule doesn't apply.
+    clean("<Badge text=\"x\" />", Profile::ToolRow);
+}
+
+/// A row says how the call ended, never how long it took: no clock, no
+/// formatted duration, and no read of the call's times or the time now, even
+/// inside a Slot.
+#[test]
+fn a_tool_row_shows_no_time() {
+    let row = tool(Profile::ToolRow);
+    let in_slot = |content: &str| {
+        format!("<ToolHeader icon=\"terminal\" title=\"x\">\n<Slot width=\"short\" needs={{view.record}}>\n{content}\n</Slot>\n</ToolHeader>")
+    };
+    for content in [
+        "<Elapsed start={view.call.startedAtMs ?? 0} />",
+        "<Badge text={FormatDuration(1, \"compact\")} />",
+        "<Badge text={FormatRelative(1, 2)} />",
+        "<Badge text={Text(now)} />",
+        "<Badge text={Text(view.call.finishedAtMs ?? 0)} />",
+        "<Badge text={Text(view.record.durationMs ?? 0)} />",
+        "<Badge text={Text(view.completion.heldMs ?? 0)} />",
+        "<Badge text={Text(view.record.queuedMs ?? 0)} />",
+    ] {
+        let found = codes(&in_slot(content), &row);
+        assert!(found.contains(&Code::RowTime), "{content}: {found:?}");
+    }
+    clean_in(
+        &in_slot("<Badge text={view.record.outcome == \"success\" ? \"Done\" : \"Failed\"} />"),
+        &row,
+    );
+    // A page may show time.
+    clean_in(
+        "<ToolText text={FormatDuration(view.record.durationMs ?? 0, \"compact\")} />",
+        &tool(Profile::ToolPage),
+    );
+}
+
+/// A page gives each part its whole text, and the app folds it, so a page cuts
+/// no text: no `maxLines`, no `Truncate`, and no `Slice` of text. A list may
+/// still be sliced.
+#[test]
+fn a_tool_page_never_cuts_text() {
+    let page = tool(Profile::ToolPage);
+    for source in [
+        "<ToolText text={input.command} maxLines={3} />",
+        "<TextContent text={input.command} maxLines={3} />",
+        "<CodeBlock codeString={input.command} maxLines={3} />",
+        "<ToolText text={Truncate(input.command, 10)} />",
+        "<ToolText text={Slice(Text(input.command), 0, 10)} />",
+    ] {
+        assert!(codes(source, &page).contains(&Code::PageCut), "{source}");
+    }
+    clean_in("<ToolText text={input.command} />", &page);
+    clean_in(
+        "<ToolText text={Join(Slice(Split(input.command, \" \"), 0, 2), \" \")} />",
+        &page,
+    );
+    // A row may still cut its preview.
+    clean_in(
+        "<ToolHeader icon=\"terminal\" title=\"x\" />\n\n<ToolText text={input.command} maxLines={2} />",
+        &tool(Profile::ToolRow),
+    );
+}
+
+/// A page holds at most one button, and never one per item of a list.
+#[test]
+fn a_tool_page_holds_one_button() {
+    let page = tool(Profile::ToolPage);
+    clean_in("<OpenItem id=\"ask_1\" label=\"Open the ask\" />", &page);
+    let two = "<OpenItem id=\"ask_1\" label=\"One\" />\n\n<OpenItem id=\"ask_2\" label=\"Two\" />";
+    assert_eq!(
+        codes(two, &page)
+            .iter()
+            .filter(|code| **code == Code::PageButtons)
+            .count(),
+        1
+    );
+    let repeated = "{Each([\"ask_1\"], \"id\", <OpenItem id={id} label=\"Open\" />)}";
+    assert!(codes(repeated, &page).contains(&Code::PageButtons));
+}
+
+/// A fact's label is written text that starts with a capital letter and isn't
+/// a parameter name of the tool's input; its value is text, a number, a yes or
+/// no or a list of text.
+#[test]
+fn facts_show_words() {
+    let mut page = tool(Profile::ToolPage);
+    let input = json!({"type": "object", "properties": {
+        "command": {"type": "string"},
+        "timeout_ms": {"type": "number"},
+        "runInBackground": {"type": "boolean"},
+        "paths": {"type": "array", "items": {"type": "string"}},
+        "env": {"type": "object", "properties": {"name": {"type": "string"}}},
+    }});
+    page.tool = Some(ToolInputs {
+        input: HostProjection {
+            value: json!({"command": "ls", "timeout_ms": 5, "runInBackground": true, "paths": ["a"], "env": {"name": "x"}}),
+            schema: schema(input),
+        },
+        view: HostProjection {
+            value: json!({}),
+            schema: schema(json!({"type": "object"})),
+        },
+        truncated: false,
+        truncated_fields: vec![],
+    });
+    clean_in(
+        "<Facts>\n<Fact label=\"Command\" value={input.command} />\n<Fact label=\"Timeout\" value={input.timeout_ms} unit=\"count\" />\n<Fact label=\"In the background\" value={input.runInBackground} />\n<Fact label=\"Paths\" value={input.paths} />\n</Facts>",
+        &page,
+    );
+    for label in [
+        "\"command\"",
+        "\"Timeout_ms\"",
+        "\"RunInBackground\"",
+        "{input.command}",
+    ] {
+        let source = format!("<Facts>\n<Fact label={label} value=\"x\" />\n</Facts>");
+        let found = codes(&source, &page);
+        assert!(
+            found.contains(&Code::FactLabel) || found.contains(&Code::LiteralRequired),
+            "{label}: {found:?}"
+        );
+    }
+    let found = codes(
+        "<Facts>\n<Fact label=\"Environment\" value={input.env} />\n</Facts>",
+        &page,
+    );
+    assert!(found.contains(&Code::FactValue), "{found:?}");
+}
+
+/// The page parts for what a call did take their data as typed props, and a
+/// record missing a member its part requires is refused.
+#[test]
+fn the_call_page_parts_check_their_shapes() {
+    let page = tool(Profile::ToolPage);
+    for source in [
+        "<Output streams={[{name: \"out\", start: \"a\", end: \"z\", omittedLines: 3, omittedBytes: 40}]} lines={9} exitCode={0} />",
+        "<Output streams={[]} running={true} />",
+        "<FileChanges files={[{path: \"a.rs\", change: \"edit\", hunks: [{oldStart: 1, newStart: 1, lines: [{kind: \"add\", text: \"x\"}]}]}]} />",
+        "<FileLines path=\"a.rs\" start={120} text=\"a\\nb\" total={980} />",
+        "<SparseLines path=\"a.rs\" lines={[{n: 3, text: \"fn a()\"}, {n: 90, text: \"fn b()\"}]} />",
+        "<Picture media=\"media-1\" />",
+        "<Matches groups={[{title: \"a.rs\", lines: [{n: 4, text: \"caf\u{e9} au lait\", spans: [{start: 0, end: 5}], how: \"words\"}]}]} shown={1} total={3} />",
+        "<State kind=\"ended\" text=\"Delivered, waiting to be settled\" delivery={true} />",
+        "<Fold text={input.command} />",
+        "<Rows rows={[{label: \"Write the tests\", state: {kind: \"ended\", text: \"Done\"}}]} />",
+        "<Parties from=\"agent_1\" to={[\"agent_2\"]} note=\"Low urgency\" />",
+        "<Hint text=\"No output is held for this call.\" />",
+    ] {
+        clean_in(source, &page);
+        assert!(
+            codes(source, &tool(Profile::ToolRow)).contains(&Code::Placement),
+            "page only: {source}"
+        );
+    }
+    for source in [
+        "<Output streams={[{name: \"out\"}]} />",
+        "<FileChanges files={[{path: \"a.rs\"}]} />",
+        "<SparseLines lines={[{text: \"x\"}]} />",
+        "<Matches groups={[{lines: []}]} />",
+        "<State kind=\"done\" text=\"x\" />",
+        "<Rows rows={[{detail: \"x\"}]} />",
+    ] {
+        let found = codes(source, &page);
+        assert!(
+            found.contains(&Code::PropType) || found.contains(&Code::Enum),
+            "{source}: {found:?}"
+        );
     }
 }
