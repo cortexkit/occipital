@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::{format_fact, FactError, FormattedFact, Tone};
+use super::{format_fact, format_page_fact, FactError, FormattedFact, PageFact, Tone};
 
 fn words(fact: serde_json::Value) -> (String, Tone) {
     let FormattedFact { text, tone, .. } = format_fact(&fact).unwrap();
@@ -211,4 +211,57 @@ fn approximate_zero_still_requires_a_valid_noun() {
         let fact = json!({"label": "Parts", "value": 0, "approx": true, "noun": noun});
         assert_eq!(code(fact), "fact_range");
     }
+}
+
+fn page(value: serde_json::Value, unit: Option<&str>, detail: Option<&str>) -> PageFact {
+    PageFact {
+        value,
+        unit: unit.map(str::to_owned),
+        detail: detail.map(str::to_owned),
+    }
+}
+
+/// A page's fact reads its value by kind, and a value with nothing to say is
+/// left out.
+#[test]
+fn a_page_fact_words_each_kind_of_value() {
+    let shown = |value, unit| format_page_fact(&page(value, unit, None), None);
+    assert_eq!(shown(json!("main"), None).as_deref(), Some("main"));
+    assert_eq!(shown(json!(2048), None).as_deref(), Some("2,048"));
+    assert_eq!(shown(json!(2048), Some("count")).as_deref(), Some("2,048"));
+    assert_eq!(shown(json!(2048), Some("bytes")).as_deref(), Some("2 KiB"));
+    assert_eq!(shown(json!(true), None).as_deref(), Some("Yes"));
+    assert_eq!(shown(json!(false), None).as_deref(), Some("No"));
+    assert_eq!(
+        shown(json!(["read", "outline"]), None).as_deref(),
+        Some("read, outline")
+    );
+    for nothing in [
+        json!(null),
+        json!(""),
+        json!("  "),
+        json!([]),
+        json!({"a": 1}),
+    ] {
+        assert_eq!(shown(nothing.clone(), None), None, "{nothing}");
+    }
+}
+
+/// A fact that only repeats the page's title is left out, unless it carries
+/// a detail; its label never decides.
+#[test]
+fn a_page_fact_that_repeats_the_title_is_left_out() {
+    let title = Some("Build the app");
+    assert_eq!(
+        format_page_fact(&page(json!(" Build the app "), None, None), title),
+        None
+    );
+    assert_eq!(
+        format_page_fact(&page(json!("Build the app"), None, Some("wi_1")), title).as_deref(),
+        Some("Build the app")
+    );
+    assert_eq!(
+        format_page_fact(&page(json!(false), None, None), title).as_deref(),
+        Some("No")
+    );
 }

@@ -118,12 +118,24 @@ impl<M: Metrics> Engine<'_, M> {
                 // Slot keeps its own height: whatever doesn't fit is clipped,
                 // so the row never changes height when its data arrives.
                 // Prose content is laid out by the app, inside the same box.
+                // A page cuts nothing, so there a block Slot is a fixed box
+                // only while it waits: once ready, its content takes its own
+                // height, and none when it draws nothing. A Slot in a
+                // header's line keeps its box, since the line is one line.
                 let inner = self.slot_width(p, w)?.unwrap_or(w);
                 let code = text(p, "box") == Some("code");
                 let pad = if code { k("codePad")? } else { Decimal::ZERO };
                 let content = inner
                     .checked_sub(pad.checked_mul(d(2))?)?
                     .max(Decimal::ZERO);
+                let waiting = matches!(prop(p, "waiting"), Some(TreeValue::Boolean(true)));
+                if matches!(self.context.placement, Placement::Page) && !waiting && !self.in_line {
+                    if children.is_empty() {
+                        return Ok(Decimal::ZERO);
+                    }
+                    let h = self.stack(children, content, path, Decimal::ZERO)?;
+                    return Ok(pad.checked_mul(d(2))?.checked_add(h)?);
+                }
                 match self.stack(children, content, path, Decimal::ZERO) {
                     Ok(_) | Err(LayoutError::Prose) => {}
                     Err(error) => return Err(error),
@@ -139,10 +151,26 @@ impl<M: Metrics> Engine<'_, M> {
                 // taller. The Slot is measured at its own width so the app has
                 // its box.
                 let mut h = self.l(Headline)?;
+                let outer = std::mem::replace(&mut self.in_line, true);
+                let mut measured = Ok(());
                 for (i, child) in children.iter().enumerate() {
-                    let width = self.fixed_width(child, w)?.unwrap_or(w);
-                    h = h.max(self.node(child, width, &format!("{path}/{i}"))?);
+                    let width = match self.fixed_width(child, w) {
+                        Ok(width) => width.unwrap_or(w),
+                        Err(error) => {
+                            measured = Err(error);
+                            break;
+                        }
+                    };
+                    match self.node(child, width, &format!("{path}/{i}")) {
+                        Ok(child) => h = h.max(child),
+                        Err(error) => {
+                            measured = Err(error);
+                            break;
+                        }
+                    }
                 }
+                self.in_line = outer;
+                measured?;
                 h
             }
             "ToolText" => {
@@ -301,16 +329,20 @@ impl<M: Metrics> Engine<'_, M> {
                     "large" => Title3,
                     _ => Body,
                 };
-                self.t(
-                    text(p, "text"),
-                    style,
-                    w,
-                    Some(number(p, "maxLines", 24).integer().unwrap_or(24) as u32),
-                )?
+                // A page cuts no text, so there it has no default cap.
+                let cap = match (prop(p, "maxLines"), self.context.placement) {
+                    (None, Placement::Page) => None,
+                    _ => Some(number(p, "maxLines", 24).integer().unwrap_or(24) as u32),
+                };
+                self.t(text(p, "text"), style, w, cap)?
             }
             "CodeBlock" => {
                 let lines = d(work::line_count(text(p, "codeString").unwrap_or("")) as i128);
-                let max = number(p, "maxLines", 12);
+                // As for text, a page shows every line unless a cap is written.
+                let max = match (prop(p, "maxLines"), self.context.placement) {
+                    (None, Placement::Page) => lines,
+                    _ => number(p, "maxLines", 12),
+                };
                 let mut h = d(20);
                 if has(p, "language") {
                     h = h.checked_add(self.l(Caption1)?)?.checked_add(d(2))?;

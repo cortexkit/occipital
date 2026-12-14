@@ -335,6 +335,65 @@ fn shortened(x: Decimal) -> Result<Option<String>, FactError> {
     Ok(None)
 }
 
+/// One `Fact` on a tool page, as its template evaluated it: its `value`, and
+/// its `unit` and `detail` when it has them.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PageFact {
+    /// Text, a number, a yes or no, a list of text, or null.
+    #[serde(default)]
+    pub value: Json,
+    /// How a number is worded: `bytes`, or `count` (the default).
+    #[serde(default)]
+    pub unit: Option<String>,
+    /// An id or a code the app draws beside the value.
+    #[serde(default)]
+    pub detail: Option<String>,
+}
+
+/// The words for a tool page's fact, or `None` when the page leaves it out,
+/// so both apps show and omit the same facts.
+///
+/// - Text is shown as written. A number is a count grouped by thousands
+///   ("2,048"), or a size in binary units with `unit: "bytes"` ("2 KiB").
+///   `true` and `false` read "Yes" and "No". A list of text is joined with
+///   ", ".
+/// - A fact is left out when its value is null, text that is empty once
+///   trimmed, or an empty list; and when it has no `detail` and its words,
+///   trimmed, are the page's `title`, which the reader has just read. Its
+///   label never decides, so "Build the app: No" stays under that title.
+/// - A value the catalog doesn't allow, such as a record, is left out too:
+///   the page's checks refuse such a template, so only a template that
+///   slipped past them can reach this.
+pub fn format_page_fact(fact: &PageFact, title: Option<&str>) -> Option<String> {
+    let text = match &fact.value {
+        Json::String(text) => text.clone(),
+        Json::Bool(yes) => (if *yes { "Yes" } else { "No" }).to_owned(),
+        Json::Number(number) => {
+            let unit = match fact.unit.as_deref() {
+                Some("bytes") => Unit::Bytes,
+                _ => Unit::Count,
+            };
+            decimal(number)
+                .and_then(|x| number_words(x, unit, None))
+                .unwrap_or_else(|_| number.to_string())
+        }
+        Json::Array(items) => {
+            let words: Option<Vec<&str>> = items.iter().map(Json::as_str).collect();
+            words?.join(", ")
+        }
+        Json::Null | Json::Object(_) => return None,
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if fact.detail.is_none() && title.is_some_and(|title| title.trim() == trimmed) {
+        return None;
+    }
+    Some(text)
+}
+
 /// A share as a whole percent, rounded half away from zero: 0.615 is "62%".
 fn percent(share: Decimal) -> Result<String, FactError> {
     let scaled = share

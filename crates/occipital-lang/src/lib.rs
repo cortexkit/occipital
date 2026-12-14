@@ -102,7 +102,7 @@ pub mod chat;
 
 // Facts a module reports, worded and toned the same way in every app.
 mod fact;
-pub use fact::{format_fact, FactError, FormattedFact, Tone};
+pub use fact::{format_fact, format_page_fact, FactError, FormattedFact, PageFact, Tone};
 mod schedule;
 pub use schedule::{format_schedule, ScheduleError};
 

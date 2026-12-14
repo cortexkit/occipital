@@ -1,12 +1,13 @@
 //! The chat at a level of detail: `occ_chat_levels`, `occ_chat_items`,
-//! `occ_chat_call_words`, `occ_chat_moving_line`, and a fold that keeps a
-//! chat's items, `occ_chat_fold_new`, `occ_chat_fold_update` and
-//! `occ_chat_fold_free`. The rules are cortexkit-occipital-lang's `chat`
-//! module; this file only decodes and encodes.
+//! `occ_chat_call_words`, `occ_chat_moving_line`, `occ_chat_hidden_quotes`,
+//! and a fold that keeps a chat's items, `occ_chat_fold_new`,
+//! `occ_chat_fold_update` and `occ_chat_fold_free`. The rules are
+//! cortexkit-occipital-lang's `chat` module; this file only decodes and
+//! encodes.
 
 use std::ffi::c_char;
 
-use occipital_lang::chat::{self, Change, Fold, RowFacts, Settings, Words};
+use occipital_lang::chat::{self, Change, Fold, Quoting, RowFacts, Settings, Words};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -116,6 +117,29 @@ pub unsafe extern "C" fn occ_chat_moving_line(
         // SAFETY: the caller's guarantee is `json_arg`'s.
         let words = unsafe { json_arg::<Option<Words>>(words_json)? };
         to_json(&chat::moving_line(words.as_ref()))
+    };
+    // SAFETY: the caller's guarantee about `out` is `string_entry`'s.
+    unsafe { string_entry(out, body) }
+}
+
+/// Which `say` messages show no quote. `messages_json` is the chat's
+/// messages the app holds, in chat order, each `{"id", "person"?,
+/// "messageId"?, "quotes"?}`: the person's own messages and those that
+/// quote one. `*out` is the ids of the messages whose quote isn't shown, as a
+/// JSON list.
+///
+/// # Safety
+///
+/// As [`occ_chat_items`].
+#[no_mangle]
+pub unsafe extern "C" fn occ_chat_hidden_quotes(
+    messages_json: *const c_char,
+    out: *mut *mut c_char,
+) -> i32 {
+    let body = || {
+        // SAFETY: the caller's guarantee is `json_arg`'s.
+        let messages = unsafe { json_arg::<Vec<Quoting>>(messages_json)? };
+        to_json(&chat::hidden_quotes(&messages))
     };
     // SAFETY: the caller's guarantee about `out` is `string_entry`'s.
     unsafe { string_entry(out, body) }
@@ -248,6 +272,29 @@ mod tests {
         assert_eq!(update(json!({}))["entries"], json!([]));
         // SAFETY: `fold` came from `occ_chat_fold_new` and is freed once.
         unsafe { occ_chat_fold_free(fold) };
+    }
+
+    /// A message quoting the person's latest message hides its quote; one
+    /// quoting an older message shows it.
+    #[test]
+    fn hidden_quotes_answers_the_ids_to_hide() {
+        let messages = c(&json!([
+            {"id": "p1", "person": true, "messageId": "p1"},
+            {"id": "s1", "messageId": "s1", "quotes": "p1"},
+            {"id": "p2", "person": true, "messageId": "p2"},
+            {"id": "s2", "messageId": "s2", "quotes": "p1"},
+            {"id": "p3", "person": true, "messageId": "p3"},
+            {"id": "s3", "messageId": "s3", "quotes": "p3"},
+        ])
+        .to_string());
+        // SAFETY: `messages` outlives the call.
+        let (status, out) = call(|out| unsafe { occ_chat_hidden_quotes(messages.as_ptr(), out) });
+        assert_eq!(status, OCC_OK);
+        assert_eq!(json(&out.unwrap()), json!(["s3"]));
+        let bad = c(r#"[{"nope": 1}]"#);
+        // SAFETY: as above.
+        let (status, _) = call(|out| unsafe { occ_chat_hidden_quotes(bad.as_ptr(), out) });
+        assert_eq!(status, OCC_INVALID_ARGUMENT);
     }
 
     #[test]

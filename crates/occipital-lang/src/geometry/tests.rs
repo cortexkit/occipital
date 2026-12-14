@@ -98,9 +98,10 @@ fn button(label: &str) -> TreeNode {
     node("Button", vec![("label", s(label))], vec![])
 }
 
-/// A Slot's box is `lines` body lines tall and its width class counted in
-/// the digit zero (6 units each in these tests' fixed metrics), whatever its
-/// content: a tall child is measured, for its box, but clipped by the Slot.
+/// In a row, a Slot's box is `lines` body lines tall and its width class
+/// counted in the digit zero (6 units each in these tests' fixed metrics),
+/// whatever its content: a tall child is measured, for its box, but clipped
+/// by the Slot.
 #[test]
 fn a_slot_keeps_its_fixed_box_whatever_its_content() {
     let tall = node(
@@ -117,16 +118,20 @@ fn a_slot_keeps_its_fixed_box_whatever_its_content() {
             60,
         ),
     ] {
-        height(
-            node(
-                "Slot",
-                vec![("width", s("short")), ("lines", n(lines))],
-                content,
-            ),
-            expected,
+        assert_eq!(
+            run(
+                node(
+                    "Slot",
+                    vec![("width", s("short")), ("lines", n(lines))],
+                    content,
+                ),
+                Placement::Row
+            )
+            .height,
+            Height::Known(d(expected))
         );
     }
-    // A waiting Slot has no children and the same box.
+    // A waiting Slot has no children and the same box, on a page too.
     height(
         node(
             "Slot",
@@ -1529,8 +1534,16 @@ fn a_code_box_slot_holds_its_lines_of_monospace_inside_its_padding() {
         vec![("width", s("fill")), ("lines", n(3)), ("box", s("code"))],
         vec![line.clone(), line],
     );
-    // 2 * codePad (10) + 3 * L(monoFootnote) (14).
-    height(slot.clone(), 62);
+    // In a row: 2 * codePad (10) + 3 * L(monoFootnote) (14). On a page the
+    // ready Slot takes its two lines inside the padding: 2 * 10 + 2 * 14.
+    assert_eq!(
+        run(slot.clone(), Placement::Row).height,
+        Height::Known(d(62))
+    );
+    assert_eq!(
+        run(slot.clone(), Placement::Page).height,
+        Height::Known(d(48))
+    );
     let measured = run(slot, Placement::Row);
     let child = measured.boxes.iter().find(|b| b.path == "/0/0").unwrap();
     assert_eq!(child.width, d(180), "laid out inside the padding");
@@ -1761,6 +1774,65 @@ fn a_diff_with_a_path_adds_its_head() {
     assert_eq!(
         run(diff(Some("src/send.rs")), Placement::Page).height,
         Height::Known(d(62))
+    );
+}
+
+/// A page cuts nothing: a ready Slot takes its content's height (none when
+/// it draws nothing), and text and code show every line unless a cap is
+/// written. A row keeps its fixed boxes and default caps.
+#[test]
+fn a_page_cuts_no_ready_slot_text_or_code() {
+    let badge = node("Badge", vec![("text", s("Done"))], vec![]);
+    let ready = |lines: i128, content: Vec<TreeNode>| {
+        node(
+            "Slot",
+            vec![("width", s("fill")), ("lines", n(lines))],
+            content,
+        )
+    };
+    // A Badge is 16 tall; the Slot's 3 lines would be 60.
+    assert_eq!(
+        run(ready(3, vec![badge.clone()]), Placement::Page).height,
+        Height::Known(d(16))
+    );
+    assert_eq!(
+        run(ready(3, vec![badge]), Placement::Row).height,
+        Height::Known(d(60))
+    );
+    assert_eq!(
+        run(ready(2, vec![]), Placement::Page).height,
+        Height::Known(d(0)),
+        "a ready Slot that draws nothing takes no room"
+    );
+    // Text that wraps to more than 24 lines: all of it on a page, the
+    // default 24 in a row.
+    let text = node(
+        "TextContent",
+        vec![("text", s(&"word ".repeat(400)))],
+        vec![],
+    );
+    assert_eq!(
+        run(text.clone(), Placement::Row).height,
+        Height::Known(d(24 * 20))
+    );
+    let Height::Known(page) = run(text, Placement::Page).height else {
+        panic!("plain text has a known height");
+    };
+    assert!(page > d(24 * 20), "{page:?}");
+    // 20 lines of code: 20 + 20 * 20 on a page; in a row the default 12
+    // (20 + 12 * 20) plus the footnote saying how many more (2 + 14).
+    let code = node(
+        "CodeBlock",
+        vec![("codeString", s(&"x\n".repeat(20)))],
+        vec![],
+    );
+    assert_eq!(
+        run(code.clone(), Placement::Page).height,
+        Height::Known(d(20 + 20 * 20))
+    );
+    assert_eq!(
+        run(code, Placement::Row).height,
+        Height::Known(d(20 + 12 * 20 + 2 + 14))
     );
 }
 

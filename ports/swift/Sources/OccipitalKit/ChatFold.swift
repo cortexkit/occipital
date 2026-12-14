@@ -44,6 +44,20 @@ extension Occipital {
             call { occ_chat_moving_line(words, $0) }
         }.get()
     }
+
+    /// Which `say` messages show no quote: one that quotes the person's
+    /// latest message before it, unless several messages quote that one.
+    /// Call it again when a stored `say` message or its record arrives, or an
+    /// older page joins.
+    ///
+    /// - Parameter messages: the messages held, in chat order,
+    ///   `[{"id", "person"?, "messageId"?, "quotes"?}]`.
+    /// - Returns: the hidden messages' ids as a JSON list.
+    public static func chatHiddenQuotes(_ messages: String) throws(OccipitalError) -> String {
+        try messages.withCString { messages in
+            call { occ_chat_hidden_quotes(messages, $0) }
+        }.get()
+    }
 }
 
 /// One chat's items, its calls' words and its settings, folded into what the

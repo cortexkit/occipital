@@ -475,6 +475,20 @@ int32_t occ_text_references(const uint8_t *text, size_t len,
 int32_t occ_format_fact(const char *fact_json, char **out);
 
 /*
+ * Words one fact on a tool page, so both apps show and leave out the same
+ * facts. `request_json` is {"fact": {"value", "unit"?, "detail"?}, "title"?}:
+ * the Fact as its template evaluated it and the page's title.
+ *
+ * *out is {"text"}: text as written, a number as a count ("2,048") or, with
+ * unit "bytes", a size ("2 KiB"), true and false as "Yes" and "No", and a
+ * list joined with ", ". It is {"text": null} when the page leaves the fact
+ * out: a null value, empty text, an empty list, or words that repeat the
+ * title on a fact with no detail. Text that is not such a request is
+ * OCC_INVALID_ARGUMENT.
+ */
+int32_t occ_format_page_fact(const char *request_json, char **out);
+
+/*
  * Words a module's recurring schedule in the person's own clock, so both
  * apps draw it alike. `schedule_json` is the schedule as the module sent it,
  * each with "time_zone" (an IANA name): {"every": "hour", "minute"},
@@ -542,6 +556,17 @@ int32_t occ_chat_call_words(const char *request_json, char **out);
  * "display.rs and 2 more", or "Thinking".
  */
 int32_t occ_chat_moving_line(const char *words_json, char **out);
+
+/*
+ * Which `say` messages show no quote. `messages_json` is the messages the
+ * app holds, in chat order: [{"id", "person"?, "messageId"?, "quotes"?}],
+ * the person's own messages and those that quote one. A message quoting the
+ * person's latest message before it shows no quote, unless several messages
+ * quote that one. *out is the hidden messages' ids as a JSON list. Call it
+ * again when a stored `say` message or its record arrives, or an older page
+ * joins.
+ */
+int32_t occ_chat_hidden_quotes(const char *messages_json, char **out);
 
 /*
  * A fold for one chat, empty, under `settings_json`: {"kinds": {<kind id>:

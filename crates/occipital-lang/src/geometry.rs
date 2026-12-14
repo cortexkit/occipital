@@ -290,6 +290,7 @@ fn measure_content(
         tables: Vec::new(),
         citations: citation_ids(revision.tree),
         first: revision.first,
+        in_line: false,
     };
     let height = match engine.stack(&revision.tree.blocks, context.width, "", k("gap.m")?) {
         Ok(height) => Height::Known(height),
@@ -315,6 +316,9 @@ struct Engine<'a, M> {
     tables: Vec<work::TableLayout>,
     citations: Vec<String>,
     first: Option<&'a Tree>,
+    /// Whether the node being measured sits in a one-line part, a
+    /// `ToolHeader`, where a Slot keeps its fixed box even on a page.
+    in_line: bool,
 }
 
 enum LayoutError {

@@ -22,6 +22,22 @@ extension Occipital {
         }.get()
     }
 
+    /// Words one fact on a tool page, so the phone shows and leaves out the
+    /// same facts the desktop does: text as written, a number as a count or,
+    /// with unit `bytes`, a size, Yes or No, and a list joined with commas.
+    ///
+    /// - Parameter request: `{"fact": {"value", "unit"?, "detail"?},
+    ///   "title"?}`, the fact as its template evaluated it and the page's
+    ///   title.
+    /// - Returns: `{"text"}`, or `{"text": null}` when the page leaves the
+    ///   fact out.
+    /// - Throws: `.invalidArgument` when `request` is not such a request.
+    public static func formatPageFact(_ request: String) throws(OccipitalError) -> String {
+        try request.withCString { request in
+            call { occ_format_page_fact(request, $0) }
+        }.get()
+    }
+
     /// Words a module's recurring schedule in the person's own clock, so the
     /// phone draws it exactly as the desktop does: "Every day at 06:00",
     /// "Mondays and Thursdays at 09:30", "Weekdays at 04:30", "Every hour
