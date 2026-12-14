@@ -732,6 +732,30 @@ impl DaemonProviders {
     }
 }
 
+/// A call's declared read goes to its provider on the same route as its
+/// views: a named request on the provider's tool surface, as this module,
+/// which the provider admits only from the display server (tool-display §6).
+#[async_trait]
+impl super::app::view_read::ProviderReads for DaemonProviders {
+    async fn read(
+        &self,
+        writer: &str,
+        op: &str,
+        arguments: Value,
+    ) -> Result<Value, super::daemon::CallFailure> {
+        self.calls
+            .call(
+                RouteTarget::ToolProvider {
+                    module_id: writer.into(),
+                },
+                "view-read",
+                &json!({"name": op, "arguments": arguments}),
+                Some(BTreeMap::from([("tool-provider".into(), "v1".into())])),
+            )
+            .await
+    }
+}
+
 /// What fetching views needs to know of a listed module.
 fn module_facts(module: subc_client_rs::CatalogEntry) -> (String, ModuleFacts) {
     // A module listed without a version comes from a daemon that

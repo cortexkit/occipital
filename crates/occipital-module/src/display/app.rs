@@ -59,10 +59,15 @@ pub enum Hint {
 /// falls behind ends, and the app reads everything again when it reopens.
 pub const HINTS: usize = 1024;
 
+pub mod view_read;
+
 pub struct ToolDisplay {
     store: Arc<DisplayStore>,
     views: Option<Fetcher>,
     hints: broadcast::Sender<Hint>,
+    /// Where a call's declared reads are sent: its provider, through the
+    /// daemon. Unset without a daemon, and then every read is unavailable.
+    reads: std::sync::OnceLock<Arc<dyn view_read::ProviderReads>>,
     /// Each kept view's checked templates, keyed by the view's and its input
     /// schema's bytes. A view is checked once per process, so a checker fix
     /// in a new build re-checks every view.
@@ -81,6 +86,8 @@ struct Verdict {
 /// A call's writes from the one writer that may join it.
 #[derive(Debug, Default)]
 struct Joined {
+    /// That writer.
+    writer: String,
     record: Option<Value>,
     /// What the writer knew when the call started, served only until the
     /// record joins.
@@ -105,6 +112,7 @@ impl ToolDisplay {
             store,
             views,
             hints,
+            reads: std::sync::OnceLock::new(),
             verdicts: Mutex::new(HashMap::new()),
             templates: Mutex::new(HashMap::new()),
         }
@@ -535,6 +543,7 @@ impl ToolDisplay {
             }
         };
         let mut joined = Joined {
+            writer: writer.clone(),
             has_detail: detail_writers.contains(writer),
             ..Default::default()
         };

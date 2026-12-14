@@ -181,6 +181,14 @@
     },
     {
      "surface": "management",
+     "name": "session.view_read",
+     "audience": [
+      "app",
+      "phone"
+     ]
+    },
+    {
+     "surface": "management",
      "name": "session.wake_records",
      "audience": [
       "app",

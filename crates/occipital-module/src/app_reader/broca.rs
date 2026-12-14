@@ -260,6 +260,19 @@ impl SourceResolver for LazyBrocaSources {
             .await
     }
 
+    async fn call_part(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+        message_id: &str,
+        call_key: &str,
+    ) -> Result<Value, ReadError> {
+        self.connected()
+            .await?
+            .call_part(session, harness, message_id, call_key)
+            .await
+    }
+
     async fn plan_view(&self, session: &str, harness: Option<&str>) -> Result<PlanView, ReadError> {
         self.connected().await?.plan_view(session, harness).await
     }
@@ -1405,6 +1418,20 @@ impl SourceResolver for BrocaSources {
             .await
     }
 
+    async fn call_part(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+        message_id: &str,
+        call_key: &str,
+    ) -> Result<Value, ReadError> {
+        let reference = self.reference(session, harness).await?;
+        self.source(&reference)
+            .await?
+            .call_part(message_id, call_key)
+            .await
+    }
+
     async fn plan_view(&self, session: &str, harness: Option<&str>) -> Result<PlanView, ReadError> {
         let reference = self.reference(session, harness).await?;
         self.source(&reference).await?.plan_view().await
@@ -1883,6 +1910,22 @@ impl BrocaSource {
         let (size, mime) = self.artifact_size(artifact).await?;
         let bytes = |offset, length| self.artifact_bytes(artifact, offset, length);
         crate::media::artifact_thumb(artifact, size, &mime, &bytes, thumbs).await
+    }
+
+    /// The tool part of call `call_key` in message `message_id`, from an exact
+    /// read of that message: the call's input as the runner stored it, never
+    /// as an app sent it, for a declared read that takes its ids from there.
+    pub async fn call_part(&self, message_id: &str, call_key: &str) -> Result<Value, ReadError> {
+        let row = self.exact(&Anchor::Mid(message_id.into())).await?;
+        row.as_ref()
+            .and_then(|row| row.display["parts"].as_array())
+            .and_then(|parts| {
+                parts
+                    .iter()
+                    .find(|part| part["type"] == "tool" && part["callKey"] == call_key)
+            })
+            .cloned()
+            .ok_or_else(|| ReadError::new("not_found", "that message holds no such call"))
     }
 
     /// Construct a session-bound source; route implementations must use this resolved

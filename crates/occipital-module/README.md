@@ -88,7 +88,7 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | Operation | Kind |
 | --- | --- |
 | `session.transcript_page`, `session.display_read`, `session.details`, `session.media` | read |
-| `display.views`, `display.template`, `session.tool_records`, `session.tool_detail` | read |
+| `display.views`, `display.template`, `session.tool_records`, `session.tool_detail`, `session.view_read` | read |
 | `session.notices`, `session.wake_records`, `session.request_context` | read |
 | `session.transcript_watch`, `session.display_watch`, `session.tool_records_watch`, `session.notices_watch` | watch |
 | `session.enqueue_user_message`, `session.stop`, `session.stop_all`, `session.promote_send` | send |
@@ -124,6 +124,16 @@ what the call has produced so far as `live`, with its `seq`, until its detail
 arrives. `session.tool_records_watch` with `acceptLive: true` adds a notice
 `{callKey, liveSeq}` when that output grows. `phone-reader-tool-live-v2` shows
 every case.
+
+`session.view_read {session, harness?, messageId, callKey, read}` answers one of
+a call's declared reads, the text its page shows now, such as a background
+command's latest output. Chat Views reads the named message from the chat's
+runner, takes the read's ids from the call where its view says, asks the
+provider whose view declares the read, and passes its answer on unchanged.
+Nothing is kept. A read the view doesn't declare is refused
+`read_not_declared`, one whose ids the call doesn't hold `read_ids_absent`,
+and one the provider refuses `read_refused` with its code; `read_unavailable`
+is retried later. `phone-reader-view-read-v1` shows every case.
 
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that

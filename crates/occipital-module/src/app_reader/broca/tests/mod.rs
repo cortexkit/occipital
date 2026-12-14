@@ -2409,6 +2409,7 @@ mod tool_live_samples;
 mod tool_routes_1128;
 mod tool_times_samples;
 mod tool_versions_samples;
+mod view_read_samples;
 
 #[tokio::test]
 async fn losing_one_runner_does_not_remove_another_runners_local_session() {

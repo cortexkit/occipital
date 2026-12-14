@@ -387,6 +387,7 @@ mod tests {
                 ("session.tool_records_watch", "query"),
                 ("session.transcript_page", "query"),
                 ("session.transcript_watch", "query"),
+                ("session.view_read", "query"),
                 ("session.wake_records", "query"),
                 ("upload.abort", "mutate"),
                 ("upload.begin", "mutate"),

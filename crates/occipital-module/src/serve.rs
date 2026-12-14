@@ -809,6 +809,9 @@ impl OccipitalHandler {
                     self.display_views.get().cloned(),
                     hints,
                 ));
+                if let Some(calls) = self.daemon_calls() {
+                    tool.set_reads(Arc::new(crate::display::views::DaemonProviders::new(calls)));
+                }
                 if let Some(app) = self.app.get() {
                     app.set_tool_display(tool.clone());
                 }

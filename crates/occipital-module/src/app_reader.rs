@@ -68,15 +68,16 @@ pub const STOP_ALL: &str = send::stop_all::OPERATION;
 pub const PROMOTE: &str = send::promote::OPERATION;
 
 /// The tool display reads (`crate::display::app`): views by pin, templates by
-/// digest, a session's records and a call's detail, and the watch saying when
-/// to read records again; and the names models are shown by
-/// (`crate::display::model_names`). They are reads like the transcript's,
-/// admitted the same way.
-pub const DISPLAY_METHODS: [&str; 6] = [
+/// digest, a session's records, a call's detail and its declared reads, and
+/// the watch saying when to read records again; and the names models are
+/// shown by (`crate::display::model_names`). They are reads like the
+/// transcript's, admitted the same way.
+pub const DISPLAY_METHODS: [&str; 7] = [
     crate::display::app::VIEWS,
     crate::display::app::TEMPLATE,
     crate::display::app::RECORDS,
     crate::display::app::DETAIL,
+    crate::display::app::view_read::OPERATION,
     crate::display::app::RECORDS_WATCH,
     crate::display::model_names::OPERATION,
 ];
@@ -430,6 +431,23 @@ pub trait SourceResolver: Send + Sync {
         ))
     }
 
+    /// The tool part of call `call_key` in message `message_id` of the
+    /// session, from an exact read of that message, which the runner admits
+    /// only for a reader of the chat. `not_found` when the message holds no
+    /// such call.
+    async fn call_part(
+        &self,
+        _session: &str,
+        _harness: Option<&str>,
+        _message_id: &str,
+        _call_key: &str,
+    ) -> Result<Value, ReadError> {
+        Err(ReadError::new(
+            "provider_unavailable",
+            "no runner connection is configured for reading a call",
+        ))
+    }
+
     /// The system text and tools of the plan in force on the session, from its
     /// runner's `session.plan_view`, checked against the contract's closed type.
     async fn plan_view(
@@ -686,6 +704,48 @@ impl AppReader {
         match method {
             crate::display::app::VIEWS => tool.views(&params).await,
             crate::display::app::TEMPLATE => tool.template(&params).await,
+            crate::display::app::view_read::OPERATION => {
+                let reference = self.session_reference(&params).await?;
+                let text = |field: &'static str| {
+                    params[field]
+                        .as_str()
+                        .filter(|text| !text.is_empty() && text.len() <= 256)
+                        .ok_or_else(|| {
+                            ReadError::new(
+                                "invalid_params",
+                                format!("{field} is missing or malformed"),
+                            )
+                            .with_detail(serde_json::json!({ "field": field }))
+                        })
+                };
+                let (call_key, read, message_id) =
+                    (text("callKey")?, text("read")?, text("messageId")?);
+                let session = text("session")?;
+                let harness = occipital_app_reader::page::optional_transcript_harness(&params)
+                    .map_err(|error| ReadError::new(error.code, error.message))?;
+                // A runner serves a message whole only once each of its calls
+                // has answered; until then the read is retried, as one whose
+                // provider didn't answer is.
+                let part = observe::step(
+                    "exact read",
+                    self.resolver
+                        .call_part(session, harness, message_id, call_key),
+                )
+                .await
+                .map_err(|error| match error.code {
+                    "full_content_unavailable" => ReadError::new(
+                        "read_unavailable",
+                        "the call hasn't answered yet, so its message can't be read whole",
+                    )
+                    .with_detail(serde_json::json!({ "retryable": true })),
+                    _ => error,
+                })?;
+                observe::step(
+                    "provider read",
+                    tool.view_read(&reference.runner, &reference.session, call_key, read, part),
+                )
+                .await
+            }
             _ => {
                 let reference = self.session_reference(&params).await?;
                 if method == crate::display::app::RECORDS {
