@@ -6,7 +6,7 @@ Served through Chat Views' handlers from Model Runner's recording `chat-arrival-
 
 - `<case>-01-session.display_watch.request.json` and `<case>-NN-watch-notice.json`: the ordered watch (`acceptOrderedFrames` with tool and message frames) and every notice it sent during the run. The first `display_gap` is the reset every watch starts with.
 - `<case>-page-ordered`: the stored replies on a page read with `acceptOrderedFrames`. Each part carries the `order` its block was last announced at.
-- `<case>-page`: the same page without the opt-in.
+- `<case>-page`: the same page without the opt-in. Stored parts carry `order` for every reader, so it's byte for byte the ordered page here. The opt-in adds only `liveIDs`, which a Model Runner reply streamed under its stored id doesn't need.
 
 The cases:
 
