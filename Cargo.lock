@@ -366,9 +366,9 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-role-tool-display"
-version = "0.1.16"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb10ea4c4607f09d026f98ffb5ae865b3ef37c69175c2caab3bfd49b74b52973"
+checksum = "4b70e42d794fe88a5b277cbc954c34dc04c53de49ef9964edb82253f8768bb0e"
 dependencies = [
  "serde",
  "serde_jcs",

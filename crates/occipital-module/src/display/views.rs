@@ -1492,6 +1492,44 @@ mod tests {
         assert_eq!(resolve(&pin, &toolless, None), (None, None));
     }
 
+    /// A view may grow a `label` field, short text a person reads such as a
+    /// search's query (tool-display §3.1), under the pin it already has.
+    #[test]
+    fn a_view_grows_a_label_field_under_its_pin() {
+        use cortexkit_role_tool_provider::catalog::ToolVersion;
+        use cortexkit_role_tool_provider::views::ViewTool;
+        let tool = ViewTool::new_versioned(
+            "web_search",
+            json!({"type": "object", "properties": {"query": {"type": "string"}}}),
+            ToolVersion::new(1, 0, 0),
+        );
+        let view = |revision: u64, template_revision: u64, fields: Value| {
+            let schema: RecordSchema = serde_json::from_value(
+                json!({"name": "plex.web_search", "revision": revision, "fields": fields}),
+            )
+            .unwrap();
+            ViewManifest::new(schema, vec![], json!({"row": {"source": "x"}}))
+                .with_template_revision(template_revision)
+                .with_tool(tool.clone())
+        };
+        let held = view(1, 0, json!({"results": "integer"}));
+        let pin = tool.schema_pin().unwrap();
+        let Decision::Keep(kept) = decide(None, Some(&held), Some(&tool.input_schema)).unwrap()
+        else {
+            panic!("a first view with its tool is kept");
+        };
+        let grown =
+            ViewEntry::Manifest(view(2, 1, json!({"results": "integer", "query": "label"})));
+        let (fetched, input) = resolve(&pin, &grown, None);
+        assert!(
+            matches!(
+                decide(Some(&kept), fetched, input).unwrap(),
+                Decision::Replace(ViewState::View { .. })
+            ),
+            "a view that grows a label field replaces the kept one"
+        );
+    }
+
     /// A failed fetch keeps nothing, and the writer isn't asked again until
     /// its rest is over.
     #[tokio::test(start_paused = true)]

@@ -669,3 +669,28 @@ fn unavailable(error: impl std::fmt::Display) -> ReadError {
     )
     .with_detail(json!({ "retryable": true }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `label` field, the record field kind for short text a person reads
+    /// (tool-display §3.1), joins as the text the writer wrote. One that breaks the kind's rules, here with a space at its end,
+    /// leaves the whole record out, as any declared field of the wrong kind
+    /// does, so the call draws without it.
+    #[test]
+    fn a_label_field_joins_only_when_it_keeps_its_rules() {
+        let schema: RecordSchema = serde_json::from_value(json!({
+            "name": "plex.web_search", "revision": 2,
+            "fields": {"query": "label", "results": "integer"}
+        }))
+        .unwrap();
+        let record = |query: &str| json!({"durationMs": 40, "outcome": "success", "query": query, "results": 3});
+        assert_eq!(
+            checked_body(record("rust async traits"), &schema, false).unwrap(),
+            record("rust async traits")
+        );
+        let refused = checked_body(record("rust async traits "), &schema, false).unwrap_err();
+        assert_eq!(refused.field, "query");
+    }
+}
