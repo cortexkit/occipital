@@ -1570,6 +1570,10 @@ fn an_ambiguous_session_name_is_refused_as_unknown() {
         super::read_code(Some("module_warming")),
         "provider_unavailable"
     );
+    // A send to it gets a send's answer for no such session, never held for a
+    // resend.
+    let send = crate::app_reader::send::refused("session_address_ambiguous", "two roots", None);
+    assert_eq!(send.code, "not_found");
 }
 
 struct Routes(Arc<FakeRoute>);
@@ -2300,6 +2304,7 @@ mod notice_records_samples;
 mod notice_writer_1107;
 mod open_transient_1113;
 mod queued_sends_samples;
+mod quick_session_samples;
 mod read_cause_samples;
 mod read_moved_samples;
 mod read_role_samples;

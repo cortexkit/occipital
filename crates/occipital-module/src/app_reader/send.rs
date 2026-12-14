@@ -2029,6 +2029,9 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
         }
         "send_id_reuse" => conflict(),
         "session_unknown" | "unknown_session" => SendRefusal::new(codes::NOT_FOUND, said),
+        // The runner finds the session's name under more than one project and
+        // can't tell which chat is meant, as a read of it is told.
+        super::broca::SESSION_ADDRESS_AMBIGUOUS => SendRefusal::new(codes::NOT_FOUND, said),
         "delivery_unsupported" => SendRefusal::new(codes::UNSUPPORTED, said),
         "run_paused" => SendRefusal::new("run_paused", said),
         "context_ceiling" => SendRefusal::new("context_ceiling", said),

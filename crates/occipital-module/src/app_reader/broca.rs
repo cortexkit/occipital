@@ -519,9 +519,21 @@ impl SendTarget for DaemonSender {
                     message: body.message,
                     detail: body.detail,
                 },
-                other => {
-                    RunnerError::Unreachable(format!("{}: {other}", self.resolved.reference.runner))
-                }
+                other => match other.route_open_refusal() {
+                    // A runner that finds the session's name under more than
+                    // one project refuses the route itself. Sending again
+                    // never changes that, so it is the runner's answer, not a
+                    // runner that's away.
+                    Some(body) if body.code == SESSION_ADDRESS_AMBIGUOUS => RunnerError::Refused {
+                        code: body.code.clone(),
+                        message: body.message.clone(),
+                        detail: body.detail.clone(),
+                    },
+                    _ => RunnerError::Unreachable(format!(
+                        "{}: {other}",
+                        self.resolved.reference.runner
+                    )),
+                },
             })?;
         let value: Value =
             serde_json::from_slice(&bytes).map_err(|error| RunnerError::Refused {
@@ -714,6 +726,11 @@ fn body(op: ReadOp, params: Value) -> Vec<u8> {
 /// runner that's away. The refusal carries no detail.
 pub(crate) const CHAT_NOT_READABLE: &str = "chat_not_readable";
 
+/// A runner's refusal of a session's name that it finds under more than one
+/// project, when the name alone (with its harness) can't say which chat is
+/// meant. It comes on the route as it opens.
+pub(crate) const SESSION_ADDRESS_AMBIGUOUS: &str = "session_address_ambiguous";
+
 /// The app's code for a runner's refusal `code` of a read, when the refusal
 /// keeps no code of its own ([`own_refusal`], [`held_elsewhere`]).
 fn read_code(code: Option<&str>) -> &'static str {
@@ -721,7 +738,7 @@ fn read_code(code: Option<&str>) -> &'static str {
         Some("unknown_mid" | "unknown_ordinal" | "cursor_expired") => "cursor_expired",
         // A runner that finds the session's name under more than one project
         // can't tell which chat is meant; nothing the app retries changes it.
-        Some("session_unknown" | "unknown_session" | "session_address_ambiguous") => {
+        Some("session_unknown" | "unknown_session" | SESSION_ADDRESS_AMBIGUOUS) => {
             "session_unknown"
         }
         Some("scope_owner_mismatch") => CHAT_NOT_READABLE,

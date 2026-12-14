@@ -770,17 +770,41 @@ impl Providers for DaemonProviders {
     }
 
     async fn catalog(&self, writer: &str) -> Result<Vec<CatalogTool>, String> {
-        let answer: CatalogAnswer =
-            serde_json::from_value(self.named(writer, "tool.catalog", json!({})).await?)
-                .map_err(|error| format!("{writer}: tool.catalog: {error}"))?;
+        let answer: CatalogAnswer = decode(
+            writer,
+            "tool.catalog",
+            self.named(writer, "tool.catalog", json!({})).await?,
+        )?;
         Ok(answer.tools)
     }
 
     async fn views(&self, writer: &str, request: &ViewsRequest) -> Result<ViewsReply, String> {
         let arguments = serde_json::to_value(request).map_err(|error| error.to_string())?;
-        serde_json::from_value(self.named(writer, "tool.views", arguments).await?)
-            .map_err(|error| format!("{writer}: tool.views: {error}"))
+        decode(
+            writer,
+            "tool.views",
+            self.named(writer, "tool.views", arguments).await?,
+        )
     }
+}
+
+/// A writer's answer to `op`, decoded. An answer that doesn't decode is named
+/// by the refusal code it carries, when it carries one (`{code}` or
+/// `{error: {code}}`), so the log says the writer refused rather than that a
+/// field is missing.
+fn decode<T: serde::de::DeserializeOwned>(
+    writer: &str,
+    op: &str,
+    answer: Value,
+) -> Result<T, String> {
+    let refused = answer["code"]
+        .as_str()
+        .or_else(|| answer["error"]["code"].as_str())
+        .map(str::to_owned);
+    serde_json::from_value(answer).map_err(|error| match refused {
+        Some(code) => format!("{writer}: {op} refused: {code}"),
+        None => format!("{writer}: {op}: {error}"),
+    })
 }
 
 #[cfg(test)]
@@ -790,6 +814,25 @@ mod tests {
     use cortexkit_role_tool_provider::views::{RecordSchema, ViewManifest, ViewTool};
     use cortexkit_test_support::ScratchDir;
     use std::sync::Mutex;
+
+    /// A writer that refuses the call is named by its refusal's code, not by
+    /// the field the refusal lacks.
+    #[test]
+    fn an_answer_that_is_a_refusal_is_named_by_its_code() {
+        for refusal in [
+            json!({"code": "principal_denied", "message": "no"}),
+            json!({"error": {"code": "principal_denied", "message": "no"}}),
+        ] {
+            let error = decode::<CatalogAnswer>("plexus", "tool.catalog", refusal).unwrap_err();
+            assert_eq!(error, "plexus: tool.catalog refused: principal_denied");
+        }
+        let error =
+            decode::<CatalogAnswer>("plexus", "tool.catalog", json!({"tools": []})).unwrap_err();
+        assert!(
+            error.starts_with("plexus: tool.catalog: missing field"),
+            "{error}"
+        );
+    }
 
     /// A provider the catalog lists as not running serves no views until it
     /// runs, so none is fetched from it; one listed running, or by a daemon that
