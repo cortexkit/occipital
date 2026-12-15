@@ -2304,6 +2304,7 @@ mod notice_records_samples;
 mod notice_writer_1107;
 mod open_transient_1113;
 mod plexus_tool_views_samples;
+mod plexus_tool_views_v21_samples;
 mod plexus_tool_views_v2_samples;
 mod provider_views_samples;
 mod queued_sends_samples;
