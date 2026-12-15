@@ -139,6 +139,65 @@ fn params(arguments: &Value) -> Result<DisplayWrite, ErrorBody> {
     ))
 }
 
+/// Log a `display.write` this module refused, at most once a minute for each
+/// writer, kind and code. The refusal goes back to the writer as an error,
+/// and a writer that doesn't log it would leave its records missing without a
+/// trace anywhere. The line names the writer (the route's opener as the
+/// daemon stamped it), the write's kind, the code and the call key, an id;
+/// never the body or the refusal's message.
+pub(crate) fn write_refused(
+    writer: Option<&Principal>,
+    arguments: &Value,
+    outcome: &HandlerOutcome,
+) {
+    type Seen = std::collections::HashMap<String, std::time::Instant>;
+    static LAST: std::sync::OnceLock<std::sync::Mutex<Seen>> = std::sync::OnceLock::new();
+    let code = match outcome {
+        HandlerOutcome::Error { code, .. } | HandlerOutcome::ErrorWithDetail { code, .. } => code,
+        _ => return,
+    };
+    let writer = match writer {
+        Some(Principal::Reserved { module_id }) => format!("reserved:{module_id}"),
+        Some(Principal::Direct) => "direct".to_owned(),
+        Some(Principal::Unverified) | None => "unverified".to_owned(),
+    };
+    let kind = arguments
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("none");
+    let call_key = arguments
+        .get("call_key")
+        .and_then(Value::as_str)
+        .unwrap_or("none");
+    let key = format!("{writer}|{kind}|{code}");
+    let minute = std::time::Duration::from_secs(60);
+    let now = std::time::Instant::now();
+    let mut last = LAST
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if last
+        .get(&key)
+        .is_some_and(|at| now.duration_since(*at) < minute)
+    {
+        return;
+    }
+    // Writers seen over a minute ago may log again anyway. A burst of more
+    // distinct writers than the map holds logs each one without recording it,
+    // so the writers already recorded keep their throttle.
+    last.retain(|_, at| now.duration_since(*at) < minute);
+    if last.len() < 256 {
+        last.insert(key, now);
+    }
+    tracing::warn!(
+        writer = writer.as_str(),
+        kind,
+        code = code.as_str(),
+        call_key,
+        "display write refused"
+    );
+}
+
 pub(crate) fn refused(error: ErrorBody) -> HandlerOutcome {
     match error.detail {
         Some(detail) => HandlerOutcome::ErrorWithDetail {

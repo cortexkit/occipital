@@ -506,11 +506,12 @@ impl ModuleHandler for OccipitalHandler {
             if let Ok(named) = serde_json::from_slice::<Named>(&body) {
                 if named.name == cortexkit_role_tool_display::DISPLAY_WRITE {
                     let writer = binding.and_then(|(principal, ..)| principal);
+                    let attested = writer.clone();
                     // Wake and notice records are kept with the notices, not
                     // the display data (`crate::notices`).
-                    match named.arguments.get("kind").and_then(Value::as_str) {
+                    let outcome = match named.arguments.get("kind").and_then(Value::as_str) {
                         Some("wake") => {
-                            return crate::notices::wakes::write(
+                            crate::notices::wakes::write(
                                 self.notices.get(),
                                 writer,
                                 &named.arguments,
@@ -518,7 +519,7 @@ impl ModuleHandler for OccipitalHandler {
                             .await
                         }
                         Some("notice") => {
-                            return crate::notices::notice_records::write(
+                            crate::notices::notice_records::write(
                                 self.notices.get(),
                                 self.display_views.get(),
                                 writer,
@@ -526,16 +527,19 @@ impl ModuleHandler for OccipitalHandler {
                             )
                             .await
                         }
-                        _ => {}
-                    }
-                    return crate::display::write(
-                        self.display.get(),
-                        self.display_views.get(),
-                        self.tool_display.get().map(|tool| tool.hints()),
-                        writer,
-                        &named.arguments,
-                    )
-                    .await;
+                        _ => {
+                            crate::display::write(
+                                self.display.get(),
+                                self.display_views.get(),
+                                self.tool_display.get().map(|tool| tool.hints()),
+                                writer,
+                                &named.arguments,
+                            )
+                            .await
+                        }
+                    };
+                    crate::display::write_refused(attested.as_ref(), &named.arguments, &outcome);
+                    return outcome;
                 }
             }
             return self.dispatch(handle, &body);
@@ -1210,6 +1214,79 @@ mod tests {
             "writer": claimed,
             "body": {"durationMs": 5, "outcome": "success"},
         })
+    }
+
+    /// A refused `display.write` leaves one WARN line a minute for its writer,
+    /// kind and code, naming the call key and never the body; a stored one
+    /// leaves none. (The log capture sees only this thread, so this calls the
+    /// logger as the write route does after each write.)
+    #[test]
+    fn a_refused_display_write_is_logged_once_a_minute() {
+        #[derive(Clone, Default)]
+        struct Log(Arc<std::sync::Mutex<String>>);
+        impl crate::test_tracing::Capture for Log {
+            fn event(&self, event: &tracing::Event<'_>) {
+                if event.metadata().target() != "occipital_module::display" {
+                    return;
+                }
+                struct Fields(String);
+                impl tracing::field::Visit for Fields {
+                    fn record_debug(
+                        &mut self,
+                        field: &tracing::field::Field,
+                        value: &dyn std::fmt::Debug,
+                    ) {
+                        self.0.push_str(&format!("{}={value:?} ", field.name()));
+                    }
+                }
+                let mut fields = Fields(format!("level={} ", event.metadata().level()));
+                event.record(&mut fields);
+                let mut text = self.0.lock().unwrap();
+                text.push_str(&fields.0);
+                text.push('\n');
+            }
+        }
+        impl Log {
+            fn text(&self) -> String {
+                self.0.lock().unwrap().clone()
+            }
+        }
+        let log = Log::default();
+        let _guard = crate::test_tracing::enter(log.clone());
+        let writer = reserved("refusedwriter");
+        let mut write = record_write("");
+        write["body"] = json!({"durationMs": 6, "outcome": "kept-out-of-the-log"});
+        crate::display::write_refused(
+            Some(&writer),
+            &write,
+            &HandlerOutcome::Response(br#"{"result":"stored"}"#.to_vec()),
+        );
+        for _ in 0..2 {
+            crate::display::write_refused(
+                Some(&writer),
+                &write,
+                &HandlerOutcome::Error {
+                    code: "display_write_conflict".into(),
+                    message: "kept-out-of-the-log".into(),
+                },
+            );
+        }
+        let text = log.text();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|line| line.contains("display write refused"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{text}");
+        for part in [
+            "level=WARN",
+            "reserved:refusedwriter",
+            "record",
+            "display_write_conflict",
+            "call-1",
+        ] {
+            assert!(lines[0].contains(part), "{part} in {}", lines[0]);
+        }
+        assert!(!text.contains("kept-out-of-the-log"), "{text}");
     }
 
     /// Through the SDK, `display.write` on a tool-provider route is stored once
