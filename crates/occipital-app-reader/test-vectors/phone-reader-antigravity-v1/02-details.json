@@ -1,0 +1,1 @@
+{"result":{"incarnation":"inc_bae28b63db134324b2026f29e63fefb5","lastRun":{"runId":"run_0ab9d03da806d95ecc257d14","state":"completed"},"model":{"model":"antigravity-gemini-4-neon","provider":"google"},"usage":{"by_model":[{"model":"","provider":"","steps":2,"unreported_steps":2}],"since":"run_0ab9d03da806d95ecc257d14","steps":2,"unreported_steps":2}}}

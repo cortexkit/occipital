@@ -28,7 +28,7 @@ pub const PI_RUNNER_MODULE_ID: &str = "thalamus-pi";
 pub fn served_harnesses(runner: &str) -> &'static [&'static str] {
     match runner {
         BROCA_RUNNER_MODULE_ID => &["broca"],
-        THALAMUS_RUNNER_MODULE_ID => &["opencode2", "claude-code", "pi"],
+        THALAMUS_RUNNER_MODULE_ID => &["opencode2", "claude-code", "pi", "antigravity"],
         PI_RUNNER_MODULE_ID => &["pi"],
         _ => &[],
     }
