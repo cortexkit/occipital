@@ -16,7 +16,8 @@ use subc_client_rs::consumer::{CallOptions, SubcConsumer};
 use subc_protocol::{BindIdentity, RouteTarget};
 
 pub const BROCA_RUNNER_MODULE_ID: &str = "broca";
-/// Thalamus's runner, which hosts OpenCode 2, Claude Code and Pi sessions.
+/// Thalamus's runner, which hosts OpenCode 2, Claude Code, Pi and Antigravity
+/// sessions.
 pub const THALAMUS_RUNNER_MODULE_ID: &str = "thalamus-harness";
 /// Thalamus's runner for Pi sessions: the same program as Thalamus's other
 /// runner, registered as its own module.
