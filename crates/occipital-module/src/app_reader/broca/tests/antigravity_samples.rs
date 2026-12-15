@@ -94,3 +94,76 @@ async fn an_antigravity_chat_reads_as_rows() {
     served.keep("02-details", &details, reply);
     served.check();
 }
+
+/// `thalamus-antigravity-chat-v2`: the same kind of turn, from a real agent
+/// 1.5.29 chat, after Thalamus began serving display facts on this route
+/// (`read_display_facts`, `history_display`). Each row now carries when it
+/// was created and finished, and the call its time. The page and details are
+/// the sample set `phone-reader-antigravity-v2`.
+fn recorded_v2(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/thalamus-antigravity-chat-v2")
+        .join(name);
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_antigravity_v2_samples_keep_their_checksums() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/thalamus-antigravity-chat-v2");
+    let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("814d65522f3d2d54"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(root.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn an_antigravity_chat_with_display_facts_reads_as_rows() {
+    let (app, route) = host_chat("antigravity");
+    let describe = recorded_v2("role-describe.json");
+    let checked = check_describe(&describe).unwrap();
+    assert!(checked.declares("read_display_facts") && checked.declares("history_display"));
+    *route.describe.lock().unwrap() = Some(describe);
+    store(&route, &recorded_v2("session-read.json"));
+    let head = recorded_v2("session-head.json");
+    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+    *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
+    let mut served = Served::new("phone-reader-antigravity-v2", app);
+    let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": "antigravity", "limit": 20}});
+    let reply = served.read(1, &page).await;
+    let result = decoded(&reply)["result"].clone();
+    println!(
+        "ANTIGRAVITY-V2 {}",
+        serde_json::to_string_pretty(&result).unwrap()
+    );
+    let rows = result["messages"].as_array().unwrap();
+    let roles: Vec<&str> = rows
+        .iter()
+        .map(|row| row["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        roles,
+        ["user", "assistant", "tool", "assistant"],
+        "{result}"
+    );
+    for reply in [&rows[1], &rows[3]] {
+        assert!(reply["completedAtMs"].is_u64(), "{reply}");
+        assert_ne!(reply["completion"], "unknown", "{reply}");
+    }
+    assert!(!reply.windows(10).any(|w| w == b"unreadable"), "{result}");
+    served.keep("01-page", &page, reply);
+    let details = json!({"method": super::super::super::DETAILS,
+        "params": {"session": SESSION, "harness": "antigravity"}});
+    let reply = served.read(2, &details).await;
+    let facts = decoded(&reply)["result"].clone();
+    assert_eq!(
+        facts["model"]["model"], "antigravity-gemini-4-neon",
+        "{facts}"
+    );
+    served.keep("02-details", &details, reply);
+    served.check();
+}
