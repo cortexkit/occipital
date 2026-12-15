@@ -133,7 +133,7 @@ provider whose view declares the read, and passes its answer on unchanged.
 Nothing is kept. A read the view doesn't declare is refused
 `read_not_declared`, one whose ids the call doesn't hold `read_ids_absent`,
 and one the provider refuses `read_refused` with its code; `read_unavailable`
-is retried later. `phone-reader-view-read-v1` shows every case.
+is retried later. `phone-reader-view-read-v2` shows every case.
 
 With `acceptTurnEnds: true` on either operation, a reply carries `turnEnds`:
 the ids of the messages it covers that ended their run, as the runner

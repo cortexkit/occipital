@@ -1,18 +1,19 @@
-//! The sample set `phone-reader-view-read-v1`: a call's declared reads, as
+//! The sample set `phone-reader-view-read-v2`: a call's declared reads, as
 //! an app asks for them when it opens the call's page (`session.view_read`,
 //! tool-display §6). Its README says what each file shows.
 //!
-//! A test chat on Model Runner holds two commands of one tool, whose view
-//! declares five reads: one answered and still running in the background, and
-//! one that hasn't answered yet. The provider is a stand-in that answers each read's operation as a
-//! provider would, and records what Chat Views sent it.
+//! A test chat on Model Runner holds two commands of one tool: one answered
+//! and still running in the background, and one that hasn't answered yet.
+//! The tool's view declares five named reads and one without a name. The
+//! provider is a stand-in that answers each read's operation as a provider
+//! would, and records what Chat Views sent it.
 
 use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::{input_schema, pin, reserved, template, BASH_PAGE, BASH_ROW};
 use super::*;
 use crate::display::app::view_read::{ProviderReads, OPERATION};
-use crate::display::app::ToolDisplay;
+use crate::display::app::{ToolDisplay, TEMPLATE, VIEWS};
 use crate::display::daemon::CallFailure;
 use crate::display::store::{DisplayStore, ViewState};
 use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
@@ -22,7 +23,8 @@ use cortexkit_role_tool_provider::views::{
 use cortexkit_test_support::ScratchDir;
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-view-read-v1";
+/// v2 holds v1's exchanges, byte for byte, plus the view and its templates.
+const SET: &str = "phone-reader-view-read-v2";
 const CALL: &str = "ck_tests";
 
 /// The stand-in provider: what it was asked, and its answer to each
@@ -75,6 +77,8 @@ fn view() -> ViewManifest {
             read("bash.output", "summary", ViewReadFrom::Completion, "taskId"),
             read("bash.slow", "slow", ViewReadFrom::Record, "taskId"),
             read("bash.audit", "audit", ViewReadFrom::Record, "taskId"),
+            // A read without a name, which no page can ask for.
+            ViewRead::new("bash.tail"),
         ],
         json!({"row": template("tool_row", BASH_ROW), "page": template("tool_page", BASH_PAGE)}),
     )
@@ -283,6 +287,22 @@ async fn the_view_read_samples_are_what_the_reader_serves() {
             String::from_utf8_lossy(&reply)
         );
         served.keep(name, &request, reply);
+    }
+    // 10 to 12: the view, whose `reads` the page asks by name, and its row and
+    // page templates by digest.
+    let views_request = json!({"method": VIEWS, "params": {"pins": [pin("bash", 'b')]}});
+    let views = served.read(10, &views_request).await;
+    let view = decoded(&views)["result"]["views"][pin("bash", 'b')].clone();
+    assert_eq!(view["reads"].as_array().map(Vec::len), Some(6), "{view}");
+    served.keep("10-views", &views_request, views);
+    for (corr, name, slot) in [
+        (11, "11-template-row", "row"),
+        (12, "12-template-page", "page"),
+    ] {
+        let request = json!({"method": TEMPLATE, "params": {"digest": view[slot]}});
+        let template = served.read(corr, &request).await;
+        assert!(decoded(&template)["result"]["template"]["source"].is_string());
+        served.keep(name, &request, template);
     }
     served.check();
 }
