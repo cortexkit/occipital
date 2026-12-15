@@ -344,6 +344,21 @@ pub(crate) fn insignificant(node: &Node) -> bool {
         })
 }
 
+/// A line break, or text of spaces and line breaks only: what a template
+/// writes between two children to lay them out on separate lines.
+fn layout_only(value: &Value) -> bool {
+    match value.kind() {
+        ValueKind::Component(component) => {
+            matches!(&*component.name, "#softbreak" | "#hardbreak")
+        }
+        ValueKind::String(text) => text
+            .as_str()
+            .chars()
+            .all(|c| matches!(c, ' ' | '\t' | '\n' | '\r')),
+        _ => false,
+    }
+}
+
 /// Whether a value sits inside a paragraph rather than standing as a block.
 fn inline(value: &Value) -> bool {
     match value.kind() {
@@ -660,6 +675,19 @@ impl<'a> Evaluator<'a> {
             }
         } else {
             flatten(&children, &mut items);
+        }
+        // A component whose children may only be named components (`Facts`
+        // holds `Fact`s) takes no text, so the line breaks and spaces written
+        // between its children only lay out the source. The tree leaves them
+        // out, as the checker does when it counts the children.
+        if !schema.kids.only.is_empty()
+            && !schema
+                .kids
+                .only
+                .iter()
+                .any(|kind| matches!(kind.as_str(), "text" | "markdown"))
+        {
+            items.retain(|item| !layout_only(item));
         }
         // Adding a component node: 4, plus 1 per prop, plus 1 per child (§9.2).
         self.add(depth, 0, 4 + props + items.len() as u64)?;

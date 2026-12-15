@@ -4,7 +4,7 @@
 use occipital_lang::{
     evaluate_template, measure, CatalogVersion, CheckContext, Decimal, Height, HostError,
     HostProjection, HostValues, LayoutContext, MeasureRevision, Metrics, Network, Placement,
-    Profile, Schema, TextStyle, ToolInputs, Tree,
+    Profile, Schema, TextStyle, ToolInputs, Tree, TreeNode,
 };
 use serde_json::{json, Value};
 
@@ -137,4 +137,31 @@ fn a_diff_draws_hunks_of_the_documented_shape() {
         "{:?}",
         refused.diagnostics
     );
+}
+
+/// Facts written on their own lines inside an expression, as a page writes a
+/// group it draws only sometimes. The line breaks between them lay out the
+/// source; `Facts` holds only `Fact`s, so its children in the tree are the
+/// facts alone.
+#[test]
+fn facts_written_on_separate_lines_hold_only_their_facts() {
+    let mut page = context(json!({"call": {"phase": "answered"}, "record": null,
+        "completion": null, "detail": null}));
+    page.profile = Profile::ToolPage;
+    let source = "{true ? <Facts>\n<Fact label=\"Did\" value=\"Clicked\" />\n<Fact label=\"In\" value=\"Safari\" />\n</Facts> : null}\n";
+    let evaluation = evaluate_template(source.as_bytes(), &page, &HostValues::default()).unwrap();
+    assert!(evaluation.abort.is_none(), "{:?}", evaluation.diagnostics);
+    let tree = evaluation.tree.unwrap();
+    let [TreeNode::Component { name, children, .. }] = tree.blocks.as_slice() else {
+        panic!("{tree:?}");
+    };
+    assert_eq!(name.as_str(), "Facts");
+    let names: Vec<_> = children
+        .iter()
+        .map(|child| match child {
+            TreeNode::Component { name, .. } => name.as_str().to_owned(),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(names, ["Fact", "Fact"], "{tree:?}");
 }
