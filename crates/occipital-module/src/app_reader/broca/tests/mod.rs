@@ -2375,6 +2375,7 @@ mod notices_samples;
 mod opencode2_live_samples;
 mod opencode2_pages;
 mod ordered_declared_samples;
+mod ordered_declared_v2_samples;
 mod ordered_samples;
 mod output_limit_1127;
 mod outside_window;
