@@ -78,7 +78,8 @@ fn a_send_refused_while_the_session_converts_turns_retryable() {
         );
         assert_eq!(
             after.detail,
-            Some(json!({"class": "transient", "runnerCode": "transient"})),
+            Some(json!({"class": "transient", "runnerCode": "transient",
+                "cause": "session_converting"})),
             "{name}"
         );
     }

@@ -2855,6 +2855,21 @@ fn an_account_wait_is_transient_with_the_wait_the_runner_named() {
             json!({"resets_at_ms": now + 60_000}),
             json!({"class": "transient", "runnerCode": "concurrency_full", "retryAfterMs": 60_000}),
         ),
+        // Model Runner's refusal while a chat has no room for another file
+        // (`session.upload_begin`, 0.4.244): retryable, with its cause and
+        // when the oldest live upload frees room.
+        (
+            "transient",
+            json!({"class": "transient", "cause": "upload_session_full", "retry_after_ms": 2000}),
+            json!({"class": "transient", "runnerCode": "transient", "retryAfterMs": 2000,
+                "cause": "upload_session_full"}),
+        ),
+        // A cause that isn't a short code is left out.
+        (
+            "transient",
+            json!({"cause": "Not enough room"}),
+            json!({"class": "transient", "runnerCode": "transient"}),
+        ),
     ] {
         assert_eq!(
             super::runner_refused_detail(code, Some(&detail), now),

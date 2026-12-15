@@ -262,7 +262,7 @@ pub fn limit_window(window: &str) -> bool {
 /// names, the provider's and the host's words included, and is
 /// left out when `from` is one this crate doesn't know, since the apps would
 /// have no true label for it.
-fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Value {
+pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Value {
     use cortexkit_role_llm_runner::awaits::AwaitMessageFrom;
     let mut value = json!({"party": String::from(wait.party.clone()), "sinceMs": wait.since_ms});
     if let Some(reason) = &wait.reason {

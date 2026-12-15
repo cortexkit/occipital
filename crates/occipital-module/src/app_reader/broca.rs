@@ -782,7 +782,7 @@ fn call_error(runner: &str, error: CallError) -> ReadError {
 /// while a started runner's storage key loads, the contract's
 /// `credentials_unavailable` while the vault listing is down. Anything else
 /// isn't a code an app can key on, so it is left out.
-fn refusal_cause(detail: Option<&Value>) -> Option<String> {
+pub(super) fn refusal_cause(detail: Option<&Value>) -> Option<String> {
     let cause = detail?.get("cause")?.as_str()?;
     let code = !cause.is_empty()
         && cause.len() <= 64

@@ -79,3 +79,47 @@ async fn a_send_stored_during_a_restart_drain_waits_until_its_run_starts() {
     let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
     assert_eq!(entries[0]["state"], "queued", "{entries:?}");
 }
+
+/// The apps' list says what a waiting message waits on, as the runner last
+/// named it: `awaits` from the send's reply while the restart drain holds it,
+/// still there when the restarted process names the same wait, and gone once
+/// the runner names none, while the message stays listed as waiting.
+#[tokio::test(start_paused = true)]
+async fn a_waiting_message_carries_what_it_waits_on_until_the_runner_stops_naming_it() {
+    let f = fixture(Kind::Head);
+    {
+        let mut captured = f.runner.captured.lock().unwrap();
+        captured.insert("session.send", recorded("after/drain-send.json"));
+        captured.insert(
+            "session.send_status",
+            recorded("after/recovered-send-status.json"),
+        );
+    }
+    let mut changed = f.sender.queue_changes();
+    let receipt = f.sender.send(message("p1", "words")).await.unwrap();
+    assert_eq!(receipt["ok"], true, "{receipt}");
+    let wait = recorded("after/drain-send.json")["result"]["send_awaits"].clone();
+    let expected = json!({
+        "party": "runner",
+        "reason": "runner_restart",
+        "sinceMs": wait["since_ms"],
+        "deadlineMs": wait["deadline_ms"],
+    });
+    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    assert_eq!(entries[0]["state"], "queued", "{entries:?}");
+    assert_eq!(entries[0]["awaits"], expected, "{entries:?}");
+    while changed.try_recv().is_ok() {}
+    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    assert_eq!(entries[0]["awaits"], expected, "{entries:?}");
+    f.runner.captured.lock().unwrap().insert(
+        "session.send_status",
+        recorded("after/started-send-status.json"),
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    assert_eq!(entries[0]["state"], "queued", "{entries:?}");
+    assert!(entries[0].get("awaits").is_none(), "{entries:?}");
+    // The chat's watches were told the list changed.
+    assert_eq!(changed.try_recv().as_deref(), Ok("s"));
+}

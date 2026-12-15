@@ -14,8 +14,16 @@
 //! it can still open the store after a rollback. For the same reason the code a
 //! queued send's run ended with lives in a namespace of its own,
 //! `harness_app_send_wait`, beside the row it explains.
+//!
+//! What a queued send waits on, when the runner names it (`send_awaits`, such
+//! as a runner restarting), is kept in memory only. It changes while the send
+//! waits, and the follower asks the runner again within seconds of a restart,
+//! so a store table would add a rollback step for nothing.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use super::Guard as _;
 
 use cortexkit_store::{Migration, SqliteStore};
 use rusqlite::params;
@@ -115,7 +123,9 @@ pub(super) enum End {
     Unconfirmed,
 }
 
-pub struct SendQueue(Arc<SqliteStore>);
+/// The store, and what each queued send waits on by `(session,
+/// client_message_id)`, in the apps' spelling.
+pub struct SendQueue(Arc<SqliteStore>, Mutex<HashMap<(String, String), Value>>);
 
 impl SendQueue {
     pub fn open(store: Arc<SqliteStore>) -> Result<Arc<Self>, crate::Error> {
@@ -134,7 +144,25 @@ impl SendQueue {
         {
             return Err("harness_app_send_retry_schema_ahead".into());
         }
-        Ok(Arc::new(Self(store)))
+        Ok(Arc::new(Self(store, Mutex::default())))
+    }
+
+    /// Note what the runner says a queued send waits on: the runner's
+    /// `send_awaits` from its latest answer for the send, `None` when that
+    /// answer named none or the send has settled. True when the apps' list
+    /// changes with it.
+    pub(super) fn note_awaits(
+        &self,
+        session: &str,
+        id: &str,
+        awaits: Option<&cortexkit_role_llm_runner::awaits::RunAwaits>,
+    ) -> bool {
+        let key = (session.to_owned(), id.to_owned());
+        let mut held = self.1.guard();
+        match awaits.map(occipital_app_reader::source::awaits_value) {
+            Some(value) => held.insert(key, value.clone()).as_ref() != Some(&value),
+            None => held.remove(&key).is_some(),
+        }
     }
 
     /// The session's first kept send, in the order the app sent them.
@@ -345,6 +373,17 @@ impl SendQueue {
         if rows.is_empty() {
             return Ok(None);
         }
+        let mut rows = rows;
+        // What a queued send waits on, as the runner last named it. Only a
+        // queued entry carries it: a settled one waits on nothing.
+        let awaits = self.1.guard();
+        for entry in rows.iter_mut().filter(|entry| entry["state"] == QUEUED) {
+            let id = entry["clientMessageId"].as_str().unwrap_or_default();
+            if let Some(wait) = awaits.get(&(session.to_owned(), id.to_owned())) {
+                entry["awaits"] = wait.clone();
+            }
+        }
+        drop(awaits);
         let truncated = rows.len() > LIST_CAP;
         let shown: Vec<Value> = rows.into_iter().take(LIST_CAP).collect();
         Ok(Some((Value::Array(shown), truncated)))

@@ -69,9 +69,11 @@ fn a_send_refused_while_the_session_opens_turns_retryable() {
         before.detail,
         Some(json!({"class": "final", "runnerCode": "open_failed"}))
     );
+    // The runner's reason passes too, so the app can say chats are unlocking.
     assert_eq!(
         after.detail,
-        Some(json!({"class": "transient", "runnerCode": "transient"}))
+        Some(json!({"class": "transient", "runnerCode": "transient",
+            "cause": "key_unavailable"}))
     );
     for side in ["before", "after"] {
         let permanent = send_refusal(side, "send-permanent-unchanged.json");

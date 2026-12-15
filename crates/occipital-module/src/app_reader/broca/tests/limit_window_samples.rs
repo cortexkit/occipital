@@ -9,14 +9,16 @@
 //! Each head's last run goes through the module's handlers. The window
 //! reaches the apps as `lastRun.error.limitWindow` beside `resetsAtMs`, so an
 //! app can say "5-hour limit · resets in …"; an absent window stays absent.
-//! Each `lastRun` is a file of a sample set: [`V1`], and [`V2`], whose
-//! Thalamus file comes from Thalamus's v2 recording.
+//! Each `lastRun` is a file of a sample set: [`V1`]; [`V2`], whose Thalamus
+//! file comes from Thalamus's v2 recording; and [`V3`], which adds Thalamus's
+//! ChatGPT plan usage limit (`thalamus-chatgpt-usage-limit-v1`).
 
 use super::*;
 use std::path::{Path, PathBuf};
 
 const V1: &str = "phone-reader-limit-window-v1";
 const V2: &str = "phone-reader-limit-window-v2";
+const V3: &str = "phone-reader-limit-window-v3";
 
 /// `value` as file `name` of sample set `set`: written there when
 /// `OCCIPITAL_WRITE_SAMPLES` names a folder, else compared with the published
@@ -75,7 +77,7 @@ async fn a_usage_limit_run_names_its_window_to_the_apps() {
         V1 => "thalamus-limit-window-v1",
         _ => "thalamus-limit-window-v2",
     };
-    for (set, recording, name, file, window) in [V1, V2].into_iter().flat_map(|set| {
+    for (set, recording, name, file, window) in [V1, V2, V3].into_iter().flat_map(|set| {
         [
             (
                 set,
@@ -155,5 +157,62 @@ async fn only_an_identifier_passes_as_a_limit_window() {
         let app = super::session_facts::read_only(&route);
         let error = super::session_facts::details(&app).await["lastRun"]["error"].clone();
         assert_eq!(error.get("limitWindow").is_some(), passes, "{window}");
+    }
+}
+
+/// Thalamus's ChatGPT plan usage limit (`thalamus-chatgpt-usage-limit-v1`): a
+/// 429 `usage_limit_reached` now ends the run as an account limit with its
+/// weekly window and ChatGPT's own reset, not as spent credit, and the run
+/// waits on its caller until then (`awaits.next_ms`).
+#[tokio::test]
+async fn a_chatgpt_usage_limit_reads_as_an_account_limit_with_its_reset() {
+    let recording = "thalamus-chatgpt-usage-limit-v1";
+    let sums = std::fs::read(data(recording).join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("fd18cdb2"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(data(recording).join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
+    let head = head(recording, "session-head.json");
+    let route = FakeRoute::new();
+    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+    route
+        .head_extra
+        .lock()
+        .unwrap()
+        .insert("last_run_error".into(), head["last_run_error"].clone());
+    let app = super::session_facts::read_only(&route);
+    let last_run = super::session_facts::details(&app).await["lastRun"].clone();
+    let error = &last_run["error"];
+    assert_eq!(
+        error["providerCode"], "account_limit_exhausted",
+        "{last_run}"
+    );
+    assert_eq!(error["limitWindow"], "seven_day", "{last_run}");
+    assert_eq!(error["resetsAtMs"], 1_797_653_100_000_i64, "{last_run}");
+    assert_eq!(last_run["awaits"]["party"], "caller", "{last_run}");
+    assert_eq!(
+        last_run["awaits"]["nextMs"], 1_797_653_100_000_i64,
+        "{last_run}"
+    );
+    super::session_facts::assert_last_run_phone_bytes(
+        head["last_run_state"].clone(),
+        Some(head["last_run_error"].clone()),
+        &serde_json::to_string(&last_run).unwrap(),
+    )
+    .await;
+    sample(
+        V3,
+        "05-last-run-chatgpt-usage-limit-thalamus.json",
+        &json!({"lastRun": last_run}),
+    );
+    for name in ["run-status.json", "run-finished.json"] {
+        let body: Value =
+            serde_json::from_slice(&std::fs::read(data(recording).join(name)).unwrap()).unwrap();
+        let body = body.get("result").cloned().unwrap_or(body);
+        let awaits: cortexkit_role_llm_runner::awaits::RunAwaits =
+            serde_json::from_value(body["awaits"].clone()).unwrap();
+        assert_eq!(awaits.next_ms, Some(1_797_653_100_000), "{name}");
     }
 }

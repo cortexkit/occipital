@@ -880,6 +880,15 @@ impl Sender {
             tracing::info!(target: "app_send", session = %request.session,
                 client_message_id = request.client_message_id.as_deref().unwrap_or_default(),
                 state = %reply.state, ended, "kept send taken by the runner");
+            if let (false, Some(id)) = (ended, request.client_message_id.as_deref()) {
+                note_awaits(
+                    &self.receipts,
+                    &self.queue_changed,
+                    &request.session,
+                    id,
+                    reply.send_awaits.as_ref(),
+                );
+            }
             let _ = self.queue_changed.send(request.session.clone());
         } else if let (Some(id), Some(receipts)) = (&request.client_message_id, &self.receipts) {
             let (session, id, row) = (request.session.clone(), id.clone(), receipt.clone());
@@ -924,6 +933,15 @@ impl Sender {
             .map_err(|error| store_error(error.to_string()))?
             .map_err(|error| store_error(error.to_string()))?;
             if listed {
+                if let (true, Some(id)) = (follow.is_some(), request.client_message_id.as_deref()) {
+                    note_awaits(
+                        &self.receipts,
+                        &self.queue_changed,
+                        &request.session,
+                        id,
+                        reply.send_awaits.as_ref(),
+                    );
+                }
                 // The apps' list of waiting messages changed. Logged, as is each
                 // send's later settling, so a message the apps showed wrongly can
                 // be traced; the client id names the app's message, never its words.
@@ -1358,6 +1376,10 @@ impl Sender {
                 let answer = target
                     .call(SESSION_SEND_STATUS, json!({"send_id": send_id}))
                     .await;
+                if let (Ok(reply), Some(id)) = (answer.as_ref(), client_message_id.as_deref()) {
+                    let awaits = send_awaits(reply);
+                    note_awaits(&receipts, &changed, &session, id, awaits.as_ref());
+                }
                 // A head send's answer, kept to ask why its run ended without it.
                 let head_answer = match &follow {
                     Follow::Head { .. } => answer.as_ref().ok().cloned(),
@@ -1408,6 +1430,10 @@ impl Sender {
                         }
                         End::Delivered | End::Unconfirmed => None,
                     };
+                    // A settled send waits on nothing.
+                    if let Some(id) = client_message_id.as_deref() {
+                        note_awaits(&receipts, &changed, &session, id, None);
+                    }
                     if let Some(updated) = dequeue(
                         &receipts,
                         &session,
@@ -1799,6 +1825,28 @@ fn not_delivered_reason(reply: &SendReply) -> String {
 /// Take a followed send off the queued list: delivered removes it, an undelivered
 /// end keeps it as unsent, with the code its run ended with when there is one, and
 /// an unconfirmed one keeps it as unknown. Whether the list changed.
+/// What a runner's `session.send_status` answer says the send waits on. An
+/// answer whose `send_awaits` doesn't decode names nothing.
+fn send_awaits(reply: &Value) -> Option<cortexkit_role_llm_runner::awaits::RunAwaits> {
+    serde_json::from_value(reply.get("send_awaits")?.clone()).ok()
+}
+
+/// Note what a queued send waits on, and wake the chat's watches when that
+/// changes the apps' list.
+fn note_awaits(
+    receipts: &Option<Arc<Receipts>>,
+    changed: &broadcast::Sender<String>,
+    session: &str,
+    id: &str,
+    awaits: Option<&cortexkit_role_llm_runner::awaits::RunAwaits>,
+) {
+    if let Some(receipts) = receipts {
+        if receipts.queue().note_awaits(session, id, awaits) {
+            let _ = changed.send(session.to_owned());
+        }
+    }
+}
+
 async fn dequeue(
     receipts: &Option<Arc<Receipts>>,
     session: &str,
@@ -2094,8 +2142,11 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
 }
 
 /// What the app needs to decide whether to resend a `runner_refused` send under the
-/// same `clientMessageId`: `class`, `runnerCode` (the runner's own code) and
-/// `retryAfterMs`, the wait before resending, when the runner named one.
+/// same `clientMessageId`: `class`, `runnerCode` (the runner's own code),
+/// `retryAfterMs`, the wait before resending, when the runner named one, and
+/// `cause`, the runner's `detail.cause` when it is a short code, such as
+/// `upload_session_full` on a `transient` refusal while the chat has no room
+/// for another file, so the app can say why the send waits.
 ///
 /// `class` is `transient` when the runner contract says the same request may
 /// succeed later, and `final` otherwise. Two kinds are transient. A plain retry
@@ -2117,6 +2168,9 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
         "final"
     };
     let mut out = json!({"class": class, "runnerCode": code});
+    if let Some(cause) = super::broca::refusal_cause(detail) {
+        out["cause"] = json!(cause);
+    }
     // A final refusal names no wait, even when its detail carries a hint: only
     // the outer code decides, and waiting can't cure it.
     if let Some(wait_ms) = detail
