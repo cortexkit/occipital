@@ -1423,6 +1423,7 @@ impl BrocaSource {
             "opencode2" => Some(broca_entries::DisplayProfile::OpenCode2),
             "claude-code" => Some(broca_entries::DisplayProfile::ClaudeCode),
             "pi" => Some(broca_entries::DisplayProfile::Pi),
+            "antigravity" => Some(broca_entries::DisplayProfile::Antigravity),
             _ => None,
         };
         let mut rows = match profile {
@@ -2712,6 +2713,7 @@ impl TranscriptSource for BrocaSource {
             "opencode2" => "opencode2",
             "claude-code" => "claude-code",
             "pi" => "pi",
+            "antigravity" => "antigravity",
             _ => "broca",
         }
     }

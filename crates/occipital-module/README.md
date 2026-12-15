@@ -213,9 +213,9 @@ build not yet trusted with `ck app trust`. Everything else is refused
 `carrier_op_not_permitted` before the request is read further.
 
 A session is found through Entorhinal by its runner and session id. Broca
-sessions are read from Broca; OpenCode 2, Claude Code and Pi sessions from
-Thalamus's runner (`thalamus-harness`, harnesses `opencode2`, `claude-code`
-and `pi`), and Pi sessions also from Thalamus's Pi runner (`thalamus-pi`)
+sessions are read from Broca; OpenCode 2, Claude Code, Pi and Antigravity
+sessions from Thalamus's runner (`thalamus-harness`, harnesses `opencode2`,
+`claude-code`, `pi` and `antigravity`), and Pi sessions also from Thalamus's Pi runner (`thalamus-pi`)
 until they move; all through the llm-runner contract. A harness recorded on a
 runner that doesn't host it is refused. Broca's stored messages are decoded
 directly; the others go through the contract's display projections first, so

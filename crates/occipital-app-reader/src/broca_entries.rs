@@ -426,7 +426,8 @@ pub fn rows_with_pruned_reasoning(
 }
 
 /// A runner whose stored message bodies the runner contract turns into display
-/// rows (`display::opencode_v2`, `display::anthropic_messages`, `display::pi`).
+/// rows (`display::opencode_v2`, `display::anthropic_messages`, `display::pi`,
+/// `display::gemini_steps`).
 /// Its chats reach the apps through [`display_rows`], in the same app row shape
 /// as Broca's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -437,6 +438,9 @@ pub enum DisplayProfile {
     ClaudeCode,
     /// Pi, on Thalamus's Pi runner.
     Pi,
+    /// Google's Antigravity agent, on Thalamus's runner, which stores one
+    /// Gemini step per message; the step's `kind` decides its row's role.
+    Antigravity,
 }
 
 impl DisplayProfile {
@@ -445,6 +449,7 @@ impl DisplayProfile {
             Self::OpenCode2 => "OpenCode 2",
             Self::ClaudeCode => "Claude Code",
             Self::Pi => "Pi",
+            Self::Antigravity => "Antigravity",
         }
     }
 
@@ -465,6 +470,7 @@ impl DisplayProfile {
             Self::OpenCode2 => serializer_profile::OPENCODE_V2,
             Self::ClaudeCode => serializer_profile::ANTHROPIC_MESSAGES,
             Self::Pi => serializer_profile::PI,
+            Self::Antigravity => serializer_profile::GEMINI_STEPS,
         };
         let facts = match relay {
             Some(relay) => ProjectionFacts::default().with_attribution(relay),
