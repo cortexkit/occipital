@@ -605,6 +605,32 @@ mod tests {
         woken
     }
 
+    /// Thalamus's send-state notices for a send held while it swaps a harness
+    /// server (`tests/data/thalamus-send-awaits-drain-v1/`, copied unchanged):
+    /// the wait appearing and clearing each wake that send's follower, which
+    /// reads the wait itself from `session.send_status`.
+    #[test]
+    fn thalamus_drain_notices_wake_their_send() {
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/thalamus-send-awaits-drain-v1");
+        for name in ["send-state-added.json", "send-state-cleared.json"] {
+            let body = std::fs::read(data.join(name)).unwrap();
+            assert_eq!(
+                wake(
+                    "thalamus-harness",
+                    "send_state",
+                    1,
+                    Some("occipital"),
+                    &body
+                ),
+                Ok(Some(Wake::SendState {
+                    send_id: "during-update".into()
+                })),
+                "{name}"
+            );
+        }
+    }
+
     #[test]
     fn each_read_subject_wakes_what_it_names() {
         let notice = br#"{"v":1,"session_ref":"32db1a5342168526c10b5dedf01c1760","send_id":"app-7f","seq":4,"state":"finished"}"#;
