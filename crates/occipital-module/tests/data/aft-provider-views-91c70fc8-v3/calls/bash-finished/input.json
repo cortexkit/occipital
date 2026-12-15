@@ -1,0 +1,6 @@
+{
+  "command": "printf 'synthetic background success\\n'; printf 'synthetic success stderr\\n' >&2",
+  "description": "Finish a synthetic background command successfully",
+  "background": true,
+  "compressed": false
+}

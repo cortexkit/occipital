@@ -1,0 +1,6 @@
+{
+  "command": "printf 'synthetic live output\\n'; sleep 30",
+  "description": "Emit synthetic output and wait for the running sample",
+  "background": true,
+  "compressed": false
+}

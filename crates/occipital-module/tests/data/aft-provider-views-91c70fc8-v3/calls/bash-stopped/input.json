@@ -1,0 +1,6 @@
+{
+  "command": "printf 'synthetic output before stop\\n'; printf 'synthetic stderr before stop\\n' >&2; sleep 30",
+  "description": "Wait until the person stops this synthetic command",
+  "background": true,
+  "compressed": false
+}

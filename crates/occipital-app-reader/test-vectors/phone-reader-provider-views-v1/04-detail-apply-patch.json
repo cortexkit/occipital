@@ -1,0 +1,1 @@
+{"result":{"detail":{"files":[{"change":"modified","diff":"--- a/src/first.txt\n+++ b/src/first.txt\n@@ -1 +1 @@\n-first old\n+first new\n","path":"src/first.txt"},{"change":"modified","diff":"--- a/src/second.txt\n+++ b/src/second.txt\n@@ -1 +1 @@\n-second old\n+second new\n","path":"src/second.txt"}],"revision":1,"schema":"aft/files-detail/1"}}}

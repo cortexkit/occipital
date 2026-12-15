@@ -1,0 +1,1 @@
+{"result":{"detail":{"files":[{"change":"modified","path":"src/example.txt"}],"hunks":[{"lines":[{"kind":"delete","text":"old synthetic text"},{"kind":"add","text":"new synthetic text"}],"newStart":1,"oldStart":1,"title":"Change 1 · line 1"}],"revision":1,"schema":"aft/files-detail/1"}}}

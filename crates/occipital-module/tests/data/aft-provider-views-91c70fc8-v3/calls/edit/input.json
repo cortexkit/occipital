@@ -1,0 +1,9 @@
+{
+  "path": "src/example.txt",
+  "edits": [
+    {
+      "oldString": "old synthetic text",
+      "newString": "new synthetic text"
+    }
+  ]
+}

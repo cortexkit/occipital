@@ -1,0 +1,1 @@
+{"arguments":{"body":{"files":[{"change":"moved","oldPath":"before.txt","path":"after.txt"}],"revision":1,"schema":"aft/files-detail/1"},"call_key":"edit-hashline-move","kind":"detail","runner":{"kind":"reserved","module_id":"broca"},"schema_pin":"tp2:edit:1b207fc7a048540b20fb1891e52cc9401ff322cb33d137783520ce3f70185b50:1"},"name":"display.write"}

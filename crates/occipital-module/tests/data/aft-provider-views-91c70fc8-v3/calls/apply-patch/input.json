@@ -1,0 +1,3 @@
+{
+  "patchText": "*** Begin Patch\n*** Update File: src/first.txt\n@@\n-first old\n+first new\n*** Update File: src/second.txt\n@@\n-second old\n+second new\n*** End Patch"
+}

@@ -1,0 +1,1 @@
+{"result":{"detail":{"files":[{"change":"created","diff":"--- /dev/null\n+++ b/src/new.txt\n@@ -0,0 +1,2 @@\n+new synthetic file\n+second synthetic line\n","path":"src/new.txt"}],"revision":1,"savedText":"new synthetic file\nsecond synthetic line\n","schema":"aft/files-detail/1"}}}

@@ -1,0 +1,1 @@
+{"body":{"action":"navigate","durationMs":20,"outcome":"held","plane":"browser","queuedMs":0,"reason":"consent","site":"https://refused.example.test"},"call_key":"synthetic-runner:browser_use-refused","kind":"record","runner":{"kind":"reserved","module_id":"synthetic-runner"},"schema_pin":"tp1:browser_use:5b46497176a6e025850b51f527aa4d833d1b38cff32f9df6743b6ca7bb6a9a65:1"}

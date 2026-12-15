@@ -1,0 +1,1 @@
+{"body":{"action":"write_text","app":"com.example.syntheticnotes","durationMs":1250,"outcome":"success","plane":"computer","postsReturned":1,"queuedMs":0},"call_key":"synthetic-runner:computer_use-finished","kind":"record","runner":{"kind":"reserved","module_id":"synthetic-runner"},"schema_pin":"tp1:computer_use:60bc251692df735e657a97e196b3e10d0ae73d003b4da6a5765d2843a0d4de11:1"}

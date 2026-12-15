@@ -1,0 +1,1 @@
+{"arguments":{"body":{"durationMs":11,"execution":"local","outcome":"success","outputBytes":22,"phase":"background_started","taskId":"bash-4eaf657eec4fa043"},"call_key":"bash-running","kind":"record","runner":{"kind":"reserved","module_id":"broca"},"schema_pin":"tp1:bash:019128a28f9f2724d2c086f93a1c74222b294ad95fee8b255fa799b257397a4f:3"},"name":"display.write"}

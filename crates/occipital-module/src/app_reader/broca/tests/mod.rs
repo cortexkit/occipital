@@ -2303,6 +2303,7 @@ pub(crate) mod not_delivered_step2_1116;
 mod notice_records_samples;
 mod notice_writer_1107;
 mod open_transient_1113;
+mod provider_views_samples;
 mod queued_sends_samples;
 mod quick_session_samples;
 mod read_cause_samples;

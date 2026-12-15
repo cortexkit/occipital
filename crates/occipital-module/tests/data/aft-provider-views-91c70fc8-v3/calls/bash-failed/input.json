@@ -1,0 +1,6 @@
+{
+  "command": "printf 'synthetic background failure'; printf 'synthetic failure stderr\\n' >&2; exit 23",
+  "description": "Finish a synthetic background command with exit 23",
+  "background": true,
+  "compressed": false
+}

@@ -1,0 +1,1 @@
+{"runner":{"kind":"reserved","module_id":"synthetic-runner"},"call_key":"synthetic-runner:computer_use-refused","kind":"completion","schema_pin":"tp1:computer_use:60bc251692df735e657a97e196b3e10d0ae73d003b4da6a5765d2843a0d4de11:1","body":{"action":"press_element","app":"com.example.syntheticnotes","outcome":"error","plane":"computer","reason":"consent_declined"}}
