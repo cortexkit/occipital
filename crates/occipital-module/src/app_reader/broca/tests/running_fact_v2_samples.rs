@@ -80,9 +80,18 @@ fn frames() -> (Vec<Value>, usize) {
     (frames, at)
 }
 
-#[tokio::test(start_paused = true)]
-async fn the_running_fact_v2_samples_are_what_the_reader_serves() {
-    let (frames, bash_at) = frames();
+/// The request params for the recorded chat with `extra` added.
+fn with(extra: Value) -> Value {
+    let mut params = json!({"session": SESSION, "harness": "broca"});
+    for (name, value) in extra.as_object().unwrap() {
+        params[name] = value.clone();
+    }
+    params
+}
+
+/// The recorded chat before its turn, served to an app that has the chat's
+/// live view open, where Chat Views learns a call runs.
+async fn chat() -> (Arc<FakeRoute>, Served) {
     let route = FakeRoute::new();
     *route.describe.lock().unwrap() = Some(describe_with(&[
         "live_events",
@@ -101,15 +110,6 @@ async fn the_running_fact_v2_samples_are_what_the_reader_serves() {
         ),
     )));
     let mut served = Served::new(SET, app);
-    let with = |extra: Value| {
-        let mut params = json!({"session": SESSION, "harness": "broca"});
-        for (name, value) in extra.as_object().unwrap() {
-            params[name] = value.clone();
-        }
-        params
-    };
-
-    // The app watches the chat's live view, where Chat Views learns a call runs.
     let display = json!({"method": super::super::super::DISPLAY_READ,
         "params": with(json!({"acceptToolFrames": true}))});
     served.read(1, &display).await;
@@ -119,6 +119,48 @@ async fn the_running_fact_v2_samples_are_what_the_reader_serves() {
         }
         tokio::task::yield_now().await;
     }
+    (route, served)
+}
+
+/// An app that doesn't read the running call (no `acceptRunning`) expects
+/// only claim verdicts on a watch of an empty page. Through the whole turn,
+/// with its run starting and finishing and its calls running, the page stays
+/// empty, so that watch sends nothing.
+#[tokio::test(start_paused = true)]
+async fn a_watch_without_the_opt_in_is_sent_no_unchanged_answers() {
+    let (frames, bash_at) = frames();
+    let (route, mut served) = chat().await;
+    let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": with(json!({"limit": 20, "view": "simple"}))});
+    let held = decoded(&served.read(2, &page).await)["result"].clone();
+    assert_eq!(held["messages"], json!([]), "{held}");
+    let watch = json!({"method": super::super::super::TRANSCRIPT_WATCH,
+        "params": with(json!({"limit": 20, "view": "simple",
+            "claim": {"heldVersion": held["version"]}}))});
+    served.send(3, &watch).await;
+    let mut heard = notices(&mut served, 3).await;
+    at_moment(&route, "running");
+    for frame in &frames[..=bash_at + 2] {
+        route.emit(frame.clone()).await;
+        heard.extend(notices(&mut served, 3).await);
+    }
+    at_moment(&route, "completed");
+    for frame in &frames[bash_at + 3..] {
+        route.emit(frame.clone()).await;
+    }
+    heard.extend(notices(&mut served, 3).await);
+    let heard: Vec<String> = heard
+        .iter()
+        .map(|body| String::from_utf8_lossy(body).into_owned())
+        .collect();
+    assert!(heard.is_empty(), "{heard:?}");
+    served.cancel(3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_running_fact_v2_samples_are_what_the_reader_serves() {
+    let (frames, bash_at) = frames();
+    let (route, mut served) = chat().await;
 
     // 01: the Simple view's newest page before the turn holds no rows: it
     // shows neither of the turn's first two rows.

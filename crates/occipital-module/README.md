@@ -140,8 +140,9 @@ carries `running`: the newest tool call still running (`{callKey, tool, pin,
 startedAtMs}`), from the chat's live view, so it is there only while an app
 watches the chat. A call of the agent's message tool is never it. An
 `unchanged` answer to a newest page read carries it too, and a watch claiming
-an empty page sends its `unchanged` answer whenever the session facts in it
-change, `running` among them. `phone-reader-running-v1` and
+an empty page with `acceptRunning` sends its `unchanged` answer whenever the
+session facts in it change, `running` among them; without the opt-in it sends
+only claim verdicts. `phone-reader-running-v1` and
 `phone-reader-running-v2` (two calls at once, one without a pin, and the
 Simple view) show every case.
 

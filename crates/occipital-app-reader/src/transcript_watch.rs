@@ -565,6 +565,10 @@ pub async fn run<H: TranscriptWatchHost>(
         };
     };
     let mut emitted = TranscriptEmitted::default();
+    // Only an app that reads the running call (`acceptRunning`) is sent the
+    // `unchanged` answers below: one that predates it expects a claim verdict
+    // on this watch and nothing else.
+    let unchanged_notices = params.get("acceptRunning") == Some(&Value::Bool(true));
     let mut last_evaluation: Option<Instant> = None;
     let mut retry_at: Option<Instant> = None;
     // Subscribed before the first read, so an event landing during it is not
@@ -605,10 +609,13 @@ pub async fn run<H: TranscriptWatchHost>(
             }
             TranscriptStep::End(end) => return end,
             // A claim holding no messages is answered `unchanged` while the page is
-            // still empty at its version. The watch passes it on only when the
-            // session facts in it changed, and the claim stays as it is.
+            // still empty at its version. The watch passes it on, to an app that
+            // reads the running call, only when the session facts in it changed;
+            // the claim stays as it is.
             TranscriptStep::Reply { reply, .. } if reply["unchanged"] == true => {
-                if emitted.should_emit_unchanged(&reply) && host.emit(encode(&reply)).await.is_err()
+                if unchanged_notices
+                    && emitted.should_emit_unchanged(&reply)
+                    && host.emit(encode(&reply)).await.is_err()
                 {
                     return TranscriptWatchEnd::Streamed;
                 }
