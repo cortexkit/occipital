@@ -312,7 +312,9 @@ fn recorded_chat() -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
 }
 
 /// A chat Thalamus hosts as `harness`, on a runner declaring `block_order`.
-fn host_chat(harness: &'static str) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+pub(super) fn host_chat(
+    harness: &'static str,
+) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
     chat_of(Arc::new(HostChat(harness)))
 }
 
@@ -338,7 +340,7 @@ fn chat_of(
 }
 
 /// Serve `read`, a recorded `session.read` answer, as the chat's history.
-fn store(route: &FakeRoute, read: &Value) {
+pub(super) fn store(route: &FakeRoute, read: &Value) {
     *route.entries.lock().unwrap() = read["messages"].as_array().unwrap().clone();
     route
         .history
