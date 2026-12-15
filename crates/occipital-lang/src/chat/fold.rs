@@ -91,6 +91,12 @@ pub enum Entry {
 }
 
 /// A stretch whose id changed, so the app moves the person's choice for it.
+///
+/// Several stretches can join one, so several entries can name the same
+/// `to`; they come in chat order. A stretch whose id was a stretch before
+/// keeps the person's own choice for it. Otherwise it takes the choice of the
+/// first entry naming it, the earliest stretch that joined it, or none when
+/// that one had none.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Renamed {

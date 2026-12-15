@@ -19,6 +19,61 @@ use super::*;
 const BLESS: &str = "OCCIPITAL_BLESS_VECTORS";
 const SET: &str = "chat-fold-v1";
 const SET_V2: &str = "chat-fold-v2";
+const SET_V3: &str = "chat-fold-v3";
+
+const README_V3: &str = r#"# chat-fold-v3
+
+What cortexkit-occipital-lang's `chat` module answers, for the apps to replay
+through its C interface (`occ_chat_*`) or Swift wrappers. Every row is
+synthetic, in the shape Chat Views serves. This set is `chat-fold-v2` with
+the cases below added; v1 and v2 stay published unchanged.
+
+`cases.json` holds five lists:
+
+- `items`: `{name, about, row, facts, items}`. `occ_chat_items(row, facts)`
+  answers `items`.
+- `words`: `{name, about, request, words}`. `occ_chat_call_words(request)`
+  answers `words`.
+- `folds`: `{name, about, level, settings, steps}`. Make a fold with
+  `occ_chat_fold_new(settings)`; `level` names the level of the table
+  (`occ_chat_levels`) the settings start from, and a case may change some
+  of its kinds as the person can. Then for each step,
+  `occ_chat_fold_update(fold, step.change)` answers `step.update`. An app
+  replaying a step replaces its entries from `update.from` with
+  `update.entries`, and moves the person's open or shut choice for each
+  stretch in `update.renamed`, by the rule under `picks`.
+- `quotes`: `{name, about, messages, hidden}`. `occ_chat_hidden_quotes`
+  (Swift `Occipital.chatHiddenQuotes`) on `messages` answers `hidden`.
+- `picks`: `{name, about, fold, step, before, picks, after}`: the open or
+  shut choices the person made (`picks`, by stretch id) when the fold named
+  by `fold` was at the entries `before` (the stretch ids it held), and the
+  choices to keep after that fold's step `step`, whose `update.renamed` they
+  follow. The fold holds no choices; the app moves them:
+
+  1. A stretch whose id was a stretch before keeps the person's choice for
+     it, if they made one.
+  2. Otherwise it takes the choice of the first `renamed` entry naming it,
+     which is the earliest stretch that joined it. When that stretch had no
+     choice, the new one has none and shows as its level does, even when a
+     later stretch that joined it had one.
+
+  A stretch no entry names, and one gone from the chat, keeps no choice.
+
+The cases v3 adds:
+
+- `record-over-start` (words): a call holding both its start record and its
+  record. The record decides the words.
+- `merge-existing` (folds): Work with commands apart, then Activity: the
+  later reads' stretch joins the first, whose id stays.
+- `merge-new` (folds): the same chat without the person's message, then an
+  older page and Activity in one change: an older read joins the front, so
+  both reads' stretches join a new one, and `renamed` names it twice.
+- `picks`: the three ways a choice moves under those merges.
+
+A call's item id is its call key, which a runner never repeats, so the fold
+expects no two calls with one key. A part's item id is its message id and its
+place (`#<order>`, or `#k<part key>` when the runner orders nothing).
+"#;
 
 const README_V2: &str = r#"# chat-fold-v2
 
@@ -230,6 +285,22 @@ fn item_cases() -> Vec<Value> {
                 "items": items(&row, parsed)})
         })
         .collect()
+}
+
+/// The words cases `chat-fold-v3` adds after v2's.
+fn more_words_cases() -> Vec<Value> {
+    let request = json!({"tool": "read", "summary": read_summary(),
+        "start": {"path": "README.md"},
+        "record": {"durationMs": 4, "outcome": "success", "path": ["src/chat/fold.rs"]}});
+    let words = call_words(
+        "read",
+        request.get("summary"),
+        request.get("record"),
+        request.get("start"),
+    );
+    vec![json!({"name": "record-over-start",
+        "about": "A call holding both its start record and its record: the record decides the words.",
+        "request": request, "words": words})]
 }
 
 fn words_cases() -> Vec<Value> {
@@ -491,6 +562,152 @@ fn more_fold_cases() -> Vec<Value> {
         ],
     ));
     cases
+}
+
+/// The fold cases `chat-fold-v3` adds: stretches joining an existing one,
+/// and joining a new one.
+fn merge_fold_cases() -> Vec<Value> {
+    let step = reply(
+        "r1",
+        json!([
+            tool(0, "ck_a", "read", true),
+            tool(1, "ck_b", "bash", true),
+            tool(2, "ck_d", "read", true)
+        ]),
+    );
+    let words: BTreeMap<String, Words> = [
+        ("ck_0".to_owned(), read_words(&["z.rs"])),
+        ("ck_a".to_owned(), read_words(&["a.rs"])),
+        ("ck_b".to_owned(), command_words("cargo build")),
+        ("ck_d".to_owned(), read_words(&["d.rs"])),
+    ]
+    .into();
+    let mut apart = settings("work");
+    if let Some(commands) = apart.kinds.get_mut("commands") {
+        commands.group = false;
+    }
+    let older = reply("r0", json!([tool(0, "ck_0", "read", true)]));
+    vec![
+        fold_case_with(
+            "merge-existing",
+            "Work with commands apart holds two reads' stretches with the command between; at Activity they join the first stretch, whose id stays.",
+            "work",
+            apart.clone(),
+            vec![
+                Change {
+                    replace: Some(with_items(&[(&person("p1", "Build it."), true), (&step, true)])),
+                    words: words.clone(),
+                    reaches_start: Some(true),
+                    ..Change::default()
+                },
+                Change {
+                    settings: Some(settings("activity")),
+                    ..Change::default()
+                },
+            ],
+        ),
+        fold_case_with(
+            "merge-new",
+            "The same step without the person's message; then one change brings an older page whose read joins the front, and Activity: both reads' stretches join a new one.",
+            "work",
+            apart,
+            vec![
+                Change {
+                    replace: Some(items_of(&step, true)),
+                    words: words.clone(),
+                    reaches_start: Some(false),
+                    ..Change::default()
+                },
+                Change {
+                    prepend: items_of(&older, true),
+                    settings: Some(settings("activity")),
+                    reaches_start: Some(true),
+                    ..Change::default()
+                },
+            ],
+        ),
+    ]
+}
+
+/// Where the person's choices go when stretches join (the rule in
+/// `README_V3`): a stretch keeps its own choice; a new one takes the choice
+/// of the first `renamed` entry naming it, or none.
+fn carry_picks(before: &[String], renamed: &[Value], picks: &Value) -> Value {
+    let mut after = serde_json::Map::new();
+    let kept: Vec<&str> = before.iter().map(String::as_str).collect();
+    for (id, pick) in picks.as_object().unwrap() {
+        if kept.contains(&id.as_str()) && !renamed.iter().any(|entry| entry["from"] == **id) {
+            after.insert(id.clone(), pick.clone());
+        }
+    }
+    for entry in renamed {
+        let to = entry["to"].as_str().unwrap();
+        let first = renamed.iter().find(|other| other["to"] == to).unwrap();
+        if after.contains_key(to) || !std::ptr::eq(first, entry) {
+            continue;
+        }
+        if let Some(pick) = picks.get(entry["from"].as_str().unwrap()) {
+            after.insert(to.to_owned(), pick.clone());
+        }
+    }
+    Value::Object(after)
+}
+
+/// The choices that move under the merge cases.
+fn pick_cases(folds: &[Value]) -> Vec<Value> {
+    let step = |fold: &str| -> (Vec<String>, Vec<Value>) {
+        let case = folds.iter().find(|case| case["name"] == fold).unwrap();
+        let ids = |update: &Value| -> Vec<String> {
+            update["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|entry| entry["type"] == "stretch")
+                .map(|entry| entry["id"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        (
+            ids(&case["steps"][0]["update"]),
+            case["steps"][1]["update"]["renamed"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+        )
+    };
+    [
+        (
+            "existing-keeps-its-own",
+            "The joined-into stretch had the person's choice: it keeps it, whatever the stretch that joined it had.",
+            "merge-existing",
+            json!({"run:ck_a": "shut", "run:ck_d": "open"}),
+        ),
+        (
+            "existing-takes-the-joiner",
+            "The joined-into stretch had no choice: it takes the choice of the stretch that joined it.",
+            "merge-existing",
+            json!({"run:ck_d": "open"}),
+        ),
+        (
+            "new-takes-the-earliest",
+            "A new stretch takes the choice of the earliest stretch that joined it.",
+            "merge-new",
+            json!({"run:ck_a": "open", "run:ck_d": "shut"}),
+        ),
+        (
+            "new-earliest-had-none",
+            "The earliest stretch that joined a new one had no choice: the new one has none, though a later one had a choice.",
+            "merge-new",
+            json!({"run:ck_d": "shut"}),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, about, fold, picks)| {
+        let (before, renamed) = step(fold);
+        let after = carry_picks(&before, &renamed, &picks);
+        json!({"name": name, "about": about, "fold": fold, "step": 1,
+            "before": before, "picks": picks, "after": after})
+    })
+    .collect()
 }
 
 fn with_items(rows: &[(&Value, bool)]) -> Vec<Item> {
@@ -785,23 +1002,40 @@ fn quote_cases() -> Vec<Value> {
     .collect()
 }
 
-/// One set's files: `chat-fold-v1`, frozen, or `chat-fold-v2`, which is v1
-/// with [`more_fold_cases`] after its fold cases.
+/// One set's files: `chat-fold-v1` and `chat-fold-v2`, frozen, or
+/// `chat-fold-v3`: v1 with [`more_fold_cases`] after its fold cases (v2),
+/// then the merges, a words case and the choices that move.
 fn generate(set: &str) -> BTreeMap<String, Vec<u8>> {
-    let (folds, readme) = match set {
-        SET => (fold_cases(), README),
+    let mut folds = fold_cases();
+    if set != SET {
+        folds.extend(more_fold_cases());
+    }
+    let cases = match set {
+        SET | SET_V2 => json!({
+            "items": item_cases(),
+            "words": words_cases(),
+            "folds": folds,
+            "quotes": quote_cases(),
+        }),
         _ => {
-            let mut folds = fold_cases();
-            folds.extend(more_fold_cases());
-            (folds, README_V2)
+            folds.extend(merge_fold_cases());
+            let picks = pick_cases(&folds);
+            let mut words = words_cases();
+            words.extend(more_words_cases());
+            json!({
+                "items": item_cases(),
+                "words": words,
+                "folds": folds,
+                "quotes": quote_cases(),
+                "picks": picks,
+            })
         }
     };
-    let cases = json!({
-        "items": item_cases(),
-        "words": words_cases(),
-        "folds": folds,
-        "quotes": quote_cases(),
-    });
+    let readme = match set {
+        SET => README,
+        SET_V2 => README_V2,
+        _ => README_V3,
+    };
     let mut text = serde_json::to_string_pretty(&cases).unwrap();
     text.push('\n');
     let mut files = BTreeMap::new();
@@ -820,7 +1054,7 @@ fn generate(set: &str) -> BTreeMap<String, Vec<u8>> {
 
 #[test]
 fn the_chat_vectors_are_current() {
-    for set in [SET, SET_V2] {
+    for set in [SET, SET_V2, SET_V3] {
         let files = generate(set);
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("vectors/{set}"));
         if std::env::var_os(BLESS).is_some() {
@@ -921,4 +1155,37 @@ fn the_chat_vectors_say_what_they_claim() {
     assert_eq!(several[1]["working"], false);
     assert_eq!(several[2]["id"], "r2#k0");
     assert_eq!(several[3]["id"], "local-2");
+
+    // The v3 cases: one merge keeps the first stretch's id, the other names a
+    // new stretch twice; the choices move by the rule; the record wins.
+    folds.extend(merge_fold_cases());
+    let existing = folds
+        .iter()
+        .find(|case| case["name"] == "merge-existing")
+        .unwrap();
+    assert_eq!(
+        existing["steps"][1]["update"]["renamed"],
+        json!([{"from": "run:ck_d", "to": "run:ck_a"}])
+    );
+    let new = folds
+        .iter()
+        .find(|case| case["name"] == "merge-new")
+        .unwrap();
+    assert_eq!(
+        new["steps"][1]["update"]["renamed"],
+        json!([{"from": "run:ck_a", "to": "run:ck_0"}, {"from": "run:ck_d", "to": "run:ck_0"}])
+    );
+    let picks = pick_cases(&folds);
+    let after =
+        |name: &str| picks.iter().find(|case| case["name"] == name).unwrap()["after"].clone();
+    assert_eq!(after("existing-keeps-its-own"), json!({"run:ck_a": "shut"}));
+    assert_eq!(
+        after("existing-takes-the-joiner"),
+        json!({"run:ck_a": "open"})
+    );
+    assert_eq!(after("new-takes-the-earliest"), json!({"run:ck_0": "open"}));
+    assert_eq!(after("new-earliest-had-none"), json!({}));
+    let words = more_words_cases();
+    assert_eq!(words[0]["words"]["what"], "fold.rs");
+    assert_eq!(words[0]["words"]["same"], json!(["src/chat/fold.rs"]));
 }

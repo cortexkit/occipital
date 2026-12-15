@@ -217,9 +217,11 @@ and a cron-only one, which answers its code.
 The `chat-*` cases are the chat module's entries that take JSON and answer
 JSON: `occ_chat_levels` (the level table), `occ_chat_items` on an agent's
 step for an agent with `say`, `occ_chat_call_words` on a running read with
-only its start record, and `occ_chat_moving_line` on those words and on
-`null`. A fold's updates are pinned by the `chat-fold-v1` vectors of
-cortexkit-occipital-lang; these cases pin the entry points' JSON.
+only its start record and on a read holding both its start record and its
+record, where the record decides the words (`record-over-start`), and
+`occ_chat_moving_line` on the first words and on `null`. A fold's updates
+are pinned by the `chat-fold-*` vectors of cortexkit-occipital-lang; these
+cases pin the entry points' JSON.
 "#;
 
 /// One recorded call, or for a reply session the session.
@@ -1580,6 +1582,24 @@ fn chat_calls() -> Vec<(String, Vector)> {
     let words_json = words.ok().to_owned();
     assert_eq!(json(&words_json)["what"], "fold.rs");
     vectors.push(("chat-call-words".to_owned(), words));
+    // A call holding both its start record and its record: the record
+    // decides the words.
+    let request = json!({"tool": "read",
+        "summary": [{"verb": "Read", "now": "Reading", "one": "file", "many": "files",
+            "same": "path", "what": {"field": "path", "form": "file_name"}, "kind": "read"}],
+        "start": {"path": "README.md"},
+        "record": {"durationMs": 4, "outcome": "success", "path": ["src/chat/fold.rs"]}})
+    .to_string();
+    let request_c = c(&request);
+    // SAFETY: `request_c` outlives the call; `out` is the helper's.
+    let result = call(|out| unsafe { occ_chat_call_words(request_c.as_ptr(), out) });
+    let both = Vector::call(
+        "occ_chat_call_words",
+        json!({"request_json": request}),
+        result,
+    );
+    assert_eq!(json(both.ok())["what"], "fold.rs");
+    vectors.push(("chat-call-words-record-over-start".to_owned(), both));
     for (name, words) in [("running", words_json.as_str()), ("thinking", "null")] {
         let words_c = c(words);
         // SAFETY: `words_c` outlives the call; `out` is the helper's.
