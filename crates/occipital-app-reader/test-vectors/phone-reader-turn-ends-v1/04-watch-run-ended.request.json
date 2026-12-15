@@ -1,0 +1,1 @@
+{"method":"session.transcript_watch","params":{"acceptTurnEnds":true,"claim":{"heldFloorMessageId":"m3","heldVersion":"history:7:incarnation:inc-a","sinceMessageId":"m6"},"harness":"broca","limit":4,"session":"alfonso:s1"}}

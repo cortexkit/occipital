@@ -474,6 +474,13 @@ pub trait TranscriptSource: Send + Sync {
     async fn answered_asks(&self, _rows: &[Row]) -> HashSet<String> {
         HashSet::new()
     }
+    /// Of the messages this source has read, those that ended their run, for
+    /// an answer covering `rows` and every message from `from` (a message id)
+    /// on: `turnEnds`. `None` when no covered message is attributed to a run,
+    /// as on a runner that doesn't attribute them, or this source keeps none.
+    fn turn_ends(&self, _rows: &HashSet<&str>, _from: Option<&str>) -> Option<Vec<String>> {
+        None
+    }
     fn changes(&self) -> watch::Receiver<u64>;
     fn activity(&self) -> Option<(&'static str, i64)>;
     /// A disconnected feed cannot authorize an activity-token cache hit.

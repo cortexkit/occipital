@@ -1,0 +1,1 @@
+{"result":{"acceptedModalities":["image","pdf"],"acceptsAttachments":true,"activity":"idle","activityAtMs":730,"claim":"matched","diagnostics":{"deltaRead":"native","identity":"durable","invalidation":"none"},"historyVersion":8,"lastRun":{"runId":"run_3","state":"completed"},"newTurns":[],"turnEnds":["m4","m7"],"version":"history:8:incarnation:inc-a","vouchedFromMessageId":"m4"}}

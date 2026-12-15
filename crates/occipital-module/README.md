@@ -135,6 +135,14 @@ Nothing is kept. A read the view doesn't declare is refused
 and one the provider refuses `read_refused` with its code; `read_unavailable`
 is retried later. `phone-reader-view-read-v1` shows every case.
 
+With `acceptTurnEnds: true` on either operation, a reply carries `turnEnds`:
+the ids of the messages it covers that ended their run, as the runner
+attributes them. A page covers its rows. A claim answer also covers every
+message it compared, so an answer with no new rows still names a held message
+whose run just ended. The list sits beside the rows and is left out when the
+runner doesn't attribute messages to runs. `phone-reader-turn-ends-v1` shows
+every case.
+
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that
 sends it back is checked against exactly that copy while it is kept, so one

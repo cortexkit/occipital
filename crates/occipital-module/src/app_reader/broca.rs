@@ -1516,8 +1516,11 @@ pub struct BrocaSource {
     /// its destination without asking the runner (see
     /// [`BrocaSource::held_prompt_answer`]).
     held_input: Mutex<Option<InputCapability>>,
+    /// Which messages this source has read ended their run, for `turnEnds`.
+    turn_ends: Mutex<turn_ends::TurnEnds>,
 }
 
+mod turn_ends;
 mod windows;
 
 impl BrocaSource {
@@ -1552,6 +1555,7 @@ impl BrocaSource {
         // recorded as seen, or included in the reply or its cursors.
         rows.truncate(served);
         let entries = &entries[..served];
+        self.turn_ends.guard().note(entries);
         let call_pins = self.call_pins.guard().clone();
         if let Some(call_pins) = call_pins.get() {
             let calls: Vec<_> = rows
@@ -1966,6 +1970,7 @@ impl BrocaSource {
             sizes: Mutex::default(),
             message_tool: Mutex::default(),
             held_input: Mutex::default(),
+            turn_ends: Mutex::default(),
         })
     }
 
@@ -2259,6 +2264,11 @@ impl BrocaSource {
             max_image_dimension: value["input"]["max_image_dimension"].as_u64(),
         };
         *self.held_input.guard() = Some(input.clone());
+        // A rewrite can give an ordinal another message or none at all, so what
+        // was noted under another history is dropped before this one's reads.
+        self.turn_ends
+            .guard()
+            .history(meta.history_version, &meta.incarnation);
         Ok(Head {
             // Every entry stays readable from ordinal 1. The head's own
             // `first_ordinal` is where the newest compaction marker starts what the
@@ -3097,6 +3107,9 @@ impl TranscriptSource for BrocaSource {
             })
             .map(|(mid, _)| mid.clone())
             .collect()
+    }
+    fn turn_ends(&self, rows: &HashSet<&str>, from: Option<&str>) -> Option<Vec<String>> {
+        self.turn_ends.guard().covering(rows, from)
     }
     fn changes(&self) -> watch::Receiver<u64> {
         self.changes.subscribe()

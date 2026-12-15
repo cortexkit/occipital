@@ -1045,6 +1045,8 @@ impl AppReader {
         };
         let session = request.session_id.clone();
         let ordered = (params[ORDERED_OPT_IN] == true).then(|| params.clone());
+        // The claim a reply for `turnEnds` answers, if any.
+        let turn_ends = (params[TURN_ENDS_OPT_IN] == true).then(|| params["claim"].clone());
         let source = self.source(&params).await?;
         let mut reply = self.reader.read(source.as_deref(), params).await?;
         // Every page reply carries the session's queued and unsent sends, whatever its
@@ -1053,6 +1055,9 @@ impl AppReader {
         self.sends.attach_queued(&mut reply, &session).await;
         if let Some(params) = ordered {
             self.attach_live_ids(&mut reply, &params).await;
+        }
+        if let Some(claim) = turn_ends {
+            attach_turn_ends(&mut reply, source.as_deref(), &claim);
         }
         Ok(reply)
     }
@@ -1107,6 +1112,57 @@ impl AppReader {
 /// The opt-in an app sends for the ordered feed, on its display and transcript
 /// reads.
 const ORDERED_OPT_IN: &str = "acceptOrderedFrames";
+/// The opt-in an app sends on its transcript reads for `turnEnds`.
+const TURN_ENDS_OPT_IN: &str = "acceptTurnEnds";
+/// A transcript reply's list of the messages it covers that ended their run.
+const TURN_ENDS: &str = "turnEnds";
+
+/// Add `turnEnds` to a transcript reply: the ids of the messages it covers
+/// that ended their run, oldest first, as the runner attributes them. A page
+/// covers its rows. A claim answer also covers every message it compared:
+/// from `vouchedFromMessageId` on, or for a `diverged` answer without one from
+/// `claim`'s held floor on. So an answer with no new rows still names a held
+/// message whose run has just ended. It sits outside the rows, so the page's
+/// version, what a claim compares and `heldCopy` don't change. It is absent
+/// when no covered message is attributed to a run: unknown, never none.
+fn attach_turn_ends(reply: &mut Value, source: Option<&dyn TranscriptSource>, claim: &Value) {
+    let ends = source.and_then(|source| covered_turn_ends(reply, source, claim));
+    let Some(object) = reply.as_object_mut() else {
+        return;
+    };
+    object.remove(TURN_ENDS);
+    if let Some(ends) = ends {
+        object.insert(TURN_ENDS.into(), serde_json::json!(ends));
+    }
+}
+
+/// The ends [`attach_turn_ends`] names for `reply`.
+fn covered_turn_ends(
+    reply: &Value,
+    source: &dyn TranscriptSource,
+    claim: &Value,
+) -> Option<Vec<String>> {
+    let rows: std::collections::HashSet<&str> = [
+        &reply["messages"],
+        &reply["newTurns"],
+        &reply["resync"]["messages"],
+        &reply["resync"]["newTurns"],
+    ]
+    .iter()
+    .filter_map(|rows| rows.as_array())
+    .flatten()
+    .filter_map(|row| row["messageId"].as_str())
+    .collect();
+    let from = reply["vouchedFromMessageId"].as_str().or_else(|| {
+        (reply["claim"] == "diverged")
+            .then(|| claim["heldFloorMessageId"].as_str())
+            .flatten()
+    });
+    if rows.is_empty() && from.is_none() {
+        return None;
+    }
+    source.turn_ends(&rows, from)
+}
 /// A transcript reply's list of messages streamed under a `live_id`, for an app
 /// on the ordered feed.
 const LIVE_IDS: &str = "liveIDs";
