@@ -2386,6 +2386,7 @@ mod reply_tags_1112;
 mod riding_point_apply_1208;
 mod run_endings_samples;
 mod running_call_samples;
+mod running_fact_samples;
 #[path = "../../../../../occipital-app-reader/tests/fixtures/broca_0_7.rs"]
 pub(crate) mod samples_0_7;
 mod say_live_samples;

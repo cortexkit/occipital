@@ -1111,6 +1111,26 @@ impl DisplayProjection {
         &self.ring
     }
 
+    /// The newest call still running, as the chat's `running` fact: `{callKey,
+    /// tool, pin, startedAtMs}`, the last two when the runner named them. A
+    /// call of the chat's message tool is the agent's message, never a running
+    /// call, and a call without a key is one the apps can't look up.
+    pub fn newest_running(&self) -> Option<Value> {
+        let state = self.state.lock().expect("display projection poisoned");
+        let call =
+            state.running.iter().rev().find(|call| {
+                call.call_key.is_some() && !state.message_calls.contains(&call.call_id)
+            })?;
+        let mut running = serde_json::json!({"callKey": call.call_key, "tool": call.tool});
+        if let Some(pin) = &call.schema_pin {
+            running["pin"] = serde_json::json!(pin);
+        }
+        if let Some(started) = call.started_at_ms {
+            running["startedAtMs"] = serde_json::json!(started);
+        }
+        Some(running)
+    }
+
     /// Of `mids`, the messages this chat streamed under a `live_id` that the
     /// ordered feed renamed, as (`live_id`, `mid`), oldest first.
     pub fn live_ids(&self, mids: &std::collections::HashSet<&str>) -> Vec<(String, String)> {

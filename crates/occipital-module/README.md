@@ -135,6 +135,12 @@ Nothing is kept. A read the view doesn't declare is refused
 and one the provider refuses `read_refused` with its code; `read_unavailable`
 is retried later. `phone-reader-view-read-v2` shows every case.
 
+With `acceptRunning: true` on either operation or on `session.details`, a reply
+carries `running`: the newest tool call still running (`{callKey, tool, pin,
+startedAtMs}`), from the chat's live view, so it is there only while an app
+watches the chat. A call of the agent's message tool is never it.
+`phone-reader-running-v1` shows every case.
+
 With `acceptTurnEnds: true` on either operation, a reply carries `turnEnds`:
 the ids of the messages it covers that ended their run, as the runner
 attributes them. A page covers its rows. A claim answer also covers every

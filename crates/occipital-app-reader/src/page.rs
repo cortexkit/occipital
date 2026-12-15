@@ -25,6 +25,9 @@ pub struct PageRequest {
     /// answers name the kept copy they served ([`crate::claim::KeptVersion::copy`]),
     /// which the app sends back in its claims. Off, replies carry none, as before.
     pub accepts_held_copy: bool,
+    /// The app reads the newest running call (`acceptRunning: true`): replies
+    /// carry the session's `running` fact. Off, they carry none, as before.
+    pub accepts_running: bool,
     /// A page around this message: it and up to `limit` numbered messages before and
     /// after it.
     pub around_message_id: Option<String>,
@@ -49,6 +52,7 @@ impl PageRequest {
             Some(Value::Bool(accepts)) => *accepts,
             Some(_) => return Err(invalid("acceptHeldCopy must be a boolean when present")),
         };
+        let accepts_running = params.get("acceptRunning") == Some(&Value::Bool(true));
         let requested_harness = optional_transcript_harness(params)?;
         let session_id = required_session(params)?;
         if session_id.trim().is_empty() {
@@ -196,6 +200,7 @@ impl PageRequest {
             empty_claim,
             accepts_outside_window,
             accepts_held_copy,
+            accepts_running,
             around_message_id,
             after_ordinal,
             simple,

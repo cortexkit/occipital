@@ -1997,6 +1997,16 @@ impl BrocaSource {
         }
     }
 
+    /// The newest call still running in this session's live view, for the
+    /// session's `running` fact. `None` while no app watches the chat.
+    fn running_call(&self) -> Option<Value> {
+        self.display_targets
+            .guard()
+            .iter()
+            .filter_map(|(session, target)| target.upgrade()?.projection(session))
+            .find_map(|projection| projection.newest_running())
+    }
+
     fn display_input(&self, input: DisplayInput) {
         let _ = self.display.send(input.clone());
         let mut targets = self.display_targets.guard();
@@ -2299,6 +2309,7 @@ impl BrocaSource {
                 .transpose()?,
             sender,
             last_run_spend_limit: meta.last_run_spend_limit.as_ref().map(spend_limit_value),
+            running: self.running_call(),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
         })

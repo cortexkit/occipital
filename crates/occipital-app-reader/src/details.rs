@@ -19,6 +19,8 @@ pub const OPERATION: &str = "session.details";
 pub struct DetailsRequest {
     pub session: String,
     pub harness: Option<String>,
+    /// The app reads the newest running call (`acceptRunning: true`).
+    pub accepts_running: bool,
 }
 
 impl DetailsRequest {
@@ -36,6 +38,7 @@ impl DetailsRequest {
         Ok(Self {
             session: session.into(),
             harness,
+            accepts_running: params.get("acceptRunning") == Some(&Value::Bool(true)),
         })
     }
 }
@@ -72,7 +75,7 @@ pub async fn read_with_head(
     if let Some(incarnation) = &head.incarnation {
         reply["incarnation"] = json!(incarnation);
     }
-    head.describe_session(&mut reply);
+    head.describe_session(&mut reply, request.accepts_running);
     Ok((reply, head))
 }
 

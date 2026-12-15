@@ -22,7 +22,7 @@ const SET: &str = "phone-reader-running-call-v1";
 const STEP: &str = "g36f138e5b9afc1e4.8";
 const CALL: &str = "example-tests";
 
-fn recording() -> PathBuf {
+pub(super) fn recording() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-running-pinned-call-v1")
 }
 
@@ -35,7 +35,7 @@ fn reply(name: &str) -> Value {
 
 /// Serve the runner's state at one recorded moment: its stored messages and
 /// its head as `session.read` and `session.head` answered then.
-fn at_moment(route: &FakeRoute, moment: &str) {
+pub(super) fn at_moment(route: &FakeRoute, moment: &str) {
     let read = reply(&format!("session.read.{moment}.reply.json"));
     let head = reply(&format!("session.head.{moment}.reply.json"));
     *route.entries.lock().unwrap() = read["messages"].as_array().unwrap().clone();

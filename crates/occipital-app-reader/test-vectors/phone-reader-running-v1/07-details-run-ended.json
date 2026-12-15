@@ -1,0 +1,1 @@
+{"result":{"incarnation":"04b5538f05a483166012d9d5bd71eea4","lastRun":{"reason":"completed","runId":"run-sid-db3awCs8AYpiguWh7M64W","state":"completed"},"model":{"model":"fake","provider":"fake"},"usage":{"by_model":[{"model":"fake","provider":"fake","steps":2,"unreported_steps":2}],"since":"run-sid-db3awCs8AYpiguWh7M64W","steps":2,"unreported_steps":2}}}

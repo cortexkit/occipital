@@ -182,6 +182,11 @@ pub struct Head {
     /// While the last run is paused at a spend limit, that limit as the apps
     /// read it (`lastRun.spendLimit`).
     pub last_run_spend_limit: Option<Value>,
+    /// The newest tool call still running, `{callKey, tool, pin?,
+    /// startedAtMs?}`, from the chat's live view, so the apps can say what the
+    /// agent does now. Known only while an app watches the chat; `None`
+    /// otherwise, and while no call runs.
+    pub running: Option<Value>,
 }
 
 /// Only runner codes reach the phone, never provider messages or diagnostic bodies.
@@ -301,6 +306,7 @@ pub const SESSION_FACTS: &[&str] = &[
     "sender",
     SENDER_UNKNOWN,
     "lastRun",
+    "running",
 ];
 
 impl Head {
@@ -315,9 +321,10 @@ impl Head {
     /// repeats from the head read in the same request: the next send's model, the
     /// fallback model answering for it now, the service tier, whether the app may
     /// send, the most recent run's outcome,
-    /// `historyIntake: "running"` while the runner is still taking in history, and
-    /// `host` while the runner can't show the session's host program is alive.
-    pub(crate) fn describe_session(&self, reply: &mut Value) {
+    /// `historyIntake: "running"` while the runner is still taking in history,
+    /// `host` while the runner can't show the session's host program is alive,
+    /// and for an app that asks (`running`) the newest call still running.
+    pub(crate) fn describe_session(&self, reply: &mut Value, running: bool) {
         if self.history_intake {
             reply["historyIntake"] = json!("running");
         }
@@ -339,6 +346,9 @@ impl Head {
             if let Some(limit) = &self.last_run_spend_limit {
                 reply["lastRun"]["spendLimit"] = limit.clone();
             }
+        }
+        if let Some(call) = self.running.as_ref().filter(|_| running) {
+            reply["running"] = call.clone();
         }
     }
 }
@@ -896,7 +906,7 @@ impl TranscriptReader {
                 }
                 reply
             };
-            head.describe_session(&mut reply);
+            head.describe_session(&mut reply, request.accepts_running);
             reply
         } else if let Some(held) = request.claim.as_ref() {
             if stable.activity_token.is_none() {
@@ -992,7 +1002,7 @@ impl TranscriptReader {
             }
             // Matched replies carry newTurns; diverged, cursor_expired and outside_window
             // carry resync messages. All repeat the session facts from the same head.
-            head.describe_session(&mut reply);
+            head.describe_session(&mut reply, request.accepts_running);
             if native && reply["claim"] == "matched" {
                 // Native matches have never carried activityToken; preserve that wire shape.
                 decorate(&mut reply, &head, source);
@@ -1018,7 +1028,7 @@ impl TranscriptReader {
             // Only the newest page describes the session: an older history page
             // is a step back through the transcript, not a fresh look at it.
             if newest_request {
-                head.describe_session(&mut mapped);
+                head.describe_session(&mut mapped, request.accepts_running);
             }
             mapped
         };
