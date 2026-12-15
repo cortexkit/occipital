@@ -206,7 +206,8 @@ fact each, as a `Fact` node's props come from an evaluated tree, with the
 page's title: text, a list of text, a yes or no, a number as the tree
 writes it (`{"number": "2048"}`) both as a size and as a count, the same
 number as a bare JSON number, a fact left out because it repeats the title,
-and the same fact kept because it has a `detail`.
+the same fact kept because it has a `detail`, and a `Fact` node's props
+passed whole, `label` included, which the words set aside (`node-props`).
 
 The `format-schedule-*` cases are `occ_format_schedule` on one schedule each,
 with `shift_minutes` the integer to pass: a weekly schedule in its own zone,
@@ -1461,6 +1462,11 @@ fn format_page_facts() -> Vec<(String, Vector)> {
             "title-with-detail",
             json!({"value": "Build the app", "detail": "wi_7f3a"}),
             json!("Build the app"),
+        ),
+        (
+            "node-props",
+            json!({"label": "Size", "value": {"number": "2048"}, "unit": "bytes"}),
+            json!("2 KiB"),
         ),
     ]
     .into_iter()

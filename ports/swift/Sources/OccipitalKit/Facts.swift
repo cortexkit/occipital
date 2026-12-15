@@ -26,9 +26,9 @@ extension Occipital {
     /// same facts the desktop does: text as written, a number as a count or,
     /// with unit `bytes`, a size, Yes or No, and a list joined with commas.
     ///
-    /// - Parameter request: `{"fact": {"value", "unit"?, "detail"?},
-    ///   "title"?}`, the fact as its template evaluated it and the page's
-    ///   title.
+    /// - Parameter request: `{"fact": {"value", "unit"?, "detail"?,
+    ///   "label"?}, "title"?}`, the `Fact` node's props as its template
+    ///   evaluated them (the label is set aside) and the page's title.
     /// - Returns: `{"text"}`, or `{"text": null}` when the page leaves the
     ///   fact out.
     /// - Throws: `.invalidArgument` when `request` is not such a request.

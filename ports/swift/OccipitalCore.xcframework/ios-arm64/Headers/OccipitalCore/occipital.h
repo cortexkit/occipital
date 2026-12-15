@@ -476,8 +476,9 @@ int32_t occ_format_fact(const char *fact_json, char **out);
 
 /*
  * Words one fact on a tool page, so both apps show and leave out the same
- * facts. `request_json` is {"fact": {"value", "unit"?, "detail"?}, "title"?}:
- * the Fact as its template evaluated it and the page's title.
+ * facts. `request_json` is {"fact": {"value", "unit"?, "detail"?, "label"?},
+ * "title"?}: the Fact node's props as its template evaluated them (the
+ * label is set aside) and the page's title.
  *
  * *out is {"text"}: text as written, a number as a count ("2,048") or, with
  * unit "bytes", a size ("2 KiB"), true and false as "Yes" and "No", and a

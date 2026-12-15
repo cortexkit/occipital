@@ -63,14 +63,30 @@ pub unsafe extern "C" fn occ_format_fact(fact_json: *const c_char, out: *mut *mu
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PageFactRequest {
-    fact: PageFact,
+    fact: TreeFact,
     #[serde(default)]
     title: Option<String>,
 }
 
+/// A `Fact` node's props as an evaluated tree holds them. Its `label` is the
+/// app's to draw and plays no part in the words, so it is accepted and set
+/// aside: an app may pass the node's props whole.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TreeFact {
+    #[serde(default)]
+    value: serde_json::Value,
+    #[serde(default)]
+    unit: Option<String>,
+    #[serde(default)]
+    detail: Option<String>,
+    #[serde(default, rename = "label")]
+    _label: Option<String>,
+}
+
 /// Words one fact on a tool page: `request_json` is `{"fact": {"value",
-/// "unit"?, "detail"?}, "title"?}`, the fact as its template evaluated it
-/// and the page's title. `*out` is `{"text"}`, or `{"text": null}` when the
+/// "unit"?, "detail"?, "label"?}, "title"?}`, the fact's props as its
+/// template evaluated them (`label` is set aside) and the page's title. `*out` is `{"text"}`, or `{"text": null}` when the
 /// page leaves the fact out. Text that is not such a request is
 /// `OCC_INVALID_ARGUMENT`.
 ///
@@ -86,7 +102,12 @@ pub unsafe extern "C" fn occ_format_page_fact(
     let body = || {
         // SAFETY: the caller's guarantee about `request_json` is `json_arg`'s.
         let request = unsafe { json_arg::<PageFactRequest>(request_json)? };
-        let text = format_page_fact(&request.fact, request.title.as_deref());
+        let fact = PageFact {
+            value: request.fact.value,
+            unit: request.fact.unit,
+            detail: request.fact.detail,
+        };
+        let text = format_page_fact(&fact, request.title.as_deref());
         to_json(&serde_json::json!({ "text": text }))
     };
     // SAFETY: the caller's guarantee about `out` is `string_entry`'s.
@@ -229,6 +250,15 @@ mod tests {
         );
         assert_eq!(
             page_fact(r#"{"fact": {"value": 1}, "nope": 1}"#),
+            (OCC_INVALID_ARGUMENT, None)
+        );
+        // A tree's Fact node's props, label and all, are words alike.
+        assert_eq!(
+            page_fact(r#"{"fact": {"label": "Size", "value": 2048, "unit": "bytes"}}"#),
+            (OCC_OK, Some(r#"{"text":"2 KiB"}"#.into()))
+        );
+        assert_eq!(
+            page_fact(r#"{"fact": {"value": 1, "tone": "info"}}"#),
             (OCC_INVALID_ARGUMENT, None)
         );
     }
