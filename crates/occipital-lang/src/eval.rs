@@ -232,8 +232,9 @@ pub(crate) fn initial_state(program: &Resolved) -> BTreeMap<String, Value> {
         .collect()
 }
 
-/// A literal's value without fuel or allocation, for host-side state values.
-fn literal(node: &Node) -> Value {
+/// A literal's value without fuel or allocation, for host-side state values
+/// and a streamed tag's props.
+pub(crate) fn literal(node: &Node) -> Value {
     let value = match &node.kind {
         Kind::Expression(E::Number(token)) => Decimal::from_literal(token).map(Value::number).ok(),
         Kind::Expression(E::String(text)) => Value::string(text.as_str()).ok(),

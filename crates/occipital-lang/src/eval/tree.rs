@@ -11,6 +11,9 @@ use crate::{
     DisplayText, SourceSpan, Value, ValueError, ValueKind,
 };
 
+mod provisional;
+pub(crate) use provisional::provisional_props;
+
 /// The root of one evaluated tree: the body's blocks in order (§5.6).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tree {

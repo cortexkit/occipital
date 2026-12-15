@@ -1,0 +1,9 @@
+{
+  "entry": "occ_template_evaluate",
+  "request": {
+    "ctx_json": "{\"context\":{\"catalog\":\"1.1\",\"execution_dialect\":\"1.0\",\"handles\":[],\"profile\":\"tool_page\",\"references\":{},\"registry\":{},\"show_ui\":{\"data_columns\":{},\"data_format\":null,\"summary\":\"\",\"title\":\"\"},\"tool\":{\"input\":{\"schema\":{},\"value\":{\"command\":\"cargo test\",\"paths\":[\"src/a.rs\",\"src/b.rs\"]}},\"truncated\":false,\"truncated_fields\":[],\"view\":{\"schema\":{},\"value\":{\"detail\":null,\"reads\":{\"output\":{\"status\":\"ready\",\"value\":{\"lines\":[\"running 12 tests\",\"test a ... ok\"],\"omittedLines\":0}}},\"record\":{\"taskId\":\"bg_7f3a\"}}}}}}",
+    "src": "ZXhwb3J0IGNvbnN0IG91dHB1dCA9IHZpZXcucmVhZHMub3V0cHV0Cgp7b3V0cHV0ID09IG51bGwgPyA8SGludCB0ZXh0PSJSZWFkaW5nIHRoZSBvdXRwdXQuIiAvPiA6IG91dHB1dC5zdGF0dXMgPT0gImZhaWxlZCIgPyA8SGludCB0ZXh0PSJUaGUgb3V0cHV0IGNhbid0IGJlIHJlYWQgbm93LiIgLz4gOiA8VG9vbFRleHQgdGV4dD17Sm9pbihvdXRwdXQudmFsdWUubGluZXMgPz8gW10sICJcbiIpfSBmb250PSJtb25vIiAvPn0K"
+  },
+  "status": 0,
+  "response": "{\"tree\":{\"m\":\"root\",\"k\":[{\"c\":\"ToolText\",\"p\":{\"text\":\"running 12 tests\\ntest a ... ok\",\"font\":\"mono\"},\"k\":[]}]},\"diagnostics\":[],\"outcome\":\"ok\"}"
+}

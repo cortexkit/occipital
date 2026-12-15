@@ -754,3 +754,80 @@ fn a_provisional_revision_carries_the_words_so_far() {
         .as_str()
         .starts_with("First paragraph.\nSecond one"));
 }
+
+use crate::eval::tree::TreeValue;
+
+/// The streamed props of each closed component in a candidate tree, by name.
+fn streamed_props(tree: &Tree) -> Vec<(String, Vec<(String, TreeValue)>)> {
+    fn walk(
+        nodes: &[crate::eval::tree::TreeNode],
+        out: &mut Vec<(String, Vec<(String, TreeValue)>)>,
+    ) {
+        for node in nodes {
+            match node {
+                crate::eval::tree::TreeNode::Component {
+                    name,
+                    props,
+                    children,
+                } => {
+                    out.push((
+                        name.as_str().to_owned(),
+                        props
+                            .iter()
+                            .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
+                            .collect(),
+                    ));
+                    walk(children, out);
+                }
+                crate::eval::tree::TreeNode::Markdown { children, .. } => walk(children, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&tree.blocks, &mut out);
+    out
+}
+
+/// A closed component in a streaming reply shows the props the stored reply
+/// keeps, in source order: plain data that fits its catalog entry. An address,
+/// a prop the catalog doesn't declare, and a value the catalog refuses are
+/// left out until the reply is stored.
+#[test]
+fn streamed_components_carry_their_checked_literal_props() {
+    let source = "<Callout tone=\"warning\" title=\"Before you merge\">\nCheck CI.\n</Callout>\n\n\
+        <LinkCard href=\"https://example.com/notes\" title=\"Notes\" />\n\n\
+        <Badge tone=\"purple\" text=\"odd\" />\n\n\
+        <Badge text=\"kept\" size=\"large\" />\n\nmore";
+    let mut s = session();
+    s.chunk(source.as_bytes()).unwrap();
+    let streamed = streamed_props(&s.candidate.as_ref().unwrap().tree);
+    let text = |value: &str| TreeValue::String(DisplayText::new(value));
+    assert_eq!(
+        streamed,
+        [
+            (
+                "Callout".to_owned(),
+                vec![
+                    ("tone".to_owned(), text("warning")),
+                    ("title".to_owned(), text("Before you merge")),
+                ]
+            ),
+            (
+                "LinkCard".to_owned(),
+                vec![("title".to_owned(), text("Notes"))]
+            ),
+            ("Badge".to_owned(), vec![("text".to_owned(), text("odd"))]),
+            ("Badge".to_owned(), vec![("text".to_owned(), text("kept"))]),
+        ]
+    );
+    // The stored reply keeps the same props of the Callout, in the same
+    // order, and the LinkCard's address once stored. A prop the catalog
+    // refuses makes the stored reply draw its tag as text: the stored reply
+    // decides, and the streamed one only shows what can't be wrong.
+    let stored = s.finish(b"", Default::default(), vec![]).unwrap();
+    let stored = streamed_props(&stored.tree);
+    assert_eq!(stored[0], streamed[0]);
+    assert_eq!(stored[1].1[0].0, "href");
+    assert_eq!(stored.len(), 2);
+}

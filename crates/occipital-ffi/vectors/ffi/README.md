@@ -101,6 +101,14 @@ the same row evaluated without it, which the row rules for calls refuse
 (`E_ROW_TIME`), since a call's row shows no time. Both use a call's view,
 answered with nothing written.
 
+The `template-page-read-*` cases are one command page that draws a declared
+read, `view.reads.output`, in each state an app gives it: `null` while the
+answer is pending (`pending`), `{status: "ready", value}` with the answer
+`session.view_read` served in the app sample set `phone-reader-view-read-v2`
+(`ready`), and
+`{status: "failed", code}` after a final refusal (`failed`). A failed read
+draws as unavailable, never as an empty result.
+
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
 The `text-references` case is `occ_text_references` on a reply naming an

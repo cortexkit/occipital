@@ -61,12 +61,19 @@ pub(super) fn provisional(picture: &cortexkit_rich_ui_syntax::Revision) -> Tree 
         let kind = match &n.kind {
             D::Text(s) | D::Literal(s) => return T::Text(DisplayText::new(s)),
             D::PendingReference => return T::Reference(DisplayText::new("pending")),
-            D::Tag { name, .. } => {
+            D::Tag { name, props, .. } => {
+                // The props the stored reply's check would also pass; the
+                // syntax crate already left out every prop that isn't a
+                // literal.
+                let props: Vec<(String, crate::Value)> = props
+                    .iter()
+                    .map(|prop| (prop.name.clone(), crate::eval::literal(&prop.value)))
+                    .collect();
                 return T::Component {
                     name: DisplayText::new(name),
-                    props: vec![],
+                    props: crate::eval::tree::provisional_props(name, &props),
                     children,
-                }
+                };
             }
             D::Paragraph => M::Paragraph,
             D::Heading(n) => M::Heading(*n),

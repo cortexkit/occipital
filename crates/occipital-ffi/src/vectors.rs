@@ -179,6 +179,14 @@ the same row evaluated without it, which the row rules for calls refuse
 (`E_ROW_TIME`), since a call's row shows no time. Both use a call's view,
 answered with nothing written.
 
+The `template-page-read-*` cases are one command page that draws a declared
+read, `view.reads.output`, in each state an app gives it: `null` while the
+answer is pending (`pending`), `{status: "ready", value}` with the answer
+`session.view_read` served in the app sample set `phone-reader-view-read-v2`
+(`ready`), and
+`{status: "failed", code}` after a final refusal (`failed`). A failed read
+draws as unavailable, never as an empty result.
+
 The `version` case is `occ_version` with no arguments; its request is `{}`.
 
 The `text-references` case is `occ_text_references` on a reply naming an
@@ -1107,6 +1115,37 @@ fn tool_pages(files: &mut Vec<(String, Vector)>) {
     );
 }
 
+/// A command page that draws the declared read `output`: a hint while it is
+/// pending, the lines once it arrives, and a hint when it can't be read.
+const READ_PAGE: &str = "export const output = view.reads.output\n\n{output == null ? <Hint text=\"Reading the output.\" /> : output.status == \"failed\" ? <Hint text=\"The output can't be read now.\" /> : <ToolText text={Join(output.value.lines ?? [], \"\\n\")} font=\"mono\" />}\n";
+
+/// [`READ_PAGE`] with its read pending, ready with the answer
+/// `session.view_read` serves in the app sample set
+/// `phone-reader-view-read-v2`, and failed.
+fn read_pages(files: &mut Vec<(String, Vector)>) {
+    let input = json!({"command": "cargo test", "paths": ["src/a.rs", "src/b.rs"]});
+    let answer = json!({"lines": ["running 12 tests", "test a ... ok"], "omittedLines": 0});
+    for (name, read) in [
+        ("template-page-read-pending", json!(null)),
+        (
+            "template-page-read-ready",
+            json!({"status": "ready", "value": answer}),
+        ),
+        (
+            "template-page-read-failed",
+            json!({"status": "failed", "code": "read_ids_absent"}),
+        ),
+    ] {
+        tool_page_in_view(
+            files,
+            name,
+            READ_PAGE,
+            input.clone(),
+            json!({"record": {"taskId": "bg_7f3a"}, "detail": null, "reads": {"output": read}}),
+        );
+    }
+}
+
 /// A notice view's row: a header and a line on how long the command took. A
 /// call's row shows no time, since the apps show a call's time themselves,
 /// but a notice isn't a call, and its data is all the apps have.
@@ -1588,6 +1627,7 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
     tool_rows(&mut vectors);
     tool_pages(&mut vectors);
     notice_rows(&mut vectors);
+    read_pages(&mut vectors);
     // The version descriptor, with the tool catalog a template must name.
     // SAFETY: `call` passes a valid pointer for `out`.
     let result = call(|out| unsafe { occ_version(out) });

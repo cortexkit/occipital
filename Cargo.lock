@@ -283,10 +283,10 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-lang"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
  "allocation-counter",
- "cortexkit-rich-ui-syntax",
+ "cortexkit-rich-ui-syntax 0.4.0",
  "hmac-sha256",
  "serde",
  "serde_json",
@@ -330,6 +330,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cortexkit-rich-ui-syntax"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48a5d94246c50fdc96bfc75699c68fd6735704643b245e1d3689f81726a40e94"
+dependencies = [
+ "pulldown-cmark",
+]
+
+[[package]]
 name = "cortexkit-role-agent-data"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -355,7 +364,7 @@ version = "0.10.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27b793425234e619c3a744f007b9acf74d928c13633f47d6a6ca2912bd6bb538"
 dependencies = [
- "cortexkit-rich-ui-syntax",
+ "cortexkit-rich-ui-syntax 0.3.0",
  "cortexkit-role-budget",
  "cortexkit-role-tool-provider",
  "serde",
