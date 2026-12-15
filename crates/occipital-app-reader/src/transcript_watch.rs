@@ -113,6 +113,14 @@ pub enum TranscriptWatchEnd<R> {
     Refused(R),
 }
 
+/// The session facts a reply carries ([`crate::source::SESSION_FACTS`]).
+fn session_facts(reply: &Value) -> Map<String, Value> {
+    crate::source::SESSION_FACTS
+        .iter()
+        .filter_map(|&key| reply.get(key).map(|value| (key.to_owned(), value.clone())))
+        .collect()
+}
+
 fn encode(value: &Value) -> Vec<u8> {
     serde_json::to_vec(value).expect("a JSON value always serializes")
 }
@@ -438,6 +446,8 @@ pub struct TranscriptEmitted {
     activity: Option<Value>,
     history_version: Option<Value>,
     facts: Map<String, Value>,
+    /// The session facts the last `unchanged` reply carried, sent or not.
+    unchanged_facts: Option<Map<String, Value>>,
 }
 
 impl TranscriptEmitted {
@@ -482,15 +492,28 @@ impl TranscriptEmitted {
         }
     }
 
+    /// Whether to send an `unchanged` reply, which a claim on a page still
+    /// empty at its version gets. It holds no rows, only the session facts, so
+    /// it is sent when those differ from the ones the last such reply carried:
+    /// a call starting or ending changes `running` with no row to show it. The
+    /// first is only noted, since the app's claim came from a page read moments
+    /// before that carried the facts of its own.
+    pub fn should_emit_unchanged(&mut self, reply: &Value) -> bool {
+        let facts = session_facts(reply);
+        let changed = self
+            .unchanged_facts
+            .as_ref()
+            .is_some_and(|seen| *seen != facts);
+        self.unchanged_facts = Some(facts);
+        changed
+    }
+
     /// Note a reply that was sent.
     pub fn record(&mut self, reply: &Value) {
         self.any = true;
         self.activity = reply.get("activity").cloned();
         self.history_version = reply.get("historyVersion").cloned();
-        self.facts = crate::source::SESSION_FACTS
-            .iter()
-            .filter_map(|&key| reply.get(key).map(|value| (key.to_owned(), value.clone())))
-            .collect();
+        self.facts = session_facts(reply);
         match reply.get("claim").and_then(Value::as_str) {
             Some("matched") => {
                 if reply
@@ -582,8 +605,14 @@ pub async fn run<H: TranscriptWatchHost>(
             }
             TranscriptStep::End(end) => return end,
             // A claim holding no messages is answered `unchanged` while the page is
-            // still empty at its version; the watch says nothing until that changes.
-            TranscriptStep::Reply { reply, .. } if reply["unchanged"] == true => {}
+            // still empty at its version. The watch passes it on only when the
+            // session facts in it changed, and the claim stays as it is.
+            TranscriptStep::Reply { reply, .. } if reply["unchanged"] == true => {
+                if emitted.should_emit_unchanged(&reply) && host.emit(encode(&reply)).await.is_err()
+                {
+                    return TranscriptWatchEnd::Streamed;
+                }
+            }
             TranscriptStep::Reply { reply, end_after } => {
                 if emitted.should_emit(&reply) || end_after {
                     emitted.record(&reply);

@@ -644,6 +644,7 @@ impl TranscriptReader {
             if head.activity_token.is_some() && head.activity_token == request.activity_token {
                 let mut reply = json!({"unchanged": true, "activityToken": head.activity_token});
                 decorate(&mut reply, &head, source);
+                unchanged_running(&mut reply, &head, request.accepts_running);
                 return Ok(reply);
             }
         }
@@ -664,6 +665,7 @@ impl TranscriptReader {
             }) {
                 let mut reply = json!({"unchanged": true, "activityToken": request.activity_token});
                 decorate(&mut reply, &head, source);
+                unchanged_running(&mut reply, &head, request.accepts_running);
                 return Ok(reply);
             }
         }
@@ -850,6 +852,7 @@ impl TranscriptReader {
         {
             let mut reply = json!({"unchanged":true,"activityToken":captured_token});
             decorate(&mut reply, &head, source);
+            unchanged_running(&mut reply, &head, request.accepts_running);
             return Ok(reply);
         }
         let version = head
@@ -1362,6 +1365,16 @@ fn decorate(reply: &mut Value, head: &Head, source: &dyn TranscriptSource) {
     if let Some((activity, at)) = source.activity() {
         reply["activity"] = json!(activity);
         reply["activityAtMs"] = json!(at);
+    }
+}
+
+/// The `running` fact on an `unchanged` newest-page answer, for a reader that
+/// asks for it. The activity token is the runner's and moves with its own
+/// events; the running call is Chat Views' fact from the chat's live view, so
+/// an unchanged token says nothing about it.
+fn unchanged_running(reply: &mut Value, head: &Head, accepts_running: bool) {
+    if let Some(call) = head.running.as_ref().filter(|_| accepts_running) {
+        reply["running"] = call.clone();
     }
 }
 
