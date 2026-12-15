@@ -2331,6 +2331,7 @@ mod thalamus_096_samples;
 mod thalamus_harness_move_reverse_1203;
 mod tool_output_samples;
 mod tool_picture_samples;
+mod tool_summary_samples;
 mod unreadable_samples;
 mod upload_answers;
 mod video_media_samples;

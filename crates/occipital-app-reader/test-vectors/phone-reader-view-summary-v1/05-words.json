@@ -1,0 +1,42 @@
+{
+  "03-records-started": {
+    "call-build": {
+      "kind": "command",
+      "now": "Running",
+      "verb": "Ran",
+      "what": "cargo build"
+    },
+    "call-read": {
+      "kind": "read",
+      "many": "files",
+      "now": "Reading",
+      "one": "file",
+      "same": [
+        "src/lexer.rs"
+      ],
+      "verb": "Read",
+      "what": "lexer.rs"
+    }
+  },
+  "04-records-one-ended": {
+    "call-build": {
+      "kind": "command",
+      "now": "Running",
+      "verb": "Ran",
+      "what": "cargo build"
+    },
+    "call-read": {
+      "kind": "read",
+      "many": "files",
+      "now": "Reading",
+      "one": "file",
+      "same": [
+        "src/lexer.rs",
+        "src/parser.rs"
+      ],
+      "verb": "Read",
+      "what": "lexer.rs",
+      "whatMore": 1
+    }
+  }
+}

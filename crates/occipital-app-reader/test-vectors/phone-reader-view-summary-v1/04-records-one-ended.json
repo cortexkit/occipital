@@ -1,0 +1,1 @@
+{"result":{"calls":{"call-build":{"detail":false,"start":{"action":"run","title":"cargo build"}},"call-read":{"detail":false,"record":{"action":"read","durationMs":40,"outcome":"success","paths":["src/lexer.rs","src/parser.rs"],"title":"cat src/lexer.rs"}}},"loadingWindowMs":5000}}
