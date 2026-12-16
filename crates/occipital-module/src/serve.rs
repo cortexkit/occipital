@@ -672,7 +672,8 @@ impl ModuleHandler for OccipitalHandler {
                 detail: Some("agent move records are unreadable".into()),
                 metrics: None,
                 summary: Some(
-                    "Can't read its agent move records, so it refuses messages to chats.".into(),
+                    "Can't read its records of Fonso moves, so it refuses messages to chats."
+                        .into(),
                 ),
             };
         }
