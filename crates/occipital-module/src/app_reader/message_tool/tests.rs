@@ -25,6 +25,18 @@ fn only_prefrontal_s_say_counts() {
         (vec![("notify", "prefrontal-core")], None),
         (vec![], None),
     ] {
-        assert_eq!(from_plan(&plan(&tools)), expected, "{tools:?}");
+        assert_eq!(from_plan(&plan(&tools)).tool, expected, "{tools:?}");
     }
+}
+
+/// The plan's turn-end word comes with its answer, and a plan naming none
+/// has none.
+#[test]
+fn the_plan_s_turn_end_word_is_kept_with_it() {
+    let tools = [("say", "prefrontal")];
+    assert_eq!(from_plan(&plan(&tools)).turn_end_word, None);
+    let view = plan(&tools).with_turn_end_word("sent").unwrap();
+    let facts = from_plan(&view);
+    assert_eq!(facts.tool, Some(SAY));
+    assert_eq!(facts.turn_end_word.as_deref(), Some("sent"));
 }

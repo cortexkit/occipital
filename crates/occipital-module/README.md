@@ -203,6 +203,15 @@ prefrontal verified), its media and how it alerted. A `say` still running is
 left out of its row, and one that failed stays a tool card. The sample sets
 `phone-reader-say-v1` and `-v2` show each case.
 
+Such an agent has already said everything through `say` when its turn ends,
+yet it must end the turn with some text, and its plan tells it which one word
+to use. Where the plan in force names that word (`turn_end_word`), a reply
+whose last part, past its reasoning, is text that is exactly the word once
+trimmed has that part marked `endsTurn: true`, so the apps hide it by that one
+mark. A text holding the word among other words, or followed by a tool call,
+isn't marked, and nothing is marked while the plan names no word.
+`phone-reader-turn-end-v1` shows each case.
+
 An image a chat references is read with `session.media`: a thumbnail Occipital
 makes from the runner's bytes (at most 1024 pixels on its longest side, upright),
 or the original in pieces. Image file parts on a page carry the image's digest and,

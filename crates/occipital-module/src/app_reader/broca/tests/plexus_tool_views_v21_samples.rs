@@ -1,4 +1,4 @@
-//! Service Connections' `plexus-tool-views-v2.1` (branch commit `5d10d17f`,
+//! Service Connections' `plexus-tool-views-v2.1` (its tag on main `ac997c61`,
 //! copied unchanged with its checksums): v2's recording under the new web
 //! search pin, whose input takes `resume_id` alone, plus a search that ended
 //! waiting on its spending card (`refusal: "spend_approval_pending"`) and the

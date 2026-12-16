@@ -1668,7 +1668,7 @@ impl BrocaSource {
         if !occipital_app_reader::say::any_marked(rows.iter().map(|row| &row.display)) {
             return Ok(());
         }
-        let tool = self.read_message_tool().await.map_err(|error| {
+        let tool = self.read_plan_facts().await.map_err(|error| {
             ReadError::new(
                 "provider_unavailable",
                 format!(
@@ -1678,16 +1678,43 @@ impl BrocaSource {
             )
         })?;
         for row in rows {
-            occipital_app_reader::say::resolve(&mut row.display, tool.is_some());
+            occipital_app_reader::say::resolve(&mut row.display, tool.tool.is_some());
         }
         Ok(())
     }
 
+    /// Mark the reply that only ends its turn with the word the session's
+    /// plan names (`occipital_app_reader::turn_end`). The plan is read only
+    /// when a row could be such a reply. A plan that can't be read now, with
+    /// no answer kept, leaves the rows unmarked: the mark only hides a word,
+    /// so a page is never refused for it.
+    async fn mark_turn_ends(&self, rows: &mut [Row]) {
+        use occipital_app_reader::turn_end;
+        if !rows
+            .iter()
+            .any(|row| turn_end::could_end_turn(&row.display))
+        {
+            return;
+        }
+        let Ok(facts) = self.read_plan_facts().await else {
+            return;
+        };
+        let Some(word) = facts.turn_end_word else {
+            return;
+        };
+        for row in rows {
+            turn_end::mark(&mut row.display, &word);
+        }
+    }
+
     /// The tool the agent talks to the person through, as `session.details`
     /// names it: none while the session's plan can't be read and no earlier
-    /// answer is kept (see [`Self::read_message_tool`]).
+    /// answer is kept (see [`Self::read_plan_facts`]).
     pub async fn message_tool(&self) -> Option<&'static str> {
-        self.read_message_tool().await.ok().flatten()
+        self.read_plan_facts()
+            .await
+            .ok()
+            .and_then(|facts| facts.tool)
     }
 
     /// Make the kept message-tool answer due for a fresh plan read, as a minute
@@ -1703,31 +1730,34 @@ impl BrocaSource {
         }
     }
 
-    /// The tool the agent talks to the person through, from the session's
-    /// kept answer or its plan (`super::message_tool`). A runner that serves
-    /// no plan view, or holds no plan for the session, answers none. A plan
-    /// read that fails for now gives the answer last kept, however old, and
-    /// isn't kept, so the next read asks again; with none kept, it's `Err`.
-    async fn read_message_tool(&self) -> Result<Option<&'static str>, ReadError> {
+    /// The tool the agent talks to the person through and the word the agent
+    /// ends a turn with, from the session's kept answer or its plan
+    /// (`super::message_tool`). A runner that serves no plan view, or holds no
+    /// plan for the session, answers neither. A plan read that fails for now
+    /// gives the answer last kept, however old, and isn't kept, so the next
+    /// read asks again; with none kept, it's `Err`.
+    async fn read_plan_facts(&self) -> Result<super::message_tool::PlanFacts, ReadError> {
         let slot = self.message_tool.guard().clone();
-        let kept = *slot.guard();
-        if let Some((_, tool)) = kept.filter(|(at, _)| at.elapsed() < super::message_tool::FRESH) {
-            return Ok(tool);
+        let kept = slot.guard().clone();
+        if let Some((at, facts)) = &kept {
+            if at.elapsed() < super::message_tool::FRESH {
+                return Ok(facts.clone());
+            }
         }
-        let tool = match self.plan_view().await {
+        let facts = match self.plan_view().await {
             Ok(view) => super::message_tool::from_plan(&view),
-            Err(error) if NO_MESSAGE_TOOL.contains(&error.code) => None,
+            Err(error) if NO_MESSAGE_TOOL.contains(&error.code) => Default::default(),
             Err(error) => {
-                if let Some((_, tool)) = kept {
-                    return Ok(tool);
+                if let Some((_, facts)) = kept {
+                    return Ok(facts);
                 }
                 tracing::warn!(code = error.code, message = %error.message,
-                    "say calls wait on the session's plan, which can't be read now");
+                    "say calls and turn ends wait on the session's plan, which can't be read now");
                 return Err(error);
             }
         };
-        *slot.guard() = Some((std::time::Instant::now(), tool));
-        Ok(tool)
+        *slot.guard() = Some((std::time::Instant::now(), facts.clone()));
+        Ok(facts)
     }
 
     /// The system text and tools of the plan in force, from the runner's
@@ -2594,8 +2624,8 @@ impl BrocaSource {
     /// stored.
     fn kept_message_tool(&self) -> Option<&'static str> {
         let slot = self.message_tool.guard().clone();
-        let kept = *slot.guard();
-        kept.and_then(|(_, tool)| tool)
+        let tool = slot.guard().as_ref().and_then(|(_, facts)| facts.tool);
+        tool
     }
 }
 
@@ -3051,6 +3081,7 @@ impl TranscriptSource for BrocaSource {
         // does, so an older unanswered call cannot consume an id-less result.
         let mut rows = self.rows(&snapshot.entries, true, &snapshot.pruned_reasoning)?;
         self.settle_say(&mut rows).await?;
+        self.mark_turn_ends(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         let mut row = rows.remove(0);
         if let Some(reason) = row

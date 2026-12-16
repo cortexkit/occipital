@@ -465,7 +465,7 @@ pub trait SourceResolver: Send + Sync {
     /// gives it one (`message_tool`). A plan the runner can't serve gives none.
     async fn message_tool(&self, session: &str, harness: Option<&str>) -> Option<&'static str> {
         let view = self.plan_view(session, harness).await.ok()?;
-        message_tool::from_plan(&view)
+        message_tool::from_plan(&view).tool
     }
 
     /// Whether a file of type `mime` can go into the session's prompt, from what
