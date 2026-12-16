@@ -38,7 +38,7 @@
     },
     {
       "id": "sent",
-      "label": "Messages to other Alfonsos",
+      "label": "Messages to other Fonsos",
       "short_form": "One line each",
       "can_stand_apart": true
     },
