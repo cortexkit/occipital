@@ -51,7 +51,7 @@ const PI_STORED: &str = "0810dc5a";
 const RING: &str = "@RING@";
 
 /// `body` with its ring identity, at the top or in its `result`, as [`RING`].
-fn fixed_ring(body: Vec<u8>) -> Vec<u8> {
+pub(super) fn fixed_ring(body: Vec<u8>) -> Vec<u8> {
     let Ok(mut value) = serde_json::from_slice::<Value>(&body) else {
         return body;
     };

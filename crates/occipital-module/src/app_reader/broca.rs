@@ -25,6 +25,7 @@ use cortexkit_role_llm_runner::{
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use occipital_app_reader::{
     broca_entries,
+    display::DisplayPartType,
     display_events::{self, DisplayInput},
     source::{
         Anchor, Attachments, Head, HistoryPage, InputCapability, Positioned, ReadError, Row,
@@ -1683,17 +1684,14 @@ impl BrocaSource {
         Ok(())
     }
 
-    /// Mark the reply that only ends its turn with the word the session's
-    /// plan names (`occipital_app_reader::turn_end`). The plan is read only
-    /// when a row could be such a reply. A plan that can't be read now, with
-    /// no answer kept, leaves the rows unmarked: the mark only hides a word,
-    /// so a page is never refused for it.
-    async fn mark_turn_ends(&self, rows: &mut [Row]) {
+    /// Leave out each reply's closing line for the word the session's plan
+    /// names (`occipital_app_reader::turn_end`). The plan is read only when a
+    /// row could have one. A plan that can't be read now, with no answer kept,
+    /// leaves the rows as they are: a closing line only hides a word, so a
+    /// page is never refused for it.
+    async fn close_turns(&self, rows: &mut [Row]) {
         use occipital_app_reader::turn_end;
-        if !rows
-            .iter()
-            .any(|row| turn_end::could_end_turn(&row.display))
-        {
+        if !rows.iter().any(|row| turn_end::could_close(&row.display)) {
             return;
         }
         let Ok(facts) = self.read_plan_facts().await else {
@@ -1703,7 +1701,7 @@ impl BrocaSource {
             return;
         };
         for row in rows {
-            turn_end::mark(&mut row.display, &word);
+            turn_end::remove(&mut row.display, &word);
         }
     }
 
@@ -2113,6 +2111,16 @@ impl BrocaSource {
         self.live.send_replace(true);
         self.bump();
         self.display_input(DisplayInput::Restart);
+        // Live reply words are held back by the word the plan ends a turn
+        // with, and can't wait for a plan read, so it's read now when no page
+        // read has yet, such as on a chat with no replies.
+        let kept = self.message_tool.guard().clone();
+        if kept.guard().is_none() {
+            let source = self.clone();
+            tokio::spawn(async move {
+                let _ = source.read_plan_facts().await;
+            });
+        }
         // Events queued since the subscribe come after this, so a run that started or
         // ended after the cold read still sets or clears the stamp in order.
         let running = self.running_rich_ui.guard().clone();
@@ -2611,9 +2619,33 @@ impl BrocaSource {
             if input.tool_name() == Some(super::message_tool::SAY) {
                 input.mark_message_tool(self.kept_message_tool());
             }
+            if matches!(
+                input,
+                DisplayInput::Delta {
+                    part_type: DisplayPartType::Text,
+                    ..
+                }
+            ) {
+                self.set_closing_word();
+            }
             self.display_input(input);
         }
         true
+    }
+
+    /// Give every live view of this session the word its plan ends a turn
+    /// with, as last read, before reply words that may be held back by it.
+    fn set_closing_word(&self) {
+        let slot = self.message_tool.guard().clone();
+        let word = slot
+            .guard()
+            .as_ref()
+            .and_then(|(_, facts)| facts.turn_end_word.clone());
+        for (session, target) in self.display_targets.guard().iter() {
+            if let Some(hub) = target.upgrade() {
+                hub.set_closing_word(session, word.clone());
+            }
+        }
     }
 
     /// The tool the agent talks to the person through, as last read from its
@@ -3081,7 +3113,7 @@ impl TranscriptSource for BrocaSource {
         // does, so an older unanswered call cannot consume an id-less result.
         let mut rows = self.rows(&snapshot.entries, true, &snapshot.pruned_reasoning)?;
         self.settle_say(&mut rows).await?;
-        self.mark_turn_ends(&mut rows).await;
+        self.close_turns(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         let mut row = rows.remove(0);
         if let Some(reason) = row

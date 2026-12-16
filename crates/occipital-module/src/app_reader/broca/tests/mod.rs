@@ -2365,6 +2365,7 @@ fn activity_follows_the_contracts_run_states() {
 mod antigravity_samples;
 mod capacity_refusal_1125b;
 mod capacity_wait_1122;
+mod closing_word_samples;
 mod history_intake_samples;
 mod host_parity_wave1;
 mod host_parity_wave3;
@@ -2420,7 +2421,6 @@ mod tool_live_samples;
 mod tool_routes_1128;
 mod tool_times_samples;
 mod tool_versions_samples;
-mod turn_end_samples;
 mod turn_ends_samples;
 mod view_read_samples;
 

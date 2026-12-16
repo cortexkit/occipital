@@ -11,6 +11,7 @@ use tokio::sync::watch;
 /// start the runner replays sends none of them again.
 const SAID_KEPT: usize = 64;
 
+mod closing;
 mod ordered;
 pub use ordered::{BlockFrame, BlockKind, OrderedBlockState};
 
@@ -679,6 +680,11 @@ struct DisplayProjectionState {
     /// events name the `mid`; their frames carry the `live_id` instead, and an
     /// app gets the whole step under the one key it showed the words under.
     shown_as: HashMap<String, String>,
+    /// The word the chat's plan ends a turn with (`crate::turn_end`), as the
+    /// module last read it, and the reply words held back because they could
+    /// still be its closing line.
+    closing_word: Option<std::sync::Arc<str>>,
+    closing: closing::Holds,
 }
 
 impl DisplayProjectionState {
@@ -782,6 +788,8 @@ impl DisplayProjection {
                 run_id: None,
                 live: None,
                 shown_as: HashMap::new(),
+                closing_word: None,
+                closing: closing::Holds::default(),
             }),
             display_changed: watch::channel(0).0,
         }
@@ -834,29 +842,25 @@ impl DisplayProjection {
         self.end_locked(state);
     }
 
+    /// The word the chat's plan ends a turn with, or none, which later reply
+    /// words are held back by (`crate::turn_end`). A live event can't wait for
+    /// a plan read, so the module passes the word it last read.
+    pub fn set_closing_word(&self, word: Option<std::sync::Arc<str>>) {
+        let mut state = self.state.lock().expect("display projection poisoned");
+        state.closing_word = word;
+    }
+
     pub fn observe_display(&self, chunk: DisplayChunk) {
         let mut state = self.state.lock().expect("display projection poisoned");
         if state.display_end_emitted {
             return;
         }
         state.display_turn_open = true;
-        if state
-            .live
-            .as_ref()
-            .is_none_or(|live| live.key != chunk.message_id)
-        {
-            state.live = Some(LiveMessage {
-                key: chunk.message_id.clone(),
-                stored_as: None,
-            });
-        }
-        let rich_ui = state.rich_ui.clone();
-        state.ordered.text(&chunk, &rich_ui);
-        let mut frame = DisplayStreamFrame::from(chunk);
-        if let DisplayStreamFrame::Display { rich_ui: stamp, .. } = &mut frame {
-            *stamp = rich_ui;
-        }
-        state.push_all(frame);
+        let shown = &mut *state;
+        let Some(chunk) = shown.closing.take(chunk, shown.closing_word.as_deref()) else {
+            return;
+        };
+        state.show_text(chunk);
         drop(state);
         self.signal_display_changed();
     }
@@ -872,6 +876,7 @@ impl DisplayProjection {
         }
         state.display_turn_open = true;
         state.live = None;
+        state.closing.clear();
         state.push_gap();
         state.freeze_messages();
         let running = state.running.clone();
@@ -888,7 +893,11 @@ impl DisplayProjection {
             return;
         }
         state.display_turn_open = true;
-        let changed = state.ordered.announce(session_id, &block);
+        // A later block other than reasoning means the blocks before it
+        // aren't the reply's last.
+        let key = state.key_for(&block.mid);
+        let released = block.kind != "reasoning" && state.release_closing(&key, Some(block.order));
+        let changed = state.ordered.announce(session_id, &block) || released;
         drop(state);
         if changed {
             self.signal_display_changed();
@@ -909,6 +918,9 @@ impl DisplayProjection {
         let mut frame = ToolFrame::running(session_id, start);
         let mut state = self.state.lock().expect("display projection poisoned");
         frame.message_id = state.key_for(&frame.message_id);
+        // Words the message held back come before its call, which shows they
+        // weren't its closing line.
+        state.release_closing(&frame.message_id.clone(), order);
         if message && !state.message_calls.contains(&frame.call_id) {
             state.message_calls.push(frame.call_id.clone());
         }
@@ -1048,6 +1060,7 @@ impl DisplayProjection {
                     state.message_calls.push(input.call_id.clone());
                 }
                 let message_id = state.key_for(&input.mid);
+                changed |= state.release_closing(&message_id, input.order);
                 state.messages.push(LiveSay {
                     call_id: input.call_id.clone(),
                     message_id,
@@ -1077,6 +1090,8 @@ impl DisplayProjection {
         let mut state = self.state.lock().expect("display projection poisoned");
         // The stored row now places the message's blocks on the ordered feed.
         let key = state.key_for(mid);
+        state.closing.drop_message(&key);
+        state.closing.drop_message(mid);
         let released = state.ordered.stored(mid, &key);
         // A message call of the stored message whose call was answered is now
         // on the page; one still running stays live until it is answered.
@@ -1185,6 +1200,7 @@ impl DisplayProjection {
     }
 
     fn end_locked(&self, mut state: std::sync::MutexGuard<'_, DisplayProjectionState>) {
+        state.closing.clear();
         state.rich_ui = None;
         state.run_id = None;
         state.shown_as.clear();
@@ -1240,6 +1256,7 @@ impl DisplayProjection {
         state.display_turn_open = true;
         state.display_end_emitted = false;
         state.live = None;
+        state.closing.clear();
         // The words are gone, so later frames go back to the stored `mid`.
         state.shown_as.clear();
         state.push_gap();
@@ -1258,6 +1275,7 @@ impl DisplayProjection {
         state.display_turn_open = true;
         state.display_end_emitted = false;
         state.live = None;
+        state.closing.clear();
         state.shown_as.clear();
         state.running.clear();
         state.message_calls.clear();
@@ -1425,6 +1443,40 @@ pub struct FrameKinds {
 }
 
 impl DisplayProjectionState {
+    /// Show reply words: they make their message the live footer, and go to
+    /// the ordered feed and every ring.
+    fn show_text(&mut self, chunk: DisplayChunk) {
+        if self
+            .live
+            .as_ref()
+            .is_none_or(|live| live.key != chunk.message_id)
+        {
+            self.live = Some(LiveMessage {
+                key: chunk.message_id.clone(),
+                stored_as: None,
+            });
+        }
+        let rich_ui = self.rich_ui.clone();
+        self.ordered.text(&chunk, &rich_ui);
+        let mut frame = DisplayStreamFrame::from(chunk);
+        if let DisplayStreamFrame::Display { rich_ui: stamp, .. } = &mut frame {
+            *stamp = rich_ui;
+        }
+        self.push_all(frame);
+    }
+
+    /// Show the words `message` held back as a possible closing line, now
+    /// that a call or a block of order `before` starts after them. Returns
+    /// whether any were.
+    fn release_closing(&mut self, message: &str, before: Option<u32>) -> bool {
+        let released = self.closing.release(message, before);
+        let any = !released.is_empty();
+        for chunk in released {
+            self.show_text(chunk);
+        }
+        any
+    }
+
     /// A text, gap or end frame goes to every ring.
     fn push_all(&mut self, frame: DisplayStreamFrame) {
         self.display_ring.push(frame.clone());

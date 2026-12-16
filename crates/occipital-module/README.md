@@ -205,12 +205,18 @@ left out of its row, and one that failed stays a tool card. The sample sets
 
 Such an agent has already said everything through `say` when its turn ends,
 yet it must end the turn with some text, and its plan tells it which one word
-to use. Where the plan in force names that word (`turn_end_word`), a reply
-whose last part, past its reasoning, is text that is exactly the word once
-trimmed has that part marked `endsTurn: true`, so the apps hide it by that one
-mark. A text holding the word among other words, or followed by a tool call,
-isn't marked, and nothing is marked while the plan names no word.
-`phone-reader-turn-end-v1` shows each case.
+to use. Where the plan in force names that word (`turn_end_word`), Occipital
+leaves each reply's closing line out of what it serves: the last line of the
+reply's last drawn part, past its reasoning and with no call after it, when
+that line is the word in any letter case, optionally after a message number
+(`§41§`) and followed by one period. The part keeps what came before the line,
+empty when nothing did, and is marked `closingRemoved: true`; the row's `text`
+is cut the same way. Live, a trailing line that could still become one is held
+back from every display feed until the next words, a call or a later block
+rule it out. A line holding the word among other words, a `say` message, and
+every reply while the plan names no word are left as they are.
+`phone-reader-closing-word-v1` shows each case; it replaces
+`phone-reader-turn-end-v1`, whose `endsTurn` mark is no longer sent.
 
 An image a chat references is read with `session.media`: a thumbnail Occipital
 makes from the runner's bytes (at most 1024 pixels on its longest side, upright),

@@ -23,7 +23,7 @@ impl BrocaSource {
         entries.truncate(served);
         self.size_images(&mut rows).await;
         self.settle_say(&mut rows).await?;
-        self.mark_turn_ends(&mut rows).await;
+        self.close_turns(&mut rows).await;
         self.size_say_videos(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         // The apps draw every system row as a prompt card that opens on tap, so

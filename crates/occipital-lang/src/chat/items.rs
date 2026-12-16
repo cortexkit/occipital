@@ -42,7 +42,8 @@ pub enum ItemKind {
     /// The text that ends a turn, for an agent without `say`: a text part of
     /// the row Chat Views marked `turnFinal`.
     Final,
-    /// The bare word that ends a turn (Chat Views' `endsTurn`). Never shown.
+    /// A reply part that only closed its turn: Chat Views left its closing
+    /// line out (`closingRemoved`) and nothing is left of it. Never shown.
     TurnEnd,
     /// The agent's reasoning.
     Thinking,
@@ -163,7 +164,7 @@ fn agent_items(row: &Value, message_id: &str, facts: RowFacts) -> Vec<Item> {
             Some("reasoning") => ItemKind::Thinking,
             Some("message") => ItemKind::Say,
             Some("unreadable") => ItemKind::Unreadable,
-            Some("text") if part["endsTurn"] == true => ItemKind::TurnEnd,
+            Some("text") if only_closed(part) => ItemKind::TurnEnd,
             Some("text") if final_row => ItemKind::Final,
             Some("text") => ItemKind::Commentary,
             Some("tool") if who::said_to_person(part) => ItemKind::Ask,
@@ -180,6 +181,15 @@ fn agent_items(row: &Value, message_id: &str, facts: RowFacts) -> Vec<Item> {
         items.push(Item::new(id, kind, message_id));
     }
     items
+}
+
+/// Whether `part` is text Chat Views left only the closing line out of, with
+/// nothing before it.
+fn only_closed(part: &Value) -> bool {
+    part["closingRemoved"] == true
+        && part["text"]
+            .as_str()
+            .is_none_or(|text| text.trim().is_empty())
 }
 
 /// A part's id: its message's id and its position in the ordered feed, or its

@@ -1,4 +1,4 @@
-//! The `chat-fold-v1` vectors: rows as Chat Views serves them, the items the
+//! The `chat-fold-v4` vectors: rows as Chat Views serves them, the items the
 //! library makes of them, calls' words, and a chat folded change by change,
 //! with the entries each change answers. The apps replay them to check their
 //! calls into the library and what they draw from its answers.
@@ -17,16 +17,21 @@ use serde_json::{json, Value};
 use super::*;
 
 const BLESS: &str = "OCCIPITAL_BLESS_VECTORS";
-const SET: &str = "chat-fold-v1";
-const SET_V2: &str = "chat-fold-v2";
-const SET_V3: &str = "chat-fold-v3";
+const SET: &str = "chat-fold-v4";
 
-const README_V3: &str = r#"# chat-fold-v3
+const README: &str = r#"# chat-fold-v4
 
 What cortexkit-occipital-lang's `chat` module answers, for the apps to replay
 through its C interface (`occ_chat_*`) or Swift wrappers. Every row is
-synthetic, in the shape Chat Views serves. This set is `chat-fold-v2` with
-the cases below added; v1 and v2 stay published unchanged.
+synthetic, in the shape Chat Views serves.
+
+This set is `chat-fold-v3` with one change. A reply part that only closed its
+turn is now one Chat Views left its closing line out of: `closingRemoved:
+true` with empty text, which makes a `turnEnd` item that is never shown. A
+part that keeps words before its closing line is marked too and shows its
+words as any text does. v1 to v3 marked the bare word `endsTurn` instead,
+which Chat Views no longer sends, so their closing-word cases no longer read
+as this library answers; they stay published at their tags.
 
 `cases.json` holds five lists:
 
@@ -59,100 +64,9 @@ the cases below added; v1 and v2 stay published unchanged.
 
   A stretch no entry names, and one gone from the chat, keeps no choice.
 
-The cases v3 adds:
-
-- `record-over-start` (words): a call holding both its start record and its
-  record. The record decides the words.
-- `merge-existing` (folds): Work with commands apart, then Activity: the
-  later reads' stretch joins the first, whose id stays.
-- `merge-new` (folds): the same chat without the person's message, then an
-  older page and Activity in one change: an older read joins the front, so
-  both reads' stretches join a new one, and `renamed` names it twice.
-- `picks`: the three ways a choice moves under those merges.
-
 A call's item id is its call key, which a runner never repeats, so the fold
 expects no two calls with one key. A part's item id is its message id and its
 place (`#<order>`, or `#k<part key>` when the runner orders nothing).
-"#;
-
-const README_V2: &str = r#"# chat-fold-v2
-
-What cortexkit-occipital-lang's `chat` module answers, for the apps to replay
-through its C interface (`occ_chat_*`) or Swift wrappers. Every row is
-synthetic, in the shape Chat Views serves. This set is `chat-fold-v1` with
-three fold cases added after v1's; v1 stays published unchanged.
-
-`cases.json` holds four lists:
-
-- `items`: `{name, about, row, facts, items}`. `occ_chat_items(row, facts)`
-  answers `items`.
-- `words`: `{name, about, request, words}`. `occ_chat_call_words(request)`
-  answers `words`.
-- `folds`: `{name, about, level, settings, steps}`. Make a fold with
-  `occ_chat_fold_new(settings)`; `level` names the level of the table
-  (`occ_chat_levels`) the settings start from, and a case may change some
-  of its kinds as the person can. Then for each step,
-  `occ_chat_fold_update(fold, step.change)` answers `step.update`. An app
-  replaying a step replaces its entries from `update.from` with
-  `update.entries`, and moves the person's open or shut choice for each
-  stretch in `update.renamed`.
-- `quotes`: `{name, about, messages, hidden}`. `hidden_quotes(messages)`
-  (Rust only in this release; the apps apply the same rule) answers
-  `hidden`.
-
-The cases v2 adds:
-
-- `apart-and-rides`: Work with commands set to show ungrouped. Calls and
-  thinking a level shows ungrouped stand apart, and the ones next to each
-  other share one `apart` entry (`apart:` and its first item's id), which
-  ends the stretch before it. A ride is a notice that rode a call's result.
-  The app makes it (`kind: "ride"`, `of`: its call's key) and puts it right
-  after its call among its message's items. It follows its call: into the
-  call's stretch, into its apart entry, or nowhere when the level hides the
-  call; and only where the level shows rides.
-- `settings-change`: the person picks Activity, then sets commands ungrouped
-  again. Each change folds the whole chat again and answers from the first
-  entry that changed, here position 1, after the person's message. At
-  Activity the reads and commands join one stretch, and `renamed` moves the
-  open or shut choice of the stretch that ended the chat to the joined one.
-- `several-at-once`: one update with two messages' items, words for two
-  calls, a queued message and the end of the agent's work, applied in the
-  order `occipital.h` gives.
-
-A call's item id is its call key, which a runner never repeats, so the fold
-expects no two calls with one key. A part's item id is its message id and its
-place (`#<order>`, or `#k<part key>` when the runner orders nothing).
-"#;
-
-const README: &str = r#"# chat-fold-v1
-
-What cortexkit-occipital-lang's `chat` module answers, for the apps to replay
-through its C interface (`occ_chat_*`) or Swift wrappers. Every row is
-synthetic, in the shape Chat Views serves.
-
-`cases.json` holds three lists:
-
-- `items`: `{name, about, row, facts, items}`. `occ_chat_items(row, facts)`
-  answers `items`.
-- `words`: `{name, about, request, words}`. `occ_chat_call_words(request)`
-  answers `words`.
-- `folds`: `{name, about, settings, steps}`. Make a fold with
-  `occ_chat_fold_new(settings)`, where `settings` names a level of the table
-  (`occ_chat_levels`) and is that level's kinds and stretch policy; then for
-  each step, `occ_chat_fold_update(fold, step.change)` answers `step.update`.
-  An app replaying a step replaces its entries from `update.from` with
-  `update.entries`, and moves the person's open or shut choice for each
-  stretch in `update.renamed`.
-- `quotes`: `{name, about, messages, hidden}`. `hidden_quotes(messages)`
-  (Rust only; the apps apply the same rule) answers `hidden`.
-
-The fold cases cover what both apps found: a hidden item between two
-stretches, a stretch of commentary alone, the person's queued message, a
-stored answer followed by reasoning, a running call at the edge of the rows
-an app holds, the bare closing word, things named and unnamed counted
-together, a live block becoming its stored part, a Pi reply renamed while its
-stretch is open, an older page joining the first stretch, and a late start
-record changing a call's kind after the fold was rebuilt.
 "#;
 
 fn settings(level: &str) -> Settings {
@@ -259,10 +173,10 @@ fn item_cases() -> Vec<Value> {
         ),
         (
             "closing-word",
-            "The bare closing word, marked `endsTurn`, and a reply that only contains the word, which is not marked.",
+            "A part Chat Views left only the closing line out of, marked `closingRemoved` with nothing left, and a reply that has the word among other words, which is not.",
             {
                 let mut row = reply("r3", json!([
-                    {"type": "text", "partKey": "0", "text": "sent", "endsTurn": true},
+                    {"type": "text", "partKey": "0", "text": "", "closingRemoved": true},
                     {"type": "text", "partKey": "1", "text": "The report was sent."},
                 ]));
                 row["turnFinal"] = json!(true);
@@ -630,7 +544,7 @@ fn merge_fold_cases() -> Vec<Value> {
 }
 
 /// Where the person's choices go when stretches join (the rule in
-/// `README_V3`): a stretch keeps its own choice; a new one takes the choice
+/// [`README`]): a stretch keeps its own choice; a new one takes the choice
 /// of the first `renamed` entry naming it, or none.
 fn carry_picks(before: &[String], renamed: &[Value], picks: &Value) -> Value {
     let mut after = serde_json::Map::new();
@@ -787,7 +701,7 @@ fn fold_cases() -> Vec<Value> {
         json!([
             {"type": "text", "partKey": "0", "text": "It passed."},
             {"type": "reasoning", "partKey": "1", "text": "y"},
-            {"type": "text", "partKey": "2", "text": "sent", "endsTurn": true},
+            {"type": "text", "partKey": "2", "text": "", "closingRemoved": true},
         ]),
     );
     answered["turnFinal"] = json!(true);
@@ -1002,45 +916,27 @@ fn quote_cases() -> Vec<Value> {
     .collect()
 }
 
-/// One set's files: `chat-fold-v1` and `chat-fold-v2`, frozen, or
-/// `chat-fold-v3`: v1 with [`more_fold_cases`] after its fold cases (v2),
-/// then the merges, a words case and the choices that move.
-fn generate(set: &str) -> BTreeMap<String, Vec<u8>> {
+/// The set's files: every case below, with the choices that move under its
+/// merges.
+fn generate() -> BTreeMap<String, Vec<u8>> {
     let mut folds = fold_cases();
-    if set != SET {
-        folds.extend(more_fold_cases());
-    }
-    let cases = match set {
-        SET | SET_V2 => json!({
-            "items": item_cases(),
-            "words": words_cases(),
-            "folds": folds,
-            "quotes": quote_cases(),
-        }),
-        _ => {
-            folds.extend(merge_fold_cases());
-            let picks = pick_cases(&folds);
-            let mut words = words_cases();
-            words.extend(more_words_cases());
-            json!({
-                "items": item_cases(),
-                "words": words,
-                "folds": folds,
-                "quotes": quote_cases(),
-                "picks": picks,
-            })
-        }
-    };
-    let readme = match set {
-        SET => README,
-        SET_V2 => README_V2,
-        _ => README_V3,
-    };
+    folds.extend(more_fold_cases());
+    folds.extend(merge_fold_cases());
+    let picks = pick_cases(&folds);
+    let mut words = words_cases();
+    words.extend(more_words_cases());
+    let cases = json!({
+        "items": item_cases(),
+        "words": words,
+        "folds": folds,
+        "quotes": quote_cases(),
+        "picks": picks,
+    });
     let mut text = serde_json::to_string_pretty(&cases).unwrap();
     text.push('\n');
     let mut files = BTreeMap::new();
     files.insert("cases.json".to_owned(), text.into_bytes());
-    files.insert("README.md".to_owned(), readme.as_bytes().to_vec());
+    files.insert("README.md".to_owned(), README.as_bytes().to_vec());
     let mut sums = String::new();
     for (name, bytes) in &files {
         for byte in hmac_sha256::Hash::hash(bytes) {
@@ -1054,25 +950,22 @@ fn generate(set: &str) -> BTreeMap<String, Vec<u8>> {
 
 #[test]
 fn the_chat_vectors_are_current() {
-    for set in [SET, SET_V2, SET_V3] {
-        let files = generate(set);
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("vectors/{set}"));
-        if std::env::var_os(BLESS).is_some() {
-            fs::create_dir_all(&dir).unwrap();
-            for (name, bytes) in &files {
-                fs::write(dir.join(name), bytes).unwrap();
-            }
-            continue;
-        }
+    let files = generate();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("vectors/{SET}"));
+    if std::env::var_os(BLESS).is_some() {
+        fs::create_dir_all(&dir).unwrap();
         for (name, bytes) in &files {
-            let on_disk = fs::read(dir.join(name)).unwrap_or_else(|error| {
-                panic!("{set}/{name}: {error}; run the tests with {BLESS}=1")
-            });
-            assert!(
-                on_disk == *bytes,
-                "{set}/{name} differs from a regeneration; run the tests with {BLESS}=1 and review the result"
-            );
+            fs::write(dir.join(name), bytes).unwrap();
         }
+        return;
+    }
+    for (name, bytes) in &files {
+        let on_disk = fs::read(dir.join(name))
+            .unwrap_or_else(|error| panic!("{SET}/{name}: {error}; run the tests with {BLESS}=1"));
+        assert!(
+            on_disk == *bytes,
+            "{SET}/{name} differs from a regeneration; run the tests with {BLESS}=1 and review the result"
+        );
     }
 }
 

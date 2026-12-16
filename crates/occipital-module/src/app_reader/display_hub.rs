@@ -82,6 +82,13 @@ impl RunnerDisplay {
         }
     }
 
+    /// The word `session`'s plan ends a turn with, which its live reply words
+    /// are held back by (`occipital_app_reader::turn_end`).
+    pub fn set_closing_word(&self, session: &str, word: Option<Arc<str>>) {
+        let mut state = self.state.guard();
+        Self::ensure(&mut state, session).set_closing_word(word);
+    }
+
     /// Called by the source subscription, never by a polling read or projection lookup.
     pub fn ingest(self: &Arc<Self>, session: &str, input: DisplayInput) {
         let mut state = self.state.guard();

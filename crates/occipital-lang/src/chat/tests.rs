@@ -81,13 +81,17 @@ fn a_turns_final_text_stands_only_for_an_agent_without_say() {
         "assistant",
         json!([
             {"type": "text", "partKey": "0", "text": "All done."},
-            {"type": "text", "partKey": "1", "text": "sent", "endsTurn": true},
+            {"type": "text", "partKey": "1", "text": "", "closingRemoved": true},
         ]),
     );
     reply["turnFinal"] = json!(true);
     let plain = items(&reply, RowFacts::default());
     assert_eq!(plain[0].kind, ItemKind::Final);
     assert_eq!(plain[1].kind, ItemKind::TurnEnd);
+    // A part with words left before its closing line still shows them.
+    let mut cut = reply.clone();
+    cut["parts"][0]["closingRemoved"] = json!(true);
+    assert_eq!(items(&cut, RowFacts::default())[0].kind, ItemKind::Final);
     let say = items(
         &reply,
         RowFacts {

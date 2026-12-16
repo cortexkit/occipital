@@ -38,7 +38,7 @@ assert!(result.ok());
   detail, the same way in every app: the level table, whose words a row
   holds, a call's words from its view's `summary`, the stretches of work with
   their phrases ("Read 3 files"), and the line saying what the agent does
-  now. The repository's `crates/occipital-lang/vectors/chat-fold-v1` holds
+  now. The repository's `crates/occipital-lang/vectors/chat-fold-v4` holds
   its answers for apps to replay.
 - **Numbers:** the language's decimals are exact. The crate doesn't turn on
   serde_json's `arbitrary_precision`, which Cargo would apply to every
