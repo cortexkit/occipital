@@ -17,6 +17,7 @@ mod promote_1116;
 mod promote_queued_1116;
 mod promote_samples;
 mod prompt;
+mod queued_turn_receipt_1216;
 mod restart_resume_1201;
 mod resume_reply_thalamus;
 mod run_media_limit_thalamus;
