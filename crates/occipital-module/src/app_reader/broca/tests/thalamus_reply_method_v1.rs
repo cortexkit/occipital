@@ -289,3 +289,75 @@ fn the_recorded_heads_name_the_method_at_their_cursor() {
         assert_eq!(method(&format!("{host}-head-legacy.json")), None, "{host}");
     }
 }
+
+/// Third-Party Harnesses' stored server-fallback replies
+/// (`thalamus-server-marker-display-v1`, copied byte for byte), on OpenCode 2
+/// and Pi, as the sample set `phone-reader-server-fallback-v1` serves them:
+/// the two host parts that record the fallback are left out of the row, the
+/// model's own thinking and words stay, and the row names both models as
+/// `modelFallback`, with no `by` or `cause`, since the runner recorded
+/// neither.
+#[tokio::test]
+async fn a_stored_server_fallback_reads_as_a_fallback_note() {
+    let mut served: Option<Served> = None;
+    for (at, (harness, read)) in [
+        ("opencode2", "opencode-v2-read.json"),
+        ("pi", "pi-read.json"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let entry = sample_in("thalamus-server-marker-display-v1", read);
+        let (app, route) = host_chat(harness);
+        *route.describe.lock().unwrap() =
+            Some(describe_with(&["transcript_reads", "read_display_facts"]));
+        *route.entries.lock().unwrap() = vec![entry.clone()];
+        let served = match served.as_mut() {
+            Some(served) => {
+                served.serve_with(app);
+                served
+            }
+            None => served.insert(Served::new("phone-reader-server-fallback-v1", app)),
+        };
+        let request = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+            "params": {"session": SESSION, "harness": harness, "limit": 10}});
+        let reply = served.read(at as u64 + 1, &request).await;
+        let page = decoded(&reply)["result"].clone();
+        served.keep(&format!("{:02}-{harness}-page", at + 1), &request, reply);
+        let row = page["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["role"] == "assistant")
+            .unwrap_or_else(|| panic!("{harness}: {page}"))
+            .clone();
+        let parts: Vec<(&str, &str)> = row["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|part| {
+                (
+                    part["type"].as_str().unwrap(),
+                    part["text"].as_str().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                ("reasoning", "Ordinary thinking."),
+                ("text", "Synthetic reply.")
+            ],
+            "{harness}: {row}"
+        );
+        assert_eq!(
+            row["modelFallback"],
+            json!({"requested": entry["model_fallback"]["requested"],
+                "answered": entry["model_fallback"]["answered"]}),
+            "{harness}: {row}"
+        );
+    }
+    if let Some(served) = served {
+        served.check();
+    }
+}
