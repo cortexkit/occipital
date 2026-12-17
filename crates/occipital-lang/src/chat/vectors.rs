@@ -1,4 +1,4 @@
-//! The `chat-fold-v4` vectors: rows as Chat Views serves them, the items the
+//! The `chat-fold-v5` vectors: rows as Chat Views serves them, the items the
 //! library makes of them, calls' words, and a chat folded change by change,
 //! with the entries each change answers. The apps replay them to check their
 //! calls into the library and what they draw from its answers.
@@ -17,21 +17,34 @@ use serde_json::{json, Value};
 use super::*;
 
 const BLESS: &str = "OCCIPITAL_BLESS_VECTORS";
-const SET: &str = "chat-fold-v4";
+const SET: &str = "chat-fold-v5";
 
-const README: &str = r#"# chat-fold-v4
+const README: &str = r#"# chat-fold-v5
 
 What cortexkit-occipital-lang's `chat` module answers, for the apps to replay
 through its C interface (`occ_chat_*`) or Swift wrappers. Every row is
 synthetic, in the shape Chat Views serves.
 
-This set is `chat-fold-v3` with one change. A reply part that only closed its
-turn is now one Chat Views left its closing line out of: `closingRemoved:
-true` with empty text, which makes a `turnEnd` item that is never shown. A
-part that keeps words before its closing line is marked too and shows its
-words as any text does. v1 to v3 marked the bare word `endsTurn` instead,
-which Chat Views no longer sends, so their closing-word cases no longer read
-as this library answers; they stay published at their tags.
+This set is `chat-fold-v4` with three changes. v1 to v4 stay published at
+their tags but no longer read as this library answers.
+
+- A turn's answer goes by how its row was written, never by the chat's
+  method today. `facts` drops `say` and gains `turnSaid`, the row's entry in
+  Chat Views' `turnSaid` map. A row the app marked `turnFinal` answers in
+  text when its `replyMethod` is `text`, or when it has none and `turnSaid`
+  is `false`. A missing `turnSaid` means undecided, and the row's text stays
+  commentary. Only the row's last part, past reasoning and a part that only
+  closed the turn, is `final`; text before it is commentary.
+- Notes with no work beside them (a stretch holding only commentary) stand
+  in place with no heading where commentary shows. v4 drew them as a stretch
+  named "Commented".
+- Under `stretches: hidden`, each kind the settings show stands where it
+  happened, as if Group were off: calls and thinking apart, other items
+  alone. The settings keep their Group for when stretches show.
+
+When Chat Views names a held row in `turnEnds` or `turnSaid` for the first
+time, an empty `matched` claim answer included, the app rebuilds that row's
+items and sends them in `Change.messages`.
 
 `cases.json` holds five lists:
 
@@ -81,6 +94,19 @@ fn reply(id: &str, parts: Value) -> Value {
     json!({"messageId": id, "role": "assistant", "parts": parts})
 }
 
+/// A reply the app marked as ending its turn (`turnFinal`, from `turnEnds`).
+fn final_row(id: &str, parts: Value) -> Value {
+    let mut row = reply(id, parts);
+    row["turnFinal"] = json!(true);
+    row
+}
+
+/// `row` as a runner recording methods serves it, written under `method`.
+fn with_method(method: &str, mut row: Value) -> Value {
+    row["replyMethod"] = json!(method);
+    row
+}
+
 fn tool(order: u64, key: &str, tool: &str, done: bool) -> Value {
     let mut part = json!({"type": "tool", "order": order, "partKey": order.to_string(),
         "callKey": key, "tool": tool, "startedAtMs": 1_000 + order});
@@ -91,14 +117,14 @@ fn tool(order: u64, key: &str, tool: &str, done: bool) -> Value {
     part
 }
 
+/// `row`'s items, its replies written under the method `say` when `say`,
+/// as a runner recording methods serves them.
 fn items_of(row: &Value, say: bool) -> Vec<Item> {
-    items(
-        row,
-        RowFacts {
-            say,
-            answers_ask: false,
-        },
-    )
+    let mut row = row.clone();
+    if say && row["role"] == "assistant" {
+        row["replyMethod"] = json!("say");
+    }
+    items(&row, RowFacts::default())
 }
 
 fn read_words(paths: &[&str]) -> Words {
@@ -147,7 +173,7 @@ fn item_cases() -> Vec<Value> {
         (
             "reply",
             "An agent's step: reasoning, words to nobody, two calls (one with no key, still running), an ask it files and a message to the person.",
-            reply("r1", json!([
+            with_method("say", reply("r1", json!([
                 {"type": "reasoning", "order": 0, "partKey": "0", "text": "x"},
                 {"type": "text", "order": 1, "partKey": "1", "text": "Reading the log."},
                 tool(2, "ck_read", "read", true),
@@ -155,34 +181,61 @@ fn item_cases() -> Vec<Value> {
                 {"type": "tool", "order": 4, "partKey": "4", "tool": "ask", "callKey": "ck_ask",
                     "input": {"question": "Ship it?"}, "finishedAtMs": 2004, "outputBytes": 2},
                 {"type": "message", "order": 5, "partKey": "5", "callId": "call_say", "text": "It passed."},
-            ])),
-            json!({"say": true}),
+            ]))),
+            json!({}),
         ),
         (
             "final",
-            "The step Chat Views marks as ending its turn, for an agent without `say`: its text is the answer, its bare closing word is never shown, and reasoning after the answer is still reasoning.",
-            {
-                let mut row = reply("r2", json!([
-                    {"type": "text", "partKey": "0", "text": "It passed: 1,651 tests."},
-                    {"type": "reasoning", "partKey": "1", "text": "y"},
-                ]));
-                row["turnFinal"] = json!(true);
-                row
-            },
+            "The row that ends a turn written under `text`: its last text is the answer, and reasoning after the answer is still reasoning.",
+            with_method("text", final_row("r2", json!([
+                {"type": "text", "partKey": "0", "text": "It passed: 1,651 tests."},
+                {"type": "reasoning", "partKey": "1", "text": "y"},
+            ]))),
             json!({}),
+        ),
+        (
+            "final-text-before-a-call",
+            "Under `text`, only the row's last part past reasoning answers: text before a call is commentary, and a part that only closed the turn is skipped.",
+            with_method("text", final_row("r5", json!([
+                {"type": "text", "partKey": "0", "text": "Running the gate."},
+                tool(1, "ck_gate", "bash", true),
+                {"type": "text", "partKey": "2", "text": "The gate passed."},
+                {"type": "text", "partKey": "3", "text": "", "closingRemoved": true},
+            ]))),
+            json!({}),
+        ),
+        (
+            "final-unknown-no-say",
+            "A row recording no method whose turn Chat Views read whole and found no `say` message in: its text is the answer.",
+            final_row("r6", json!([{"type": "text", "partKey": "0", "text": "Two files changed."}])),
+            json!({"turnSaid": false}),
+        ),
+        (
+            "final-unknown-said",
+            "A row recording no method whose turn sent a `say` message: its text is commentary.",
+            final_row("r7", json!([{"type": "text", "partKey": "0", "text": "Logged it."}])),
+            json!({"turnSaid": true}),
+        ),
+        (
+            "final-unknown-undecided",
+            "A row recording no method that Chat Views hasn't decided (no `turnSaid` entry): its text stays commentary.",
+            final_row("r8", json!([{"type": "text", "partKey": "0", "text": "Logged it."}])),
+            json!({}),
+        ),
+        (
+            "final-say",
+            "A row written under `say` answers through its messages: its text is commentary, whatever `turnSaid` says.",
+            with_method("say", final_row("r9", json!([{"type": "text", "partKey": "0", "text": "Logged it."}]))),
+            json!({"turnSaid": false}),
         ),
         (
             "closing-word",
             "A part Chat Views left only the closing line out of, marked `closingRemoved` with nothing left, and a reply that has the word among other words, which is not.",
-            {
-                let mut row = reply("r3", json!([
-                    {"type": "text", "partKey": "0", "text": "", "closingRemoved": true},
-                    {"type": "text", "partKey": "1", "text": "The report was sent."},
-                ]));
-                row["turnFinal"] = json!(true);
-                row
-            },
-            json!({"say": true}),
+            with_method("say", final_row("r3", json!([
+                {"type": "text", "partKey": "0", "text": "", "closingRemoved": true},
+                {"type": "text", "partKey": "1", "text": "The report was sent."},
+            ]))),
+            json!({}),
         ),
         (
             "unreadable",
@@ -705,6 +758,7 @@ fn fold_cases() -> Vec<Value> {
         ]),
     );
     answered["turnFinal"] = json!(true);
+    answered["replyMethod"] = json!("text");
     let musing = reply(
         "r4",
         json!([
@@ -714,7 +768,7 @@ fn fold_cases() -> Vec<Value> {
     );
     cases.push(fold_case(
         "answer-then-reasoning",
-        "At Work, a stored answer followed by reasoning: the answer stands, the reasoning after it is its own stretch, the closing word shows nowhere, and words to nobody alone still say something.",
+        "At Work, a stored answer followed by reasoning: the answer stands, the reasoning after it is its own stretch, the closing word shows nowhere, and notes with no work beside them stand alone with no heading.",
         "work",
         vec![Change {
             replace: Some(with_items(&[(&ask, false), (&musing, false), (&answered, false)])),
@@ -878,6 +932,106 @@ fn fold_cases() -> Vec<Value> {
             },
         ],
     ));
+    let noted = reply(
+        "r10",
+        json!([
+            {"type": "text", "order": 0, "partKey": "0", "text": "Checking the gate."},
+            {"type": "message", "order": 1, "partKey": "1", "callId": "s10", "text": "The gate is green."},
+        ]),
+    );
+    cases.push(fold_case(
+        "notes-alone",
+        "At Everything, a note with no work beside it stands in place with no heading, then the message after it.",
+        "everything",
+        vec![Change {
+            replace: Some(with_items(&[(&ask, true), (&noted, true)])),
+            reaches_start: Some(true),
+            ..Change::default()
+        }],
+    ));
+    // A row recording no method that Chat Views hadn't decided when the app
+    // first held it, later named in `turnSaid`: the app rebuilds its items.
+    let old = person("p3", "What changed?");
+    let ended = final_row(
+        "r12",
+        json!([{"type": "text", "partKey": "0", "text": "Two files changed."}]),
+    );
+    let decided = |turn_said| {
+        items(
+            &ended,
+            RowFacts {
+                turn_said: Some(turn_said),
+                ..RowFacts::default()
+            },
+        )
+    };
+    for (name, turn_said, about) in [
+        (
+            "turn-said-false-arrives",
+            false,
+            "At Conversation, a turn's last row with no method is held undecided, so its text is hidden commentary; a later answer names it `false` in `turnSaid` (an empty `matched` claim can), and its rebuilt items make the text the turn's answer.",
+        ),
+        (
+            "turn-said-true-arrives",
+            true,
+            "The same row named `true`: the turn sent a `say` message, so its text stays commentary and nothing shown changes.",
+        ),
+    ] {
+        cases.push(fold_case(
+            name,
+            about,
+            "conversation",
+            vec![
+                Change {
+                    replace: Some({
+                        let mut held = items(&old, RowFacts::default());
+                        held.extend(items(&ended, RowFacts::default()));
+                        held
+                    }),
+                    reaches_start: Some(true),
+                    ..Change::default()
+                },
+                Change {
+                    messages: vec![MessageItems {
+                        message_id: "r12".into(),
+                        items: decided(turn_said),
+                    }],
+                    ..Change::default()
+                },
+            ],
+        ));
+    }
+    let mut shown = settings("conversation");
+    for kind in ["commentary", "reads"] {
+        if let Some(kind) = shown.kinds.get_mut(kind) {
+            kind.show = true;
+        }
+    }
+    let worked = reply(
+        "r11",
+        json!([
+            {"type": "text", "order": 0, "partKey": "0", "text": "Reading the log."},
+            tool(1, "ck_12", "read", true),
+            tool(2, "ck_13", "bash", true),
+            {"type": "message", "order": 3, "partKey": "3", "callId": "s11", "text": "Found it."},
+        ]),
+    );
+    cases.push(fold_case_with(
+        "hidden-stretches",
+        "Conversation, with commentary and reads turned on and still grouped: its stretches are hidden, so the note stands alone and the read stands apart, each where it happened; the command, a kind still hidden, shows nowhere.",
+        "conversation",
+        shown,
+        vec![Change {
+            replace: Some(with_items(&[(&ask, true), (&worked, true)])),
+            words: [
+                ("ck_12".to_owned(), read_words(&["build.log"])),
+                ("ck_13".to_owned(), command_words("make")),
+            ]
+            .into(),
+            reaches_start: Some(true),
+            ..Change::default()
+        }],
+    ));
     cases
 }
 
@@ -999,10 +1153,28 @@ fn the_chat_vectors_say_what_they_claim() {
     let queued = last("queued");
     assert_eq!(queued.last().unwrap()["id"], "p2");
     let answer = last("answer-then-reasoning");
-    assert_eq!(answer[1]["phrases"], json!(["Commented 2 times"]));
-    assert_eq!(answer[2], json!({"type": "item", "id": "r3#k0"}));
-    assert_eq!(answer[3]["phrases"], json!(["Thought"]));
-    assert_eq!(answer.len(), 4);
+    assert_eq!(answer[1], json!({"type": "item", "id": "r4#k0"}));
+    assert_eq!(answer[2], json!({"type": "item", "id": "r4#k1"}));
+    assert_eq!(answer[3], json!({"type": "item", "id": "r3#k0"}));
+    assert_eq!(answer[4]["phrases"], json!(["Thought"]));
+    assert_eq!(answer.len(), 5);
+    let notes = last("notes-alone");
+    assert_eq!(
+        notes,
+        ["p1", "r10#0", "r10#1"].map(|id| json!({"type": "item", "id": id}))
+    );
+    let decided = last("turn-said-false-arrives");
+    assert_eq!(
+        decided,
+        ["p3", "r12#k0"].map(|id| json!({"type": "item", "id": id}))
+    );
+    let said = last("turn-said-true-arrives");
+    assert_eq!(said, [json!({"type": "item", "id": "p3"})]);
+    let hidden_stretches = last("hidden-stretches");
+    assert_eq!(hidden_stretches[1], json!({"type": "item", "id": "r11#0"}));
+    assert_eq!(hidden_stretches[2]["items"], json!(["ck_12"]));
+    assert_eq!(hidden_stretches[3], json!({"type": "item", "id": "r11#3"}));
+    assert_eq!(hidden_stretches.len(), 4);
     let edge = last("page-edge");
     assert_eq!(edge[0]["startHeld"], false);
     assert_eq!(edge.last().unwrap()["startHeld"], false);

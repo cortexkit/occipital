@@ -138,7 +138,8 @@ and a cron-only one, which answers its code.
 
 The `chat-*` cases are the chat module's entries that take JSON and answer
 JSON: `occ_chat_levels` (the level table), `occ_chat_items` on an agent's
-step for an agent with `say`, `occ_chat_call_words` on a running read with
+step written under `say` that ends its turn, with `turnSaid` false, which
+the step's recorded method overrules, `occ_chat_call_words` on a running read with
 only its start record and on a read holding both its start record and its
 record, where the record decides the words (`record-over-start`), and
 `occ_chat_moving_line` on the first words and on `null`. A fold's updates

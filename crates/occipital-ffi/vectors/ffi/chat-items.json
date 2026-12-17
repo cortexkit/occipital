@@ -1,9 +1,9 @@
 {
   "entry": "occ_chat_items",
   "request": {
-    "facts_json": "{\"say\":true}",
-    "row_json": "{\"messageId\":\"r1\",\"parts\":[{\"order\":0,\"partKey\":\"0\",\"text\":\"x\",\"type\":\"reasoning\"},{\"callKey\":\"ck_1\",\"finishedAtMs\":1004,\"order\":1,\"outputBytes\":12,\"partKey\":\"1\",\"startedAtMs\":1000,\"tool\":\"read\",\"type\":\"tool\"},{\"order\":2,\"partKey\":\"2\",\"text\":\"Done.\",\"type\":\"message\"}],\"role\":\"assistant\"}"
+    "facts_json": "{\"turnSaid\":false}",
+    "row_json": "{\"messageId\":\"r1\",\"parts\":[{\"order\":0,\"partKey\":\"0\",\"text\":\"x\",\"type\":\"reasoning\"},{\"callKey\":\"ck_1\",\"finishedAtMs\":1004,\"order\":1,\"outputBytes\":12,\"partKey\":\"1\",\"startedAtMs\":1000,\"tool\":\"read\",\"type\":\"tool\"},{\"order\":2,\"partKey\":\"2\",\"text\":\"Done.\",\"type\":\"message\"},{\"order\":3,\"partKey\":\"3\",\"text\":\"Logged it.\",\"type\":\"text\"}],\"replyMethod\":\"say\",\"role\":\"assistant\",\"turnFinal\":true}"
   },
   "status": 0,
-  "response": "[{\"id\":\"r1#0\",\"kind\":\"thinking\",\"messageId\":\"r1\"},{\"id\":\"ck_1\",\"kind\":\"call\",\"messageId\":\"r1\",\"call\":{\"key\":\"ck_1\",\"tool\":\"read\",\"failed\":false,\"running\":false,\"startedAtMs\":1000,\"finishedAtMs\":1004}},{\"id\":\"r1#2\",\"kind\":\"say\",\"messageId\":\"r1\"}]"
+  "response": "[{\"id\":\"r1#0\",\"kind\":\"thinking\",\"messageId\":\"r1\"},{\"id\":\"ck_1\",\"kind\":\"call\",\"messageId\":\"r1\",\"call\":{\"key\":\"ck_1\",\"tool\":\"read\",\"failed\":false,\"running\":false,\"startedAtMs\":1000,\"finishedAtMs\":1004}},{\"id\":\"r1#2\",\"kind\":\"say\",\"messageId\":\"r1\"},{\"id\":\"r1#3\",\"kind\":\"commentary\",\"messageId\":\"r1\"}]"
 }

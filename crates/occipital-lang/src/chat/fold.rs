@@ -411,7 +411,10 @@ fn fold(
             }
             continue;
         }
-        if kind.group {
+        // A chat that hides its stretches still shows the kinds it shows,
+        // each where it happened: Group waits until stretches show, and the
+        // stored setting stays as it is.
+        if kind.group && settings.stretches != Stretches::Hidden {
             fold_in(&mut out, at, boundary_known);
             if call {
                 went.insert(call_key(item), Went::Folded);
@@ -457,9 +460,20 @@ fn fold(
                 items: atoms.iter().map(|index| items[*index].id.clone()).collect(),
             }),
             Stands::Stretch { items: atoms, held } => {
-                let Some(sum) = sum.filter(|sum| !sum.phrases.is_empty()) else {
+                let Some(sum) = sum else {
                     continue;
                 };
+                // Notes with no work beside them have nothing to sum up, so
+                // they stand in place, with no heading.
+                if sum.only_commentary {
+                    entries.extend(atoms.iter().map(|index| Entry::Item {
+                        id: items[*index].id.clone(),
+                    }));
+                    continue;
+                }
+                if sum.phrases.is_empty() {
+                    continue;
+                }
                 let is_newest = newest == Some(at);
                 let is_running = running == Some(at);
                 let how = match settings.stretches {
@@ -501,6 +515,9 @@ fn call_key(item: &Item) -> &str {
 /// What a stretch did.
 struct Summed {
     phrases: Vec<String>,
+    /// It holds the agent's notes and nothing else: no call, no thinking,
+    /// nothing that arrived.
+    only_commentary: bool,
     failed: u32,
     arrivals: u32,
     first_ms: Option<i64>,
@@ -509,8 +526,8 @@ struct Summed {
 
 /// A stretch's phrases: each call counted under its words, calls with the
 /// same verb and thing as one kind whatever tool made them, each thing they
-/// name once; then what arrived; and "Thought" or "Commented" for a stretch
-/// that did only that.
+/// name once; then what arrived; and "Thought" for a stretch that only
+/// thought. A stretch of notes alone has no phrase (`only_commentary`).
 fn summed(items: &[Item], atoms: &[usize], words: &HashMap<String, Words>) -> Summed {
     struct Done {
         verb: String,
@@ -591,14 +608,8 @@ fn summed(items: &[Item], atoms: &[usize], words: &HashMap<String, Words>) -> Su
     if phrases.is_empty() && thought {
         phrases.push("Thought".into());
     }
-    if phrases.is_empty() && commented > 0 {
-        phrases.push(if commented > 1 {
-            format!("Commented {commented} times")
-        } else {
-            "Commented".into()
-        });
-    }
     Summed {
+        only_commentary: phrases.is_empty() && commented > 0,
         phrases,
         failed,
         arrivals,

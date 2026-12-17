@@ -233,6 +233,23 @@ fn a_turns_final_answer_shows_by_its_method() {
     assert!(!admit(&mut mid_turn, false));
 }
 
+/// A part that only closed the turn, left empty once its closing line is
+/// out, isn't the answer: the text before it is.
+#[test]
+fn the_answer_is_found_past_a_part_that_only_closed_the_turn() {
+    let mut row = turn_end(
+        Some("text"),
+        None,
+        vec![
+            text("It passed."),
+            json!({"type": "reasoning", "text": "y"}),
+            json!({"type": "text", "text": "", "closingRemoved": true}),
+        ],
+    );
+    assert!(admit(&mut row, false));
+    assert_eq!(row["parts"], json!([text("It passed.")]));
+}
+
 /// The answer joins a turn's `say` messages on the same row; the work notes
 /// don't.
 #[test]

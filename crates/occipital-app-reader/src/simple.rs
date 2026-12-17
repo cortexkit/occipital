@@ -223,11 +223,19 @@ fn mark_answer(display: &mut Value) {
     if !answers {
         return;
     }
+    // A part Chat Views left only the closing line out of, with nothing
+    // before it, closed the turn and answers nothing.
+    let only_closed = |part: &Value| {
+        part["closingRemoved"] == Value::Bool(true)
+            && part["text"]
+                .as_str()
+                .is_none_or(|text| text.trim().is_empty())
+    };
     let Some(last) = display["parts"].as_array_mut().and_then(|parts| {
         parts
             .iter_mut()
             .rev()
-            .find(|part| part["type"] != "reasoning")
+            .find(|part| part["type"] != "reasoning" && !only_closed(part))
     }) else {
         return;
     };

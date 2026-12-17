@@ -11,14 +11,15 @@ use serde_json::Value;
 
 use super::who::{self, Speaker};
 
-/// What a chat's agent and a wake row are, beyond the row itself.
+/// What Chat Views says about a row beyond the row itself.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RowFacts {
-    /// The chat's agent talks to the person through `say` (`session.details`
-    /// `messageTool`). Its other text is then never its answer.
-    #[serde(default)]
-    pub say: bool,
+    /// For a row that ends a turn whose reply method is unknown, whether the
+    /// turn sent a `say` message: the row's entry in Chat Views' `turnSaid`.
+    /// `None` while Chat Views hasn't decided it, which is never `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_said: Option<bool>,
     /// The row is a wake whose record holds the person's answer to an ask
     /// (`session.wake_records`).
     #[serde(default)]
@@ -39,8 +40,9 @@ pub enum ItemKind {
     Ask,
     /// The person's answer to an ask.
     AskAnswer,
-    /// The text that ends a turn, for an agent without `say`: a text part of
-    /// the row Chat Views marked `turnFinal`.
+    /// A turn's final plain answer: the last part of the row marked
+    /// `turnFinal`, past its reasoning and a part that only closed the turn,
+    /// when it is text and the turn answers in text ([`final_answers`]).
     Final,
     /// A reply part that only closed its turn: Chat Views left its closing
     /// line out (`closingRemoved`) and nothing is left of it. Never shown.
@@ -154,18 +156,41 @@ fn arrives(row: &Value) -> bool {
             .any(|mark| row.get(*mark).is_some())
 }
 
+/// Whether the turn the row `row` ends answers in its final plain text, by
+/// how the row was written: its recorded reply method (`replyMethod`) is
+/// `text`, or it records none and its turn sent no `say` message
+/// (`facts.turn_said`). The chat's method today never decides an old row.
+pub fn final_answers(row: &Value, facts: RowFacts) -> bool {
+    if row["turnFinal"] != true {
+        return false;
+    }
+    match row.get("replyMethod").and_then(Value::as_str) {
+        Some(method) => method == "text",
+        None => facts.turn_said == Some(false),
+    }
+}
+
 fn agent_items(row: &Value, message_id: &str, facts: RowFacts) -> Vec<Item> {
     let parts = row["parts"].as_array().map_or(&[][..], Vec::as_slice);
-    let final_row = row["turnFinal"] == true && !facts.say;
+    // The answer is the row's last part past its reasoning and a part that
+    // only closed the turn; text before a call or another text part is the
+    // agent's commentary.
+    let answer = final_answers(row, facts)
+        .then(|| {
+            parts
+                .iter()
+                .rposition(|part| part["type"] != "reasoning" && !only_closed(part))
+        })
+        .flatten();
     let mut items = Vec::new();
-    for part in parts {
+    for (at, part) in parts.iter().enumerate() {
         let id = part_id(message_id, part);
         let kind = match part["type"].as_str() {
             Some("reasoning") => ItemKind::Thinking,
             Some("message") => ItemKind::Say,
             Some("unreadable") => ItemKind::Unreadable,
             Some("text") if only_closed(part) => ItemKind::TurnEnd,
-            Some("text") if final_row => ItemKind::Final,
+            Some("text") if answer == Some(at) => ItemKind::Final,
             Some("text") => ItemKind::Commentary,
             Some("tool") if who::said_to_person(part) => ItemKind::Ask,
             Some("tool") => {

@@ -75,37 +75,55 @@ fn an_agent_row_becomes_its_parts_with_stable_ids() {
     assert!(items[3].call.as_ref().unwrap().running);
 }
 
+/// A turn's final text is its answer by how its last row was written: its
+/// recorded method, or with none, Chat Views' `turnSaid`. Only the last part,
+/// past reasoning and a part that only closed the turn, is the answer.
 #[test]
-fn a_turns_final_text_stands_only_for_an_agent_without_say() {
+fn a_turns_final_text_stands_by_how_its_row_was_written() {
+    use ItemKind::{Call, Commentary, Final, TurnEnd};
     let mut reply = row(
         "assistant",
         json!([
-            {"type": "text", "partKey": "0", "text": "All done."},
-            {"type": "text", "partKey": "1", "text": "", "closingRemoved": true},
+            {"type": "text", "partKey": "0", "text": "Checking."},
+            {"type": "tool", "partKey": "1", "tool": "read"},
+            {"type": "text", "partKey": "2", "text": "All done."},
+            {"type": "text", "partKey": "3", "text": "", "closingRemoved": true},
         ]),
     );
     reply["turnFinal"] = json!(true);
-    let plain = items(&reply, RowFacts::default());
-    assert_eq!(plain[0].kind, ItemKind::Final);
-    assert_eq!(plain[1].kind, ItemKind::TurnEnd);
-    // A part with words left before its closing line still shows them.
-    let mut cut = reply.clone();
-    cut["parts"][0]["closingRemoved"] = json!(true);
-    assert_eq!(items(&cut, RowFacts::default())[0].kind, ItemKind::Final);
-    let say = items(
-        &reply,
-        RowFacts {
-            say: true,
-            ..RowFacts::default()
-        },
-    );
-    assert_eq!(say[0].kind, ItemKind::Commentary);
-    // Without the mark, text is never guessed to be the answer.
-    reply["turnFinal"] = json!(false);
+    let said = |turn_said| RowFacts {
+        turn_said,
+        ..RowFacts::default()
+    };
+    let kinds_of = |row: &Value, facts: RowFacts| -> Vec<ItemKind> {
+        items(row, facts).iter().map(|item| item.kind).collect()
+    };
+    // With no method recorded, only a turn Chat Views decided sent no `say`
+    // message answers in text; an undecided one is never guessed.
     assert_eq!(
-        items(&reply, RowFacts::default())[0].kind,
-        ItemKind::Commentary
+        kinds_of(&reply, said(Some(false))),
+        [Commentary, Call, Final, TurnEnd]
     );
+    for turn_said in [None, Some(true)] {
+        assert_eq!(
+            kinds_of(&reply, said(turn_said)),
+            [Commentary, Call, Commentary, TurnEnd],
+            "{turn_said:?}"
+        );
+    }
+    // A recorded method decides, whatever `turnSaid` says.
+    reply["replyMethod"] = json!("text");
+    assert_eq!(kinds_of(&reply, said(Some(true)))[2], Final);
+    reply["replyMethod"] = json!("say");
+    assert_eq!(kinds_of(&reply, said(Some(false)))[2], Commentary);
+    // A part with words left before its closing line still answers.
+    reply["replyMethod"] = json!("text");
+    let mut cut = reply.clone();
+    cut["parts"][2]["closingRemoved"] = json!(true);
+    assert_eq!(kinds_of(&cut, RowFacts::default())[2], Final);
+    // Without the mark, text is never the answer.
+    reply["turnFinal"] = json!(false);
+    assert_eq!(kinds_of(&reply, RowFacts::default())[2], Commentary);
 }
 
 #[test]
@@ -327,18 +345,78 @@ fn known_and_unknown_things_both_count() {
     assert_eq!(stretch.phrases, ["Read 2 files", "Used grep"]);
 }
 
+/// Notes with no work beside them stand in place with no heading, where
+/// commentary shows; with work beside them they join its stretch.
 #[test]
-fn a_stretch_of_commentary_alone_still_says_something() {
+fn notes_alone_stand_without_a_heading() {
+    for level in ["work", "everything"] {
+        let mut fold = Fold::new(Settings::level(level).unwrap());
+        fold.update(Change {
+            replace: Some(vec![
+                item("p", ItemKind::Person),
+                item("r#0", ItemKind::Commentary),
+                item("r#1", ItemKind::Commentary),
+                item("r#2", ItemKind::Say),
+            ]),
+            ..Change::default()
+        });
+        assert_eq!(
+            fold.entries(),
+            ["p", "r#0", "r#1", "r#2"].map(|id| Entry::Item { id: id.into() }),
+            "{level}"
+        );
+    }
     let mut fold = Fold::new(work_settings());
+    fold.update(Change {
+        replace: Some(vec![item("r#0", ItemKind::Commentary), call("c1", "read")]),
+        ..Change::default()
+    });
+    assert_eq!(stretches(fold.entries())[0].items, ["r#0", "c1"]);
+    // Where commentary is hidden, notes alone show nowhere.
+    let mut fold = Fold::new(Settings::level("activity").unwrap());
+    fold.update(Change {
+        replace: Some(vec![item("r#0", ItemKind::Commentary)]),
+        ..Change::default()
+    });
+    assert!(fold.entries().is_empty());
+}
+
+/// A chat that hides its stretches still shows each kind the person turned
+/// on, where it happened, as if Group were off; Group is kept for when
+/// stretches show.
+#[test]
+fn hidden_stretches_show_the_kinds_turned_on_ungrouped() {
+    let mut settings = Settings::level("conversation").unwrap();
+    for kind in ["commentary", "reads"] {
+        let shown = settings.kinds.get_mut(kind).unwrap();
+        shown.show = true;
+        assert!(shown.group, "{kind}");
+    }
+    let mut fold = Fold::new(settings);
     fold.update(Change {
         replace: Some(vec![
             item("p", ItemKind::Person),
             item("r#0", ItemKind::Commentary),
-            item("r#1", ItemKind::Commentary),
+            call("c1", "read"),
+            call("c2", "bash"),
+            item("r#3", ItemKind::Say),
         ]),
+        words: [(
+            "c1".into(),
+            words("Read", Some(("file", "files")), &["a"], WorkKind::Read),
+        )]
+        .into(),
         ..Change::default()
     });
-    assert_eq!(stretches(fold.entries())[0].phrases, ["Commented 2 times"]);
+    let entries = fold.entries();
+    assert!(stretches(entries).is_empty(), "{entries:?}");
+    assert_eq!(entries[1], Entry::Item { id: "r#0".into() });
+    assert!(
+        matches!(&entries[2], Entry::Apart { items, .. } if items == &["c1".to_owned()]),
+        "{entries:?}"
+    );
+    // The command is a kind still hidden.
+    assert_eq!(entries.len(), 4, "{entries:?}");
 }
 
 #[test]

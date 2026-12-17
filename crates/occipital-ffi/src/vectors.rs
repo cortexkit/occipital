@@ -216,7 +216,8 @@ and a cron-only one, which answers its code.
 
 The `chat-*` cases are the chat module's entries that take JSON and answer
 JSON: `occ_chat_levels` (the level table), `occ_chat_items` on an agent's
-step for an agent with `say`, `occ_chat_call_words` on a running read with
+step written under `say` that ends its turn, with `turnSaid` false, which
+the step's recorded method overrules, `occ_chat_call_words` on a running read with
 only its start record and on a read holding both its start record and its
 record, where the record decides the words (`record-over-start`), and
 `occ_chat_moving_line` on the first words and on `null`. A fold's updates
@@ -1548,14 +1549,16 @@ fn chat_calls() -> Vec<(String, Vector)> {
     );
     assert_eq!(json(levels.ok())["default_level"], "activity");
     vectors.push(("chat-levels".to_owned(), levels));
-    let row = json!({"messageId": "r1", "role": "assistant", "parts": [
+    let row = json!({"messageId": "r1", "role": "assistant", "replyMethod": "say",
+        "turnFinal": true, "parts": [
         {"type": "reasoning", "order": 0, "partKey": "0", "text": "x"},
         {"type": "tool", "order": 1, "partKey": "1", "callKey": "ck_1", "tool": "read",
             "startedAtMs": 1000, "finishedAtMs": 1004, "outputBytes": 12},
         {"type": "message", "order": 2, "partKey": "2", "text": "Done."},
+        {"type": "text", "order": 3, "partKey": "3", "text": "Logged it."},
     ]})
     .to_string();
-    let facts = r#"{"say":true}"#;
+    let facts = r#"{"turnSaid":false}"#;
     let (row_c, facts_c) = (c(&row), c(facts));
     // SAFETY: both strings outlive the call; `out` is the helper's.
     let result = call(|out| unsafe { occ_chat_items(row_c.as_ptr(), facts_c.as_ptr(), out) });
@@ -1564,7 +1567,10 @@ fn chat_calls() -> Vec<(String, Vector)> {
         json!({"row_json": row, "facts_json": facts}),
         result,
     );
-    assert_eq!(json(items.ok()).as_array().map(Vec::len), Some(3));
+    let made = json(items.ok());
+    assert_eq!(made.as_array().map(Vec::len), Some(4));
+    // Written under `say`, so its last text is commentary, not its answer.
+    assert_eq!(made[3]["kind"], "commentary");
     vectors.push(("chat-items".to_owned(), items));
     let request = json!({"tool": "read",
         "summary": [{"verb": "Read", "now": "Reading", "one": "file", "many": "files",

@@ -523,10 +523,14 @@ int32_t occ_format_schedule(const char *schedule_json, int32_t shift_minutes,
 int32_t occ_chat_levels(char **out);
 
 /*
- * The items of one row. `row_json` is the row as Chat Views serves it, and
- * `facts_json` {"say"?: bool, "answersAsk"?: bool}: the chat's agent talks
- * through `say` (session.details messageTool), and the row is a wake whose
- * record holds the person's answer to an ask.
+ * The items of one row. `row_json` is the row as Chat Views serves it, with
+ * "turnFinal": true when Chat Views' `turnEnds` names it, and `facts_json`
+ * {"turnSaid"?: bool, "answersAsk"?: bool}: the row's entry in Chat Views'
+ * `turnSaid` map (absent while undecided), and the row is a wake whose
+ * record holds the person's answer to an ask. A row that ends a turn
+ * answers in text when its "replyMethod" is "text", or when it has none and
+ * "turnSaid" is false; its last part, past reasoning and a part that only
+ * closed the turn, is then "final".
  *
  * *out is a list of {"id", "kind", "messageId", "call"?, "of"?}. "kind"
  * is person, handOff, say, ask, askAnswer, final, turnEnd, thinking,
