@@ -1,5 +1,7 @@
 //! Third-Party Harnesses' recorded reply-method samples
-//! (`thalamus-reply-method-v1`, runner contract 0.10.38 §9.28), served by
+//! (`thalamus-reply-method-v1`: runner contract 0.10.38 §9.28, where a runner
+//! declaring `reply_method` records with each reply the method its plan
+//! named for the person's answer), served by
 //! Thalamus for OpenCode 2, Pi and Claude Code and copied byte for byte
 //! except its two native exports, which hold the recording machine's
 //! temporary folder and which Chat Views never reads. Each file goes through
@@ -56,7 +58,7 @@ async fn row_methods(harness: &'static str, describe: &str, read: &str) -> Vec<(
 /// Each stamped reply's method reaches its row, and nothing else carries
 /// one: not the person's message, a steer, a tool row or an unstamped
 /// reply. The recorded read without the opt-in, and the one a runner that
-/// doesn't declare the group serves, give every row none.
+/// doesn't declare `reply_method` serves, give every row none.
 #[tokio::test]
 async fn each_recorded_reply_carries_its_own_method() {
     for host in HOSTS {

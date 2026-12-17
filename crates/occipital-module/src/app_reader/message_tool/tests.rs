@@ -112,8 +112,9 @@ fn third_party_harnesses_recorded_plan_views_name_the_word_in_force() {
 }
 
 /// Third-Party Harnesses' recorded `session.plan_view` bodies naming a
-/// reply method (`thalamus-reply-method-v1`, runner contract 0.10.38 §9.28),
-/// applied, pending and from a runner that doesn't declare the group, read
+/// reply method (`thalamus-reply-method-v1`; runner contract 0.10.38 §9.28 adds
+/// the plan's `reply_method`), applied, pending and from a runner that doesn't
+/// declare `reply_method`, read
 /// through the same decode and facts as a page read: the member decodes, and
 /// the plan's message tool reads as before.
 #[test]

@@ -515,8 +515,8 @@ fn call_key(item: &Item) -> &str {
 /// What a stretch did.
 struct Summed {
     phrases: Vec<String>,
-    /// It holds the agent's notes and nothing else: no call, no thinking,
-    /// nothing that arrived.
+    /// The stretch holds the agent's notes and nothing else: no call, no
+    /// thinking, nothing that arrived.
     only_commentary: bool,
     failed: u32,
     arrivals: u32,
