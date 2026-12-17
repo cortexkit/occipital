@@ -2416,6 +2416,7 @@ mod spend_limit_samples;
 mod tag_read_history_describe;
 mod tag_rows;
 mod thalamus_pi_head_input_1205;
+mod thalamus_reply_method_v1;
 mod thalamus_retention_1127;
 mod thalamus_retract_describe_1208;
 mod thalamus_tool_errors_1216;

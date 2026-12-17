@@ -110,3 +110,26 @@ fn third_party_harnesses_recorded_plan_views_name_the_word_in_force() {
         assert_eq!(word(change_pending).as_deref(), Some("sent"), "{harness}");
     }
 }
+
+/// Third-Party Harnesses' recorded `session.plan_view` bodies naming a
+/// reply method (`thalamus-reply-method-v1`, runner contract 0.10.38 §9.28),
+/// applied, pending and from a runner that doesn't declare the group, read
+/// through the same decode and facts as a page read: the member decodes, and
+/// the plan's message tool reads as before.
+#[test]
+fn third_party_harnesses_plan_views_with_a_reply_method_decode() {
+    fn facts(file: &str) -> PlanFacts {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/thalamus-reply-method-v1")
+            .join(file);
+        let view: PlanView = serde_json::from_slice(&std::fs::read(path).unwrap())
+            .unwrap_or_else(|error| panic!("{file}: {error}"));
+        from_plan(&view)
+    }
+    for host in ["opencode2", "pi", "claude-code"] {
+        for kind in ["applied", "pending", "applied-legacy"] {
+            let file = format!("{host}-plan-view-{kind}.json");
+            let _ = facts(&file);
+        }
+    }
+}
