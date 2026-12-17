@@ -3,11 +3,13 @@
 //! An agent given prefrontal's `say` tool talks to the person through it: each
 //! call's `text` is a message, drawn as a chat bubble rather than a tool card.
 //! Whether a call named `say` is that tool isn't in the stored call (it names
-//! no provider), only in the session's plan, which the module reads. So row
-//! building marks each `say` call's tool part with its whole text under
-//! [`SAY_TEXT`], before arguments are cut to the page's size, and the module
-//! then settles every marked part with [`resolve`]: into a `message` part for
-//! a chat whose plan gives the agent `say`, or back to a plain tool part.
+//! no provider). So row building marks each `say` call's tool part with its
+//! whole text under [`SAY_TEXT`], before arguments are cut to the page's size,
+//! the module attaches prefrontal's message record where one exists, and then
+//! settles every marked part with [`resolve`], by what the row itself says:
+//! into a `message` part, or back to a plain tool part. Today's plan never
+//! decides an old row, so messages an agent sent with `say` stay messages
+//! after its persona drops `say`.
 
 use serde_json::{json, Map, Value};
 
@@ -93,14 +95,22 @@ pub fn any_marked<'a>(displays: impl IntoIterator<Item = &'a Value>) -> bool {
 
 /// Settle every marked part of one row's `display`.
 ///
-/// When `say_is_the_message_tool`, a marked call becomes a `message` part once
-/// it's answered without an error: the person got a message. While it runs,
-/// it's left out of the row, since the message isn't sent yet and its row
-/// would only flash a tool card. A call that failed or got no answer stays a
-/// tool card, so the full view shows what went wrong. Otherwise, or when the
-/// chat's agent doesn't have prefrontal's `say`, every marked part is a plain
-/// tool part again.
-pub fn resolve(display: &mut Value, say_is_the_message_tool: bool) {
+/// A marked call is prefrontal's `say` when the row's recorded reply method
+/// is `say` ([`crate::reply_method`]), or when prefrontal's message record
+/// for the call is attached, which only prefrontal's `say` writes. Such a call
+/// becomes a `message` part once it's answered without an error: the person
+/// got a message. While it runs, it's left out of the row, since the message
+/// isn't sent yet and its row would only flash a tool card. A call that failed
+/// or got no answer stays a tool card, so the full view shows what went
+/// wrong. Any other marked part is a plain tool part again: in a row whose
+/// method is unknown or `text`, a `say` call with no record can't be told
+/// from another tool of that name. Message records are kept 180 days, so an
+/// unstamped row older than that shows its `say` calls as tool cards.
+pub fn resolve(display: &mut Value) {
+    let says = display
+        .get(crate::reply_method::REPLY_METHOD)
+        .and_then(crate::reply_method::method)
+        == Some(crate::reply_method::SAY);
     let Some(parts) = display.get_mut("parts").and_then(Value::as_array_mut) else {
         return;
     };
@@ -115,7 +125,7 @@ pub fn resolve(display: &mut Value, say_is_the_message_tool: bool) {
         };
         let settings = fields.remove("saySettings");
         let record = fields.remove(SAY_RECORD);
-        if !say_is_the_message_tool {
+        if !says && record.is_none() {
             continue;
         }
         let call_id = fields.get("callId").cloned();

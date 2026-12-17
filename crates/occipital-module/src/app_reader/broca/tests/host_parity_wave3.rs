@@ -108,8 +108,8 @@ fn the_rich_ui_stamp_reaches_stamped_rows_and_the_run_start() {
     );
     let started = read("pi-shared-groups-v1", "rich-ui-run-started.json");
     match display_events::map(&json!({"kind": "control", "event": started})) {
-        Some(display_events::DisplayInput::RunStart { rich_ui, .. }) => {
-            assert_eq!(rich_ui, Some(stamp))
+        Some(display_events::DisplayInput::RunStart { stamps, .. }) => {
+            assert_eq!(stamps.rich_ui, Some(stamp))
         }
         other => panic!("{other:?}"),
     }

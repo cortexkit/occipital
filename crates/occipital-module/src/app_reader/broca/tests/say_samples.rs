@@ -1,9 +1,10 @@
-//! The sample set `phone-reader-say-v3`: an agent's `say` calls as the apps
-//! get them. On a chat whose plan gives the agent prefrontal's `say`, an
-//! answered call is the agent's message, a `message` part in the call's place;
-//! a call that failed stays a tool card; one still running is left out. On any
-//! other chat the same calls are tool cards. `session.details` names the
-//! chat's message tool to an app that asks. Its README says what each file shows.
+//! The sample set `phone-reader-say-v4`: an agent's `say` calls as the apps
+//! get them. In a reply whose recorded method is `say`, or for a call with
+//! prefrontal's message record, an answered call is the agent's message, a
+//! `message` part in the call's place; a call that failed stays a tool card;
+//! one still running is left out. Any other call named `say` is a tool card.
+//! Today's plan never decides it. `session.details` names the chat's message
+//! tool now to an app that asks. Its README says what each file shows.
 
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::{pin, reserved};
@@ -113,16 +114,40 @@ fn plan(with_say: bool) -> Value {
         "system": {"text": "Be brief."}, "tools": tools, "as_planned": true})
 }
 
-/// An app reading the chat, on a runner whose plan is `plan(with_say)`.
+/// `entries` as a runner declaring `reply_method` serves them when every
+/// reply was written under a plan whose method is `say`.
+pub(super) fn stamped(mut entries: Vec<Value>) -> Vec<Value> {
+    for entry in &mut entries {
+        if entry["message"]["role"] == "assistant" {
+            entry["reply_method"] = json!("say");
+        }
+    }
+    entries
+}
+
+/// An app reading the chat, on a runner whose plan is `plan(with_say)`, whose
+/// replies record no method.
 pub(super) fn chat(with_say: bool) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+    chat_of(entries(), with_say)
+}
+
+/// An app reading `entries` on a runner whose plan is `plan(with_say)`. The
+/// runner declares `reply_method` when an entry records one.
+pub(super) fn chat_of(
+    entries: Vec<Value>,
+    with_say: bool,
+) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
     let route = FakeRoute::new();
-    *route.entries.lock().unwrap() = entries();
+    let methods = entries
+        .iter()
+        .any(|entry| entry.get("reply_method").is_some());
+    *route.entries.lock().unwrap() = entries;
     *route.run_state.lock().unwrap() = Value::Null;
-    *route.describe.lock().unwrap() = Some(describe_with(&[
-        "attachments",
-        "transcript_reads",
-        "plan_view",
-    ]));
+    let mut groups = vec!["attachments", "transcript_reads", "plan_view"];
+    if methods {
+        groups.extend(["plans", "reply_method"]);
+    }
+    *route.describe.lock().unwrap() = Some(describe_with(&groups));
     *route.plan_view.lock().unwrap() = Some(Ok(plan(with_say)));
     let app = Arc::new(super::super::super::AppReader::new(Arc::new(
         BrocaSources::new(
@@ -148,9 +173,10 @@ fn parts(page: &Value, mid: &str) -> Vec<Value> {
 
 #[tokio::test]
 async fn the_say_samples_are_what_the_reader_serves() {
-    let (app, route) = chat(true);
-    // The frozen v1 and v2 tokens describe only the head; v3 covers both sets of message rows.
-    let mut served = Served::new("phone-reader-say-v3", app);
+    let (app, route) = chat_of(stamped(entries()), true);
+    // The frozen v1, v2 and v3 sets drew calls by the plan in force; v4 by
+    // each reply's recorded method or the call's message record.
+    let mut served = Served::new("phone-reader-say-v4", app);
     let newest = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION}});
 
@@ -158,13 +184,14 @@ async fn the_say_samples_are_what_the_reader_serves() {
     let page = decoded(&reply);
     let answer = parts(&page, "m2");
     assert_eq!(answer.len(), 3, "{page}");
-    let stamped = page["result"]["messages"]
+    let row = page["result"]["messages"]
         .as_array()
         .unwrap()
         .iter()
         .find(|row| row["messageId"] == "m2")
         .unwrap();
-    assert_eq!(stamped["richUi"]["catalogDigest"], CATALOG, "{stamped}");
+    assert_eq!(row["richUi"]["catalogDigest"], CATALOG, "{row}");
+    assert_eq!(row["replyMethod"], "say", "{row}");
     assert_eq!(answer[1]["type"], "tool");
     assert_eq!(
         answer[2],
@@ -204,19 +231,33 @@ async fn the_say_samples_are_what_the_reader_serves() {
         .count();
     assert!(plan_reads <= 2, "{plan_reads}");
 
-    let (other, _) = chat(false);
+    // A plan without `say` now changes nothing the replies recorded: the
+    // agent's messages stay messages.
+    let (other, _) = chat_of(stamped(entries()), false);
     served.serve_with(other);
     let reply = served.read(4, &newest).await;
     let page = decoded(&reply);
-    let answer = parts(&page, "m2");
-    assert_eq!(answer[2]["type"], "tool", "{page}");
-    assert_eq!(answer[2]["tool"], "say");
-    assert_eq!(parts(&page, "m7")[0]["type"], "tool", "{page}");
-    served.keep("04-newest-page-without-say", &newest, reply);
+    assert_eq!(parts(&page, "m2")[2]["type"], "message", "{page}");
+    assert_eq!(parts(&page, "m7"), Vec::<Value>::new(), "{page}");
+    served.keep("04-newest-page-plan-without-say", &newest, reply);
 
     let reply = served.read(5, &details).await;
     assert!(decoded(&reply)["result"].get("messageTool").is_none());
     served.keep("05-details-without-say", &details, reply);
+
+    // Replies that record no method, with no message record: nothing says
+    // a call named `say` is prefrontal's, so each is a tool card.
+    let (unknown, _) = chat(true);
+    served.serve_with(unknown);
+    let reply = served.read(6, &newest).await;
+    let page = decoded(&reply);
+    assert!(
+        page["result"]["messages"][1].get("replyMethod").is_none(),
+        "{page}"
+    );
+    assert_eq!(parts(&page, "m2")[2]["type"], "tool", "{page}");
+    assert_eq!(parts(&page, "m7")[0]["type"], "tool", "{page}");
+    served.keep("06-newest-page-unknown-method", &newest, reply);
 
     check_say_record_samples(served).await;
 }
@@ -300,10 +341,12 @@ fn chat_with_records(
     (app, store, dir, task)
 }
 
-/// The keyed half of `phone-reader-say-v3`: the messages with prefrontal's records joined. The
-/// first answers the person's message with a verified quote, carries a picture
-/// and a link, and alerts; the second answers without a quote, since its quote
-/// didn't match the person's words, so prefrontal left it out.
+/// The keyed half of `phone-reader-say-v4`: the messages with prefrontal's
+/// records joined, in replies that record no method, so the record alone
+/// makes each call a message. The first answers the person's message with a
+/// verified quote, carries a picture and a link, and alerts; the second
+/// answers without a quote, since its quote didn't match the person's words,
+/// so prefrontal left it out.
 async fn check_say_record_samples(mut served: Served) {
     let first = message(
         "ck_say",
@@ -331,7 +374,7 @@ async fn check_say_record_samples(mut served: Served) {
     served.serve_with(app);
     let newest = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION}});
-    let reply = served.read(6, &newest).await;
+    let reply = served.read(7, &newest).await;
     let page = decoded(&reply);
     assert_eq!(
         parts(&page, "m2")[2],
@@ -359,14 +402,16 @@ async fn check_say_record_samples(mut served: Served) {
             "{marker}"
         );
     }
-    served.keep("06-newest-page-with-records", &newest, reply);
+    // The running call has no record yet, so it is a tool card.
+    assert_eq!(parts(&page, "m7")[0]["type"], "tool", "{page}");
+    served.keep("07-newest-page-with-records", &newest, reply);
 
     let exact = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION, "messageOrdinal": 2}});
-    let reply = served.read(7, &exact).await;
+    let reply = served.read(8, &exact).await;
     let message = decoded(&reply)["result"]["messages"][0]["parts"][2].clone();
     assert_eq!(message["replyTo"]["verified"], true, "{message}");
-    served.keep("07-exact-read-with-records", &exact, reply);
+    served.keep("08-exact-read-with-records", &exact, reply);
 
     served.check();
 }
@@ -376,7 +421,7 @@ fn sha(digit: char) -> String {
     digit.to_string().repeat(40)
 }
 
-/// `phone-reader-say-diff-v2`: messages whose records carry `diff` media, as
+/// `phone-reader-say-diff-v3`: messages whose records carry `diff` media, as
 /// prefrontal writes them (tool-display contract §9). The first carries a
 /// pull request's changes and a commit's, with a renamed and a binary file in
 /// each list; the second a range in a local checkout, which names no host or
@@ -422,8 +467,9 @@ async fn the_say_diff_samples_are_what_the_reader_serves() {
             "level": "chat"}),
     );
     let (app, _store, _dir, _task) = chat_with_records(&[&first, &later]);
-    // The diff pages from v1 are frozen; v2 checks their record-sensitive tokens.
-    let mut served = Served::new("phone-reader-say-diff-v2", app);
+    // The diff pages of v1 and v2 are frozen; v3 draws the running call that
+    // has no record, in a reply that records no method, as a tool card.
+    let mut served = Served::new("phone-reader-say-diff-v3", app);
 
     let newest = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION}});
@@ -468,25 +514,16 @@ fn kinds(page: &Value, mid: &str) -> Vec<String> {
         .collect()
 }
 
-/// While a chat's plan can't be read and no earlier answer is kept, a page
-/// holding a `say` call is refused for now, never served with its calls
-/// guessed: an app keeps a page until its version moves, and settling the
-/// calls later doesn't move it. Once the plan reads, the same page draws them
-/// as messages, and a later read that fails keeps that answer.
+/// A page holding `say` calls never waits for the chat's plan: each reply
+/// records its own method. While the plan can't be read, the page is served,
+/// with the calls of a reply that recorded `say` as messages.
 #[tokio::test]
-async fn say_calls_wait_for_a_readable_plan() {
-    check_plan_outage("provider_unavailable").await;
-}
-
-#[tokio::test]
-async fn an_oversized_plan_is_not_evidence_about_say() {
-    check_plan_outage("too_large").await;
-}
-
-async fn check_plan_outage(code: &'static str) {
-    let (_, route) = chat(true);
-    let unreadable = || Some(Err(ReadError::new(code, "the plan cannot be read")));
-    *route.plan_view.lock().unwrap() = unreadable();
+async fn say_calls_never_wait_for_the_plan() {
+    let (_, route) = chat_of(stamped(entries()), true);
+    *route.plan_view.lock().unwrap() = Some(Err(ReadError::new(
+        "provider_unavailable",
+        "the plan cannot be read",
+    )));
     let sources = BrocaSources::new(
         Arc::new(Resolver::new(Arc::new(OneChat))),
         Arc::new(OneRoute(route.clone())),
@@ -496,28 +533,13 @@ async fn check_plan_outage(code: &'static str) {
         session: SESSION.into(),
     };
     let source = sources.source(&reference).await.unwrap();
-    let reader = TranscriptReader::default();
-    let params = json!({"session": SESSION});
-
-    let refused = reader
-        .read(Some(source.as_ref()), params.clone())
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, "provider_unavailable", "{}", refused.message);
-    assert_eq!(source.message_tool().await, None);
-
-    *route.plan_view.lock().unwrap() = Some(Ok(plan(true)));
-    let page = reader
-        .read(Some(source.as_ref()), params.clone())
+    let page = TranscriptReader::default()
+        .read(Some(source.as_ref()), json!({"session": SESSION}))
         .await
         .unwrap();
     assert_eq!(kinds(&page, "m2"), ["text", "tool", "message"], "{page}");
-
-    *route.plan_view.lock().unwrap() = unreadable();
-    source.expire_message_tool();
-    let page = reader.read(Some(source.as_ref()), params).await.unwrap();
-    assert_eq!(kinds(&page, "m2"), ["text", "tool", "message"], "{page}");
-    assert_eq!(source.message_tool().await, Some("say"));
+    // Only `session.details` asks the plan, and names no tool while it can't.
+    assert_eq!(source.message_tool().await, None);
 }
 
 /// A runner whose description can't be read now is refused its plan view for

@@ -1,0 +1,205 @@
+//! Where each turn ends, and whether it sent a `say` message (`turnSaid`).
+//!
+//! A reply's method says how it was meant to reach the person
+//! ([`crate::reply_method`]). When a turn's method is unknown, the apps show
+//! its final plain text as the answer only when the turn sent no `say`
+//! message. A turn can start pages before its end, so the apps can't tell
+//! that from the rows they hold. Chat Views tells them: for each row it
+//! serves that ends a turn whose method is unknown, once it has read the
+//! whole turn, an app that asks (`acceptTurnSaid`) gets whether the turn sent
+//! a `say` message, in a top-level `turnSaid` map by message id. A row not in
+//! the map is undecided, never `false`. Like `turnEnds`, the map sits outside
+//! the rows, since a row becomes a turn's end in place when its run ends.
+//!
+//! A turn is a run, as the runner attributes each message to one
+//! (`run: {run_id, final}`, llm-runner §6): its row is the message the runner
+//! marks as ending the run. History imported from another source can have no
+//! run ids. There a turn runs from a person's message to the last reply
+//! before the next person's message or the next message of a run, and it is
+//! known to have ended only once that next message is read.
+//!
+//! [`scan`] finds the turns in a stretch of history; the module reads further
+//! back while a turn crosses the stretch's start.
+
+use occipital_lang::chat::who::{self, Speaker};
+use serde_json::Value;
+
+/// A transcript reply's map of the turns it covers whose method is unknown,
+/// by the id of the row that ends each: whether the turn sent a `say` message.
+pub const TURN_SAID: &str = "turnSaid";
+
+/// The marks on a row that ends a turn, and on one whose turn's method is
+/// unknown whether it sent a `say` message, which the Simple view reads to
+/// find a turn's final answer. They never reach the apps
+/// ([`crate::simple::clear_ask_marks`] removes them).
+pub(crate) const TURN_FINAL: &str = "_turnFinal";
+pub(crate) const SAID: &str = "_turnSaid";
+
+/// The most messages read back from a stretch's start to find where a turn
+/// started. A turn longer than that gets no `turnSaid`.
+pub const READ_BACK: u64 = 2_000;
+
+/// One message of a stretch of history, as [`scan`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Message {
+    pub mid: String,
+    /// The run the runner attributes the message to, when it names one.
+    pub run: Option<String>,
+    /// Whether the runner marks it as its run's last message.
+    pub ends_run: bool,
+    /// Whether it is the person's own message.
+    pub person: bool,
+    /// Whether it is a reply.
+    pub reply: bool,
+    /// Whether its row holds a `say` message.
+    pub said: bool,
+}
+
+impl Message {
+    /// The message read from a stored entry (`run` beside its body) and the
+    /// row built from it.
+    pub fn new(entry: &Value, display: &Value) -> Option<Self> {
+        let mid = entry["mid"].as_str()?.to_owned();
+        let run = entry["run"]["run_id"].as_str().map(str::to_owned);
+        let parts = display["parts"].as_array();
+        Some(Self {
+            mid,
+            ends_run: run.is_some() && entry["run"]["final"].as_bool() == Some(true),
+            run,
+            person: who::speaker(display, false) == Speaker::Person,
+            reply: display["role"] == "assistant",
+            said: parts.is_some_and(|parts| parts.iter().any(|part| part["type"] == "message")),
+        })
+    }
+}
+
+/// A row that ends a turn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct End {
+    pub mid: String,
+    /// The turn's run, when it is one.
+    pub run: Option<String>,
+    /// Whether the turn sent a `say` message, when the stretch holds the
+    /// whole turn.
+    pub said: Option<bool>,
+}
+
+/// The turns found in a stretch.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Scan {
+    /// Each row that ends a turn, oldest first.
+    pub ends: Vec<End>,
+    /// An end above belongs to the turn of the stretch's first message, which
+    /// reaches back past it, so reading earlier history would decide it.
+    pub open_at_start: bool,
+}
+
+/// What a message is part of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Turn {
+    Run(String),
+    /// A turn with no run ids, numbered by the person's message that started
+    /// it.
+    Seed(usize),
+    /// Messages with no run id before the stretch's first person's message or
+    /// run message: a turn that started before the stretch, unless the
+    /// stretch starts the history.
+    Leading,
+    /// Messages with no run id after a run's message and before the next
+    /// person's message: nothing says where their turn started.
+    Orphan,
+}
+
+/// Find the turns in `messages`, oldest first. `at_start` says the first is
+/// the history's first message, so nothing comes before it.
+pub fn scan(messages: &[Message], at_start: bool) -> Scan {
+    let mut turns = Vec::with_capacity(messages.len());
+    let mut seeds = 0usize;
+    let mut current = Turn::Leading;
+    for message in messages {
+        current = match (&message.run, &current) {
+            (Some(run), _) => Turn::Run(run.clone()),
+            (None, _) if message.person => {
+                seeds += 1;
+                Turn::Seed(seeds)
+            }
+            (None, Turn::Run(_)) => Turn::Orphan,
+            (None, other) => other.clone(),
+        };
+        turns.push(current.clone());
+    }
+    // The first message's turn can begin before the stretch: a run that goes
+    // on past it, or history with no run ids before a person's message.
+    let crossing = |turn: &Turn| {
+        !at_start && turns.first() == Some(turn) && matches!(turn, Turn::Run(_) | Turn::Leading)
+    };
+    let said_in = |turn: &Turn| {
+        messages
+            .iter()
+            .zip(&turns)
+            .any(|(message, of)| of == turn && message.said)
+    };
+    let mut scan = Scan::default();
+    for (at, message) in messages.iter().enumerate() {
+        let turn = &turns[at];
+        let end = message.reply
+            && match turn {
+                Turn::Run(_) => message.ends_run,
+                // A turn with no run ids ends at its last reply, once the
+                // next person's message or run message is read.
+                Turn::Seed(_) => closed_after(messages, &turns, at),
+                Turn::Leading => crossing(turn) && closed_after(messages, &turns, at),
+                Turn::Orphan => false,
+            };
+        if !end {
+            continue;
+        }
+        let run = match turn {
+            Turn::Run(run) => Some(run.clone()),
+            _ => None,
+        };
+        let said = if crossing(turn) {
+            scan.open_at_start = true;
+            None
+        } else {
+            Some(said_in(turn))
+        };
+        scan.ends.push(End {
+            mid: message.mid.clone(),
+            run,
+            said,
+        });
+    }
+    scan
+}
+
+/// Whether the reply at `at` is its turn's last and the turn has ended: no
+/// later reply of the same turn, and a message of another turn follows.
+fn closed_after(messages: &[Message], turns: &[Turn], at: usize) -> bool {
+    for (message, turn) in messages[at + 1..].iter().zip(&turns[at + 1..]) {
+        if turn != &turns[at] {
+            return true;
+        }
+        if message.reply {
+            return false;
+        }
+    }
+    false
+}
+
+/// Mark the row `display` as ending a turn, with `said` when its method is
+/// unknown and the whole turn was read. Returns what `turnSaid` names for the
+/// row: `said`, for a row whose method is unknown.
+pub fn mark(display: &mut Value, said: Option<bool>) -> Option<bool> {
+    display[TURN_FINAL] = Value::Bool(true);
+    let unknown = display
+        .get(crate::reply_method::REPLY_METHOD)
+        .and_then(crate::reply_method::method)
+        .is_none();
+    let said = said.filter(|_| unknown)?;
+    display[SAID] = Value::Bool(said);
+    Some(said)
+}
+
+#[cfg(test)]
+mod tests;

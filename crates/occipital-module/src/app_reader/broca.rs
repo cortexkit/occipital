@@ -1486,12 +1486,13 @@ pub struct BrocaSource {
     display_targets: Mutex<Vec<(String, Weak<super::display_hub::RunnerDisplay>)>>,
     live: watch::Sender<bool>,
     activity: Mutex<Option<(&'static str, i64)>>,
-    /// The rich UI stamp of the run the last head read found still running, as the
-    /// apps read it (`{dialect, catalogDigest}`, from `broca_entries::rich_ui`), with
-    /// that run's id. The feed subscribes from the live tail, so a run already going
-    /// when it attaches never replays its `run_started`; this seeds its stamp, and
-    /// its id lets a late end of an earlier run pass it by.
-    running_rich_ui: Mutex<Option<(Value, Option<String>)>>,
+    /// The stamps of the run the last head read found still running: its rich
+    /// UI stamp as the apps read it (`{dialect, catalogDigest}`, from
+    /// `broca_entries::rich_ui`) and its reply method, with that run's id. The
+    /// feed subscribes from the live tail, so a run already going when it
+    /// attaches never replays its `run_started`; this seeds its stamps, and its
+    /// id lets a late end of an earlier run pass it by.
+    running_stamps: Mutex<Option<(occipital_app_reader::display::RunStamps, Option<String>)>>,
     mids: Mutex<HashSet<String>>,
     feed: tokio::sync::Mutex<Option<Feed>>,
     feed_live: AtomicBool,
@@ -1519,9 +1520,12 @@ pub struct BrocaSource {
     held_input: Mutex<Option<InputCapability>>,
     /// Which messages this source has read ended their run, for `turnEnds`.
     turn_ends: Mutex<turn_ends::TurnEnds>,
+    /// Whether each turn read whole sent a `say` message (`turns`).
+    turns_said: Mutex<turns::TurnsSaid>,
 }
 
 mod turn_ends;
+mod turns;
 mod windows;
 
 impl BrocaSource {
@@ -1665,23 +1669,13 @@ impl BrocaSource {
         }
     }
 
-    async fn settle_say(&self, rows: &mut [Row]) -> Result<(), ReadError> {
-        if !occipital_app_reader::say::any_marked(rows.iter().map(|row| &row.display)) {
-            return Ok(());
-        }
-        let tool = self.read_plan_facts().await.map_err(|error| {
-            ReadError::new(
-                "provider_unavailable",
-                format!(
-                    "this session's plan can't be read now, which says how its say calls draw: {}",
-                    error.message
-                ),
-            )
-        })?;
+    /// Settle each row's `say` calls by what the row itself recorded: its reply
+    /// method, or prefrontal's message record for the call
+    /// (`occipital_app_reader::say::resolve`). Today's plan never decides it.
+    fn settle_say(rows: &mut [Row]) {
         for row in rows {
-            occipital_app_reader::say::resolve(&mut row.display, tool.tool.is_some());
+            occipital_app_reader::say::resolve(&mut row.display);
         }
-        Ok(())
     }
 
     /// Leave out each reply's closing line for the word the session's plan
@@ -1713,19 +1707,6 @@ impl BrocaSource {
             .await
             .ok()
             .and_then(|facts| facts.tool)
-    }
-
-    /// Make the kept message-tool answer due for a fresh plan read, as a minute
-    /// passing would, so a test can read past it without waiting.
-    #[cfg(test)]
-    pub(crate) fn expire_message_tool(&self) {
-        let slot = self.message_tool.guard().clone();
-        let mut kept = slot.guard();
-        if let Some((at, _)) = kept.as_mut() {
-            if let Some(earlier) = at.checked_sub(super::message_tool::FRESH) {
-                *at = earlier;
-            }
-        }
     }
 
     /// The tool the agent talks to the person through and the word the agent
@@ -1986,7 +1967,7 @@ impl BrocaSource {
             display_targets: Mutex::new(Vec::new()),
             live: watch::channel(false).0,
             activity: Mutex::new(None),
-            running_rich_ui: Mutex::new(None),
+            running_stamps: Mutex::new(None),
             mids: Mutex::new(HashSet::new()),
             feed: tokio::sync::Mutex::new(None),
             feed_live: AtomicBool::new(false),
@@ -2000,6 +1981,7 @@ impl BrocaSource {
             message_tool: Mutex::default(),
             held_input: Mutex::default(),
             turn_ends: Mutex::default(),
+            turns_said: Mutex::default(),
         })
     }
 
@@ -2122,13 +2104,10 @@ impl BrocaSource {
             });
         }
         // Events queued since the subscribe come after this, so a run that started or
-        // ended after the cold read still sets or clears the stamp in order.
-        let running = self.running_rich_ui.guard().clone();
-        if let Some((rich_ui, run_id)) = running {
-            self.display_input(DisplayInput::RunStart {
-                rich_ui: Some(rich_ui),
-                run_id,
-            });
+        // ended after the cold read still sets or clears the stamps in order.
+        let running = self.running_stamps.guard().clone();
+        if let Some((stamps, run_id)) = running {
+            self.display_input(DisplayInput::RunStart { stamps, run_id });
         }
         let task = tokio::spawn(pump(self.clone(), stream, receiver));
         *feed = Some(Feed {
@@ -2267,14 +2246,20 @@ impl BrocaSource {
             .last_run_state
             .as_ref()
             .filter(|run| activity_for(Some(&run.state)) == Some("busy"));
-        *self.running_rich_ui.guard() = meta
-            .last_run_rich_ui
-            .as_ref()
-            .filter(|_| running.is_some())
-            .and_then(|stamp| serde_json::to_value(stamp).ok())
-            .as_ref()
-            .and_then(occipital_app_reader::broca_entries::rich_ui)
-            .map(|stamp| (stamp, running.map(|run| run.run_id.clone())));
+        let stamps = occipital_app_reader::display::RunStamps {
+            rich_ui: meta
+                .last_run_rich_ui
+                .as_ref()
+                .and_then(|stamp| serde_json::to_value(stamp).ok())
+                .as_ref()
+                .and_then(occipital_app_reader::broca_entries::rich_ui),
+            // The method in force for the running run as of the head (llm-runner
+            // §4.3), so live words after an apply carry the applied method.
+            reply_method: meta.last_run_reply_method.and_then(reply_method_name),
+        };
+        *self.running_stamps.guard() = running
+            .filter(|_| stamps != Default::default())
+            .map(|run| (stamps, Some(run.run_id.clone())));
         // The contract's head is a durable snapshot, including the last run and
         // transcript update time. Include rendering policy as well: changing it
         // changes served rows even when the transcript itself is untouched.
@@ -3112,7 +3097,14 @@ impl TranscriptSource for BrocaSource {
         // Start result pairing at the selected message, as the full-message read
         // does, so an older unanswered call cannot consume an id-less result.
         let mut rows = self.rows(&snapshot.entries, true, &snapshot.pruned_reasoning)?;
-        self.settle_say(&mut rows).await?;
+        Self::settle_say(&mut rows);
+        self.mark_turns(
+            &snapshot.head,
+            &mut rows,
+            &snapshot.entries,
+            ordinal <= FIRST_ORDINAL,
+        )
+        .await;
         self.close_turns(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         let mut row = rows.remove(0);
@@ -3186,6 +3178,22 @@ impl TranscriptSource for BrocaSource {
     }
     fn turn_ends(&self, rows: &HashSet<&str>, from: Option<&str>) -> Option<Vec<String>> {
         self.turn_ends.guard().covering(rows, from)
+    }
+    /// The rows covered are the answer's own and, from `from` on, the run
+    /// ends this source noted: a turn with no run ids is named only on a row
+    /// the answer carries.
+    fn turn_said(
+        &self,
+        rows: &HashSet<&str>,
+        from: Option<&str>,
+    ) -> serde_json::Map<String, Value> {
+        let ends = self
+            .turn_ends
+            .guard()
+            .covering(rows, from)
+            .unwrap_or_default();
+        let covered = rows.iter().copied().chain(ends.iter().map(String::as_str));
+        self.turns_said.guard().named(covered)
     }
     fn changes(&self) -> watch::Receiver<u64> {
         self.changes.subscribe()
@@ -3335,6 +3343,20 @@ pub(crate) fn send_grant(
 /// A runner's `session.head`, decoded and checked. The contract rejects partial
 /// snapshots, rather than filling in missing counters or times from a previous
 /// read. That includes the log identity, which must fit its 1 to 128-byte bound.
+/// The name the apps read a reply method by ([`occipital_app_reader::reply_method`]).
+/// A method a later contract adds reads as unknown.
+fn reply_method_name(
+    method: cortexkit_role_llm_runner::reply_method::ReplyMethod,
+) -> Option<&'static str> {
+    use cortexkit_role_llm_runner::reply_method::ReplyMethod;
+    use occipital_app_reader::reply_method::{SAY, TEXT};
+    match method {
+        ReplyMethod::Say => Some(SAY),
+        ReplyMethod::Text => Some(TEXT),
+        _ => None,
+    }
+}
+
 fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
     let meta: cortexkit_role_llm_runner::read::HeadMeta =
         serde_json::from_value(without_malformed_facts(value).into_owned())

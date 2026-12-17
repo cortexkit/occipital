@@ -15,7 +15,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{
-    DisplayChunk, DisplayRing, DisplayStreamFrame, MessageState, MessageText, RekeyFrame, ToolFrame,
+    DisplayChunk, DisplayRing, DisplayStreamFrame, MessageState, MessageText, RekeyFrame,
+    RunStamps, ToolFrame,
 };
 
 /// How an app draws a block of an ordered message.
@@ -82,6 +83,9 @@ pub struct OrderedBlockState {
     pub frozen: bool,
     #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
     pub rich_ui: Option<Value>,
+    /// The running step's reply method, on a text, reasoning or message block.
+    #[serde(rename = "replyMethod", skip_serializing_if = "Option::is_none")]
+    pub reply_method: Option<&'static str>,
     /// A message block's call key, once its text named one, so a reader joins
     /// the message to what else names that call.
     #[serde(rename = "callKey", skip_serializing_if = "Option::is_none")]
@@ -260,7 +264,7 @@ impl Ordered {
     }
 
     /// Reply or reasoning text. Returns whether a frame was sent.
-    pub(super) fn text(&mut self, chunk: &DisplayChunk, rich_ui: &Option<Value>) -> bool {
+    pub(super) fn text(&mut self, chunk: &DisplayChunk, stamps: &RunStamps) -> bool {
         let key = &chunk.message_id;
         let Some(order) = chunk.order else {
             if !self.stored.contains(key) && self.find(key).is_none() {
@@ -282,7 +286,8 @@ impl Ordered {
             message_id,
             chunk: chunk.chunk.clone(),
             part_type: chunk.part_type,
-            rich_ui: rich_ui.clone(),
+            rich_ui: stamps.rich_ui.clone(),
+            reply_method: stamps.reply_method,
             order: Some(order),
         });
         true
@@ -560,7 +565,7 @@ impl Ordered {
     pub(super) fn baseline(
         &self,
         running: &[ToolFrame],
-        rich_ui: &Option<Value>,
+        stamps: &RunStamps,
         now_ms: u64,
     ) -> (Vec<OrderedBlockState>, Vec<ToolFrame>) {
         let stamped = |call: &ToolFrame| ToolFrame {
@@ -589,7 +594,8 @@ impl Ordered {
                     block: block.frame.clone(),
                     text: block.text.clone(),
                     frozen: block.frozen,
-                    rich_ui: if texty { rich_ui.clone() } else { None },
+                    rich_ui: if texty { stamps.rich_ui.clone() } else { None },
+                    reply_method: if texty { stamps.reply_method } else { None },
                     call_key: block.call_key.clone(),
                     call: call.map(|call| ToolFrame {
                         message_id: self.named(&call.message_id),

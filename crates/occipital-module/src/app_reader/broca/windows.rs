@@ -1,6 +1,33 @@
 //! Numbered transcript ranges and the rows served from them.
 use super::*;
 
+/// The read of `limit` messages from ordinal `next`, asking for every member
+/// the runner declares. A runner declaring `rich_ui_stamp` adds each stamped
+/// assistant entry's stamp when asked, one declaring `reply_method` the reply
+/// method recorded with it, and one declaring `read_display_facts` each
+/// entry's client message id and its calls' times. Any other runner refuses
+/// those fields, so each is asked for only where declared. One declaring
+/// `media_refs` serves each stored photo or file as a reference instead of a
+/// text marker, when asked.
+pub(super) fn range_request(describe: Option<&RoleDescribe>, next: u64, limit: u64) -> ReadRequest {
+    let declares = |group: &str| describe.is_some_and(|describe| describe.declares(group));
+    let request = ReadRequest::range(next)
+        .with_limit(limit)
+        .with_max_bytes(2_097_152)
+        .with_include_rich_ui(declares("rich_ui_stamp"))
+        .with_include_reply_method(declares(capabilities::REPLY_METHOD))
+        .with_include_display_facts(declares("read_display_facts"));
+    let (media, tool_media) = stored_media(describe);
+    let request = match media {
+        Some(media) => request.with_media(media),
+        None => request,
+    };
+    match tool_media {
+        Some(tool_media) => request.with_tool_media(tool_media),
+        None => request,
+    }
+}
+
 impl BrocaSource {
     /// Project entries read from the history `head` names, which the caller has
     /// checked page by page, once a second head read shows that history unchanged.
@@ -22,7 +49,12 @@ impl BrocaSource {
         })?;
         entries.truncate(served);
         self.size_images(&mut rows).await;
-        self.settle_say(&mut rows).await?;
+        Self::settle_say(&mut rows);
+        let at_start = entries
+            .first()
+            .and_then(|entry| entry["ordinal"].as_u64())
+            .is_some_and(|ordinal| ordinal <= FIRST_ORDINAL);
+        self.mark_turns(&head, &mut rows, &entries, at_start).await;
         self.close_turns(&mut rows).await;
         self.size_say_videos(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
@@ -83,20 +115,10 @@ impl BrocaSource {
         let mut entries = Vec::new();
         let mut pruned_reasoning = Vec::new();
         let older = from > FIRST_ORDINAL;
-        // A runner declaring `rich_ui_stamp` adds each stamped assistant entry's stamp
-        // to the same read when asked, and one declaring `read_display_facts` adds
-        // each entry's client message id and its calls' times. Any other runner
-        // refuses either field, so each is asked for only where declared. One
-        // declaring `media_refs` serves each stored photo or file as a reference
-        // instead of a text marker, when asked.
         let describe = self.describe().await;
-        let stamped = describe
-            .as_ref()
-            .is_some_and(|describe| describe.declares("rich_ui_stamp"));
         let display_facts = describe
             .as_ref()
             .is_some_and(|describe| describe.declares("read_display_facts"));
-        let (media, tool_media) = stored_media(describe.as_deref());
         // Results immediately after the page can complete calls on its last row.
         let read_end = if from < end {
             end.saturating_add(8)
@@ -105,19 +127,8 @@ impl BrocaSource {
             end
         };
         while next < read_end {
-            let request = ReadRequest::range(next)
-                .with_limit((read_end - next).min(READ_LIMIT))
-                .with_max_bytes(2_097_152)
-                .with_include_rich_ui(stamped)
-                .with_include_display_facts(display_facts);
-            let request = match media {
-                Some(media) => request.with_media(media),
-                None => request,
-            };
-            let request = match tool_media {
-                Some(tool_media) => request.with_tool_media(tool_media),
-                None => request,
-            };
+            let request =
+                range_request(describe.as_deref(), next, (read_end - next).min(READ_LIMIT));
             let value = self.remote_read(ReadOp::Read, json_of(&request)?).await?;
             let mut page: RawPage =
                 serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;

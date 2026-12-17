@@ -1,0 +1,277 @@
+//! Each read's turn ends, and what `turnSaid` names for those whose reply
+//! method is unknown (`occipital_app_reader::turns`).
+//!
+//! A turn can start pages before the row that ends it, so when a read's
+//! first message belongs to a turn that ends in the read with no recorded
+//! method, the turn is read back from the runner until its start or
+//! [`turns::READ_BACK`] messages: first the [`FIRST_STEP`] messages before
+//! the read, since most turns start close by, then a window at a time. What
+//! a whole turn decided is kept per run (per ending row for history with no
+//! run ids), so a chat reads each turn back once. Turns written once runners
+//! record methods need none of it.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use occipital_app_reader::turns::{self, Message};
+use serde_json::Map;
+
+use super::windows::range_request;
+use super::*;
+
+/// How many turns' answers a source keeps.
+const KEPT: usize = 4_096;
+/// The messages the first read back covers.
+const FIRST_STEP: u64 = 100;
+
+/// What a source learned of its turns: whether each sent a `say` message,
+/// by turn, and by the row that ends it for the rows `turnSaid` names.
+#[derive(Debug, Default)]
+pub(super) struct TurnsSaid {
+    /// The history they were read under: its counter and log identity.
+    history: Option<(u64, String)>,
+    said: HashMap<String, bool>,
+    order: VecDeque<String>,
+    rows: HashMap<String, bool>,
+    rows_order: VecDeque<String>,
+}
+
+impl TurnsSaid {
+    /// Under another history than the answers', they are dropped: a rewrite
+    /// can give a turn other messages.
+    fn history(&mut self, version: Option<u64>, incarnation: Option<&str>) {
+        let now = version.map(|version| (version, incarnation.unwrap_or_default().to_owned()));
+        if self.history != now || now.is_none() {
+            self.said.clear();
+            self.order.clear();
+            self.rows.clear();
+            self.rows_order.clear();
+            self.history = now;
+        }
+    }
+
+    /// Keep what `turnSaid` names for the row `mid`.
+    fn name(&mut self, mid: &str, said: bool) {
+        if self.rows.insert(mid.to_owned(), said).is_none() {
+            self.rows_order.push_back(mid.to_owned());
+        }
+        while self.rows_order.len() > KEPT {
+            if let Some(oldest) = self.rows_order.pop_front() {
+                self.rows.remove(&oldest);
+            }
+        }
+    }
+
+    /// What `turnSaid` names for each of `mids` that this source decided.
+    pub(super) fn named<'a>(&self, mids: impl IntoIterator<Item = &'a str>) -> Map<String, Value> {
+        mids.into_iter()
+            .filter_map(|mid| Some((mid.to_owned(), Value::Bool(*self.rows.get(mid)?))))
+            .collect()
+    }
+
+    fn get(&self, end: &turns::End) -> Option<bool> {
+        self.said.get(&key(end)).copied()
+    }
+
+    fn keep(&mut self, end: &turns::End, said: bool) {
+        let key = key(end);
+        if self.said.insert(key.clone(), said).is_none() {
+            self.order.push_back(key);
+        }
+        while self.order.len() > KEPT {
+            if let Some(oldest) = self.order.pop_front() {
+                self.said.remove(&oldest);
+            }
+        }
+    }
+}
+
+/// A turn's key: its run, or the row that ends it when it has none.
+fn key(end: &turns::End) -> String {
+    match &end.run {
+        Some(run) => format!("run\u{1f}{run}"),
+        None => format!("row\u{1f}{}", end.mid),
+    }
+}
+
+/// The messages of `entries` with the rows built from them. An entry whose
+/// row a read leaves out still counts, as neither the person's nor a reply.
+fn messages(entries: &[Value], rows: &[Row]) -> Vec<Message> {
+    let displays: HashMap<&str, &Value> = rows
+        .iter()
+        .map(|row| (row.mid.as_str(), &row.display))
+        .collect();
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let display = entry["mid"]
+                .as_str()
+                .and_then(|mid| displays.get(mid).copied())
+                .unwrap_or(&Value::Null);
+            Message::new(entry, display)
+        })
+        .collect()
+}
+
+impl BrocaSource {
+    /// Mark each row of `rows` that ends a turn, with `turnSaid` where its
+    /// method is unknown and the whole turn was read. `entries` are the
+    /// rows' entries, oldest first, read under `head`; `at_start` says the
+    /// first is the history's first. A turn the runner can't be read back
+    /// for now, or longer than the bound, gets its end mark alone.
+    pub(super) async fn mark_turns(
+        &self,
+        head: &Head,
+        rows: &mut [Row],
+        entries: &[Value],
+        at_start: bool,
+    ) {
+        let mut messages = messages(entries, rows);
+        let mut scan = turns::scan(&messages, at_start);
+        if scan.ends.is_empty() {
+            return;
+        }
+        self.turns_said
+            .guard()
+            .history(head.history_version, head.incarnation.as_deref());
+        let ours: HashSet<String> = rows.iter().map(|row| row.mid.clone()).collect();
+        let unknown: HashSet<String> = rows
+            .iter()
+            .filter(|row| {
+                row.display
+                    .get(occipital_app_reader::reply_method::REPLY_METHOD)
+                    .and_then(occipital_app_reader::reply_method::method)
+                    .is_none()
+            })
+            .map(|row| row.mid.clone())
+            .collect();
+        let undecided = |scan: &turns::Scan| {
+            scan.ends.iter().any(|end| {
+                end.said.is_none() && ours.contains(&end.mid) && unknown.contains(&end.mid)
+            })
+        };
+        self.fill_kept(&mut scan);
+        let mut first = entries
+            .first()
+            .and_then(|entry| entry["ordinal"].as_u64())
+            .unwrap_or(FIRST_ORDINAL);
+        let mut read = 0;
+        let mut at_start = at_start;
+        while scan.open_at_start && undecided(&scan) && !at_start && read < turns::READ_BACK {
+            let step = if read == 0 { FIRST_STEP } else { READ_LIMIT };
+            let from = first
+                .saturating_sub(step.min(turns::READ_BACK - read))
+                .max(FIRST_ORDINAL);
+            let Ok(earlier) = self.read_back(head, from, first, entries).await else {
+                break;
+            };
+            read += first - from;
+            first = from;
+            at_start = from <= FIRST_ORDINAL;
+            messages.splice(0..0, earlier);
+            scan = turns::scan(&messages, at_start);
+            self.fill_kept(&mut scan);
+        }
+        let mut kept = self.turns_said.guard();
+        for end in &scan.ends {
+            if let Some(said) = end.said {
+                kept.keep(end, said);
+            }
+            if let Some(row) = rows.iter_mut().find(|row| row.mid == end.mid) {
+                if let Some(said) = turns::mark(&mut row.display, end.said) {
+                    kept.name(&end.mid, said);
+                }
+            }
+        }
+    }
+
+    /// Decide the open ends of `scan` from what was kept.
+    fn fill_kept(&self, scan: &mut turns::Scan) {
+        let kept = self.turns_said.guard();
+        for end in scan.ends.iter_mut().filter(|end| end.said.is_none()) {
+            end.said = kept.get(end);
+        }
+    }
+
+    /// The messages from ordinal `from` up to `to`, read under `head`, with
+    /// the `say` messages their rows hold. A call's result can be stored past
+    /// `to`, so the rows are built with `after`, the read's own entries, after
+    /// them: a `say` call answered there is a message.
+    async fn read_back(
+        &self,
+        head: &Head,
+        from: u64,
+        to: u64,
+        after: &[Value],
+    ) -> Result<Vec<Message>, ReadError> {
+        let describe = self.describe().await;
+        let mut entries = Vec::new();
+        let mut next = from;
+        while next < to {
+            let request = range_request(describe.as_deref(), next, (to - next).min(READ_LIMIT));
+            let value = self.remote_read(ReadOp::Read, json_of(&request)?).await?;
+            let page: RawPage =
+                serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
+            if !page.agrees_with(head) {
+                return Err(unstable());
+            }
+            if page.next_from_ordinal.is_some_and(|cursor| cursor <= next) {
+                return Err(invalid("session.read repeated its cursor"));
+            }
+            entries.extend(page.messages.into_iter().filter(|entry| {
+                entry["ordinal"]
+                    .as_u64()
+                    .is_some_and(|ordinal| ordinal >= next && ordinal < to)
+            }));
+            let Some(cursor) = page.next_from_ordinal else {
+                break;
+            };
+            next = cursor;
+        }
+        let earlier = entries.len();
+        entries.extend(after.iter().cloned());
+        let mut rows = self.rows(&entries, false, &[])?;
+        Self::settle_say(&mut rows);
+        Ok(messages(&entries[..earlier], &rows))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_are_kept_per_run_and_dropped_with_the_history() {
+        let mut kept = TurnsSaid::default();
+        kept.history(Some(7), Some("inc-a"));
+        let end = turns::End {
+            mid: "m9".into(),
+            run: Some("run_1".into()),
+            said: None,
+        };
+        kept.keep(&end, true);
+        let other_row = turns::End {
+            mid: "m12".into(),
+            ..end.clone()
+        };
+        assert_eq!(kept.get(&other_row), Some(true));
+        kept.history(Some(7), Some("inc-a"));
+        assert_eq!(kept.get(&end), Some(true));
+        kept.history(Some(8), Some("inc-a"));
+        assert_eq!(kept.get(&end), None);
+    }
+
+    #[test]
+    fn only_the_newest_answers_are_kept() {
+        let mut kept = TurnsSaid::default();
+        for at in 0..KEPT + 3 {
+            let end = turns::End {
+                mid: format!("m{at}"),
+                run: None,
+                said: None,
+            };
+            kept.keep(&end, false);
+        }
+        assert_eq!(kept.said.len(), KEPT);
+        assert!(!kept.said.contains_key("row\u{1f}m0"));
+    }
+}

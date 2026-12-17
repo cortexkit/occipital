@@ -121,7 +121,10 @@ fn the_run_started_frame_starts_the_live_turn() {
     assert_eq!(
         display_events::map(&normalized),
         Some(display_events::DisplayInput::RunStart {
-            rich_ui: Some(stamp()),
+            stamps: occipital_app_reader::display::RunStamps {
+                rich_ui: Some(stamp()),
+                reply_method: None,
+            },
             run_id: Some("r1".into())
         })
     );

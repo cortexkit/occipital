@@ -1,5 +1,6 @@
-//! The sample set `phone-reader-closing-word-v1`: a chat whose agent talks
-//! through prefrontal's `say` and whose plan names `sent` as the word that
+//! The sample set `phone-reader-closing-word-v2`: a chat whose agent talks
+//! through prefrontal's `say`, as each reply records (runner contract
+//! §9.28), and whose plan names `sent` as the word that
 //! only ends a turn (runner contract §9.27), read by an app. Chat Views leaves
 //! each reply's closing line out (`occipital_app_reader::turn_end`), on pages
 //! and live. Its README says what each file shows; `served_samples` says how
@@ -12,15 +13,20 @@ use super::served_samples::{decoded, Served};
 use super::*;
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-closing-word-v1";
+/// v1 is frozen: its replies recorded no method, and Chat Views then drew a
+/// `say` call as a message by the plan in force.
+const SET: &str = "phone-reader-closing-word-v2";
 
 fn entry(ordinal: u64, message: Value) -> Value {
     json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,
         "message": message})
 }
 
+/// A reply written under a plan whose method is `say`.
 fn reply(ordinal: u64, content: Value) -> Value {
-    entry(ordinal, json!({"role": "assistant", "content": content}))
+    let mut reply = entry(ordinal, json!({"role": "assistant", "content": content}));
+    reply["reply_method"] = json!("say");
+    reply
 }
 
 fn text(text: &str) -> Value {
@@ -138,6 +144,8 @@ fn chat(word: Option<&str>) -> (Arc<super::super::super::AppReader>, Arc<FakeRou
         "live_events",
         "read_display_facts",
         "block_order",
+        "plans",
+        "reply_method",
     ]));
     *route.plan_view.lock().unwrap() = Some(Ok(plan(word)));
     let app = Arc::new(super::super::super::AppReader::new(Arc::new(

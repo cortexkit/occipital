@@ -154,7 +154,7 @@ impl RunnerDisplay {
                     projection.start_display();
                 }
             }
-            DisplayInput::RunStart { rich_ui, run_id } => projection.start_run(rich_ui, run_id),
+            DisplayInput::RunStart { stamps, run_id } => projection.start_run(stamps, run_id),
             // Words held for batching belong to the step before the change, so
             // they go out under the stamp they were written with.
             DisplayInput::RichUiChanged { rich_ui } => {
@@ -162,6 +162,13 @@ impl RunnerDisplay {
                     projection.observe_display(chunk);
                 }
                 projection.change_rich_ui(rich_ui);
+            }
+            // The same for a changed reply method.
+            DisplayInput::ReplyMethodChanged { reply_method } => {
+                for chunk in state.batcher.drain_session(session) {
+                    projection.observe_display(chunk);
+                }
+                projection.change_reply_method(reply_method);
             }
             DisplayInput::MessageEnd { mid } => {
                 // Words still held for batching go out first, so they are part of the

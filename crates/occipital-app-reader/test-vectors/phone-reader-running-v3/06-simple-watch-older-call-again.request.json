@@ -1,0 +1,1 @@
+{"method":"session.transcript_watch","params":{"acceptRunning":true,"claim":{"heldVersion":"history:1:incarnation:04b5538f05a483166012d9d5bd71eea4:simple:4"},"harness":"broca","limit":20,"session":"alfonso:head","view":"simple"}}

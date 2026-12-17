@@ -20,8 +20,10 @@ async fn the_recovery_samples_are_what_the_reader_serves() {
     let p = Prompt::new();
     let app = Arc::new(AppReader::with_sender(p.resolver.clone(), f.sender.clone()));
     // `phone-reader-recovery-v1` stays published as tagged. Its sample 03 shows
-    // this send refused `provider_unavailable`; v2 holds the send instead.
-    let mut served = Served::new("phone-reader-recovery-v2", app).on_route(samples::phone_route());
+    // this send refused `provider_unavailable`; v2 holds the send instead. v2's
+    // sample 05 shows a page refused while its plan can't be read; v3 serves
+    // it, since a page no longer waits on the plan to draw its `say` calls.
+    let mut served = Served::new("phone-reader-recovery-v3", app).on_route(samples::phone_route());
     f.runner.scripted.guard().push_back(Ok(
         json!({"state":"finished","reason":"error","run_id":"r1"}),
     ));
@@ -82,7 +84,7 @@ async fn the_recovery_samples_are_what_the_reader_serves() {
         json!({"session":session}),
     )
     .await;
-    assert_eq!(page["code"], "provider_unavailable");
+    assert!(page["result"]["messages"].is_array(), "{page}");
     let mut unclassified = samples::phone_route();
     unclassified.3 = None;
     served = served.on_route(unclassified);

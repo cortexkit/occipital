@@ -80,7 +80,10 @@ impl BrocaRoutes for BusyRoutes {
 /// A chat opened in the Simple view with nothing kept reads one window of
 /// its newest messages in one runner read and one head after it, and says
 /// where it stopped, so the app pages back for more while its screen isn't
-/// full. It never scans back further on its own.
+/// full. It never scans back further for rows. The one turn that started
+/// before the window and ends in it, here history with no run ids from the
+/// person's message at 4,000 to the reply before 5,000, is read back to its
+/// start, so the view knows it sent no `say` message and shows its answer.
 #[tokio::test]
 async fn a_cold_simple_page_reads_one_window_in_one_runner_read() {
     let chat = Arc::new(BusyChat {
@@ -105,24 +108,30 @@ async fn a_cold_simple_page_reads_one_window_in_one_runner_read() {
             .map(|row| row["messageId"].clone())
             .collect()
     };
-    assert_eq!(ids(&newest), [json!("m5000")]);
+    assert_eq!(ids(&newest), [json!("m4999"), json!("m5000")]);
     assert_eq!(newest["nextBeforeOrdinal"], 4_601);
     let reads = chat.calls("session.read");
-    assert_eq!(reads.len(), 1, "{reads:?}");
-    assert_eq!(reads[0]["from_ordinal"], 4_601);
+    assert_eq!(reads[0]["from_ordinal"], 4_601, "{reads:?}");
+    let back: Vec<u64> = reads[1..]
+        .iter()
+        .map(|read| read["from_ordinal"].as_u64().unwrap())
+        .collect();
+    assert_eq!(back, [4_501, 4_001, 3_501], "{reads:?}");
     let heads = chat.calls("session.head").len();
     chat.calls.lock().unwrap().clear();
 
-    // The app pages back: three windows, read from one head.
+    // The app pages back: three windows, read from one head, and the turn
+    // that ends before 4,000 read back to its start at 3,000 in three reads
+    // (from 3,701, 3,201 and 2,701).
     let mut older = request;
     older["beforeOrdinal"] = json!(4_601);
     let older = app
         .read(crate::app_reader::TRANSCRIPT_PAGE, older)
         .await
         .unwrap();
-    assert_eq!(ids(&older), [json!("m4000")]);
+    assert_eq!(ids(&older), [json!("m3999"), json!("m4000")]);
     assert_eq!(older["nextBeforeOrdinal"], 3_401);
-    assert_eq!(chat.calls("session.read").len(), 3);
+    assert_eq!(chat.calls("session.read").len(), 6);
     assert_eq!(
         chat.calls("session.head").len(),
         heads + 2,

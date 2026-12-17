@@ -26,7 +26,8 @@ fn row(outcome: Value) -> Value {
 #[test]
 fn an_answered_say_becomes_the_message() {
     let mut display = row(json!({"outputBytes": 4}));
-    resolve(&mut display, true);
+    display[crate::reply_method::REPLY_METHOD] = json!("say");
+    resolve(&mut display);
     assert_eq!(
         display["parts"][1],
         json!({"type": "message", "partIndex": 1, "partKey": "1", "callId": "c1", "callKey": "ck_1",
@@ -47,21 +48,35 @@ fn an_answered_say_becomes_the_message() {
 fn the_message_keeps_its_order() {
     let mut display = row(json!({"outputBytes": 4}));
     display["parts"][1]["order"] = json!(3);
-    resolve(&mut display, true);
+    display[crate::reply_method::REPLY_METHOD] = json!("say");
+    resolve(&mut display);
     assert_eq!(display["parts"][1]["type"], "message");
     assert_eq!(display["parts"][1]["order"], 3);
 }
 
-/// The same call stays a plain tool card where the agent's `say` isn't
-/// prefrontal's, and the mark never reaches the apps.
+/// The same call stays a plain tool card in a row whose method is unknown or
+/// `text` and that has no message record from prefrontal, since nothing says
+/// it was prefrontal's `say`. The mark never reaches the apps.
 #[test]
-fn elsewhere_a_say_stays_a_tool_card() {
-    let mut display = row(json!({"outputBytes": 4}));
-    resolve(&mut display, false);
-    assert_eq!(display["parts"][1]["type"], "tool");
-    assert!(!any_marked([&display]));
-    assert!(display["parts"][1].get("saySettings").is_none());
-    assert_eq!(display["toolCalls"].as_array().unwrap().len(), 2);
+fn without_the_method_or_a_record_a_say_stays_a_tool_card() {
+    for method in [None, Some("text"), Some("a method added later")] {
+        let mut display = row(json!({"outputBytes": 4}));
+        if let Some(method) = method {
+            display[crate::reply_method::REPLY_METHOD] = json!(method);
+        }
+        resolve(&mut display);
+        assert_eq!(display["parts"][1]["type"], "tool", "{method:?}");
+        assert!(!any_marked([&display]), "{method:?}");
+        assert!(
+            display["parts"][1].get("saySettings").is_none(),
+            "{method:?}"
+        );
+        assert_eq!(
+            display["toolCalls"].as_array().unwrap().len(),
+            2,
+            "{method:?}"
+        );
+    }
 }
 
 /// A failed or unanswered `say` sent no message: it stays a tool card.
@@ -72,7 +87,8 @@ fn a_failed_say_stays_a_tool_card() {
         json!({"unanswered": "interrupted"}),
     ] {
         let mut display = row(outcome.clone());
-        resolve(&mut display, true);
+        display[crate::reply_method::REPLY_METHOD] = json!("say");
+        resolve(&mut display);
         assert_eq!(display["parts"][1]["type"], "tool", "{outcome}");
         assert!(!any_marked([&display]), "{outcome}");
     }
@@ -82,7 +98,8 @@ fn a_failed_say_stays_a_tool_card() {
 #[test]
 fn a_running_say_is_left_out() {
     let mut display = row(json!({}));
-    resolve(&mut display, true);
+    display[crate::reply_method::REPLY_METHOD] = json!("say");
+    resolve(&mut display);
     let kinds: Vec<&Value> = display["parts"]
         .as_array()
         .unwrap()
@@ -100,7 +117,8 @@ fn a_running_say_is_left_out() {
 #[test]
 fn an_exact_read_s_answered_say_becomes_the_message() {
     let mut display = row(json!({"content": "sent", "isError": false}));
-    resolve(&mut display, true);
+    display[crate::reply_method::REPLY_METHOD] = json!("say");
+    resolve(&mut display);
     assert_eq!(display["parts"][1]["type"], "message");
 }
 
@@ -115,7 +133,8 @@ fn bad_settings_are_left_out() {
         &json!({"text": "hi", "level": "loud", "key": "k".repeat(65), "done": true}),
     );
     let mut display = json!({"parts": [part]});
-    resolve(&mut display, true);
+    display[crate::reply_method::REPLY_METHOD] = json!("say");
+    resolve(&mut display);
     assert_eq!(
         display["parts"][0],
         json!({"type": "message", "callId": "c", "text": "hi"})
@@ -134,17 +153,22 @@ fn the_record_joins_the_message() {
         json!({"v": 1, "reply_to": "m1", "quote": "Did it pass?", "media": [],
             "level": "chat"}),
     );
-    let mut elsewhere = display.clone();
-    resolve(&mut display, true);
-    assert_eq!(
-        display["parts"][1],
-        json!({"type": "message", "partIndex": 1, "partKey": "1", "callId": "c1", "callKey": "ck_1",
-            "text": "Build passed. <Badge tone=\"success\">ok</Badge>",
-            "replyTo": {"messageId": "m1", "quote": "Did it pass?", "verified": true},
-            "level": "chat"})
-    );
-    resolve(&mut elsewhere, false);
-    assert!(elsewhere["parts"][1].get(SAY_RECORD).is_none());
+    let message = json!({"type": "message", "partIndex": 1, "partKey": "1", "callId": "c1",
+        "callKey": "ck_1", "text": "Build passed. <Badge tone=\"success\">ok</Badge>",
+        "replyTo": {"messageId": "m1", "quote": "Did it pass?", "verified": true},
+        "level": "chat"});
+    // Only prefrontal's `say` writes a message record, so the record alone
+    // makes the call a message, in a row of any method: an agent's messages
+    // stay messages after its persona drops `say`.
+    for method in [Some("say"), Some("text"), None] {
+        let mut display = display.clone();
+        if let Some(method) = method {
+            display[crate::reply_method::REPLY_METHOD] = json!(method);
+        }
+        resolve(&mut display);
+        assert_eq!(display["parts"][1], message, "{method:?}");
+        assert!(display["parts"][1].get(SAY_RECORD).is_none(), "{method:?}");
+    }
 }
 
 /// Only a call named `say` with a string `text` is marked.

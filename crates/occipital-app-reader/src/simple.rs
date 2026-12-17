@@ -24,7 +24,11 @@ use crate::broca_entries::PART_KEY;
 pub const VIEW: &str = "simple";
 /// The rule's version. Raise it whenever [`admit`] changes what it admits or
 /// keeps, so the apps drop the Simple copies an earlier rule built.
-pub const RULE: u32 = 3;
+pub const RULE: u32 = 4;
+
+/// The mark on the part of a turn's last row that [`admit`] keeps as the
+/// turn's answer. It never reaches the apps.
+const ANSWER: &str = "_answer";
 
 /// Internal override when projecting a call's arguments loses its actual action.
 /// The full and Simple wire rows never carry this member.
@@ -36,11 +40,17 @@ pub(crate) fn note_ask(part: &mut Value, name: &str, arguments: &Value) {
     }
 }
 
+/// Remove the marks row building leaves for this view, which never reach the
+/// apps: an ask call's real action, and the end of a turn.
 pub(crate) fn clear_ask_marks(display: &mut Value) {
     if let Some(parts) = display.get_mut("parts").and_then(Value::as_array_mut) {
         for part in parts.iter_mut().filter_map(Value::as_object_mut) {
             part.remove(FILES_ASK);
         }
+    }
+    if let Some(row) = display.as_object_mut() {
+        row.remove(crate::turns::TURN_FINAL);
+        row.remove(crate::turns::SAID);
     }
 }
 
@@ -82,6 +92,11 @@ pub(crate) fn claims_key(session: &str) -> String {
 /// - The agent's `say` messages and the asks it files: an assistant row keeps
 ///   only its `message` parts and its `ask` calls that file an ask, each
 ///   whole, and none of its prose, reasoning or other calls.
+/// - A turn's final plain answer: on the row that ends a turn whose reply
+///   method is `text`, or unknown with no `say` message in the turn
+///   ([`crate::turns`]), its final text, when that is the row's last part
+///   past its reasoning. Text before a call is work in progress, and a turn
+///   whose method is `say` answers through its messages.
 /// - The person's answer to an ask: a wake row, with no parts, since the apps
 ///   draw it from the wake record.
 pub fn admit(display: &mut Value, answers_ask: bool) -> bool {
@@ -99,11 +114,17 @@ pub fn admit(display: &mut Value, answers_ask: bool) -> bool {
             true
         }
         Speaker::Agent => {
+            mark_answer(display);
             let parts = display["parts"].as_array().cloned().unwrap_or_default();
             if !parts.iter().any(drawn_for_agent) {
                 return false;
             }
             keep_parts(display, drawn_for_agent);
+            if let Some(parts) = display["parts"].as_array_mut() {
+                for part in parts.iter_mut().filter_map(Value::as_object_mut) {
+                    part.remove(ANSWER);
+                }
+            }
             true
         }
         Speaker::Other => false,
@@ -189,9 +210,42 @@ fn trim_host_frames(display: &mut Value) {
     }
 }
 
-/// A part of an agent's row the view draws: a `say` message, or an `ask`
-/// call that files an ask (its input names no other action).
+/// Mark the final answer of the turn `display` ends, when it shows one.
+fn mark_answer(display: &mut Value) {
+    use crate::reply_method::{method, REPLY_METHOD, TEXT};
+    if display[crate::turns::TURN_FINAL] != Value::Bool(true) {
+        return;
+    }
+    let answers = match display.get(REPLY_METHOD).and_then(method) {
+        Some(method) => method == TEXT,
+        None => display[crate::turns::SAID] == Value::Bool(false),
+    };
+    if !answers {
+        return;
+    }
+    let Some(last) = display["parts"].as_array_mut().and_then(|parts| {
+        parts
+            .iter_mut()
+            .rev()
+            .find(|part| part["type"] != "reasoning")
+    }) else {
+        return;
+    };
+    let said = last["text"]
+        .as_str()
+        .is_some_and(|text| !text.trim().is_empty());
+    if last["type"] == "text" && said {
+        last[ANSWER] = Value::Bool(true);
+    }
+}
+
+/// A part of an agent's row the view draws: a `say` message, an `ask` call
+/// that files an ask (its input names no other action), or the turn's final
+/// answer.
 fn drawn_for_agent(part: &Value) -> bool {
+    if part[ANSWER] == Value::Bool(true) {
+        return true;
+    }
     match part["type"].as_str() {
         Some("message") => true,
         Some("tool") => {
@@ -203,3 +257,6 @@ fn drawn_for_agent(part: &Value) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests;

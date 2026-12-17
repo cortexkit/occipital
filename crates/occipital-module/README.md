@@ -99,13 +99,15 @@ The apps reach these operations through Callosum, and the desktop app directly:
 `session.transcript_page` and `session.transcript_watch` take `view: "simple"`
 for the apps' Simple view: only the person's messages, the agent's `say`
 messages and the asks it files, the person's answers to asks, and the
-messages a voice call hands the agent, each trimmed to what the view draws.
-A hand-off's row carries `handOff: true` in either view. Simple pages and
-claims are their own stream, with a version ending `:simple:3`. A page reads
-back a bounded number of messages (a chat's first newest page only its newest
-400) and says where it stopped, so it can hold fewer rows than asked; the apps
-page back while the screen isn't full. The sample sets
-`phone-reader-simple-v5` and `phone-reader-simple-hand-off-v4` show every case.
+messages a voice call hands the agent, and a turn's final plain answer where
+the turn's reply method is `text`, or unknown with no `say` message in it,
+each trimmed to what the view draws. A hand-off's row carries `handOff: true`
+in either view. Simple pages and claims are their own stream, with a version
+ending `:simple:4`. A page reads back a bounded number of messages (a chat's
+first newest page only its newest 400) and says where it stopped, so it can
+hold fewer rows than asked; the apps page back while the screen isn't full.
+The sample sets `phone-reader-simple-v6` and
+`phone-reader-simple-hand-off-v7` show every case.
 
 `session.display_watch` and `session.display_read` take `acceptOrderedFrames:
 true`, with `acceptToolFrames` and `acceptMessageFrames`, for the ordered feed:
@@ -143,7 +145,7 @@ watches the chat. A call of the agent's message tool is never it. An
 an empty page with `acceptRunning` sends its `unchanged` answer whenever the
 session facts in it change, `running` among them; without the opt-in it sends
 only claim verdicts. `phone-reader-running-v1` and
-`phone-reader-running-v2` (two calls at once, one without a pin, and the
+`phone-reader-running-v3` (two calls at once, one without a pin, and the
 Simple view) show every case.
 
 With `acceptTurnEnds: true` on either operation, a reply carries `turnEnds`:
@@ -154,11 +156,21 @@ whose run just ended. The list sits beside the rows and is left out when the
 runner doesn't attribute messages to runs. `phone-reader-turn-ends-v1` shows
 every case.
 
+With `acceptTurnSaid: true` on either operation, a reply carries `turnSaid`:
+for each row it covers, as for `turnEnds`, that ends a turn whose reply method
+is unknown, whether that turn sent a `say` message (`{"<messageId>": true}`).
+A turn is a run, or in history with no run ids, from a person's message to the
+last reply before the next one. Occipital reads a turn back from the runner,
+up to 2,000 messages, when it starts before the rows it covers, and names it
+only once it has read it whole: a row not in the map is undecided, never
+`false`. The map sits beside the rows and is left out when it names none.
+`phone-reader-reply-method-v1` shows every case.
+
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that
 sends it back is checked against exactly that copy while it is kept, so one
 app's claim is never answered from another app's copy of the same chat. A page
-back carries none. `phone-reader-held-copy-v3` shows every case.
+back carries none. `phone-reader-held-copy-v4` shows every case.
 
 An uploaded file goes into the model's prompt or into the session's project. An
 app that asks for the prompt (`prompt: true` on `upload.begin`) gets it unless
@@ -194,14 +206,24 @@ gives it prefrontal's `say`, and leaves the member out otherwise. The apps
 offer their Simple view only where it's present. Occipital reads it from the
 session's plan view and keeps each chat's answer for a minute.
 
-On such a chat, each answered `say` call is drawn as the agent's message: a
-`message` part in the call's place, with the call's whole `text`. Prefrontal
+Each reply row carries `replyMethod`, how the reply was meant to reach the
+person as its runner recorded it when it was written (runner contract §9.28):
+`"say"` (its plain text is work notes) or `"text"` (the turn's final plain text
+is the answer), absent when unknown, as for every reply written before runners
+recorded it. Live reply words, `say` text and baselines carry the method of
+the step that writes them, as they carry `richUi`. The apps read each row by
+its own method, never by today's plan.
+
+An answered `say` call is drawn as the agent's message when its row's method
+is `say`, or when prefrontal's message record for the call exists: a
+`message` part in the call's place, with the call's whole `text`. Any other
+call named `say` is a tool card. Prefrontal
 writes each call's message record before answering it (`display.write` with
 `kind: "message"`, refused `display_writer_unverified` from any other writer),
 and the part takes from it the message it answers (`replyTo`, with the quote
 prefrontal verified), its media and how it alerted. A `say` still running is
-left out of its row, and one that failed stays a tool card. The sample sets
-`phone-reader-say-v1` and `-v2` show each case.
+left out of its row, and one that failed stays a tool card. The sample set
+`phone-reader-say-v4` shows each case.
 
 Such an agent has already said everything through `say` when its turn ends,
 yet it must end the turn with some text, and its plan tells it which one word
@@ -215,7 +237,7 @@ is cut the same way. Live, a trailing line that could still become one is held
 back from every display feed until the next words, a call or a later block
 rule it out. A line holding the word among other words, a `say` message, and
 every reply while the plan names no word are left as they are.
-`phone-reader-closing-word-v1` shows each case; it replaces
+`phone-reader-closing-word-v2` shows each case; it replaces
 `phone-reader-turn-end-v1`, whose `endsTurn` mark is no longer sent.
 
 An image a chat references is read with `session.media`: a thumbnail Occipital

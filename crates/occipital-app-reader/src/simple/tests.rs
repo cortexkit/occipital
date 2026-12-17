@@ -121,7 +121,7 @@ fn a_wake_shows_only_when_it_answers_an_ask() {
 #[test]
 fn a_simple_version_names_its_rule() {
     let version = version("history:7:incarnation:abc");
-    assert_eq!(version, "history:7:incarnation:abc:simple:3");
+    assert_eq!(version, "history:7:incarnation:abc:simple:4");
     assert!(is_version(&version));
     assert!(!is_version("history:7:incarnation:abc"));
 }
@@ -178,4 +178,77 @@ fn a_hand_off_from_a_call_is_shown_as_one() {
     assert!(!admit(&mut other, false));
     let mut empty = from("colliculus", vec![text("  ")]);
     assert!(!admit(&mut empty, false));
+}
+
+/// A turn's last row as the module marks it, with `parts`.
+fn turn_end(method: Option<&str>, said: Option<bool>, parts: Vec<Value>) -> Value {
+    let mut row = json!({"role": "assistant", "text": "", "blockSummaries": [], "parts": parts});
+    if let Some(method) = method {
+        row[crate::reply_method::REPLY_METHOD] = json!(method);
+    }
+    crate::turns::mark(&mut row, said);
+    row
+}
+
+/// The view shows a turn's final plain answer where its method is `text`, or
+/// unknown with no `say` message in the turn, trimmed to that text.
+#[test]
+fn a_turns_final_answer_shows_by_its_method() {
+    let parts = || {
+        vec![
+            json!({"type": "reasoning", "text": "Done."}),
+            text("Checking."),
+            json!({"type": "tool", "tool": "read", "callId": "c"}),
+            text("Two files changed."),
+            json!({"type": "reasoning", "text": "That's all."}),
+        ]
+    };
+    for (method, said) in [(Some("text"), None), (None, Some(false))] {
+        let mut row = turn_end(method, said, parts());
+        assert!(admit(&mut row, false), "{method:?}");
+        assert_eq!(
+            row["parts"],
+            json!([text("Two files changed.")]),
+            "{method:?}"
+        );
+        clear_ask_marks(&mut row);
+        assert!(row.get(crate::turns::TURN_FINAL).is_none());
+    }
+    // A turn that sent a message, one not decided, and one answering through
+    // `say` show no answer.
+    for (method, said) in [(None, Some(true)), (None, None), (Some("say"), None)] {
+        let mut row = turn_end(method, said, parts());
+        assert!(!admit(&mut row, false), "{method:?} {said:?}");
+    }
+    // Text before a call is work in progress, not an answer.
+    let mut working = turn_end(
+        Some("text"),
+        None,
+        vec![text("Checking."), json!({"type": "tool", "tool": "read"})],
+    );
+    assert!(!admit(&mut working, false));
+    // A row that ends no turn shows no answer, whatever its method.
+    let mut mid_turn =
+        json!({"role": "assistant", "replyMethod": "text", "parts": [text("Two files.")]});
+    assert!(!admit(&mut mid_turn, false));
+}
+
+/// The answer joins a turn's `say` messages on the same row; the work notes
+/// don't.
+#[test]
+fn a_text_turns_answer_keeps_its_messages() {
+    let mut row = turn_end(
+        Some("text"),
+        None,
+        vec![
+            text("Noting."),
+            json!({"type": "message", "text": "Merged."}),
+            text("Done."),
+        ],
+    );
+    assert!(admit(&mut row, false));
+    assert_eq!(
+        row["parts"],
+        json!([{"type": "message", "text": "Merged."}, text("Done.")])
+    );
 }

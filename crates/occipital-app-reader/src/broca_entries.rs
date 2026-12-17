@@ -55,6 +55,7 @@ use cortexkit_role_llm_runner::serializer_profile;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::reply_method::{method as reply_method, REPLY_METHOD};
 use crate::source::{ReadError, Row};
 
 const ARGUMENT_BYTES: usize = 2_048;
@@ -94,6 +95,13 @@ struct Entry {
     /// only itself, never the page.
     #[serde(default)]
     rich_ui: Option<Value>,
+    /// How the plan in force for the step that wrote this assistant entry
+    /// told the model to answer the person, `say` or `text` (llm-runner
+    /// §9.28), which a runner declaring `reply_method` adds when the read asks
+    /// for it. Kept raw: a method this build doesn't know reads as unknown,
+    /// and never drops the page.
+    #[serde(default)]
+    reply_method: Option<Value>,
     /// The calls' start and answer times, which a runner declaring
     /// `read_display_facts` adds when the read asks for them. Kept raw, as
     /// [`crate::tool_times`] reads it.
@@ -530,6 +538,8 @@ struct EntryFacts {
     #[serde(default)]
     rich_ui: Option<Value>,
     #[serde(default)]
+    reply_method: Option<Value>,
+    #[serde(default)]
     tool_times: Option<Value>,
     #[serde(default)]
     part_digests: Vec<PartDigest>,
@@ -676,6 +686,10 @@ pub fn display_rows(
             rich_ui: facts.rich_ui.or_else(|| {
                 row.rich_ui
                     .and_then(|stamp| serde_json::to_value(stamp).ok())
+            }),
+            reply_method: facts.reply_method.or_else(|| {
+                row.reply_method
+                    .and_then(|method| serde_json::to_value(method).ok())
             }),
             tool_times,
             part_digests: facts.part_digests,
@@ -1560,6 +1574,11 @@ fn project(
     if message.entry.message.role == "assistant" {
         if let Some(stamp) = message.entry.rich_ui.as_ref().and_then(rich_ui) {
             display["richUi"] = stamp;
+        }
+        // The reply method recorded as the reply was written, which the apps
+        // read the row by instead of today's plan. Absent means unknown.
+        if let Some(method) = message.entry.reply_method.as_ref().and_then(reply_method) {
+            display[REPLY_METHOD] = json!(method);
         }
     }
     // A message's start is the creation time the host recorded, which runners

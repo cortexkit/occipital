@@ -1,0 +1,178 @@
+use super::*;
+use serde_json::json;
+
+fn person(mid: &str, run: Option<&str>) -> Message {
+    Message {
+        mid: mid.into(),
+        run: run.map(str::to_owned),
+        ends_run: false,
+        person: true,
+        reply: false,
+        said: false,
+    }
+}
+
+fn reply(mid: &str, run: Option<&str>, ends_run: bool, said: bool) -> Message {
+    Message {
+        mid: mid.into(),
+        run: run.map(str::to_owned),
+        ends_run,
+        person: false,
+        reply: true,
+        said,
+    }
+}
+
+fn notice(mid: &str, run: Option<&str>) -> Message {
+    Message {
+        mid: mid.into(),
+        run: run.map(str::to_owned),
+        ends_run: false,
+        person: false,
+        reply: false,
+        said: false,
+    }
+}
+
+fn end(mid: &str, run: Option<&str>, said: Option<bool>) -> End {
+    End {
+        mid: mid.into(),
+        run: run.map(str::to_owned),
+        said,
+    }
+}
+
+/// A run read whole is decided by whether any of its messages sent a `say`
+/// message, and only its marked last reply ends it.
+#[test]
+fn a_whole_run_is_decided_by_its_own_messages() {
+    let messages = [
+        person("p1", Some("r1")),
+        reply("a1", Some("r1"), false, true),
+        reply("a2", Some("r1"), true, false),
+        person("p2", Some("r2")),
+        reply("a3", Some("r2"), true, false),
+    ];
+    let scan = scan(&messages, true);
+    assert_eq!(
+        scan.ends,
+        [
+            end("a2", Some("r1"), Some(true)),
+            end("a3", Some("r2"), Some(false))
+        ]
+    );
+    assert!(!scan.open_at_start);
+}
+
+/// A run that reaches back past the stretch is undecided until earlier
+/// history is read; at the history's start it is whole.
+#[test]
+fn a_run_crossing_the_start_needs_earlier_history() {
+    let messages = [
+        reply("a1", Some("r1"), false, false),
+        reply("a2", Some("r1"), true, false),
+        person("p2", Some("r2")),
+        reply("a3", Some("r2"), true, true),
+    ];
+    let open = scan(&messages, false);
+    assert_eq!(
+        open.ends,
+        [
+            end("a2", Some("r1"), None),
+            end("a3", Some("r2"), Some(true))
+        ]
+    );
+    assert!(open.open_at_start);
+    assert_eq!(scan(&messages, true).ends[0].said, Some(false));
+}
+
+/// A run still going has no end yet, so nothing is open.
+#[test]
+fn a_running_run_has_no_end() {
+    let messages = [
+        person("p1", Some("r1")),
+        reply("a1", Some("r1"), false, true),
+    ];
+    assert_eq!(scan(&messages, false), Scan::default());
+}
+
+/// History with no run ids: a turn runs from a person's message to its last
+/// reply, and ends only once the next person's message or run message is
+/// read. A notice between doesn't end it.
+#[test]
+fn a_seed_turn_ends_at_the_next_person_or_run() {
+    let messages = [
+        person("p1", None),
+        reply("a1", None, false, true),
+        notice("n1", None),
+        reply("a2", None, false, false),
+        person("p2", None),
+        reply("a3", None, false, false),
+        person("p3", Some("r1")),
+        reply("a4", None, false, false),
+    ];
+    let scan = scan(&messages, true);
+    assert_eq!(
+        scan.ends,
+        [end("a2", None, Some(true)), end("a3", None, Some(false))]
+    );
+}
+
+/// The newest turn with no run ids hasn't ended while nothing follows it.
+#[test]
+fn an_unclosed_seed_turn_has_no_end() {
+    let messages = [person("p1", None), reply("a1", None, false, false)];
+    assert_eq!(scan(&messages, true), Scan::default());
+}
+
+/// Replies with no run id after a run, before any person's message, belong to
+/// no turn anything names.
+#[test]
+fn replies_after_a_run_with_no_person_start_end_nothing() {
+    let messages = [
+        person("p1", Some("r1")),
+        reply("a1", Some("r1"), true, false),
+        reply("a2", None, false, false),
+        person("p2", None),
+    ];
+    assert_eq!(
+        scan(&messages, true).ends,
+        [end("a1", Some("r1"), Some(false))]
+    );
+}
+
+/// Replies with no run id before the stretch's first person's message
+/// belong to a turn that started earlier.
+#[test]
+fn a_leading_seed_turn_needs_earlier_history() {
+    let messages = [
+        reply("a1", None, false, true),
+        reply("a2", None, false, false),
+        person("p2", None),
+    ];
+    let open = scan(&messages, false);
+    assert_eq!(open.ends, [end("a2", None, None)]);
+    assert!(open.open_at_start);
+    // At the history's start nothing started it, so it ends nothing.
+    assert_eq!(scan(&messages, true), Scan::default());
+}
+
+/// The row of a turn whose method is unknown is decided; one with a known
+/// method gets only the turn's end mark. An undecided turn is never `false`.
+#[test]
+fn only_an_unknown_method_row_is_decided() {
+    let mut unknown = json!({"role": "assistant"});
+    assert_eq!(mark(&mut unknown, Some(false)), Some(false));
+    assert_eq!(unknown[SAID], false);
+    assert_eq!(unknown[TURN_FINAL], true);
+    let mut undecided = json!({"role": "assistant"});
+    assert_eq!(mark(&mut undecided, None), None);
+    assert!(undecided.get(SAID).is_none());
+    let mut text = json!({"role": "assistant", "replyMethod": "text"});
+    assert_eq!(mark(&mut text, Some(false)), None);
+    assert!(text.get(SAID).is_none());
+    assert_eq!(text[TURN_FINAL], true);
+    // The marks never reach the apps.
+    crate::simple::clear_ask_marks(&mut unknown);
+    assert_eq!(unknown, json!({"role": "assistant"}));
+}

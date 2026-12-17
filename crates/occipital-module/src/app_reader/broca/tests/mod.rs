@@ -981,7 +981,10 @@ async fn a_feed_attached_mid_run_seeds_the_running_runs_stamp() {
     assert_eq!(
         lease.events.try_recv().ok(),
         Some(DisplayInput::RunStart {
-            rich_ui: Some(json!({"dialect":"1.0", "catalogDigest":"a".repeat(64)})),
+            stamps: occipital_app_reader::display::RunStamps {
+                rich_ui: Some(json!({"dialect":"1.0", "catalogDigest":"a".repeat(64)})),
+                reply_method: None,
+            },
             run_id: Some("r1".into())
         })
     );
@@ -1060,7 +1063,7 @@ async fn controls_wake_history_update_activity_and_unknown_events_reset_display(
     assert_eq!(
         lease.events.recv().await.unwrap(),
         DisplayInput::RunStart {
-            rich_ui: None,
+            stamps: Default::default(),
             run_id: Some("r2".into())
         }
     );
@@ -2392,6 +2395,7 @@ mod pi_photo_1118;
 mod pi_samples;
 mod plan_notes_1124;
 mod relayed_samples;
+mod reply_method_samples;
 mod reply_tags_1112;
 mod riding_point_apply_1208;
 mod run_endings_samples;

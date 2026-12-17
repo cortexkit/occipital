@@ -251,7 +251,7 @@ async fn source_lost(receiver: Option<watch::Receiver<bool>>) {
 impl Watch {
     /// A transcript watch notice with the session's queued and unsent sends on it, as
     /// every page reply carries them, for an app on the ordered feed its
-    /// `liveIDs`, and for an app that asks its `turnEnds`. A notice they would
+    /// `liveIDs`, and for an app that asks its `turnEnds` and `turnSaid`. A notice they would
     /// push past the notice bound goes out without them; the next page read
     /// carries them.
     async fn with_queued(&self, body: Vec<u8>) -> Vec<u8> {
@@ -268,10 +268,13 @@ impl Watch {
         if self.params[super::ORDERED_OPT_IN] == true {
             self.app.attach_live_ids(&mut notice, &self.params).await;
         }
+        // The claim this notice answers, which the watch moves on.
+        let claim = notice["answers"].clone();
         if self.params[super::TURN_ENDS_OPT_IN] == true {
-            // The claim this notice answers, which the watch moves on.
-            let claim = notice["answers"].clone();
             super::attach_turn_ends(&mut notice, self.source.as_deref(), &claim);
+        }
+        if self.params[super::TURN_SAID_OPT_IN] == true {
+            super::attach_turn_said(&mut notice, self.source.as_deref(), &claim);
         }
         match serde_json::to_vec(&notice) {
             Ok(enriched) if enriched.len() <= transcript_watch::NOTICE_BOUND => enriched,

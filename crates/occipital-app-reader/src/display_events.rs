@@ -33,11 +33,12 @@ pub enum DisplayInput {
         mid: String,
         live_id: String,
     },
-    /// A run started, with its rich UI stamp as the apps read it
-    /// (`{dialect, catalogDigest}`, built by `broca_entries::rich_ui`) when it carries
-    /// one, and its `run_id` when the event names it.
+    /// A run started, with its stamps: its rich UI stamp as the apps read it
+    /// (`{dialect, catalogDigest}`, built by `broca_entries::rich_ui`) and its
+    /// reply method ([`crate::reply_method`]) when it carries them. Its
+    /// `run_id` when the event names it.
     RunStart {
-        rich_ui: Option<Value>,
+        stamps: crate::display::RunStamps,
         run_id: Option<String>,
     },
     /// A plan applied inside the running run changed its rich UI stamp
@@ -45,6 +46,12 @@ pub enum DisplayInput {
     /// carry this stamp, or none, until it ends. Stored rows keep their own.
     RichUiChanged {
         rich_ui: Option<Value>,
+    },
+    /// A plan applied inside the running run changed its reply method, or
+    /// cleared it to unknown (`reply_method_changed`, llm-runner §9.28): the
+    /// run's later live words carry it until it ends or changes again.
+    ReplyMethodChanged {
+        reply_method: Option<&'static str>,
     },
     /// The runner stored this message: its live words are final, and the stored copy
     /// replaces them once the transcript is read.
@@ -178,6 +185,7 @@ enum Effect {
     Start,
     RunStart,
     RichUiChanged,
+    ReplyMethodChanged,
     MessageEnd,
     End,
     ToolStarted,
@@ -208,6 +216,13 @@ const EVENT_NAMES: &[(&str, &str, Effect)] = &[
     // A runner sends it between two steps of a run, before the next step's
     // live words, so no message ever streams under two stamps.
     ("control", "rich_ui_changed", Effect::RichUiChanged),
+    // Sent the same way, after the apply's durable write and before the next
+    // step's frames, and only on a change.
+    (
+        "control",
+        "reply_method_changed",
+        Effect::ReplyMethodChanged,
+    ),
     ("control", "run_finished", Effect::End),
     ("control", "run_paused", Effect::End),
     // Notices for the session's owner: a call refused because its tool's
@@ -320,8 +335,15 @@ pub fn map(envelope: &Value) -> Option<DisplayInput> {
         }
         // A malformed stamp is dropped, so the text streams unstamped, as a malformed
         // stamp on a stored row is.
+        // An absent reply method means the run started under a plan with none,
+        // so its method is unknown from its start.
         Effect::RunStart => Some(DisplayInput::RunStart {
-            rich_ui: event.get("rich_ui").and_then(crate::broca_entries::rich_ui),
+            stamps: crate::display::RunStamps {
+                rich_ui: event.get("rich_ui").and_then(crate::broca_entries::rich_ui),
+                reply_method: event
+                    .get("reply_method")
+                    .and_then(crate::reply_method::method),
+            },
             run_id: run_id(event),
         }),
         // The member is required and may be `null`, which clears the stamp. A
@@ -331,6 +353,15 @@ pub fn map(envelope: &Value) -> Option<DisplayInput> {
             let stamp = event.get("rich_ui")?;
             Some(DisplayInput::RichUiChanged {
                 rich_ui: crate::broca_entries::rich_ui(stamp),
+            })
+        }
+        // The member is always present: a method, or `null` when the newly
+        // applied plan has none, which clears it to unknown. A method this
+        // build doesn't know reads as unknown too.
+        Effect::ReplyMethodChanged => {
+            let method = event.get("reply_method")?;
+            Some(DisplayInput::ReplyMethodChanged {
+                reply_method: crate::reply_method::method(method),
             })
         }
         Effect::MessageEnd => {
@@ -469,13 +500,18 @@ pub(crate) mod test_support {
                     }
                     None
                 }
-                DisplayInput::RunStart { rich_ui, run_id } => {
-                    self.projection.start_run(rich_ui, run_id);
+                DisplayInput::RunStart { stamps, run_id } => {
+                    self.projection.start_run(stamps, run_id);
                     None
                 }
                 DisplayInput::RichUiChanged { rich_ui } => {
                     self.flush();
                     self.projection.change_rich_ui(rich_ui);
+                    None
+                }
+                DisplayInput::ReplyMethodChanged { reply_method } => {
+                    self.flush();
+                    self.projection.change_reply_method(reply_method);
                     None
                 }
                 DisplayInput::MessageEnd { mid } => {
@@ -765,7 +801,7 @@ mod tests {
                 &serde_json::json!({"kind":"control","runner_event":"run_started","event":{"type":"run_started","run_id":"r"}})
             ),
             Some(DisplayInput::RunStart {
-                rich_ui: None,
+                stamps: Default::default(),
                 run_id: Some("r".into())
             })
         );

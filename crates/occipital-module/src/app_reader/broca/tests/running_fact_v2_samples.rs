@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-running-v2`: the session's `running` fact
+//! The sample set `phone-reader-running-v3`: the session's `running` fact
 //! with two calls running at once, one of which has a key but no pin, and in
 //! the Simple view. Its README says what each file shows.
 //!
@@ -16,7 +16,8 @@ use super::served_samples::{decoded, Served};
 use super::*;
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-running-v2";
+/// v2 is frozen: its Simple pages name Simple rule 3.
+const SET: &str = "phone-reader-running-v3";
 
 /// Every notice sent to the watch with request id `corr` until it has been
 /// quiet for a second.
@@ -123,9 +124,10 @@ async fn chat() -> (Arc<FakeRoute>, Served) {
 }
 
 /// An app that doesn't read the running call (no `acceptRunning`) expects
-/// only claim verdicts on a watch of an empty page. Through the whole turn,
-/// with its run starting and finishing and its calls running, the page stays
-/// empty, so that watch sends nothing.
+/// only claim verdicts on a watch of an empty page. While the turn's run
+/// starts and its calls run, the page stays empty, so that watch sends
+/// nothing; the run's end adds the turn's answer to the Simple view, which is
+/// a claim verdict, never an `unchanged` answer.
 #[tokio::test(start_paused = true)]
 async fn a_watch_without_the_opt_in_is_sent_no_unchanged_answers() {
     let (frames, bash_at) = frames();
@@ -148,12 +150,16 @@ async fn a_watch_without_the_opt_in_is_sent_no_unchanged_answers() {
     for frame in &frames[bash_at + 3..] {
         route.emit(frame.clone()).await;
     }
-    heard.extend(notices(&mut served, 3).await);
-    let heard: Vec<String> = heard
+    let running: Vec<String> = heard
         .iter()
         .map(|body| String::from_utf8_lossy(body).into_owned())
         .collect();
-    assert!(heard.is_empty(), "{heard:?}");
+    assert!(running.is_empty(), "{running:?}");
+    let ended = notices(&mut served, 3).await;
+    assert!(!ended.is_empty());
+    for notice in &ended {
+        assert!(decoded(notice).get("unchanged").is_none(), "{notice:?}");
+    }
     served.cancel(3);
 }
 

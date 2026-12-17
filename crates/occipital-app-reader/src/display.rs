@@ -63,6 +63,12 @@ pub enum DisplayStreamFrame {
         /// same way live as it will once stored. Absent when the run carries none.
         #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
         rich_ui: Option<Value>,
+        /// The reply method of the step this text streams in
+        /// ([`crate::reply_method`]), as its stored row will carry it, so a
+        /// work note never shows as an answer while it streams. Absent when
+        /// unknown.
+        #[serde(rename = "replyMethod", skip_serializing_if = "Option::is_none")]
+        reply_method: Option<&'static str>,
         /// The block this text belongs to, on the ordered feed only.
         #[serde(skip_serializing_if = "Option::is_none")]
         order: Option<u32>,
@@ -127,6 +133,9 @@ pub struct MessageText {
     /// The running run's rich UI stamp, as reply text frames carry it.
     #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
     pub rich_ui: Option<Value>,
+    /// The running step's reply method, as reply text frames carry it.
+    #[serde(rename = "replyMethod", skip_serializing_if = "Option::is_none")]
+    pub reply_method: Option<&'static str>,
     /// The call's block, on the ordered feed only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
@@ -175,6 +184,8 @@ pub struct LiveMessageText {
     pub text: String,
     #[serde(rename = "richUi", skip_serializing_if = "Option::is_none")]
     pub rich_ui: Option<Value>,
+    #[serde(rename = "replyMethod", skip_serializing_if = "Option::is_none")]
+    pub reply_method: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub frozen: bool,
 }
@@ -297,9 +308,21 @@ impl From<DisplayChunk> for DisplayStreamFrame {
             chunk: value.chunk,
             part_type: value.part_type,
             rich_ui: None,
+            reply_method: None,
             order: None,
         }
     }
+}
+
+/// What the live words of a run carry beside their text: how they draw (its
+/// rich UI stamp, in the shape page rows carry it) and how the reply was
+/// meant to reach the person (its reply method). A run's start sets both, a
+/// plan applied inside the run changes either between two steps, and its end
+/// clears both, so a later run never inherits them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunStamps {
+    pub rich_ui: Option<Value>,
+    pub reply_method: Option<&'static str>,
 }
 
 /// A display frame stamped by the memory-only polling ring.
@@ -433,6 +456,7 @@ impl DisplayRing {
                 chunk,
                 part_type,
                 rich_ui,
+                reply_method,
                 order,
             }),
             DisplayStreamFrame::Display {
@@ -441,6 +465,7 @@ impl DisplayRing {
                 chunk: next,
                 part_type: next_type,
                 rich_ui: stamp,
+                reply_method: method,
                 order: next_order,
             },
         ) = (&mut self.current, frame)
@@ -452,6 +477,7 @@ impl DisplayRing {
             {
                 chunk.push_str(next);
                 rich_ui.clone_from(stamp);
+                *reply_method = *method;
                 return;
             }
         }
@@ -665,9 +691,9 @@ struct DisplayProjectionState {
     said: VecDeque<String>,
     display_turn_open: bool,
     display_end_emitted: bool,
-    /// The running run's rich UI stamp, set when the run starts and cleared when it
-    /// ends, so a later run without one never inherits it.
-    rich_ui: Option<Value>,
+    /// The running run's stamps, set when the run starts and cleared when it
+    /// ends, so a later run without them never inherits them.
+    stamps: RunStamps,
     /// The id of the run that started last and hasn't ended, when its start named
     /// one. An end naming another run belongs to an earlier run, which a runner
     /// can report after the next one's start, so it doesn't end this one.
@@ -784,7 +810,7 @@ impl DisplayProjection {
                 said: VecDeque::new(),
                 display_turn_open: false,
                 display_end_emitted: false,
-                rich_ui: None,
+                stamps: RunStamps::default(),
                 run_id: None,
                 live: None,
                 shown_as: HashMap::new(),
@@ -812,21 +838,29 @@ impl DisplayProjection {
         state.display_end_emitted = false;
     }
 
-    /// A run started: open the display and stamp its text frames with the run's stamp.
-    pub fn start_run(&self, rich_ui: Option<Value>, run_id: Option<String>) {
+    /// A run started: open the display and stamp its text frames with the run's stamps.
+    pub fn start_run(&self, stamps: RunStamps, run_id: Option<String>) {
         let mut state = self.state.lock().expect("display projection poisoned");
         state.display_turn_open = true;
         state.display_end_emitted = false;
-        state.rich_ui = rich_ui;
+        state.stamps = stamps;
         state.run_id = run_id;
     }
 
-    /// A plan applied inside the running run changed its stamp: the run's later
-    /// live words carry `rich_ui`. Words already shown keep the stamp they were
-    /// sent with, and the run's end clears it as usual.
+    /// A plan applied inside the running run changed its rich UI stamp: the
+    /// run's later live words carry `rich_ui`. Words already shown keep the
+    /// stamp they were sent with, and the run's end clears it as usual.
     pub fn change_rich_ui(&self, rich_ui: Option<Value>) {
         let mut state = self.state.lock().expect("display projection poisoned");
-        state.rich_ui = rich_ui;
+        state.stamps.rich_ui = rich_ui;
+    }
+
+    /// A plan applied inside the running run changed its reply method, or
+    /// cleared it to unknown: the run's later live words carry `reply_method`,
+    /// as the stored messages of its later steps will.
+    pub fn change_reply_method(&self, reply_method: Option<&'static str>) {
+        let mut state = self.state.lock().expect("display projection poisoned");
+        state.stamps.reply_method = reply_method;
     }
 
     /// A run ended: end the display, as [`Self::end_display`] does, unless the end
@@ -1201,7 +1235,7 @@ impl DisplayProjection {
 
     fn end_locked(&self, mut state: std::sync::MutexGuard<'_, DisplayProjectionState>) {
         state.closing.clear();
-        state.rich_ui = None;
+        state.stamps = RunStamps::default();
         state.run_id = None;
         state.shown_as.clear();
         let interrupted = crate::display_events::ToolEnd {
@@ -1359,7 +1393,8 @@ impl DisplayProjection {
                         call_id: say.call_id.clone(),
                         call_key: say.call_key.clone(),
                         text: say.text.clone(),
-                        rich_ui: state.rich_ui.clone(),
+                        rich_ui: state.stamps.rich_ui.clone(),
+                        reply_method: state.stamps.reply_method,
                         frozen: say.frozen,
                     })
                     .collect(),
@@ -1385,10 +1420,9 @@ impl DisplayProjection {
         let state = self.state.lock().expect("display projection poisoned");
         match state.ordered.ring.read(since_seq) {
             DisplayReadReply::Baseline { seq, .. } => {
-                let (blocks, tools) =
-                    state
-                        .ordered
-                        .baseline(&state.running, &state.rich_ui, now_ms);
+                let (blocks, tools) = state
+                    .ordered
+                    .baseline(&state.running, &state.stamps, now_ms);
                 DisplayReadReply::Baseline {
                     seq,
                     frame: DisplayStreamFrame::DisplayGap,
@@ -1456,11 +1490,16 @@ impl DisplayProjectionState {
                 stored_as: None,
             });
         }
-        let rich_ui = self.rich_ui.clone();
-        self.ordered.text(&chunk, &rich_ui);
+        self.ordered.text(&chunk, &self.stamps);
         let mut frame = DisplayStreamFrame::from(chunk);
-        if let DisplayStreamFrame::Display { rich_ui: stamp, .. } = &mut frame {
-            *stamp = rich_ui;
+        if let DisplayStreamFrame::Display {
+            rich_ui,
+            reply_method,
+            ..
+        } = &mut frame
+        {
+            rich_ui.clone_from(&self.stamps.rich_ui);
+            *reply_method = self.stamps.reply_method;
         }
         self.push_all(frame);
     }
@@ -1546,7 +1585,7 @@ impl DisplayProjectionState {
         delta: &str,
         order: Option<u32>,
     ) -> bool {
-        let rich_ui = self.rich_ui.clone();
+        let stamps = self.stamps.clone();
         let Some(frame) = self
             .messages
             .iter_mut()
@@ -1565,7 +1604,8 @@ impl DisplayProjectionState {
                     call_id: say.call_id.clone(),
                     call_key: say.call_key.clone(),
                     chunk,
-                    rich_ui,
+                    rich_ui: stamps.rich_ui,
+                    reply_method: stamps.reply_method,
                     order: None,
                 })
             })
@@ -1792,6 +1832,7 @@ mod tests {
             chunk: "text".into(),
             part_type: DisplayPartType::Text,
             rich_ui: None,
+            reply_method: None,
             order: None,
         });
         ring.push(DisplayStreamFrame::DisplayGap);

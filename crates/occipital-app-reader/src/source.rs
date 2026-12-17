@@ -491,6 +491,17 @@ pub trait TranscriptSource: Send + Sync {
     fn turn_ends(&self, _rows: &HashSet<&str>, _from: Option<&str>) -> Option<Vec<String>> {
         None
     }
+    /// Of the rows this source has read that end a turn whose reply method is
+    /// unknown, those covering `rows` and every message from `from` on, each
+    /// with whether its turn sent a `say` message: `turnSaid`
+    /// ([`crate::turns`]). A row it hasn't decided isn't named.
+    fn turn_said(
+        &self,
+        _rows: &HashSet<&str>,
+        _from: Option<&str>,
+    ) -> serde_json::Map<String, Value> {
+        serde_json::Map::new()
+    }
     fn changes(&self) -> watch::Receiver<u64>;
     fn activity(&self) -> Option<(&'static str, i64)>;
     /// A disconnected feed cannot authorize an activity-token cache hit.

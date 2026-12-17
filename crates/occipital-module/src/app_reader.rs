@@ -1045,8 +1045,9 @@ impl AppReader {
         };
         let session = request.session_id.clone();
         let ordered = (params[ORDERED_OPT_IN] == true).then(|| params.clone());
-        // The claim a reply for `turnEnds` answers, if any.
+        // The claim a reply for `turnEnds` or `turnSaid` answers, if any.
         let turn_ends = (params[TURN_ENDS_OPT_IN] == true).then(|| params["claim"].clone());
+        let turn_said = (params[TURN_SAID_OPT_IN] == true).then(|| params["claim"].clone());
         let source = self.source(&params).await?;
         let mut reply = self.reader.read(source.as_deref(), params).await?;
         // Every page reply carries the session's queued and unsent sends, whatever its
@@ -1058,6 +1059,9 @@ impl AppReader {
         }
         if let Some(claim) = turn_ends {
             attach_turn_ends(&mut reply, source.as_deref(), &claim);
+        }
+        if let Some(claim) = turn_said {
+            attach_turn_said(&mut reply, source.as_deref(), &claim);
         }
         Ok(reply)
     }
@@ -1116,6 +1120,8 @@ const ORDERED_OPT_IN: &str = "acceptOrderedFrames";
 const TURN_ENDS_OPT_IN: &str = "acceptTurnEnds";
 /// A transcript reply's list of the messages it covers that ended their run.
 const TURN_ENDS: &str = "turnEnds";
+/// The opt-in an app sends on its transcript reads for `turnSaid`.
+const TURN_SAID_OPT_IN: &str = "acceptTurnSaid";
 
 /// Add `turnEnds` to a transcript reply: the ids of the messages it covers
 /// that ended their run, oldest first, as the runner attributes them. A page
@@ -1142,13 +1148,27 @@ fn covered_turn_ends(
     source: &dyn TranscriptSource,
     claim: &Value,
 ) -> Option<Vec<String>> {
-    let rows: std::collections::HashSet<&str> = [
+    let (rows, from) = covered(reply, claim);
+    if rows.is_empty() && from.is_none() {
+        return None;
+    }
+    source.turn_ends(&rows, from)
+}
+
+/// The rows a transcript reply covers, and the message its claim answer
+/// compared from on: from `vouchedFromMessageId`, or for a `diverged` answer
+/// without one from `claim`'s held floor.
+fn covered<'a>(
+    reply: &'a Value,
+    claim: &'a Value,
+) -> (std::collections::HashSet<&'a str>, Option<&'a str>) {
+    let rows = [
         &reply["messages"],
         &reply["newTurns"],
         &reply["resync"]["messages"],
         &reply["resync"]["newTurns"],
     ]
-    .iter()
+    .into_iter()
     .filter_map(|rows| rows.as_array())
     .flatten()
     .filter_map(|row| row["messageId"].as_str())
@@ -1158,10 +1178,33 @@ fn covered_turn_ends(
             .then(|| claim["heldFloorMessageId"].as_str())
             .flatten()
     });
-    if rows.is_empty() && from.is_none() {
-        return None;
+    (rows, from)
+}
+
+/// Add `turnSaid` to a transcript reply (`occipital_app_reader::turns`): for
+/// each row it covers, as [`attach_turn_ends`] covers them, that ends a turn
+/// whose reply method is unknown and that Chat Views read whole, whether the
+/// turn sent a `say` message. It sits outside the rows, since a row becomes a
+/// turn's end in place when its run ends, so the page's version, what a
+/// claim compares and `heldCopy` don't change. It is absent when it names no
+/// row, and a row it doesn't name is undecided, never `false`.
+fn attach_turn_said(reply: &mut Value, source: Option<&dyn TranscriptSource>, claim: &Value) {
+    let said = source
+        .map(|source| {
+            let (rows, from) = covered(reply, claim);
+            source.turn_said(&rows, from)
+        })
+        .unwrap_or_default();
+    let Some(object) = reply.as_object_mut() else {
+        return;
+    };
+    object.remove(occipital_app_reader::turns::TURN_SAID);
+    if !said.is_empty() {
+        object.insert(
+            occipital_app_reader::turns::TURN_SAID.into(),
+            Value::Object(said),
+        );
     }
-    source.turn_ends(&rows, from)
 }
 /// A transcript reply's list of messages streamed under a `live_id`, for an app
 /// on the ordered feed.
