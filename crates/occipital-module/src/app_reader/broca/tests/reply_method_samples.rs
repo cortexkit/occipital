@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-reply-method-v2`: how each reply was meant to
+//! The sample set `phone-reader-reply-method-v3`: how each reply was meant to
 //! reach the person (runner contract §9.28), as the apps read it before any
 //! runner records it. The replies are made up for the set and fed through
 //! Chat Views' real handlers: a runner that declares `reply_method` serves
@@ -17,9 +17,11 @@ use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_test_support::ScratchDir;
 use subc_protocol::FrameType;
 
-/// v1 is frozen. v2 adds the ordered feed and both feeds' baselines with a
-/// `say` message being written.
-const SET: &str = "phone-reader-reply-method-v2";
+/// v1 and v2 are frozen. v2 added the ordered feed and both feeds' baselines
+/// with a `say` message being written; v3 adds a chat of imported history
+/// whose newest turn ends it, and the first chat's newest page asking for
+/// `turnEnds` too.
+const SET: &str = "phone-reader-reply-method-v3";
 
 fn entry(ordinal: u64, run: Option<(&str, bool)>, message: Value) -> Value {
     let mut entry = json!({"mid": format!("m{ordinal}"), "ordinal": ordinal,
@@ -456,7 +458,68 @@ async fn the_reply_method_samples_are_what_the_reader_serves() {
     served.cancel(6);
 
     check_ordered(&mut served).await;
+    check_imported(&mut served).await;
     served.check();
+}
+
+/// v3's cases. 12 and 13: a chat holding only imported history, with no run
+/// ids, that ends on a reply while no run goes. Nothing can join that turn,
+/// so Chat Views counts it as ended at once, not only when a next message
+/// arrives. With no run ids, `turnEnds` is left out even when asked: the
+/// app takes the end from `turnSaid`. 14: the first chat's newest page
+/// asking for both, as the apps read a chat.
+async fn check_imported(served: &mut Served) {
+    let c = chat();
+    *c.route.entries.lock().unwrap() = vec![
+        person(1, None, "Is the old report done?"),
+        entry(
+            2,
+            None,
+            json!({"role": "assistant", "content": [text("Yes, it's in docs/report.md.")]}),
+        ),
+    ];
+    *c.route.run_state.lock().unwrap() = Value::Null;
+    served.serve_with(c.app.clone());
+
+    // 12: the newest page names the trailing reply's turn: no `say` message.
+    let newest = page(json!({"acceptTurnEnds": true}));
+    let reply = served.read(12, &newest).await;
+    let result = &decoded(&reply)["result"];
+    assert_eq!(
+        result["turnSaid"],
+        json!({"m2": false}),
+        "{}",
+        String::from_utf8_lossy(&reply)
+    );
+    assert!(result.get("turnEnds").is_none(), "{result}");
+    served.keep("12-imported-newest-page", &newest, reply);
+
+    // 13: so the Simple view shows its answer.
+    let simple = page(json!({"view": "simple"}));
+    let reply = served.read(13, &simple).await;
+    assert_eq!(rows(&reply), ["m1 -: text", "m2 -: text"]);
+    served.keep("13-imported-simple-page", &simple, reply);
+
+    // 14: the first chat's newest page as the apps read it, asking for both:
+    // `turnEnds` names every row that ends its run, and `turnSaid` each turn
+    // end whose method is unknown. `m2` ends a turn with no run ids, so only
+    // `turnSaid` names it.
+    let c = chat();
+    served.serve_with(c.app.clone());
+    let both = page(json!({"acceptTurnEnds": true}));
+    let reply = served.read(14, &both).await;
+    let result = &decoded(&reply)["result"];
+    assert_eq!(
+        result["turnSaid"],
+        json!({"m2": false, "m6": true, "m10": false}),
+        "{result}"
+    );
+    assert_eq!(
+        result["turnEnds"],
+        json!(["m6", "m10", "m12", "m16"]),
+        "{result}"
+    );
+    served.keep("14-newest-page-turn-ends", &both, reply);
 }
 
 /// v2's cases: live words and a `say` message being written, on the ordered

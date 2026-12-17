@@ -53,7 +53,7 @@ fn a_whole_run_is_decided_by_its_own_messages() {
         person("p2", Some("r2")),
         reply("a3", Some("r2"), true, false),
     ];
-    let scan = scan(&messages, true);
+    let scan = scan(&messages, true, false);
     assert_eq!(
         scan.ends,
         [
@@ -74,7 +74,7 @@ fn a_run_crossing_the_start_needs_earlier_history() {
         person("p2", Some("r2")),
         reply("a3", Some("r2"), true, true),
     ];
-    let open = scan(&messages, false);
+    let open = scan(&messages, false, false);
     assert_eq!(
         open.ends,
         [
@@ -83,7 +83,7 @@ fn a_run_crossing_the_start_needs_earlier_history() {
         ]
     );
     assert!(open.open_at_start);
-    assert_eq!(scan(&messages, true).ends[0].said, Some(false));
+    assert_eq!(scan(&messages, true, false).ends[0].said, Some(false));
 }
 
 /// A run still going has no end yet, so nothing is open.
@@ -93,7 +93,7 @@ fn a_running_run_has_no_end() {
         person("p1", Some("r1")),
         reply("a1", Some("r1"), false, true),
     ];
-    assert_eq!(scan(&messages, false), Scan::default());
+    assert_eq!(scan(&messages, false, false), Scan::default());
 }
 
 /// History with no run ids: a turn runs from a person's message to its last
@@ -111,18 +111,31 @@ fn a_seed_turn_ends_at_the_next_person_or_run() {
         person("p3", Some("r1")),
         reply("a4", None, false, false),
     ];
-    let scan = scan(&messages, true);
+    let scan = scan(&messages, true, false);
     assert_eq!(
         scan.ends,
         [end("a2", None, Some(true)), end("a3", None, Some(false))]
     );
 }
 
-/// The newest turn with no run ids hasn't ended while nothing follows it.
+/// The newest turn with no run ids hasn't ended while nothing follows it and
+/// the history may still grow; once the stretch ends the history settled, with
+/// no run going, nothing can join it, so its last reply ends it.
 #[test]
-fn an_unclosed_seed_turn_has_no_end() {
-    let messages = [person("p1", None), reply("a1", None, false, false)];
-    assert_eq!(scan(&messages, true), Scan::default());
+fn a_trailing_seed_turn_ends_once_the_history_is_settled() {
+    let messages = [
+        person("p1", None),
+        reply("a1", None, false, true),
+        reply("a2", None, false, false),
+        notice("n1", None),
+    ];
+    assert_eq!(scan(&messages, true, false), Scan::default());
+    assert_eq!(
+        scan(&messages, true, true).ends,
+        [end("a2", None, Some(true))]
+    );
+    // A turn still waiting on its first reply has nothing to end it.
+    assert_eq!(scan(&[person("p1", None)], true, true), Scan::default());
 }
 
 /// Replies with no run id after a run, before any person's message, belong to
@@ -136,7 +149,7 @@ fn replies_after_a_run_with_no_person_start_end_nothing() {
         person("p2", None),
     ];
     assert_eq!(
-        scan(&messages, true).ends,
+        scan(&messages, true, false).ends,
         [end("a1", Some("r1"), Some(false))]
     );
 }
@@ -150,11 +163,11 @@ fn a_leading_seed_turn_needs_earlier_history() {
         reply("a2", None, false, false),
         person("p2", None),
     ];
-    let open = scan(&messages, false);
+    let open = scan(&messages, false, false);
     assert_eq!(open.ends, [end("a2", None, None)]);
     assert!(open.open_at_start);
     // At the history's start nothing started it, so it ends nothing.
-    assert_eq!(scan(&messages, true), Scan::default());
+    assert_eq!(scan(&messages, true, false), Scan::default());
 }
 
 /// The row of a turn whose method is unknown is decided; one with a known

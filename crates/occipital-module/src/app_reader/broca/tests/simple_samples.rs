@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-simple-v6`: the Simple view of a busy chat as
+//! The sample set `phone-reader-simple-v7`: the Simple view of a busy chat as
 //! the apps read it with `view: "simple"` (`occipital_app_reader::simple`).
 //! Its README says what each file shows. The chat is a Broca head whose plan
 //! gives the agent prefrontal's `say` and `ask`, and whose replies record the
@@ -17,9 +17,10 @@ use subc_protocol::Principal;
 
 // The frozen v1 replies include hidden tool summaries, v2's ask records lack
 // the `outcome` every record carries, v3's versions name Simple rule 2, v4's
-// newest page read back up to 2,000 messages to fill its limit, and v5's
-// versions name Simple rule 3, so Occipital no longer serves them.
-const SET: &str = "phone-reader-simple-v6";
+// newest page read back up to 2,000 messages to fill its limit, v5's
+// versions name Simple rule 3, and v6's chat without a message tool leaves
+// out the answer its history ends on, so Occipital no longer serves them.
+const SET: &str = "phone-reader-simple-v7";
 const SESSION: &str = "alfonso:head";
 /// The agent's own prose between the messages the view shows: more than an
 /// older page reads past the newest page's window.

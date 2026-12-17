@@ -106,7 +106,7 @@ in either view. Simple pages and claims are their own stream, with a version
 ending `:simple:4`. A page reads back a bounded number of messages (a chat's
 first newest page only its newest 400) and says where it stopped, so it can
 hold fewer rows than asked; the apps page back while the screen isn't full.
-The sample sets `phone-reader-simple-v6` and
+The sample sets `phone-reader-simple-v7` and
 `phone-reader-simple-hand-off-v7` show every case.
 
 `session.display_watch` and `session.display_read` take `acceptOrderedFrames:
@@ -167,7 +167,7 @@ only once it has read it whole: a row not in the map is undecided, never
 `turnFinal` for `chat::items` even where `turnEnds` is absent, as in imported
 history with no run ids. The map sits beside the rows and is left out when it
 names none.
-`phone-reader-reply-method-v2` shows every case.
+`phone-reader-reply-method-v3` shows every case.
 
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that

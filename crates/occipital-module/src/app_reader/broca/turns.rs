@@ -93,6 +93,28 @@ fn key(end: &turns::End) -> String {
     }
 }
 
+/// Whether `entries` end at the newest message of the history `head` names,
+/// with no run going and the history fully taken in, so nothing can join the
+/// last turn (`turns::scan`'s `settled_end`). A run state this build doesn't
+/// know counts as going.
+fn settled_end(head: &Head, entries: &[Value]) -> bool {
+    use cortexkit_role_llm_runner::run::states;
+    let newest = entries.last().and_then(|entry| entry["ordinal"].as_u64());
+    let ended = head.last_run.as_ref().is_none_or(|run| {
+        [
+            states::COMPLETED,
+            states::MAX_STEPS,
+            states::BUDGET_EXHAUSTED,
+            states::CONTEXT_CEILING,
+            states::CANCELLED,
+            states::ERROR,
+            states::INTERRUPTED,
+        ]
+        .contains(&run.state.as_str())
+    });
+    newest.is_some() && newest == head.last_ordinal && ended && !head.history_intake
+}
+
 /// The messages of `entries` with the rows built from them. An entry whose
 /// row a read leaves out still counts, as neither the person's nor a reply.
 fn messages(entries: &[Value], rows: &[Row]) -> Vec<Message> {
@@ -125,8 +147,9 @@ impl BrocaSource {
         entries: &[Value],
         at_start: bool,
     ) {
+        let settled_end = settled_end(head, entries);
         let mut messages = messages(entries, rows);
-        let mut scan = turns::scan(&messages, at_start);
+        let mut scan = turns::scan(&messages, at_start, settled_end);
         if scan.ends.is_empty() {
             return;
         }
@@ -168,7 +191,7 @@ impl BrocaSource {
             first = from;
             at_start = from <= FIRST_ORDINAL;
             messages.splice(0..0, earlier);
-            scan = turns::scan(&messages, at_start);
+            scan = turns::scan(&messages, at_start, settled_end);
             self.fill_kept(&mut scan);
         }
         let mut kept = self.turns_said.guard();

@@ -15,8 +15,9 @@
 //! (`run: {run_id, final}`, llm-runner §6): its row is the message the runner
 //! marks as ending the run. History imported from another source can have no
 //! run ids. There a turn runs from a person's message to the last reply
-//! before the next person's message or the next message of a run, and it is
-//! known to have ended only once that next message is read.
+//! before the next person's message or the next message of a run. It is known
+//! to have ended once that next message is read, or once the history ends on
+//! it with no run going, since nothing can join it then.
 //!
 //! [`scan`] finds the turns in a stretch of history; the module reads further
 //! back while a turn crosses the stretch's start.
@@ -111,8 +112,11 @@ enum Turn {
 }
 
 /// Find the turns in `messages`, oldest first. `at_start` says the first is
-/// the history's first message, so nothing comes before it.
-pub fn scan(messages: &[Message], at_start: bool) -> Scan {
+/// the history's first message, so nothing comes before it. `settled_end`
+/// says the last is the history's newest and no run is going, so nothing can
+/// join the last turn: a turn with no run ids that ends the history has then
+/// ended, since a runner attributes every message a run writes to that run.
+pub fn scan(messages: &[Message], at_start: bool, settled_end: bool) -> Scan {
     let mut turns = Vec::with_capacity(messages.len());
     let mut seeds = 0usize;
     let mut current = Turn::Leading;
@@ -146,9 +150,10 @@ pub fn scan(messages: &[Message], at_start: bool) -> Scan {
             && match turn {
                 Turn::Run(_) => message.ends_run,
                 // A turn with no run ids ends at its last reply, once the
-                // next person's message or run message is read.
-                Turn::Seed(_) => closed_after(messages, &turns, at),
-                Turn::Leading => crossing(turn) && closed_after(messages, &turns, at),
+                // next person's message or run message is read, or the
+                // history ends settled.
+                Turn::Seed(_) => closed_after(messages, &turns, at, settled_end),
+                Turn::Leading => crossing(turn) && closed_after(messages, &turns, at, settled_end),
                 Turn::Orphan => false,
             };
         if !end {
@@ -174,8 +179,9 @@ pub fn scan(messages: &[Message], at_start: bool) -> Scan {
 }
 
 /// Whether the reply at `at` is its turn's last and the turn has ended: no
-/// later reply of the same turn, and a message of another turn follows.
-fn closed_after(messages: &[Message], turns: &[Turn], at: usize) -> bool {
+/// later reply of the same turn, and a message of another turn follows, or
+/// the stretch ends the history settled (`settled_end`).
+fn closed_after(messages: &[Message], turns: &[Turn], at: usize, settled_end: bool) -> bool {
     for (message, turn) in messages[at + 1..].iter().zip(&turns[at + 1..]) {
         if turn != &turns[at] {
             return true;
@@ -184,7 +190,7 @@ fn closed_after(messages: &[Message], turns: &[Turn], at: usize) -> bool {
             return false;
         }
     }
-    false
+    settled_end
 }
 
 /// Mark the row `display` as ending a turn, with `said` when its method is
