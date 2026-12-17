@@ -92,8 +92,8 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
     let mut next = 2;
 
     // 01, 02: the watch opens on the idle chat and sends its first notice. The
-    // page read that opens the live feed holds `say` calls, so it reads the
-    // chat's plan and learns that its agent talks through `say`.
+    // live feed opens with no plan answer kept, so it reads the chat's plan
+    // and learns that its agent talks through `say`.
     served.keep_file(
         "01-session.display_watch.request.json",
         watch.to_string().into_bytes(),

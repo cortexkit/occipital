@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-reply-method-v1`: how each reply was meant to
+//! The sample set `phone-reader-reply-method-v2`: how each reply was meant to
 //! reach the person (runner contract §9.28), as the apps read it before any
 //! runner records it. The replies are made up for the set and fed through
 //! Chat Views' real handlers: a runner that declares `reply_method` serves
@@ -17,7 +17,9 @@ use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_test_support::ScratchDir;
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-reply-method-v1";
+/// v1 is frozen. v2 adds the ordered feed and both feeds' baselines with a
+/// `say` message being written.
+const SET: &str = "phone-reader-reply-method-v2";
 
 fn entry(ordinal: u64, run: Option<(&str, bool)>, message: Value) -> Value {
     let mut entry = json!({"mid": format!("m{ordinal}"), "ordinal": ordinal,
@@ -452,7 +454,172 @@ async fn the_reply_method_samples_are_what_the_reader_serves() {
     );
     served.keep("07-baseline", &read, baseline);
     served.cancel(6);
+
+    check_ordered(&mut served).await;
     served.check();
+}
+
+/// v2's cases: live words and a `say` message being written, on the ordered
+/// feed and in both feeds' baselines, each carrying the method of its step.
+async fn check_ordered(served: &mut Served) {
+    use super::ordered_samples::fixed_ring;
+    let c = chat();
+    served.serve_with(c.app.clone());
+    let display = |event: Value| json!({"kind": "display", "event": event});
+    let block = |order: u32, kind: &str, call: Option<&str>| {
+        let mut event =
+            json!({"type": "block_started", "mid": "m21", "order": order, "kind": kind});
+        if let Some(call) = call {
+            event["tool_call_id"] = json!(call);
+            event["name"] = json!("say");
+        }
+        display(event)
+    };
+
+    // 08: an ordered watch while `r6`, under `say`, writes a note and then
+    // a `say` message.
+    let watch = json!({"method": super::super::super::DISPLAY_WATCH,
+        "params": {"session": SESSION, "harness": "broca", "acceptToolFrames": true,
+            "acceptMessageFrames": true, "acceptOrderedFrames": true}});
+    served.keep_file(
+        "08-ordered-watch-01-session.display_watch.request.json",
+        watch.to_string().into_bytes(),
+    );
+    served.send(8, &watch).await;
+    let mut heard = notices(served, 8).await;
+    attached(&c.route, 1).await;
+    *c.route.run_state.lock().unwrap() = json!({"run_id": "r6", "state": "active"});
+    for event in [
+        control(json!({"type": "run_started", "run_id": "r6", "reply_method": "say"})),
+        block(0, "text", None),
+        display(
+            json!({"type": "text_delta", "mid": "m21", "delta": "Checking the gate.",
+            "order": 0, "part": "0"}),
+        ),
+        block(1, "tool_call", Some("s6")),
+        display(
+            json!({"type": "tool_input_delta", "mid": "m21", "tool_call_id": "s6",
+            "tool_name": "say", "delta": r#"{"text":"The gate is green"#, "order": 1,
+            "part": "1"}),
+        ),
+    ] {
+        c.route.emit(event).await;
+        heard.extend(notices(served, 8).await);
+    }
+    let methods: Vec<String> = heard
+        .iter()
+        .flat_map(|body| {
+            decoded(body)["frames"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .map(|sequenced| {
+            let frame = &sequenced["frame"];
+            format!(
+                "{} {} {}",
+                frame["kind"].as_str().unwrap(),
+                frame["partType"].as_str().unwrap_or("-"),
+                frame["replyMethod"].as_str().unwrap_or("-")
+            )
+        })
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "block - -",
+            "display text say",
+            "block - -",
+            "display message say"
+        ],
+        "{heard:?}"
+    );
+    for (at, body) in heard.into_iter().enumerate() {
+        served.keep_file(
+            &format!("08-ordered-watch-{:02}-notice.json", at + 2),
+            fixed_ring(body),
+        );
+    }
+
+    // 09: the ordered feed's baseline then: each live block carries the
+    // method, the `say` block its text so far.
+    let ordered = json!({"method": super::super::super::DISPLAY_READ,
+        "params": {"session": SESSION, "harness": "broca", "acceptToolFrames": true,
+            "acceptMessageFrames": true, "acceptOrderedFrames": true}});
+    let baseline = fixed_ring(fixed_clock(served.read(9, &ordered).await));
+    let blocks: Vec<(String, String)> = decoded(&baseline)["result"]["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|block| {
+            (
+                block["blockKind"].as_str().unwrap().to_owned(),
+                block["replyMethod"].as_str().unwrap_or("-").to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        blocks,
+        [
+            ("text".to_owned(), "say".to_owned()),
+            ("message".to_owned(), "say".to_owned())
+        ],
+        "{}",
+        String::from_utf8_lossy(&baseline)
+    );
+    served.keep("09-ordered-baseline", &ordered, baseline);
+
+    // 10: the plain feed's baseline: its words and the message being written
+    // (`messages`) carry the method.
+    let plain = json!({"method": super::super::super::DISPLAY_READ,
+        "params": {"session": SESSION, "harness": "broca", "acceptToolFrames": true,
+            "acceptMessageFrames": true}});
+    let baseline = fixed_clock(served.read(10, &plain).await);
+    let result = decoded(&baseline)["result"].clone();
+    assert_eq!(result["frame"]["replyMethod"], "say", "{result}");
+    assert_eq!(result["messages"][0]["replyMethod"], "say", "{result}");
+    served.keep("10-message-baseline", &plain, baseline);
+
+    // 11: the ordered watch goes on. `m21` is stored, a plan applied before
+    // the next step sets `text`, and the next step's words carry it.
+    let mut heard = Vec::new();
+    for event in [
+        control(json!({"type": "message_finished", "mid": "m21"})),
+        control(json!({"type": "reply_method_changed", "reply_method": "text"})),
+        display(json!({"type": "block_started", "mid": "m22", "order": 0, "kind": "text"})),
+        display(
+            json!({"type": "text_delta", "mid": "m22", "delta": "All green.",
+            "order": 0, "part": "0"}),
+        ),
+    ] {
+        c.route.emit(event).await;
+        heard.extend(notices(served, 8).await);
+    }
+    let words: Vec<(String, String)> = heard
+        .iter()
+        .flat_map(|body| {
+            decoded(body)["frames"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter(|sequenced| sequenced["frame"]["kind"] == "display")
+        .map(|sequenced| {
+            let frame = &sequenced["frame"];
+            (
+                frame["messageID"].as_str().unwrap().to_owned(),
+                frame["replyMethod"].as_str().unwrap_or("-").to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(words, [("m22".to_owned(), "text".to_owned())], "{heard:?}");
+    for (at, body) in heard.into_iter().enumerate() {
+        served.keep_file(
+            &format!("11-ordered-watch-{:02}-notice.json", at + 1),
+            fixed_ring(body),
+        );
+    }
+    served.cancel(8);
 }
 
 /// An app that starts watching while a run is already going. The feed

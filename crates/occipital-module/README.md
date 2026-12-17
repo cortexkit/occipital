@@ -164,7 +164,7 @@ last reply before the next one. Occipital reads a turn back from the runner,
 up to 2,000 messages, when it starts before the rows it covers, and names it
 only once it has read it whole: a row not in the map is undecided, never
 `false`. The map sits beside the rows and is left out when it names none.
-`phone-reader-reply-method-v1` shows every case.
+`phone-reader-reply-method-v2` shows every case.
 
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that
