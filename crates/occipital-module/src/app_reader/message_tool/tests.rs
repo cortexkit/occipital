@@ -65,3 +65,48 @@ fn model_runner_s_recorded_plan_views_name_the_word_only_once_applied() {
     assert_eq!(facts(pending).turn_end_word, None);
     assert_eq!(facts(applied).turn_end_word.as_deref(), Some("sent"));
 }
+
+/// Third-Party Harnesses' recorded `session.plan_view` bodies
+/// (`thalamus-turn-end-word-v1`, copied byte for byte), one set per harness,
+/// read through the same decode and facts as a page read. The word served is
+/// always the plan in force's: none while the first word waits to apply, and
+/// the old word while a change to another waits.
+#[test]
+fn third_party_harnesses_recorded_plan_views_name_the_word_in_force() {
+    fn word(body: &str) -> Option<String> {
+        let view: PlanView = serde_json::from_str(body).unwrap();
+        from_plan(&view).turn_end_word.map(|word| word.to_string())
+    }
+    macro_rules! sample {
+        ($file:literal) => {
+            include_str!(concat!(
+                "../../../tests/data/thalamus-turn-end-word-v1/",
+                $file
+            ))
+        };
+    }
+    for (harness, pending, applied, change_pending) in [
+        (
+            "opencode2",
+            sample!("plan-view-pending-opencode2.json"),
+            sample!("plan-view-applied-opencode2.json"),
+            sample!("plan-view-applied-word-pending-change-opencode2.json"),
+        ),
+        (
+            "pi",
+            sample!("plan-view-pending-pi.json"),
+            sample!("plan-view-applied-pi.json"),
+            sample!("plan-view-applied-word-pending-change-pi.json"),
+        ),
+        (
+            "claude-code",
+            sample!("plan-view-pending-claude-code.json"),
+            sample!("plan-view-applied-claude-code.json"),
+            sample!("plan-view-applied-word-pending-change-claude-code.json"),
+        ),
+    ] {
+        assert_eq!(word(pending), None, "{harness}");
+        assert_eq!(word(applied).as_deref(), Some("sent"), "{harness}");
+        assert_eq!(word(change_pending).as_deref(), Some("sent"), "{harness}");
+    }
+}
