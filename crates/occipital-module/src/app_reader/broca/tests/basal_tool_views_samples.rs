@@ -35,8 +35,13 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/basal-tool-views-v1")
 }
 
-fn recorded(name: &str) -> Value {
-    serde_json::from_slice(&std::fs::read(root().join(name)).unwrap()).unwrap()
+/// The file `name` of Basal's recording in `tests/data/{data}`.
+fn recorded_in(data: &str, name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(data)
+        .join(name);
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
 #[test]
@@ -188,6 +193,13 @@ async fn write(
 
 #[tokio::test]
 async fn the_basal_tool_view_samples_are_what_the_reader_serves() {
+    serve_samples("basal-tool-views-v1", "phone-reader-basal-tool-views-v1").await;
+}
+
+/// Serve Basal's recording in `tests/data/{data}` as the apps read it, and
+/// keep the answers as the sample set `set`.
+pub(super) async fn serve_samples(data: &str, set: &'static str) {
+    let recorded = |name: &str| recorded_in(data, name);
     let dir = ScratchDir::new("occipital-basal-samples");
     let descriptor = crate::store::tests::descriptor(&dir);
     let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
@@ -213,7 +225,7 @@ async fn the_basal_tool_view_samples_are_what_the_reader_serves() {
         Some(views.clone()),
         hints.clone(),
     )));
-    let mut served = Served::new("phone-reader-basal-tool-views-v1", app);
+    let mut served = Served::new(set, app);
     let session = |method: &str, extra: Value| {
         let mut params = json!({"session": SESSION, "harness": "broca"});
         for (name, value) in extra.as_object().unwrap() {
