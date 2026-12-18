@@ -369,6 +369,10 @@ impl ReadOp {
 /// still unknown then come without a size, and get one on a later read.
 const SIZE_WAIT: Duration = Duration::from_secs(1);
 
+/// How often a session whose plan can't be read logs that its older answer
+/// stands in ([`BrocaSource::stale_plan_facts`]).
+const STALE_PLAN_LOG: Duration = Duration::from_secs(600);
+
 #[async_trait]
 pub trait EventStream: Send {
     async fn next(&mut self) -> Result<Option<Value>, ReadError>;
@@ -1732,6 +1736,7 @@ impl BrocaSource {
             Err(error) if NO_MESSAGE_TOOL.contains(&error.code) => Default::default(),
             Err(error) => {
                 if let Some((_, facts)) = kept {
+                    self.stale_plan_facts(&error);
                     return Ok(facts);
                 }
                 tracing::warn!(code = error.code, message = %error.message,
@@ -1741,6 +1746,31 @@ impl BrocaSource {
         };
         *slot.guard() = Some((std::time::Instant::now(), facts.clone()));
         Ok(facts)
+    }
+
+    /// Log that a plan read failed and the session's older answer stands in,
+    /// at most once every ten minutes for each session and code. Pages then
+    /// draw by a plan the runner may have replaced, for example keeping a
+    /// closing line a newer plan would leave out, and nothing else says so.
+    fn stale_plan_facts(&self, error: &ReadError) {
+        type Seen = std::collections::HashMap<String, std::time::Instant>;
+        static LAST: std::sync::OnceLock<std::sync::Mutex<Seen>> = std::sync::OnceLock::new();
+        let session = self.resolved.guard().reference.session.clone();
+        let key = format!("{session}|{}", error.code);
+        let now = std::time::Instant::now();
+        {
+            let mut last = LAST.get_or_init(Default::default).guard();
+            if last
+                .get(&key)
+                .is_some_and(|at| now.duration_since(*at) < STALE_PLAN_LOG)
+            {
+                return;
+            }
+            last.retain(|_, at| now.duration_since(*at) < STALE_PLAN_LOG);
+            last.insert(key, now);
+        }
+        tracing::warn!(session = %session, code = error.code, message = %error.message,
+            "the session's plan can't be read now; pages draw by the answer last read");
     }
 
     /// The system text and tools of the plan in force, from the runner's

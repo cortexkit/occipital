@@ -121,4 +121,15 @@ impl Lines {
             .find(|line| line.contains(&wanted) && line.contains(with))
             .cloned()
     }
+
+    /// How many lines were logged with `message` that also hold `with`.
+    pub(crate) fn count(&self, message: &str, with: &str) -> usize {
+        let wanted = format!("message={message}");
+        self.0.lock().map_or(0, |lines| {
+            lines
+                .iter()
+                .filter(|line| line.contains(&wanted) && line.contains(with))
+                .count()
+        })
+    }
 }

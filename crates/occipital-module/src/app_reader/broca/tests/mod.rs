@@ -2356,6 +2356,7 @@ pub(crate) mod not_delivered_step2_1116;
 mod notice_records_samples;
 mod notice_writer_1107;
 mod open_transient_1113;
+mod plan_facts;
 mod plexus_tool_views_samples;
 mod plexus_tool_views_v21_samples;
 mod plexus_tool_views_v23_samples;
