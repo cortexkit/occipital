@@ -2287,6 +2287,7 @@ mod contract_heads;
 mod credit_window_1111;
 mod describe_samples;
 mod describe_step_events_samples;
+mod display_cut_samples;
 mod empty_claim_samples;
 mod exact_read_samples;
 mod files_samples;
