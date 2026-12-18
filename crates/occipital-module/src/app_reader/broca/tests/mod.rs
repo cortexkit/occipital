@@ -2268,6 +2268,7 @@ mod archived_samples;
 mod around_message_samples;
 mod basal_tool_views_samples;
 mod bounded_reads;
+mod broca_reply_method_samples;
 mod cache_write_split_1113;
 mod call_pins;
 mod chat_not_readable_samples;

@@ -262,7 +262,7 @@ fn delta(mid: &str, words: &str) -> Value {
 
 /// Every notice the watch sent as request `corr` sends, until it has been
 /// quiet for a second.
-async fn notices(served: &mut Served, corr: u64) -> Vec<Vec<u8>> {
+pub(super) async fn notices(served: &mut Served, corr: u64) -> Vec<Vec<u8>> {
     let mut bodies = Vec::new();
     while let Some((ty, body)) = served.next(corr, Duration::from_secs(1)).await {
         assert_eq!(
@@ -277,7 +277,7 @@ async fn notices(served: &mut Served, corr: u64) -> Vec<Vec<u8>> {
 }
 
 /// The reply words the notices carry, as `chunk method`, in arrival order.
-fn words(bodies: &[Vec<u8>]) -> Vec<String> {
+pub(super) fn words(bodies: &[Vec<u8>]) -> Vec<String> {
     bodies
         .iter()
         .flat_map(|body| {
@@ -298,7 +298,7 @@ fn words(bodies: &[Vec<u8>]) -> Vec<String> {
         .collect()
 }
 
-async fn attached(route: &FakeRoute, count: usize) {
+pub(super) async fn attached(route: &FakeRoute, count: usize) {
     for _ in 0..1000 {
         if route.attaches.load(Ordering::Relaxed) >= count {
             return;
