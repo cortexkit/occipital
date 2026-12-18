@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-closing-word-v2`: a chat whose agent talks
+//! The sample set `phone-reader-closing-word-v3`: a chat whose agent talks
 //! through prefrontal's `say`, as each reply records (runner contract
 //! §9.28), and whose plan names `sent` as the word that
 //! only ends a turn (runner contract §9.27), read by an app. Chat Views leaves
@@ -13,9 +13,10 @@ use super::served_samples::{decoded, Served};
 use super::*;
 use subc_protocol::FrameType;
 
-/// v1 is frozen: its replies recorded no method, and Chat Views then drew a
-/// `say` call as a message by the plan in force.
-const SET: &str = "phone-reader-closing-word-v2";
+/// v1 and v2 are frozen. v1's replies recorded no method, and Chat Views then
+/// drew a `say` call as a message by the plan in force; v2's ordered notices
+/// and reads named no `mode`.
+const SET: &str = "phone-reader-closing-word-v3";
 
 fn entry(ordinal: u64, message: Value) -> Value {
     json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,

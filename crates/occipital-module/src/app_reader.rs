@@ -980,13 +980,15 @@ impl AppReader {
                         format!("cannot encode the display read: {error}"),
                     )
                 })?;
-            // An ordered reader sends the ring back with its cursor.
+            // An ordered reader sends the ring back with its cursor, and draws
+            // the frames by the ring's mode.
             if let (true, Some(projection), Some(object)) = (
                 request.accept_ordered_frames,
                 projection.as_deref(),
                 reply.as_object_mut(),
             ) {
                 object.insert("ring".into(), serde_json::json!(projection.ring()));
+                object.insert("mode".into(), serde_json::json!(projection.mode()));
             }
             return Ok(reply);
         }

@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-ordered-v7`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v8`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
@@ -15,7 +15,10 @@
 //! words were lost; replies stored without orders, whose stored parts didn't
 //! match what was announced; and Claude Code's reply as it rewrites it after
 //! its call returns, keeping its orders with a hole. A cursored read with
-//! another ring's identity is answered `windowExpired`.
+//! another ring's identity is answered `windowExpired`. Every ordered notice
+//! and read names its live view's `mode`: a chat whose host can't order its
+//! blocks (Antigravity) is served plain frames, and one whose runner starts
+//! ordering after a restart is served from a new ring.
 //! The frozen `phone-reader-ordered-v1` came from Model Runner's first
 //! recording, whose Responses reasoning was announced as a block apps don't
 //! draw, and its message state frames named no message; the frozen v2's
@@ -25,10 +28,11 @@
 //! sent whole when its call starts, as a runner that streams no argument
 //! pieces (OpenCode 2) sends it; the frozen v5 has that `say` without a call
 //! key, and no baseline naming a `say` block's call key. The frozen v6 has
-//! Thalamus's earlier recordings (v1.3); this set's (v1.4) come from its
+//! Thalamus's earlier recordings (v1.3); v7's (v1.4) come from its
 //! released build and put a few independent events the other way round: a
 //! Claude Code call starting and its reply being stored, and an OpenCode 2
-//! tool reply being stored and the next reply starting. The cases the apps
+//! tool reply being stored and the next reply starting. The frozen v7's
+//! ordered notices and reads named no `mode`. The cases the apps
 //! asked for that no recording holds yet (a `say` around a call, five blocks of
 //! one step, a call announced before its tool, a replayed call, a gap) feed
 //! contract-shaped events to the chat of `say_samples`, whose agent talks
@@ -42,7 +46,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v7";
+const SET: &str = "phone-reader-ordered-v8";
 /// The `mid` Pi stored its recorded reply as, after streaming it under a
 /// `live_id`.
 const PI_STORED: &str = "0810dc5a";
@@ -326,12 +330,7 @@ fn chat_of(
     entorhinal: Arc<dyn Entorhinal>,
 ) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
     let route = FakeRoute::new();
-    *route.describe.lock().unwrap() = Some(describe_with(&[
-        "live_events",
-        "read_display_facts",
-        "block_order",
-        "live_ids",
-    ]));
+    *route.describe.lock().unwrap() = Some(ordered_describe());
     route.entries.lock().unwrap().clear();
     *route.run_state.lock().unwrap() = Value::Null;
     let app = Arc::new(super::super::super::AppReader::new(Arc::new(
@@ -856,7 +855,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         ),
     ];
     for (case, frames, expected) in cases {
-        let (app, route) = chat(true);
+        let (app, route) = ordered_say_chat();
         served.serve_with(app);
         let watched = watch_case(served, &route, case, next(), &frames).await;
         let shown: Vec<String> = feed(&watched)
@@ -871,7 +870,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     // with its call key. Its text fills the `say` block then, while the
     // step's next call runs, and a baseline read then carries the block's
     // text and call key.
-    let (app, route) = chat(true);
+    let (app, route) = ordered_say_chat();
     served.serve_with(app);
     let mut say_whole = started("s1", "say", 0);
     say_whole["event"]["arguments"] = json!(r#"{"text":"Starting now.","level":"chat"}"#);
@@ -911,7 +910,7 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     // numbered `windowExpired` in its place and reads on after it; a watch
     // opened while that text is still live finds its baseline too large too,
     // so it gets the same notice and reads on.
-    let (app, route) = chat(true);
+    let (app, route) = ordered_say_chat();
     served.serve_with(app);
     let huge = "x".repeat(200 * 1024);
     let watch = ordered_watch("broca");
@@ -977,7 +976,131 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     }
     served.cancel(second);
     served.cancel(first);
+
+    // Contract-shaped: a chat whose host can't order its blocks (Antigravity),
+    // so its runner doesn't declare `block_order` for its harness. Its live
+    // view is plain: the ordered watch's notices say `mode: "plain"` and
+    // carry the frames a reader of tool and message frames gets, so the
+    // reply's words stream rather than waiting for its stored row.
+    let (app, route) = plain_chat("antigravity");
+    served.serve_with(app.clone());
+    let plain = [
+        control(json!({"type": "run_started", "run_id": "r1"})),
+        display(json!({"type": "reasoning_delta", "mid": "m1", "delta": "Checking it."})),
+        display(json!({"type": "text_delta", "mid": "m1", "delta": "Listing the folder."})),
+        control(
+            json!({"type": "tool_started", "mid": "m1", "tool_call_id": "c1",
+            "name": "list_dir", "arguments": "{}", "started_at": 1_794_400_001_000_u64}),
+        ),
+        control(
+            json!({"type": "tool_finished", "mid": "m1", "tool_call_id": "c1",
+            "outcome": "ok", "output_bytes": 4, "finished_at": 1_794_400_002_000_u64}),
+        ),
+    ];
+    let watched = watch_case_on(served, &route, "antigravity", "plain", next(), &plain).await;
+    for body in &watched {
+        assert_eq!(
+            decoded(body)["mode"],
+            "plain",
+            "{}",
+            String::from_utf8_lossy(body)
+        );
+    }
+    let shown = feed(&watched);
+    assert!(
+        shown.contains(&"text - Listing the folder.".to_owned())
+            && shown.contains(&"tool - c1 answered".to_owned())
+            && !shown.iter().any(|line| line.starts_with("block ")),
+        "{shown:?}"
+    );
+
+    // The runner restarts declaring ordering for the harness: the live view
+    // is made again, ordered, on a new ring. A watch opened then starts from
+    // an ordered baseline, and a cursor from the plain ring is answered
+    // `windowExpired`, so the app reads a baseline again.
+    let runner = app
+        .resolver
+        .display_runner(SESSION, Some("antigravity"))
+        .await
+        .unwrap();
+    let plain_ring = app
+        .display
+        .runner(&runner)
+        .projection(SESSION)
+        .unwrap()
+        .ring()
+        .to_owned();
+    route.senders.lock().unwrap().clear();
+    for _ in 0..1000 {
+        if app.display.runner(&runner).projection(SESSION).is_none() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    *route.describe.lock().unwrap() = Some(ordered_describe());
+    let reopened = watch_case_on(served, &route, "antigravity", "mode-change", next(), &[]).await;
+    let baseline = decoded(&reopened[0]);
+    assert_eq!(baseline["mode"], "ordered", "{baseline}");
+    let ordered_ring = app
+        .display
+        .runner(&runner)
+        .projection(SESSION)
+        .unwrap()
+        .ring()
+        .to_owned();
+    assert_ne!(ordered_ring, plain_ring);
+    let mut stale = json!({"method": super::super::super::DISPLAY_READ, "params": {
+        "session": SESSION, "harness": "antigravity", "acceptToolFrames": true,
+        "acceptMessageFrames": true, "acceptOrderedFrames": true, "sinceSeq": 1,
+        "sinceRing": plain_ring}});
+    let reply = fixed_ring(fixed_clock(served.read(next(), &stale).await));
+    let result = decoded(&reply)["result"].clone();
+    assert!(result["windowExpired"].is_object(), "{result}");
+    assert_eq!(result["mode"], "ordered", "{result}");
+    stale["params"]["sinceRing"] = json!(PLAIN_RING);
+    served.keep("mode-change-cursor-plain-ring", &stale, reply);
     recorder.check();
+}
+
+/// [`chat`]'s chat, whose agent talks through `say`, on a runner that orders
+/// its blocks, as every runner these cases stand in for does.
+fn ordered_say_chat() -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+    let (app, route) = chat(true);
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "attachments",
+        "transcript_reads",
+        "plan_view",
+        "live_events",
+        "read_display_facts",
+        "block_order",
+    ]));
+    (app, route)
+}
+
+/// What the plain ring's identity reads as in a kept request: a projection's
+/// ring is new on every run.
+const PLAIN_RING: &str = "@PLAIN_RING@";
+
+/// A `role.describe` answer declaring `block_order`, as [`chat_of`]'s.
+fn ordered_describe() -> Value {
+    describe_with(&[
+        "live_events",
+        "read_display_facts",
+        "block_order",
+        "live_ids",
+    ])
+}
+
+/// A chat Thalamus hosts as `harness`, on a runner that doesn't order that
+/// harness's blocks, as it doesn't Antigravity's.
+fn plain_chat(harness: &'static str) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+    let (app, route) = host_chat(harness);
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "live_events",
+        "read_display_facts",
+        "live_ids",
+    ]));
+    (app, route)
 }
 
 /// Model Runner's OpenAI Chat replies stored in the order they streamed
@@ -1002,8 +1125,9 @@ fn the_chat_arrival_recording_keeps_its_checksums() {
     }
 }
 
-/// `phone-reader-chat-arrival-v1`: each recorded Chat reply on the ordered
-/// feed, then its stored row on an ordered page and on a plain one. A stored
+/// `phone-reader-chat-arrival-v2`: each recorded Chat reply on the ordered
+/// feed, then its stored row on an ordered page and on a plain one. The
+/// frozen v1's ordered notices named no `mode`. A stored
 /// part sits at the order its block was last announced at, so the stored row
 /// replaces the live blocks in place, text before reasoning when the text
 /// started first.
@@ -1030,7 +1154,7 @@ async fn the_chat_arrival_samples_are_what_the_reader_serves() {
                 served.serve_with(app);
                 served
             }
-            None => served.insert(Served::new("phone-reader-chat-arrival-v1", app)),
+            None => served.insert(Served::new("phone-reader-chat-arrival-v2", app)),
         };
         let frames: Vec<Value> =
             std::fs::read_to_string(arrival(&format!("{case}.subscribe.jsonl")))

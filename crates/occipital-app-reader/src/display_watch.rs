@@ -33,15 +33,16 @@ pub trait DisplayWatchHost: Send + Sync {
     }
 }
 
-/// Room kept in an ordered notice for its `ring`.
+/// Room kept in an ordered notice for its `ring` and `mode`.
 const RING_RESERVE: usize = 128;
 
-/// `notice` with its ring's identity, for an ordered reader, which sends it
-/// back with a cursor if it reads on after the watch.
-fn ordered_body(notice: &DisplayReadReply, ring: &str) -> Vec<u8> {
+/// `notice` with its ring's identity and mode, for an ordered reader, which
+/// sends the ring back with a cursor if it reads on after the watch.
+fn ordered_body(notice: &DisplayReadReply, projection: &DisplayProjection) -> Vec<u8> {
     let mut value = serde_json::to_value(notice).expect("a display reply always serializes");
     if let Some(object) = value.as_object_mut() {
-        object.insert("ring".into(), Value::String(ring.to_owned()));
+        object.insert("ring".into(), Value::String(projection.ring().to_owned()));
+        object.insert("mode".into(), Value::String(projection.mode().to_owned()));
     }
     serde_json::to_vec(&value).expect("a display notice always serializes")
 }
@@ -140,7 +141,8 @@ pub async fn run<H: DisplayWatchHost>(w: &H, params: Value) -> Result<(), Displa
     let mut projections = w.projection_changes(session);
     let mut since: Option<u64> = None;
     // The ring `since` counts in: a replaced projection numbers its frames
-    // afresh, so the watch starts it from a baseline.
+    // afresh, so the watch starts it from a baseline. A chat whose
+    // subscription changes mode gets a new projection, so this covers that too.
     let mut ring: Option<String> = None;
     let mut last_notice: Option<Instant> = None;
     loop {
@@ -188,7 +190,7 @@ pub async fn run<H: DisplayWatchHost>(w: &H, params: Value) -> Result<(), Displa
             since = advanced.or(since);
             last_notice = Some(Instant::now());
             let body = if accepts.ordered {
-                ordered_body(&notice, projection.ring())
+                ordered_body(&notice, &projection)
             } else {
                 display_body(&notice)
             };
@@ -358,7 +360,8 @@ mod tests {
 
     /// A projection replaced under a watch numbers its frames afresh, so the
     /// watch starts it from a baseline rather than reading the new ring from
-    /// the old one's cursor. An ordered watch's notices name their ring.
+    /// the old one's cursor. An ordered watch's notices name their ring and
+    /// its mode.
     #[tokio::test(start_paused = true)]
     async fn a_replaced_projection_starts_from_a_baseline() {
         let (host, mut notices) = FakeHost::new(32);
@@ -368,6 +371,7 @@ mod tests {
         let (baseline, _) = next(&mut notices).await;
         assert!(baseline.get("frame").is_some(), "{baseline}");
         assert!(baseline.get("ring").is_none(), "{baseline}");
+        assert!(baseline.get("mode").is_none(), "{baseline}");
         // The new ring has passed the cursor the old ring left the watch, so
         // reading on from it would skip the new ring's first frame.
         let second = host.attach("ses_ring", 64);
@@ -391,6 +395,7 @@ mod tests {
             "acceptMessageFrames":true, "acceptOrderedFrames":true}));
         let (baseline, _) = next(&mut ordered).await;
         assert_eq!(baseline["ring"], session.projection.ring(), "{baseline}");
+        assert_eq!(baseline["mode"], "ordered", "{baseline}");
         ordered_host.stop();
         task.await.unwrap().unwrap();
     }

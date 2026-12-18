@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-reply-method-v3`: how each reply was meant to
+//! The sample set `phone-reader-reply-method-v4`: how each reply was meant to
 //! reach the person (runner contract §9.28), as the apps read it before any
 //! runner records it. The replies are made up for the set and fed through
 //! Chat Views' real handlers: a runner that declares `reply_method` serves
@@ -17,11 +17,11 @@ use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_test_support::ScratchDir;
 use subc_protocol::FrameType;
 
-/// v1 and v2 are frozen. v2 added the ordered feed and both feeds' baselines
-/// with a `say` message being written; v3 adds a chat of imported history
-/// whose newest turn ends it, and the first chat's newest page asking for
-/// `turnEnds` too.
-const SET: &str = "phone-reader-reply-method-v3";
+/// v1, v2 and v3 are frozen. v2 added the ordered feed and both feeds'
+/// baselines with a `say` message being written; v3 added a chat of imported
+/// history whose newest turn ends it, and the first chat's newest page asking
+/// for `turnEnds` too; v4's ordered notices and reads name their `mode`.
+const SET: &str = "phone-reader-reply-method-v4";
 
 fn entry(ordinal: u64, run: Option<(&str, bool)>, message: Value) -> Value {
     let mut entry = json!({"mid": format!("m{ordinal}"), "ordinal": ordinal,
@@ -203,6 +203,7 @@ fn chat() -> Chat {
         "live_events",
         "read_display_facts",
         "reply_method",
+        "block_order",
     ]));
     *route.plan_view.lock().unwrap() = Some(Ok(plan()));
     let app = Arc::new(super::super::super::AppReader::new(Arc::new(

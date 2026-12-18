@@ -17,6 +17,10 @@ const RING_ENTRIES: std::num::NonZeroUsize = std::num::NonZeroUsize::MIN.saturat
 #[derive(Default)]
 struct State {
     projections: HashMap<String, Arc<DisplayProjection>>,
+    /// Whether each session's subscription orders its messages' blocks, as
+    /// its source last said ([`RunnerDisplay::set_ordered`]); a session it
+    /// hasn't named yet is taken as ordered.
+    ordered: HashMap<String, bool>,
     changes: HashMap<String, watch::Sender<u64>>,
     batcher: DisplayBatcher,
 }
@@ -62,15 +66,36 @@ impl RunnerDisplay {
         if let Some(existing) = state.projections.get(session) {
             return existing.clone();
         }
-        let projection = Arc::new(DisplayProjection::with_ring(RING_ENTRIES));
+        let ordered = state.ordered.get(session).copied().unwrap_or(true);
+        let projection = Arc::new(DisplayProjection::with_mode(RING_ENTRIES, ordered));
         state.projections.insert(session.into(), projection.clone());
         Self::signal(state, session);
         projection
     }
 
+    /// Whether `session`'s subscription orders its messages' blocks, set by
+    /// its source before the subscription's first event. A projection made
+    /// for the other mode is replaced, with the closing word it held, so its
+    /// readers start again from a baseline on a new ring and an ordered
+    /// reader's cursor never spans two modes.
+    pub fn set_ordered(&self, session: &str, ordered: bool) {
+        let mut state = self.state.guard();
+        state.ordered.insert(session.into(), ordered);
+        let Some(existing) = state.projections.get(session).cloned() else {
+            return;
+        };
+        if existing.ordered() == ordered {
+            return;
+        }
+        state.batcher.discard_session(session);
+        state.projections.remove(session);
+        Self::ensure(&mut state, session).set_closing_word(existing.closing_word());
+    }
+
     pub fn remove(&self, session: &str) {
         let mut state = self.state.guard();
         state.batcher.discard_session(session);
+        state.ordered.remove(session);
         if state.projections.remove(session).is_some() {
             Self::signal(&state, session);
         }

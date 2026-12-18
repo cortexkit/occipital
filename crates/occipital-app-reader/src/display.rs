@@ -772,6 +772,11 @@ pub struct DisplayProjection {
     /// its rings number frames from 0, so a cursor names a frame only together
     /// with the ring that issued it.
     ring: String,
+    /// Whether the subscription feeding it orders its messages' blocks
+    /// (`block_order`), fixed for the projection's life: a chat whose
+    /// subscription changes mode gets a new projection, so an ordered
+    /// reader's cursor never spans two modes.
+    ordered: bool,
 }
 
 /// An identity no other projection has had, in this process or an earlier one:
@@ -795,10 +800,18 @@ impl DisplayProjection {
             .ok_or_else(|| "display ring_entries must be positive".to_string())
     }
 
-    /// A projection keeping `ring_entries` frames, which a non-zero size can't refuse.
+    /// A projection keeping `ring_entries` frames, which a non-zero size can't
+    /// refuse, fed by a subscription that orders its messages' blocks.
     pub fn with_ring(ring_entries: std::num::NonZeroUsize) -> Self {
+        Self::with_mode(ring_entries, true)
+    }
+
+    /// [`Self::with_ring`], fed by a subscription that orders its messages'
+    /// blocks (`ordered`) or one that doesn't, such as a host that can't.
+    pub fn with_mode(ring_entries: std::num::NonZeroUsize, ordered: bool) -> Self {
         Self {
             ring: new_ring(),
+            ordered,
             state: Mutex::new(DisplayProjectionState {
                 display_ring: DisplayRing::new(ring_entries.get()),
                 tool_ring: DisplayRing::new(ring_entries.get()),
@@ -882,6 +895,12 @@ impl DisplayProjection {
     pub fn set_closing_word(&self, word: Option<std::sync::Arc<str>>) {
         let mut state = self.state.lock().expect("display projection poisoned");
         state.closing_word = word;
+    }
+
+    /// The word set with [`Self::set_closing_word`].
+    pub fn closing_word(&self) -> Option<std::sync::Arc<str>> {
+        let state = self.state.lock().expect("display projection poisoned");
+        state.closing_word.clone()
     }
 
     pub fn observe_display(&self, chunk: DisplayChunk) {
@@ -1158,6 +1177,22 @@ impl DisplayProjection {
     /// with a cursor (`sinceRing`).
     pub fn ring(&self) -> &str {
         &self.ring
+    }
+
+    /// Whether its subscription orders its messages' blocks.
+    pub fn ordered(&self) -> bool {
+        self.ordered
+    }
+
+    /// What an ordered reader is sent beside [`Self::ring`]: `ordered` frames,
+    /// or `plain` ones, the frames a reader of tool and message frames gets,
+    /// from a subscription that doesn't order its messages' blocks.
+    pub fn mode(&self) -> &'static str {
+        if self.ordered {
+            "ordered"
+        } else {
+            "plain"
+        }
     }
 
     /// The newest call still running, as the chat's `running` fact: `{callKey,
@@ -1451,7 +1486,16 @@ impl DisplayProjection {
         accepts: FrameKinds,
     ) -> DisplayReadReply {
         match accepts {
-            FrameKinds { ordered: true, .. } => self.display_read_ordered(since_seq, now_ms),
+            FrameKinds { ordered: true, .. } if self.ordered => {
+                self.display_read_ordered(since_seq, now_ms)
+            }
+            // A subscription that doesn't order its messages' blocks would leave
+            // an ordered reader nothing live until each message is stored, so it
+            // gets the plain frames, which `mode` names. Asking for ordered
+            // frames requires asking for tool and message frames too.
+            FrameKinds { ordered: true, .. } => {
+                self.display_read_with_messages(since_seq, now_ms, true)
+            }
             FrameKinds {
                 messages: true,
                 tools,
@@ -1936,6 +1980,44 @@ mod tests {
         receiver.borrow_and_update();
         projection.end_display();
         assert_signalled(&mut receiver, "run end closing the display turn");
+    }
+
+    /// From a subscription that doesn't order its messages' blocks, an ordered
+    /// reader gets the frames a reader of tool and message frames gets, so its
+    /// words stream; from one that does, it gets the ordered feed, where an
+    /// unannounced message's words wait for its stored row.
+    #[test]
+    fn an_ordered_reader_of_a_plain_view_gets_the_plain_frames() {
+        let ordered = FrameKinds {
+            tools: true,
+            messages: true,
+            ordered: true,
+        };
+        let plain = FrameKinds {
+            ordered: false,
+            ..ordered
+        };
+        let entries = std::num::NonZeroUsize::new(16).unwrap();
+        let view = DisplayProjection::with_mode(entries, false);
+        assert_eq!((view.ordered(), view.mode()), (false, "plain"));
+        view.start_display();
+        view.observe_display(chunk("hello"));
+        let read = view.read_frames(None, 1, ordered);
+        assert_eq!(read, view.read_frames(None, 1, plain));
+        assert!(
+            serde_json::to_string(&read).unwrap().contains("hello"),
+            "{read:?}"
+        );
+
+        let view = DisplayProjection::with_mode(entries, true);
+        assert_eq!((view.ordered(), view.mode()), (true, "ordered"));
+        view.start_display();
+        view.observe_display(chunk("hello"));
+        let read = view.read_frames(None, 1, ordered);
+        assert!(
+            !serde_json::to_string(&read).unwrap().contains("hello"),
+            "{read:?}"
+        );
     }
 
     #[test]

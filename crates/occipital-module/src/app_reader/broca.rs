@@ -1496,6 +1496,10 @@ pub struct BrocaSource {
     mids: Mutex<HashSet<String>>,
     feed: tokio::sync::Mutex<Option<Feed>>,
     feed_live: AtomicBool,
+    /// Whether the feed's subscription asked the runner to order its messages'
+    /// blocks (`block_order`), which each chat view it feeds is told
+    /// ([`DisplayHub`]'s `set_ordered`).
+    feed_ordered: AtomicBool,
     /// Whether this module has a send path to this session. Without one, the apps'
     /// send refuses it, so replies say the app may not send whatever the runner grants.
     sendable: bool,
@@ -1971,6 +1975,7 @@ impl BrocaSource {
             mids: Mutex::new(HashSet::new()),
             feed: tokio::sync::Mutex::new(None),
             feed_live: AtomicBool::new(false),
+            feed_ordered: AtomicBool::new(false),
             sendable,
             recorded: AtomicBool::new(true),
             describe,
@@ -2002,6 +2007,8 @@ impl BrocaSource {
             .any(|(name, target)| name == session && target.ptr_eq(&weak))
         {
             targets.push((session.into(), weak));
+            // Before the view is made, by this call or by the feed's first event.
+            hub.set_ordered(session, self.feed_ordered.load(Ordering::Acquire));
             if self.activity_feed_live() {
                 hub.attach(session);
             }
@@ -2078,6 +2085,18 @@ impl BrocaSource {
             live_ids: declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS),
             block_order: declares(cortexkit_role_llm_runner::capabilities::BLOCK_ORDER),
         };
+        // A runner declares ordering per harness (a host that can't order, such
+        // as Antigravity, doesn't), and can change it only across its own
+        // restart, which ends this subscription. The chat views this feed
+        // serves take the new subscription's mode before any of its events, so
+        // an ordered reader gets plain frames from one that doesn't order.
+        self.feed_ordered
+            .store(opt_ins.block_order, Ordering::Release);
+        for (session, target) in self.display_targets.guard().iter() {
+            if let Some(hub) = target.upgrade() {
+                hub.set_ordered(session, opt_ins.block_order);
+            }
+        }
         let runner = self.runner();
         let stream =
             super::observe::remote(&runner, "session.subscribe", self.route.subscribe(opt_ins))

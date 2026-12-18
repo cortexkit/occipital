@@ -919,6 +919,54 @@ async fn block_order_is_asked_for_only_when_declared() {
     assert_eq!(*route.block_orders.lock().unwrap(), [true]);
 }
 
+/// A chat's live view takes its subscription's mode: plain from a runner that
+/// doesn't order its blocks for the chat's harness (a host that can't, such as
+/// Antigravity), so an ordered reader still gets its words, and ordered once a
+/// later subscription orders them. The view for the new mode is a new one, so
+/// its readers start again from a baseline on a new ring.
+#[tokio::test]
+async fn a_chat_s_live_view_takes_its_subscription_s_mode() {
+    let route = FakeRoute::new();
+    *route.describe.lock().unwrap() = Some(describe_with(&["live_events"]));
+    let hub = Arc::new(DisplayHub::default());
+    let source = BrocaSource::new(resolved(), route.clone());
+    let lease = source.acquire_inner(Some(("s1", &hub))).await.unwrap();
+    let plain = hub.runner("broca").projection("s1").unwrap();
+    assert_eq!(plain.mode(), "plain");
+
+    // The runner restarts declaring ordering: its subscription ends, and the
+    // next one asks for it.
+    route.senders.lock().unwrap().clear();
+    for _ in 0..1000 {
+        if hub.runner("broca").projection("s1").is_none() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    drop(lease);
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "live_events",
+        "read_display_facts",
+        "block_order",
+    ]));
+    let _lease = source.acquire_inner(Some(("s1", &hub))).await.unwrap();
+    let ordered = hub.runner("broca").projection("s1").unwrap();
+    assert_eq!(ordered.mode(), "ordered");
+    assert_ne!(plain.ring(), ordered.ring());
+    assert_eq!(*route.block_orders.lock().unwrap(), [false, true]);
+
+    // A view made for the other mode is replaced, keeping its closing word.
+    let display = hub.runner("broca");
+    ordered.set_closing_word(Some("sent".into()));
+    display.set_ordered("s1", false);
+    let replaced = display.projection("s1").unwrap();
+    assert_eq!(replaced.mode(), "plain");
+    assert_ne!(replaced.ring(), ordered.ring());
+    assert_eq!(replaced.closing_word().as_deref(), Some("sent"));
+    display.set_ordered("s1", false);
+    assert!(Arc::ptr_eq(&replaced, &display.projection("s1").unwrap()));
+}
+
 #[tokio::test]
 async fn route_loss_resets_display_and_revalidates_durable_activity_tokens() {
     let route = FakeRoute::new();

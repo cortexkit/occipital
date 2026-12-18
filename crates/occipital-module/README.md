@@ -117,8 +117,12 @@ frame the moment it is announced, and its content carries its `order`; a
 reply streamed under a `live_id` is renamed to its stored `mid` by a `rekey`
 frame, and transcript pages and watches that take `acceptOrderedFrames` too name
 the `live_id` of each such row in `liveIDs`; ordered notices and reads carry `ring`,
-which a cursored `session.display_read` sends back as `sinceRing`; a reply the runner didn't order shows only once
-stored. Stored reply parts carry
+which a cursored `session.display_read` sends back as `sinceRing`, and `mode`:
+`ordered`, or `plain` on a chat whose runner doesn't order its blocks (a host
+that can't, such as Antigravity), whose notices carry the tool and message
+frames instead; a mode change comes on a new ring. In an ordered chat, a reply
+the runner didn't order shows only once stored. `phone-reader-ordered-v8` shows every
+case. Stored reply parts carry
 the same `order`. Without the opt-in the frames are as before.
 
 While a tool call runs, `session.tool_records` serves its provider's start
@@ -168,7 +172,7 @@ only once it has read it whole: a row not in the map is undecided, never
 `turnFinal` for `chat::items` even where `turnEnds` is absent, as in imported
 history with no run ids. The map sits beside the rows and is left out when it
 names none.
-`phone-reader-reply-method-v3` shows every case.
+`phone-reader-reply-method-v4` shows every case.
 
 With `acceptHeldCopy: true` on either operation, a newest page and every claim
 answer carry `heldCopy`, naming the copy of the chat they served. A claim that
@@ -241,7 +245,7 @@ is cut the same way. Live, a trailing line that could still become one is held
 back from every display feed until the next words, a call or a later block
 rule it out. A line holding the word among other words, a `say` message, and
 every reply while the plan names no word are left as they are.
-`phone-reader-closing-word-v2` shows each case; it replaces
+`phone-reader-closing-word-v3` shows each case; it replaces
 `phone-reader-turn-end-v1`, whose `endsTurn` mark is no longer sent.
 
 An image a chat references is read with `session.media`: a thumbnail Occipital
