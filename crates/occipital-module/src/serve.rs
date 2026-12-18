@@ -408,6 +408,7 @@ impl OccipitalHandler {
         let fatal =
             |error: crate::Error| Fatal::new(EXIT_STORE_FAILURE, store::UNAVAILABLE_PREFIX, error);
         let receipts = app_reader::send_store::Receipts::open(store.shared()).map_err(fatal)?;
+        crate::removal::migrate(&store.shared()).map_err(fatal)?;
         let uploads =
             app_reader::uploads::Uploads::open(store.shared(), store.data_root()).map_err(fatal)?;
         let resolver = Arc::new(match &self.consumer {
@@ -648,6 +649,7 @@ impl ModuleHandler for OccipitalHandler {
         self.open_display(ack, &opened);
         self.open_notices(ack, &opened);
         self.open_moves(&opened, cuts);
+        self.open_removal(&opened);
         self.start_bus();
         // Without the catalog, Engram skips the store; serving goes on.
         if let Err(error) = crate::backup::write_catalog(opened.data_root(), opened.file_name()) {
@@ -876,6 +878,34 @@ impl OccipitalHandler {
             crate::display::store::now_ms,
         );
         let _ = self.moves.set(Arc::new(moves));
+    }
+
+    /// Serve a project removal's part here once the display and notices files
+    /// are open and other modules can be reached, and start the work that
+    /// follows its receipts. Without them its preview and status are refused,
+    /// retryably.
+    fn open_removal(&self, store: &Store) {
+        let (Some(crate::display::State::Open(display)), Some(notices), Some(calls), Some(app)) = (
+            self.display.get(),
+            self.notice_store.get(),
+            self.daemon_calls(),
+            self.app.get(),
+        ) else {
+            return;
+        };
+        let removal = crate::removal::Removal::new(
+            Arc::new(crate::moves::Stores {
+                display: display.clone(),
+                notices: notices.clone(),
+                store: store.shared(),
+            }),
+            Arc::new(crate::removal::DaemonRemote(calls)),
+            crate::display::store::now_ms,
+        );
+        app.set_removal(removal.clone());
+        if let Ok(mut tasks) = self.background.lock() {
+            tasks.push(("project removal", removal.start()));
+        }
     }
 
     /// Start the message bus reader once the app reader and the display store

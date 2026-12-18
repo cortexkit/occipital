@@ -39,6 +39,7 @@ pub mod moves;
 #[cfg(feature = "show-ui")]
 pub mod native;
 pub mod notices;
+pub mod removal;
 pub mod request_context;
 pub mod serve;
 pub mod settings;

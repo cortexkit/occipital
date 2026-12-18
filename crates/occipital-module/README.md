@@ -95,6 +95,7 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | `upload.begin`, `upload.chunk`, `upload.status`, `upload.finish`, `upload.abort`, `upload.place` | upload |
 | `commands.list`, `commands.preview` | read |
 | `commands.run` | send |
+| `chats.removal_preview`, `chats.removal_status` | read (desktop only) |
 
 `session.transcript_page` and `session.transcript_watch` take `view: "simple"`
 for the apps' Simple view: only the person's messages, the agent's `say`
@@ -457,6 +458,36 @@ with the same code, naming the archive as `detail.archive` and no computer.
 Occipital passes it on as "this chat's agent is archived", and the app says
 so instead of looking the agent up (`phone-reader-archived-v1`).
 
+## Project removal
+
+When the person removes a project, the desktop shows two choices for the chats
+selected for deletion on each computer, both unchecked: `display` (the chats'
+tool cards, their output and their notices) and `send_records` (Chat Views'
+receipts and waiting-list lines for the messages sent to them).
+
+`chats.removal_preview {projectId, chats: [{runner, harness, sessionId}]}`
+(1 to 1,000 chats) counts both groups as they stand now and answers
+`{reviewDigest, computer, projectId, groups}`. `computer` is this computer's
+id from Agents and Projects (`node.self`); until it is known the preview is
+refused `computer_unknown`. The desktop puts `reviewDigest` in Agents and
+Projects' removal receipt with the groups the person selected. A review no
+receipt names within 7 days is dropped.
+
+Chat Views then works alone, so the removal finishes even if the desktop
+closes. It reads its own receipt entries (`project.removal_receipts`) while a
+review is open, and asks Agent Coordination which reviewed chats it deleted
+(`project.removal_deleted_chats`). Only those chats lose anything, and only
+the rows kept when the preview was taken: a chat that was kept keeps
+everything, and a row written later stays. A message still being resent is
+never touched, since removing it would stop the resend, and a waiting-list
+line whose state moved after the review stays with its message.
+
+`chats.removal_status {removalId}` reads how it went: `state` is
+`no_receipt`, `waiting`, `done` or `review_expired`, and each group reports
+`selected`, its `state` (`waiting`, `done` or `none_removed`) and `deleted`,
+`alreadyGone`, `changed` and `kept`. It reads only. Callosum offers both
+operations to a paired desktop, never to the phone.
+
 ## Store
 
 The daemon names the store in HELLO_ACK's storage descriptor, normally
@@ -474,7 +505,8 @@ Schema version 1 holds one table, `native_records`, the records of native
 
 The app reader keeps its own tables beside it, each with its own cortexkit-store
 migration chain: the receipts that answer a repeated send (kept 48 hours), the
-sends a runner holds or did not deliver, and the uploads in progress. Upload
+sends a runner holds or did not deliver, the uploads in progress, and project
+removals' reviews (kept 7 days) and outcomes (kept 30 days). Upload
 contents wait in `upload-blobs/` in the store's folder until they are placed in
 the session's project folder. Until HELLO_ACK has named the store, app requests are
 refused `provider_unavailable`, which the apps retry.

@@ -98,6 +98,7 @@ pub fn operations() -> Vec<ManagementOperation> {
         .chain(DISPLAY_METHODS)
         .chain(NOTICE_METHODS)
         .chain([crate::commands::LIST, crate::commands::PREVIEW])
+        .chain(crate::removal::METHODS)
         .map(|name| ManagementOperation {
             name: name.into(),
             kind: ManagementOperationKind::Query,
@@ -193,11 +194,15 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
     });
     // Commands, the run included, are the person's own actions from the app,
     // which the signed desktop may take; their module confirms what needs it.
+    // A project removal's preview and status are the desktop's too: the
+    // removal itself is confirmed on the person's device by Agents and
+    // Projects, and Chat Views acts only on its receipt.
     if desktop_app
         && (METHODS.contains(&method)
             || DISPLAY_METHODS.contains(&method)
             || NOTICE_METHODS.contains(&method)
-            || crate::commands::METHODS.contains(&method))
+            || crate::commands::METHODS.contains(&method)
+            || crate::removal::METHODS.contains(&method))
     {
         return Ok(Caller::Operator);
     }
@@ -564,6 +569,9 @@ pub struct AppReader {
     /// The notices that rode sessions' calls, once their file is open;
     /// refused until then.
     notices: std::sync::OnceLock<Arc<crate::notices::Notices>>,
+    /// A project removal's part here, once its files and the daemon are
+    /// reachable; refused until then.
+    removal: std::sync::OnceLock<Arc<crate::removal::Removal>>,
 }
 
 /// What a message to the session `head` describes may carry, as its details
@@ -608,6 +616,15 @@ impl AppReader {
             model_names: std::sync::OnceLock::new(),
             commands: std::sync::OnceLock::new(),
             notices: std::sync::OnceLock::new(),
+            removal: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// Serve a project removal's preview and status from `removal`, once its
+    /// files are open.
+    pub fn set_removal(&self, removal: Arc<crate::removal::Removal>) {
+        if self.removal.set(removal).is_err() {
+            tracing::warn!("project removal was set twice; the first stays");
         }
     }
 
@@ -867,6 +884,15 @@ impl AppReader {
     ) -> Result<Value, ReadError> {
         if DISPLAY_METHODS.contains(&method) {
             return self.tool_display_read(method, params).await;
+        }
+        if crate::removal::METHODS.contains(&method) {
+            let removal = self.removal.get().ok_or_else(|| {
+                ReadError::new(
+                    "provider_unavailable",
+                    "project removal is unavailable until the display files are open",
+                )
+            })?;
+            return removal.serve(method, params).await;
         }
         if method == crate::notices::READ {
             let notices = self.notices()?;

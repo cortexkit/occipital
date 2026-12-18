@@ -227,10 +227,11 @@ const CALLOSUM: &str = "callosum";
 
 /// What this module asks Callosum to expose, per Callosum's device-access rules
 /// (version 1). A paired phone whose session proves a release build, and a
-/// paired desktop, get every app operation with no grant set by hand. The list
-/// is the management surface's own, so it can't name an operation this module
-/// doesn't serve, or leave one out. Each operation still admits only the
-/// callers [`crate::app_reader`]'s admission lets in.
+/// paired desktop, get every app operation with no grant set by hand, except
+/// a project removal's preview and status, which only the desktop asks for.
+/// The list is the management surface's own, so it can't name an operation
+/// this module doesn't serve, or leave one out. Each operation still admits
+/// only the callers [`crate::app_reader`]'s admission lets in.
 fn provider_declarations() -> subc_protocol::provider_declarations::ProviderDeclarations {
     let mut names: Vec<String> = crate::app_reader::operations()
         .into_iter()
@@ -240,10 +241,15 @@ fn provider_declarations() -> subc_protocol::provider_declarations::ProviderDecl
     let operations: Vec<serde_json::Value> = names
         .into_iter()
         .map(|name| {
+            let audience = if crate::removal::METHODS.contains(&name.as_str()) {
+                serde_json::json!(["app"])
+            } else {
+                serde_json::json!(["app", "phone"])
+            };
             serde_json::json!({
                 "surface": "management",
                 "name": name,
-                "audience": ["app", "phone"],
+                "audience": audience,
             })
         })
         .collect();
@@ -326,7 +332,7 @@ mod tests {
         let value = manifest_value();
         assert_eq!(value["hosts_third_party_code"], json!(false));
         let file: Value = serde_json::from_str(include_str!(
-            "../tests/data/callosum-phone-declarations-1205/occipital.json"
+            "../tests/data/callosum-phone-declarations-1218/occipital.json"
         ))
         .unwrap();
         assert_eq!(
@@ -365,6 +371,8 @@ mod tests {
         assert_eq!(
             names,
             [
+                ("chats.removal_preview", "query"),
+                ("chats.removal_status", "query"),
                 ("commands.list", "query"),
                 ("commands.preview", "query"),
                 ("commands.run", "mutate"),

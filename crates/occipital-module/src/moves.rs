@@ -169,7 +169,8 @@ enum Destination<'a> {
     Archive(&'a str),
 }
 
-/// The files a move reads and writes.
+/// The files a move reads and writes, and a project removal
+/// (`crate::removal`) counts and deletes from.
 pub(crate) struct Stores {
     pub display: Arc<DisplayStore>,
     pub notices: Arc<NoticeStore>,
@@ -177,7 +178,7 @@ pub(crate) struct Stores {
 }
 
 impl Stores {
-    fn files(&self) -> rows::Files<'_> {
+    pub(crate) fn files(&self) -> rows::Files<'_> {
         let (records, details) = self.display.files();
         rows::Files {
             records,
