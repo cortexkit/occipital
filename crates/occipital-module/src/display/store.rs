@@ -113,6 +113,16 @@ UPDATE display_writes
 #[cfg(test)]
 const SCHEMA_VERSION: i64 = 4;
 
+/// The records file's steps ([`open_file`]).
+pub(crate) const RECORDS_STEPS: &[&[&str]] = &[
+    &[WRITES, VIEWS],
+    &[CALL_PINS],
+    &[CALL_PINS_BY_SESSION],
+    &[PREFRONTAL_RENAME],
+];
+/// The details file's steps ([`open_file`]).
+pub(crate) const DETAILS_STEPS: &[&[&str]] = &[&[WRITES], &[], &[], &[PREFRONTAL_RENAME]];
+
 /// The limits this server serves in `role.describe.tool_display`: the
 /// contract's ceilings for now. They come down only once a measured week of
 /// real records and details says by how much. Start
@@ -228,24 +238,13 @@ impl DisplayStore {
     /// Open the two display files in the folder of the store `main` names,
     /// beside it.
     pub fn open(main: &StorageDescriptor, data_root: &Path) -> Result<Self, OpenError> {
-        let records = open_file(
-            main,
-            data_root,
-            NAMESPACE,
-            FILE,
-            &[
-                &[WRITES, VIEWS],
-                &[CALL_PINS],
-                &[CALL_PINS_BY_SESSION],
-                &[PREFRONTAL_RENAME],
-            ],
-        )?;
+        let records = open_file(main, data_root, NAMESPACE, FILE, RECORDS_STEPS)?;
         let details = open_file(
             main,
             data_root,
             DETAILS_NAMESPACE,
             DETAILS_FILE,
-            &[&[WRITES], &[], &[], &[PREFRONTAL_RENAME]],
+            DETAILS_STEPS,
         )?;
         Ok(Self {
             records: Arc::new(records),

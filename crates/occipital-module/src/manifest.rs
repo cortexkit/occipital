@@ -27,6 +27,10 @@ pub const MODULE_ID: &str = "occipital";
 /// The daemon reserves the capability to this module.
 pub const APP_SERVER_CAPABILITY: &str = "app-server/v1";
 
+/// "This module's program checks its own data for `ck doctor`" (the
+/// `doctor/v1` contract, `cortexkit-doctor`).
+pub const DOCTOR_CAPABILITY: &str = "doctor/v1";
+
 /// The one tool Occipital declares in its manifest.
 #[cfg(feature = "show-ui")]
 pub const SHOW_UI: &str = "show_ui";
@@ -192,6 +196,9 @@ pub fn manifest() -> Result<ModuleManifest, String> {
                 // moved agent's chats keep their display data on the new
                 // computer. It describes itself optional: a computer without
                 // Occipital still takes the agent.
+                //
+                // `doctor/v1` says `ck-occipital doctor` checks this module's
+                // data for `ck doctor` (`crate::doctor`).
                 provides: vec![
                     cortexkit_role_tool_provider::PROVIDES.into(),
                     cortexkit_role_tool_provider::SYSTEM_TEXT_DEFAULT.into(),
@@ -202,6 +209,7 @@ pub fn manifest() -> Result<ModuleManifest, String> {
                     cortexkit_role_tool_display::WAKE_RECORD_DISPLAY_CAPABILITY.into(),
                     cortexkit_role_tool_display::NOTICE_RECORD_DISPLAY_CAPABILITY.into(),
                     cortexkit_role_agent_data::PROVIDES.into(),
+                    DOCTOR_CAPABILITY.into(),
                 ],
                 requires: vec![],
                 must_never_reach: vec![],
@@ -443,7 +451,8 @@ mod tests {
                 "tool-display/v1",
                 "wake-record-display/v1",
                 "notice-record-display/v1",
-                "agent-data/v1"
+                "agent-data/v1",
+                "doctor/v1"
             ])
         );
         assert!(value.get("rich_ui").is_none());

@@ -17,6 +17,12 @@ show-ui = ["dep:getrandom"]
 name = "show_ui_samples"
 required-features = ["show-ui"]
 
+# Runs the shipped program's `doctor` entry through the doctor/v1
+# conformance kit, so it is its own harness.
+[[test]]
+name = "doctor_conformance"
+harness = false
+
 # The SDK versions are pinned exactly because the module's pinned contract
 # fixtures (tool calls, route stamps, tool results, launch nonces, store
 # behaviour) were taken from these releases.
@@ -38,6 +44,8 @@ cortexkit-bus-client = "=0.5.3"
 cortexkit-bus-naming = "=0.5.1"
 # The fleet log: one file a day in the module's data folder, filtered by CK_LOG.
 cortexkit-log = "0.3.8"
+# `ck-occipital doctor`: the doctor/v1 helper that serves `ck doctor`.
+cortexkit-doctor = "0.4.2"
 cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
 cortexkit-role-agent-data = "=0.4.2"
@@ -96,6 +104,9 @@ cortexkit-role-tool-provider = { version = "=0.15.35", features = ["test-vectors
 # The runner contract's own vectors, for the host-written part tests.
 cortexkit-role-llm-runner = { version = "=0.10.38", features = ["test-vectors"] }
 tempfile = "3"
+# The doctor/v1 rules every adopter passes, and the log-template manifest check.
+cortexkit-doctor-conformance = "0.4.2"
+cortexkit-log-manifest = "=0.3.1"
 tokio = { version = "1", features = ["test-util"] }
 # For building the NATS client's events in the log policy test.
 tracing-core = "0.1"

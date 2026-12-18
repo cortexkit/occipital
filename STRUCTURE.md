@@ -27,7 +27,8 @@ scripts/                 check.sh, build-xcframework.sh, xcframework-source-hash
 
 ## `crates/occipital-module/src`
 
-- `main.rs`, `startup.rs`: the command line (`--manifest`, `--version`, `--subc`), the launch nonce, logging and exit codes.
+- `main.rs`, `startup.rs`: the command line (`--manifest`, `--version`, `--subc`, `doctor`), the launch nonce, logging and exit codes.
+- `doctor.rs`: `ck-occipital doctor`, Chat Views' read-only checks of its data on disk for `ck doctor` (`doctor/v1`), with its log-template list in `doctor-manifest.json`.
 - `serve.rs`: the module handler on `subc-client-rs`: opening the stores at HELLO_ACK, routing requests, watch pools, health, and the tool-provider route.
 - `manifest.rs`: the module manifest, capabilities and catalog.
 - `app_reader.rs`: the app operations' names, admission and dispatch.

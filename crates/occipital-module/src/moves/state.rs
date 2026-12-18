@@ -161,6 +161,65 @@ impl Saved {
     }
 }
 
+/// Why the move records can't be read, and the record that couldn't be, when
+/// one file was the cause.
+pub(crate) struct Unreadable {
+    pub path: Option<PathBuf>,
+    pub error: std::io::Error,
+}
+
+/// Ordered cuts by sequence, and unversioned ones [`Cuts::recover`] rewrites.
+type Records = (BTreeMap<u64, (PathBuf, Cut)>, Vec<(PathBuf, Cut)>);
+
+/// The move records in `dir` as start-up reads them, writing nothing: each
+/// versioned record by its sequence, and each unversioned one, which start-up
+/// rewrites. An error is what leaves start-up unable to read them, which
+/// stops every send.
+fn read_records(dir: &Path) -> Result<Records, Unreadable> {
+    let folder = |error| Unreadable { path: None, error };
+    let mut ordered = BTreeMap::new();
+    let mut legacy = Vec::new();
+    for entry in fs::read_dir(dir).map_err(folder)? {
+        let path = entry.map_err(folder)?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let file = |error| Unreadable {
+            path: Some(path.clone()),
+            error,
+        };
+        let bytes = fs::read(&path).map_err(file)?;
+        match Saved::parse(&bytes) {
+            Ok(saved) => {
+                if ordered.contains_key(&saved.sequence) {
+                    return Err(file(invalid("duplicate move sequence")));
+                }
+                ordered.insert(saved.sequence, (path, saved.cut));
+            }
+            Err(_) => {
+                let cut: Cut = serde_json::from_slice(&bytes)
+                    .map_err(invalid)
+                    .map_err(file)?;
+                if cut.step == Step::Activating {
+                    return Err(file(invalid("unversioned activating move record")));
+                }
+                legacy.push((path, cut));
+            }
+        }
+    }
+    Ok((ordered, legacy))
+}
+
+/// Whether start-up could read the move records under `data_root`, without
+/// writing anything; a folder that doesn't exist yet holds none.
+pub(crate) fn check_records(data_root: &Path) -> Result<(), Unreadable> {
+    let dir = data_root.join(DIR);
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    read_records(&dir).map(drop)
+}
+
 impl Cuts {
     pub(crate) fn unopened(data_root: &Path) -> Self {
         Self {
@@ -188,29 +247,8 @@ impl Cuts {
             return Ok(());
         }
         private_dir(&self.dir)?;
-        let mut ordered = BTreeMap::new();
-        let mut legacy = Vec::new();
-        for entry in fs::read_dir(&self.dir)? {
-            let path = entry?.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let bytes = fs::read(&path)?;
-            match Saved::parse(&bytes) {
-                Ok(saved) => {
-                    if ordered.insert(saved.sequence, (path, saved.cut)).is_some() {
-                        return Err(invalid("duplicate move sequence"));
-                    }
-                }
-                Err(_) => {
-                    let cut: Cut = serde_json::from_slice(&bytes).map_err(invalid)?;
-                    if cut.step == Step::Activating {
-                        return Err(invalid("unversioned activating move record"));
-                    }
-                    legacy.push((path, cut));
-                }
-            }
-        }
+        let (mut ordered, mut legacy) =
+            read_records(&self.dir).map_err(|unreadable| unreadable.error)?;
         if !legacy.is_empty() {
             self.back_up(&legacy)?;
             legacy.sort_by(|(a, x), (b, y)| (x.at_ms, a).cmp(&(y.at_ms, b)));

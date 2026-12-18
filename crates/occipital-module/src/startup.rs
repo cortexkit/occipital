@@ -104,6 +104,9 @@ pub enum Mode {
     DecodeFrame,
     /// Print how the program is started and exit.
     Help,
+    /// Check Chat Views' data on disk for `ck doctor` and exit
+    /// (`crate::doctor`), with the arguments after `doctor`.
+    Doctor,
     /// Read the nonce and serve. The SDK reads `--subc <file>` itself.
     Serve,
     /// Refuse this argument by name and exit, doing nothing else.
@@ -111,12 +114,13 @@ pub enum Mode {
 }
 
 /// Only `--manifest`, `--version`, `--decode-frame`, `--help` or `-h` on its
-/// own skips the launch nonce, the secret the daemon hands only a process it
-/// started. `--subc <file>` is a start that must prove that nonce; any other
+/// own, or `doctor` first, skips the launch nonce, the secret the daemon
+/// hands only a process it started. `--subc <file>` is a start that must prove that nonce; any other
 /// argument is refused by name, and the process stops without serving, so a
 /// mistyped command can never serve without the nonce check.
 pub fn mode(args: &[String]) -> Mode {
     match args {
+        [first, ..] if first == "doctor" => Mode::Doctor,
         [flag] if flag == "--manifest" => Mode::Manifest,
         [flag] if flag == "--version" => Mode::Version,
         [flag] if flag == crate::media::DECODE_FRAME_FLAG => Mode::DecodeFrame,
@@ -150,6 +154,7 @@ usage:
   ck-occipital --version                  print the version and build commit
   ck-occipital --manifest                 print the module manifest as JSON
   ck-occipital --help, -h                 print this help
+  ck-occipital doctor ...                 check Chat Views' data for `ck doctor` (doctor --help)
 
 ck-occipital --decode-frame is for the module's own use: it decodes one video frame.
 ";
@@ -168,6 +173,9 @@ pub fn print_manifest() -> ExitCode {
 /// The whole process: safe probes first, then the nonce, then serving.
 pub fn run(args: &[String]) -> ExitCode {
     match mode(args) {
+        // Before logging or anything else, as `doctor/v1` requires: the
+        // helper takes over stdout for its document.
+        Mode::Doctor => return crate::doctor::run(&args[1..]),
         Mode::Unexpected(argument) => {
             return Fatal::new(
                 EXIT_UNEXPECTED_ARGUMENT,

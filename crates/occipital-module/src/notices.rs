@@ -49,6 +49,15 @@ pub const WATCH: &str = "session.notices_watch";
 
 /// The file, beside the store.
 pub const FILE: &str = "notices.db";
+/// The file's steps (`crate::display::store::open_file`).
+pub(crate) const STEPS: &[&[&str]] = &[
+    &[NOTICES],
+    &[SPEAKS_FOR],
+    &[BY_SENDER],
+    &[BY_SESSION],
+    &[wakes::TABLES],
+    &[notice_records::TABLES],
+];
 /// Its storage namespace, so its lease is its own.
 const NAMESPACE: &str = "notices";
 
@@ -216,20 +225,7 @@ pub struct NoticeStore {
 impl NoticeStore {
     /// Open the file beside the store `main` names.
     pub fn open(main: &StorageDescriptor, data_root: &Path) -> Result<Self, OpenError> {
-        let file = crate::display::store::open_file(
-            main,
-            data_root,
-            NAMESPACE,
-            FILE,
-            &[
-                &[NOTICES],
-                &[SPEAKS_FOR],
-                &[BY_SENDER],
-                &[BY_SESSION],
-                &[wakes::TABLES],
-                &[notice_records::TABLES],
-            ],
-        )?;
+        let file = crate::display::store::open_file(main, data_root, NAMESPACE, FILE, STEPS)?;
         Ok(Self { file })
     }
 

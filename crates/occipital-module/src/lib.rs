@@ -30,6 +30,7 @@ pub mod catalog_drains;
 pub mod catalog_generation;
 pub mod commands;
 pub mod display;
+pub mod doctor;
 mod durable;
 pub mod key_digest;
 mod key_locks;

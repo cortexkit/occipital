@@ -34,6 +34,7 @@ or opens carrier routes; carrier support is not implemented yet.
 ck-occipital --manifest      print the subc manifest, with the build's git commit, and exit 0
 ck-occipital --version       print the crate version and full build commit, and exit 0
 ck-occipital --subc <file>    serve (how the daemon starts it)
+ck-occipital doctor ...       check Chat Views' data for ck doctor (doctor/v1); see doctor --help
 ```
 
 `--manifest` and `--version` are answered before anything else. Neither reads the
