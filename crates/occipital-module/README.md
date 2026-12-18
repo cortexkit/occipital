@@ -443,6 +443,11 @@ contract (`cortexkit-role-agent-data`) on the `agent-data` internal service, to
 the one ref kind `agent`. The rows travel as one stream through Engram's
 session door; an agent with no rows here carries none.
 
+A computer that doesn't run Occipital takes the agent anyway: its rows wait
+there, and once Occipital is installed, Entorhinal imports them late. An agent
+that moves on first carries them to its next computer. Until the late import,
+the apps show that computer's chats without their tool cards and notices.
+
 From the source's `prepare` until the move ends, a send to a moved session is
 refused `session_moving`; after the source's `release`, it is refused
 `session_held_elsewhere`, with the new computer as `detail.holder`. When the

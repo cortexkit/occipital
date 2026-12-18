@@ -19,7 +19,6 @@ fn tick() -> i64 {
 /// Entorhinal and Engram's session door as a move sees them, shared by the
 /// computers of one test. The door keeps each admitted stream, and a read with
 /// a cut id serves what was admitted under that handle.
-#[derive(Default)]
 struct Fleet {
     /// The session refs each cut moves, and the session each ref is bound to.
     plans: Mutex<HashMap<String, Vec<(String, String)>>>,
@@ -31,6 +30,27 @@ struct Fleet {
     tampered: Mutex<Option<Vec<u8>>>,
     /// Refuse the admission that starts at this offset, once.
     refuse_admit_at: Mutex<Option<u64>>,
+    /// What `agent.waiting_for` answers: the cut Occipital's data waits
+    /// under, `None` when nothing waits, or the code it is refused with.
+    waiting: Mutex<Result<Option<String>, String>>,
+    /// The code an unbound door read is refused with.
+    refuse_unbound_read: Mutex<Option<String>>,
+}
+
+impl Default for Fleet {
+    fn default() -> Self {
+        Self {
+            plans: Mutex::default(),
+            paused_cut: Mutex::default(),
+            resume: tokio::sync::Notify::new(),
+            bindings: Mutex::default(),
+            streams: Mutex::default(),
+            tampered: Mutex::default(),
+            refuse_admit_at: Mutex::default(),
+            waiting: Mutex::new(Ok(None)),
+            refuse_unbound_read: Mutex::default(),
+        }
+    }
 }
 
 impl Fleet {
@@ -87,6 +107,21 @@ impl Remote for Fleet {
             .cloned())
     }
 
+    async fn waiting_for(
+        &self,
+        agent: &str,
+    ) -> Result<cortexkit_role_agent_data::waiting_for::WaitingForReply, CallFailure> {
+        let waiting = self.waiting.lock().unwrap().clone();
+        let reply = match waiting {
+            Ok(Some(cut)) => {
+                json!({"agent_id": agent, "waiting": true, "since_ms": 1, "cut_id": cut})
+            }
+            Ok(None) => json!({"agent_id": agent, "waiting": false}),
+            Err(code) => return Err(failure(&code)),
+        };
+        super::remote::waiting_for(reply, agent)
+    }
+
     async fn door(&self, method: &str, params: Value) -> Result<Value, CallFailure> {
         let handle = params["sessionRef"].as_str().unwrap_or_default().to_owned();
         let mut streams = self.streams.lock().unwrap();
@@ -107,6 +142,29 @@ impl Remote for Fleet {
                 }
                 stream.extend(payload::unhex(params["bytes"].as_str().unwrap()).unwrap());
                 Ok(json!({"durableOffset": stream.len()}))
+            }
+            // An unbound read of a carried stream: the bytes and where they
+            // end, without the cut's digest.
+            "session.read" if params.get("cutId").is_none() => {
+                if let Some(code) = self.refuse_unbound_read.lock().unwrap().clone() {
+                    return Err(failure(&code));
+                }
+                let stream = streams.get(&handle).cloned().unwrap_or_default();
+                let served = self
+                    .tampered
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .unwrap_or(stream.clone());
+                let from = params["fromOffset"].as_u64().unwrap() as usize;
+                let limit = params["limit"].as_u64().unwrap() as usize;
+                let end = (from + limit).min(served.len());
+                Ok(json!({
+                    "fromOffset": from,
+                    "endOffset": end,
+                    "streamEnd": stream.len(),
+                    "bytes": payload::hex(&served[from..end]),
+                }))
             }
             "session.read" => {
                 assert!(params["cutId"].is_string(), "a receiver reads by cut");
@@ -755,10 +813,11 @@ impl Computer {
     }
 }
 
-/// The participant's samples, `test-vectors/agent-data-v3/`: one move of an
+/// The participant's samples, `test-vectors/agent-data-v4/`: one move of an
 /// agent with display rows, as Entorhinal's driver sees it on each computer,
-/// an archive of it and its restore on another computer, plus the refusals a
-/// driver must place. Run with
+/// an archive of it and its restore on another computer, carried imports of
+/// its rows (late, and inside a later move), plus the refusals a driver must
+/// place. Run with
 /// `OCCIPITAL_BLESS_VECTORS=1` to rewrite them; without it this fails when a
 /// reply's bytes would change.
 #[tokio::test]
@@ -928,8 +987,87 @@ async fn the_participant_samples_are_what_it_serves() {
         ],
     ));
 
+    // Carried (agent-data §7.11): the agent's rows from `cut` waited on a
+    // computer where Occipital wasn't installed. Once it is, the driver
+    // imports them late under that cut; on another computer the agent's next
+    // move carries them.
+    let stream = {
+        let prepared = source.op("agent_data.prepare", &cut).await.unwrap();
+        let item = &prepared["items"][0];
+        json!({"sessionRef": item["sessionRef"], "floor": 0,
+            "end": item["endOffset"], "digest": item["digest"]})
+    };
+    let carried =
+        |kind: &str, stream: &Value| json!({"kind": kind, "agent_id": AGENT, "streams": [stream]});
+    let late = computer("moves-samples-late", &fleet);
+    let late_import = json!({"refs": refs(), "cutId": cut, "carried": carried("late", &stream)});
+    *fleet.waiting.lock().unwrap() = Ok(Some(cut.clone()));
+    let onward = computer("moves-samples-onward", &fleet);
+    let moved_on = cut_id(14);
+    let carried_move =
+        json!({"refs": refs(), "cutId": moved_on, "carried": carried("move", &stream)});
+    files.push((
+        "carried.json",
+        vec![
+            late.record(&ento, "agent_data.describe", json!({})).await,
+            late.record(&ento, "agent_data.import", late_import.clone())
+                .await,
+            late.record(&ento, "agent_data.activate", late_import.clone())
+                .await,
+            late.record(&ento, "agent_data.status", at_cut()).await,
+            onward
+                .record(&ento, "agent_data.diverged", carried_move.clone())
+                .await,
+            onward
+                .record(&ento, "agent_data.import", carried_move.clone())
+                .await,
+            onward
+                .record(&ento, "agent_data.activate", carried_move.clone())
+                .await,
+        ],
+    ));
+    let refusing = computer("moves-samples-carried-refusals", &fleet);
+    let mut trimmed = stream.clone();
+    trimmed["floor"] = json!(9);
+    let stale = cut_id(15);
+    fleet.moves(&stale, &[session("ses_stale")]);
+    let mut refusals =
+        vec![refusing
+        .record(
+            &ento,
+            "agent_data.import",
+            json!({"refs": refs(), "cutId": moved_on, "carried": carried("move", &trimmed)}),
+        )
+        .await];
+    *fleet.waiting.lock().unwrap() = Ok(None);
+    refusals.push(
+        refusing
+            .record(&ento, "agent_data.import", late_import.clone())
+            .await,
+    );
+    refusals.push(
+        onward
+            .record(
+                &ento,
+                "agent_data.activate",
+                json!({"refs": refs(), "cutId": moved_on}),
+            )
+            .await,
+    );
+    *fleet.waiting.lock().unwrap() = Ok(Some(cut.clone()));
+    refusals.push(
+        refusing
+            .record(
+                &ento,
+                "agent_data.prepare",
+                json!({"refs": refs(), "cutId": stale}),
+            )
+            .await,
+    );
+    files.push(("carried-refusals.json", refusals));
+
     let folder =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test-vectors/agent-data-v3");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test-vectors/agent-data-v4");
     let bless = std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some();
     let mut sums = String::new();
     for (name, cases) in &files {
@@ -1111,3 +1249,4 @@ fn a_refused_door_write_stops_the_move_only_on_the_contract_s_stop_codes() {
 }
 
 mod admitted;
+mod carried;

@@ -48,6 +48,7 @@ use subc_protocol::Principal;
 use crate::display::daemon::CallFailure;
 use crate::display::store::DisplayStore;
 use crate::notices::NoticeStore;
+use cortexkit_role_agent_data::request::{Carried, CarriedKind, CarriedStream};
 use payload::{Session, FORMAT};
 use remote::Remote;
 use state::{Cut, Cuts, Hold, Item, Side, Step};
@@ -315,12 +316,13 @@ impl Moves {
         match request {
             Request::Describe(_) => {
                 // Optional: chat display data never blocks a move. A computer
-                // that doesn't run Occipital takes the agent without it, and
-                // the rows stay on this one for a move back. `archive`: a
+                // that doesn't run Occipital takes the agent anyway; its rows
+                // travel and wait there until Occipital is installed, which
+                // then imports them late (`carried_import`). `archive`: a
                 // release may save the agent to an archive file. `formats`:
                 // this build writes and reads the one stream format, so a
                 // later format shows which computers can't take it back.
-                Ok(json!(contract::describe::DescribeReply::new(
+                let reply = contract::describe::DescribeReply::new(
                     vec![REF_KIND.into()],
                     vec![contract::describe::Store::new(FORMAT, "agent")],
                     false,
@@ -330,7 +332,10 @@ impl Moves {
                 .with_formats(contract::describe::Formats::new(
                     [(REF_KIND.to_owned(), FORMAT.to_owned())].into(),
                     vec![FORMAT.into()],
-                ))))
+                ))
+                .with_features(vec![contract::describe::CARRIED_IMPORT.into()])
+                .map_err(unavailable)?;
+                Ok(json!(reply))
             }
             Request::Busy(request) => {
                 for r in request.refs.as_slice() {
@@ -396,8 +401,13 @@ impl Moves {
                         for r in refs {
                             agent_of(r)?;
                         }
+                        if let Some(carried) = &request.carried {
+                            carried_agent(carried, one_agent(refs)?)?;
+                        }
                         // Import keeps existing payloads; only call-to-session
-                        // associations follow the incoming history.
+                        // associations follow the incoming history. So this
+                        // never reads the cut, nor a carried stream, whatever
+                        // its floor.
                         let at_cut: Vec<Value> =
                             refs.iter().map(|_| json!({"state": "at_cut"})).collect();
                         Ok(json!({ "refs": at_cut }))
@@ -406,9 +416,16 @@ impl Moves {
                     "agent_data.export" => self.export(cut_id, one_agent(refs)?).await,
                     "agent_data.import" => {
                         let source = request.source_cut_id.as_ref().map(|cut| cut.as_str());
-                        self.import(cut_id, source, one_agent(refs)?).await
+                        let agent = one_agent(refs)?;
+                        match &request.carried {
+                            Some(carried) => self.import_carried(cut_id, carried, agent).await,
+                            None => self.import(cut_id, source, agent).await,
+                        }
                     }
-                    "agent_data.activate" => self.activate(cut_id, one_agent(refs)?).await,
+                    "agent_data.activate" => {
+                        self.activate(cut_id, request.carried.as_ref(), one_agent(refs)?)
+                            .await
+                    }
                     "agent_data.abort" => self.abort(cut_id, refs).await,
                     _ => Err(refuse("invalid_request", "unknown agent-data operation")),
                 }
@@ -453,6 +470,20 @@ impl Moves {
                 (_, step) => return Err(invalid_state(step)),
             },
             None => {
+                // Rows still waiting here for a late import aren't this
+                // computer's to export: the driver names them as carried
+                // instead (agent-data §7.11). Only a clear answer from
+                // Entorhinal's `agent.waiting_for` that they wait stops the
+                // prepare. When it can't answer, the prepare goes on, since
+                // an Entorhinal too old to answer never keeps waiting data.
+                if let Ok(waiting) = self.remote.waiting_for(agent).await {
+                    if waiting.waiting {
+                        return Err(refuse(
+                            "agent_data_waiting",
+                            "Occipital's data for this agent still waits here for its import",
+                        ));
+                    }
+                }
                 let sessions = self.moved_sessions(cut_id, agent).await?;
                 // Hold new sends first, durably, so none lands after the rows
                 // are read.
@@ -599,12 +630,7 @@ impl Moves {
         agent: &str,
     ) -> Result<Value, Refusal> {
         if let Some(cut) = self.existing(cut_id, agent)? {
-            return match (cut.side, cut.step) {
-                (Some(Side::Receiver), Step::Imported | Step::Activating | Step::Activated) => {
-                    Ok(import_reply(&cut))
-                }
-                (_, step) => Err(invalid_state(step)),
-            };
+            return self.imported_again(cut_id, &cut, None);
         }
         let session_ref = session_ref(agent, source_cut.unwrap_or(cut_id));
         let path = self.cuts.stream_path(cut_id);
@@ -661,12 +687,150 @@ impl Moves {
         Ok(import_reply(&cut))
     }
 
-    async fn activate(&self, cut_id: &str, agent: &str) -> Result<Value, Refusal> {
+    /// A repeated `import` of a cut this receiver already took: its first
+    /// answer, when it names the same `carried` (or none, as the first did).
+    fn imported_again(
+        &self,
+        cut_id: &str,
+        cut: &Cut,
+        carried: Option<&Carried>,
+    ) -> Result<Value, Refusal> {
+        match (cut.side, cut.step) {
+            (Some(Side::Receiver), Step::Imported | Step::Activating | Step::Activated) => {
+                if self.cuts.carried(cut_id).map_err(unavailable)?.as_ref() != carried {
+                    return Err(refuse(
+                        "id_reused",
+                        "this cut was imported with another carried value",
+                    ));
+                }
+                Ok(import_reply(cut))
+            }
+            (_, step) => Err(invalid_state(step)),
+        }
+    }
+
+    /// Import a stream this computer's Occipital didn't export in this move,
+    /// named exactly by `carried` (agent-data §7.11): the agent came here
+    /// while Occipital wasn't installed, and Occipital now takes its rows late
+    /// (`late`), or the agent moved on before that, carrying them (`move`).
+    /// The stream is read by its own name, checked against the descriptor's
+    /// digest, and kept unapplied like any import's.
+    async fn import_carried(
+        &self,
+        cut_id: &str,
+        carried: &Carried,
+        agent: &str,
+    ) -> Result<Value, Refusal> {
+        carried_agent(carried, agent)?;
+        if let Some(cut) = self.existing(cut_id, agent)? {
+            return self.imported_again(cut_id, &cut, Some(carried));
+        }
+        if carried.kind == CarriedKind::Late {
+            self.still_waiting(cut_id, agent).await?;
+        }
+        let path = self.cuts.stream_path(cut_id);
+        let (item, sessions) = match carried.streams.as_slice() {
+            // The source held no rows for the agent, so it wrote no stream.
+            [] => (None, Vec::new()),
+            [stream] => {
+                // The stream is one JSON-lines file whose first line names its
+                // agent and format, so it can't be applied from the middle.
+                // Occipital never trims its streams, so the door keeps them
+                // whole.
+                if stream.floor > 0 {
+                    return Err(refuse(
+                        "floor_unsupported",
+                        "Occipital's stream must be read from its start",
+                    ));
+                }
+                let item = self.download_carried(stream, &path).await?;
+                let read_path = path.clone();
+                let read = tokio::task::spawn_blocking(move || read_stream(&read_path))
+                    .await
+                    .map_err(unavailable)?;
+                let read = match read {
+                    Ok(read) if read.agent == agent => read,
+                    other => {
+                        let _ = std::fs::remove_file(&path);
+                        return Err(match other {
+                            Err(refusal) => refusal,
+                            Ok(_) => carried_invalid(&stream.session_ref, "wrong_agent"),
+                        });
+                    }
+                };
+                (Some(item), read.sessions)
+            }
+            _ => {
+                return Err(refuse(
+                    "invalid_request",
+                    "Occipital writes one stream per agent and cut",
+                ))
+            }
+        };
+        self.cuts
+            .save_carried(cut_id, carried)
+            .map_err(unavailable)?;
+        let cut = Cut {
+            agent: agent.into(),
+            side: Some(Side::Receiver),
+            step: Step::Imported,
+            item,
+            sessions,
+            holder: None,
+            holder_box: None,
+            archive: None,
+            pending: false,
+            at_ms: (self.clock)(),
+        };
+        self.save(cut_id, &cut)?;
+        Ok(import_reply(&cut))
+    }
+
+    /// A late import goes on only while Entorhinal (`agent.waiting_for`) says
+    /// this module's data for `agent` waits here under `cut_id`. Its answer is the
+    /// guard that keeps an old move from reopening a chat that has since
+    /// moved away. A read that fails, or an answer that doesn't decode, is no
+    /// answer, so the driver retries.
+    async fn still_waiting(&self, cut_id: &str, agent: &str) -> Result<(), Refusal> {
+        let waiting = self
+            .remote
+            .waiting_for(agent)
+            .await
+            .map_err(|error| remote_refusal("entorhinal", error))?;
+        match waiting.cut_id {
+            Some(waiting_cut) if waiting.waiting && waiting_cut.as_str() == cut_id => Ok(()),
+            _ => Err(refuse(
+                "not_waiting",
+                "Occipital's data for this agent doesn't wait here under this cut",
+            )),
+        }
+    }
+
+    async fn activate(
+        &self,
+        cut_id: &str,
+        carried: Option<&Carried>,
+        agent: &str,
+    ) -> Result<Value, Refusal> {
         let mut cut = self
             .existing(cut_id, agent)?
             .ok_or_else(|| refuse("cut_unknown", "import this cut first"))?;
+        if let Some(carried) = carried {
+            carried_agent(carried, agent)?;
+        }
+        if cut.side == Some(Side::Receiver)
+            && self.cuts.carried(cut_id).map_err(unavailable)?.as_ref() != carried
+        {
+            return Err(refuse(
+                "carried_changed",
+                "activate must name the carried value its import named",
+            ));
+        }
         match (cut.side, cut.step) {
             (Some(Side::Receiver), Step::Imported | Step::Activating) => {
+                if carried.is_some_and(|carried| carried.kind == CarriedKind::Late) {
+                    self.still_waiting(cut_id, agent).await?;
+                }
                 if cut.step == Step::Imported {
                     cut.step = Step::Activating;
                     self.save(cut_id, &cut)?;
@@ -734,6 +898,7 @@ impl Moves {
         }
         self.save(cut_id, &cut)?;
         let _ = std::fs::remove_file(self.cuts.stream_path(cut_id));
+        self.cuts.forget_carried(cut_id);
         Ok(json!({}))
     }
 
@@ -917,6 +1082,108 @@ impl Moves {
             end_offset,
             digest,
         }))
+    }
+
+    /// Read a carried stream through the door by its own name (an unbound
+    /// `session.read`, no `cutId`) into `path`, from its start to the
+    /// descriptor's `end`, and check the bytes hash to its `digest`.
+    async fn download_carried(
+        &self,
+        stream: &CarriedStream,
+        path: &std::path::Path,
+    ) -> Result<Item, Refusal> {
+        use std::io::Write;
+        let mut file = std::fs::File::create(path).map_err(unavailable)?;
+        let mut hash = Sha256::new();
+        let mut offset = 0u64;
+        while offset < stream.end {
+            let reply = self
+                .remote
+                .door(
+                    "session.read",
+                    json!({
+                        "sessionRef": stream.session_ref,
+                        "fromOffset": offset,
+                        "limit": (stream.end - offset).min(DOOR_CHUNK),
+                    }),
+                )
+                .await;
+            let reply = match reply {
+                Ok(reply) => reply,
+                Err(error) => {
+                    drop(file);
+                    let _ = std::fs::remove_file(path);
+                    return Err(match error.code.as_deref() {
+                        Some(
+                            code @ ("digest_unindexed" | "below_floor" | "offset_out_of_range"),
+                        ) => carried_invalid(&stream.session_ref, code),
+                        _ => read_refused(error),
+                    });
+                }
+            };
+            // The door holds less of the stream than the move recorded.
+            if reply["streamEnd"]
+                .as_u64()
+                .is_some_and(|end| end < stream.end)
+            {
+                drop(file);
+                let _ = std::fs::remove_file(path);
+                return Err(carried_invalid(&stream.session_ref, "offset_out_of_range"));
+            }
+            // A page that skips ahead, comes back empty or names an end that
+            // doesn't match its bytes is a broken reply, not a bad stream.
+            let bytes = reply["bytes"].as_str().and_then(payload::unhex);
+            let page = match bytes {
+                Some(bytes)
+                    if !bytes.is_empty()
+                        && reply["fromOffset"].as_u64() == Some(offset)
+                        && reply["endOffset"].as_u64() == Some(offset + bytes.len() as u64)
+                        && offset + bytes.len() as u64 <= stream.end =>
+                {
+                    bytes
+                }
+                _ => {
+                    drop(file);
+                    let _ = std::fs::remove_file(path);
+                    return Err(unavailable(
+                        "the door's read of the carried stream is broken",
+                    ));
+                }
+            };
+            hash.update(&page);
+            file.write_all(&page).map_err(unavailable)?;
+            offset += page.len() as u64;
+        }
+        file.sync_all().map_err(unavailable)?;
+        if payload::hex(&hash.finalize()) != stream.digest {
+            let _ = std::fs::remove_file(path);
+            return Err(carried_invalid(&stream.session_ref, "digest_mismatch"));
+        }
+        Ok(Item {
+            session_ref: stream.session_ref.clone(),
+            end_offset: stream.end,
+            digest: stream.digest.clone(),
+        })
+    }
+}
+
+/// A `carried` value must be for the agent the request's ref names.
+fn carried_agent(carried: &Carried, agent: &str) -> Result<(), Refusal> {
+    if carried.agent_id != agent {
+        return Err(refuse(
+            "invalid_request",
+            "carried names another agent than the ref",
+        ));
+    }
+    Ok(())
+}
+
+/// `carried_stream_invalid`, naming the stream and why it failed its check.
+fn carried_invalid(session_ref: &str, reason: &str) -> Refusal {
+    Refusal {
+        code: "carried_stream_invalid",
+        message: format!("the carried stream failed its check: {reason}"),
+        detail: Some(json!({ "sessionRef": session_ref, "reason": reason })),
     }
 }
 

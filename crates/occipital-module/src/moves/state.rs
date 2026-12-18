@@ -382,6 +382,47 @@ impl Cuts {
         self.dir.join(format!("{cut_id}.stream"))
     }
 
+    /// The `carried` value a carried import of `cut_id` named, which its
+    /// `activate` must repeat. It's kept in a file of its own beside the
+    /// cut's record, so a build that doesn't know carried imports still reads
+    /// every record and rolling back stays a plain swap.
+    pub(crate) fn carried(
+        &self,
+        cut_id: &str,
+    ) -> std::io::Result<Option<cortexkit_role_agent_data::request::Carried>> {
+        match fs::read(self.carried_path(cut_id)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(invalid),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Keep `carried` for `cut_id`, durably, before the cut's record says it
+    /// was imported.
+    pub(crate) fn save_carried(
+        &self,
+        cut_id: &str,
+        carried: &cortexkit_role_agent_data::request::Carried,
+    ) -> std::io::Result<()> {
+        let path = self.carried_path(cut_id);
+        let temporary = path.with_extension("carried-tmp");
+        let mut file = File::create(&temporary)?;
+        file.write_all(&serde_json::to_vec(carried)?)?;
+        file.sync_all()?;
+        fs::rename(temporary, &path)?;
+        crate::durable::sync_dir(&self.dir)
+    }
+
+    /// Drop what [`Self::save_carried`] kept for `cut_id`, once the cut is
+    /// aborted.
+    pub(crate) fn forget_carried(&self, cut_id: &str) {
+        let _ = fs::remove_file(self.carried_path(cut_id));
+    }
+
+    fn carried_path(&self, cut_id: &str) -> PathBuf {
+        self.dir.join(format!("{cut_id}.carried"))
+    }
+
     /// Why a send to `session` is held, if it is.
     pub fn hold(&self, session: &str) -> Option<Hold> {
         self.state

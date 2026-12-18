@@ -48,7 +48,7 @@ cortexkit-log = "0.3.8"
 cortexkit-doctor = "0.4.2"
 cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
-cortexkit-role-agent-data = "=0.4.2"
+cortexkit-role-agent-data = "=0.5.1"
 cortexkit-role-budget = "=0.1.0"
 cortexkit-role-llm-runner = "=0.10.38"
 cortexkit-role-tool-display = "=0.1.18"

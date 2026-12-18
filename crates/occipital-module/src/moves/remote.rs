@@ -37,6 +37,14 @@ pub(crate) trait Remote: Send + Sync {
         reference: &str,
     ) -> Result<Option<Session>, CallFailure>;
 
+    /// Whether this module's data for `agent` waits on this computer for a
+    /// late import, and under which cut (`agent.waiting_for`). A reply that
+    /// doesn't decode, or says it waits without naming the cut, is a failure.
+    async fn waiting_for(
+        &self,
+        agent: &str,
+    ) -> Result<cortexkit_role_agent_data::waiting_for::WaitingForReply, CallFailure>;
+
     /// One call to the session door, answered with its `result`.
     async fn door(&self, method: &str, params: Value) -> Result<Value, CallFailure>;
 }
@@ -106,6 +114,19 @@ impl Remote for DaemonRemote {
         })
     }
 
+    async fn waiting_for(
+        &self,
+        agent: &str,
+    ) -> Result<cortexkit_role_agent_data::waiting_for::WaitingForReply, CallFailure> {
+        let reply = self
+            .entorhinal(
+                cortexkit_role_agent_data::waiting_for::METHOD,
+                json!(cortexkit_role_agent_data::waiting_for::WaitingForRequest::new(agent)),
+            )
+            .await?;
+        waiting_for(reply, agent)
+    }
+
     async fn door(&self, method: &str, params: Value) -> Result<Value, CallFailure> {
         let reply = self
             .0
@@ -155,6 +176,19 @@ pub(crate) fn move_refs(
         .into_iter()
         .map(|r| (r.ref_kind, r.reference))
         .collect())
+}
+
+/// `agent.waiting_for`'s `result`, checked to answer for `agent`.
+pub(crate) fn waiting_for(
+    result: Value,
+    agent: &str,
+) -> Result<cortexkit_role_agent_data::waiting_for::WaitingForReply, CallFailure> {
+    let reply: cortexkit_role_agent_data::waiting_for::WaitingForReply = decode(result)?;
+    reply.validate().map_err(failure)?;
+    if reply.agent_id != agent {
+        return Err(failure("entorhinal answered for another agent"));
+    }
+    Ok(reply)
 }
 
 fn result(reply: Value) -> Result<Value, CallFailure> {
