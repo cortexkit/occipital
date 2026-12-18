@@ -347,7 +347,7 @@ mod tests {
         let hex_digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         assert_eq!(
             hex_digest,
-            "892f6b172bad45e54d6c5fa66c77a7c89d2aa2b85832810493b9a5753b5eaab1"
+            "706ce24f4dcd5a1261826999d539a382c36ec9764fa778705360b9ff308303f2"
         );
     }
 

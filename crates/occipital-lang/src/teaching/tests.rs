@@ -47,11 +47,11 @@ fn the_text_is_pinned_byte_for_byte() {
     // module serves with it; update this pin only together with a reviewed
     // text.
     assert_eq!(
-        digest, "8ab32ec81f0fcd05521c5c3126627df9346d23e4bf94135fa260f5fe5aa6368b",
+        digest, "d4c786573b254d3bcba877f9421a79da2407bb585ef5effbe2b563c2b37b37a6",
         "{text}"
     );
     // Every session pays for this text; growth should be a visible choice.
-    assert_eq!(text.len(), 1460);
+    assert_eq!(text.len(), 1511);
 }
 
 #[test]

@@ -186,6 +186,7 @@
       "budgetTokens": 1500,
       "rules": [
         {"text": "Display tags: write Markdown and add a tag where a visual helps. Tags draw in the apps.", "needs": []},
+        {"text": "A fenced ```mermaid code block draws as a diagram.", "needs": []},
         {"text": "Form: <Name prop=\"text\" prop={value} /> or <Name …>content</Name>. A tag alone on its line is a block; inside a sentence it is inline. Never leave a blank line inside a tag.", "needs": []},
         {"text": "A {value} may only be a number, \"string\", true, false, null, or a list [ … ] or record {key: …} of those.", "needs": []},
         {"text": "It may also be $$tc(N), the output of tool call N, or Parse($$tc(N), \"json\" or \"csv\", {columns: {name: \"number\", other: \"text\"}}) to read it as rows. Declare number columns or charts can't plot them.", "needs": ["refs"]},
