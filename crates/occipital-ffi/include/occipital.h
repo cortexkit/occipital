@@ -529,8 +529,8 @@ int32_t occ_chat_levels(char **out);
  * `turnSaid` map (absent while undecided), and the row is a wake whose
  * record holds the person's answer to an ask. A row speaks in text when its
  * "replyMethod" is "text", or when it has none, ends its turn and
- * "turnSaid" is false; each of its text parts with words is then "final"
- * (one with no words gives no item), and its other text parts are
+ * "turnSaid" is false; each of its text parts with words is then "final",
+ * and one with no words gives no item. Another row's text parts are
  * "commentary".
  *
  * *out is a list of {"id", "kind", "messageId", "call"?, "of"?}. "kind"
