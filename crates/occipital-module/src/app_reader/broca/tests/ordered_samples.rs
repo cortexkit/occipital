@@ -1059,7 +1059,132 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
     assert_eq!(result["mode"], "ordered", "{result}");
     stale["params"]["sinceRing"] = json!(PLAIN_RING);
     served.keep("mode-change-cursor-plain-ring", &stale, reply);
+
+    // Contract-shaped: a gap on a plain ring, on a chat whose agent talks
+    // through `say` and whose runner doesn't order its blocks. The gap drops
+    // the reply words shown so far, freezes the message being written (its
+    // prefix stays and won't grow) and sends the running call again; the
+    // words after it stream as a fresh reply.
+    let (app, route) = plain_say_chat();
+    served.serve_with(app);
+    let plain_text =
+        |words: &str| display(json!({"type": "text_delta", "mid": "m8", "delta": words}));
+    let watched = watch_case_on(
+        served,
+        &route,
+        "broca",
+        "plain-gap",
+        next(),
+        &[
+            run_started.clone(),
+            plain_text("Checking the log."),
+            control(
+                json!({"type": "tool_started", "mid": "m8", "tool_call_id": "c1",
+                "name": "bash", "arguments": "{}", "started_at": 1_794_400_001_000_u64}),
+            ),
+            display(
+                json!({"type": "tool_input_delta", "mid": "m8", "tool_call_id": "s1",
+                "tool_name": "say", "delta": r#"{"text":"Found the"#}),
+            ),
+            display(json!({"type": "display_gap"})),
+            plain_text("Then the fix."),
+        ],
+    )
+    .await;
+    for body in &watched {
+        assert_eq!(
+            decoded(body)["mode"],
+            "plain",
+            "{}",
+            String::from_utf8_lossy(body)
+        );
+    }
+    let shown = feed(&watched);
+    let at = |line: &str| shown.iter().position(|shown| shown == line);
+    // The opening baseline's frame is a gap too; the runner's is the last.
+    let gap = shown
+        .iter()
+        .rposition(|line| line == "display_gap")
+        .unwrap_or_else(|| panic!("{shown:?}"));
+    assert!(
+        at("message - Found the").is_some_and(|said| said < gap)
+            && at("state - frozen").is_some_and(|frozen| frozen > gap)
+            && shown[gap..].contains(&"tool - c1 running".to_owned())
+            && at("text - Then the fix.").is_some_and(|after| after > gap)
+            && !shown.iter().any(|line| line.starts_with("block ")),
+        "{shown:?}"
+    );
+    // A baseline read after the gap: the frozen message with its text so far
+    // in `messages`, the running call in `tools`, and no `blocks`.
+    let baseline = fixed_ring(fixed_clock(served.read(next(), &baseline_read).await));
+    let result = decoded(&baseline)["result"].clone();
+    assert_eq!(result["mode"], "plain", "{result}");
+    assert_eq!(result["messages"][0]["text"], "Found the", "{result}");
+    assert_eq!(result["messages"][0]["frozen"], true, "{result}");
+    assert_eq!(result["tools"][0]["callId"], "c1", "{result}");
+    assert!(result.get("blocks").is_none(), "{result}");
+    served.keep("plain-gap-baseline", &baseline_read, baseline);
+
+    // Contract-shaped: a frame too large for one notice on a plain ring. As on
+    // the ordered ring, the watch sends a numbered `windowExpired` in its
+    // place and reads on (here to a call starting), sending nothing else for
+    // it. A plain ring batches a reply's words into one frame, so words that
+    // follow the large ones in the same batch are lost with them.
+    let (app, route) = plain_say_chat();
+    served.serve_with(app);
+    let watched = watch_case_on(
+        served,
+        &route,
+        "broca",
+        "plain-oversize",
+        next(),
+        &[
+            run_started.clone(),
+            plain_text(&huge),
+            control(
+                json!({"type": "tool_started", "mid": "m8", "tool_call_id": "c2",
+                "name": "bash", "arguments": "{}", "started_at": 1_794_400_001_000_u64}),
+            ),
+        ],
+    )
+    .await;
+    let shown = feed(&watched);
+    assert!(
+        shown.iter().all(|line| !line.contains(&huge)),
+        "a frame too large went out"
+    );
+    let expired = watched
+        .iter()
+        .map(|body| decoded(body))
+        .filter(|notice| notice["windowExpired"].is_object() && notice["mode"] == "plain")
+        .count();
+    assert_eq!(expired, 1, "{shown:?}");
+    assert_eq!(
+        shown.last().map(String::as_str),
+        Some("tool - c2 running"),
+        "{shown:?}"
+    );
+    // Only the opening baseline's frame is a gap.
+    assert_eq!(
+        shown.iter().filter(|line| *line == "display_gap").count(),
+        1,
+        "{shown:?}"
+    );
     recorder.check();
+}
+
+/// [`ordered_say_chat`]'s chat on a runner that doesn't order its blocks for
+/// it, as Third-Party Harnesses doesn't Antigravity's: its live view is plain.
+fn plain_say_chat() -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+    let (app, route) = chat(true);
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "attachments",
+        "transcript_reads",
+        "plan_view",
+        "live_events",
+        "read_display_facts",
+    ]));
+    (app, route)
 }
 
 /// [`chat`]'s chat, whose agent talks through `say`, on a runner that orders
