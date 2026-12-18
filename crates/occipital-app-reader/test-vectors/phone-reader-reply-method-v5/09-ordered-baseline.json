@@ -1,0 +1,1 @@
+{"result":{"blocks":[{"blockKind":"text","messageID":"m21","order":0,"replyMethod":"say","sessionID":"alfonso:head","text":"Checking the gate."},{"blockKind":"message","callId":"s6","messageID":"m21","order":1,"replyMethod":"say","sessionID":"alfonso:head","text":"The gate is green","tool":"say"}],"frame":{"kind":"display_gap"},"mode":"ordered","ring":"@RING@","seq":5}}

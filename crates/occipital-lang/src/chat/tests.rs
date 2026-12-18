@@ -75,11 +75,12 @@ fn an_agent_row_becomes_its_parts_with_stable_ids() {
     assert!(items[3].call.as_ref().unwrap().running);
 }
 
-/// A turn's final text is its answer by how its last row was written: its
-/// recorded method, or with none, Chat Views' `turnSaid`. Only the last part,
-/// past reasoning and a part that only closed the turn, is the answer.
+/// A row that speaks in text shows every text part with words, wherever it
+/// sits in the turn. Whether it does is decided by how the row was written:
+/// its recorded method, or with none, Chat Views' `turnSaid` on the row that
+/// ends the turn.
 #[test]
-fn a_turns_final_text_stands_by_how_its_row_was_written() {
+fn a_row_that_speaks_in_text_stands_every_text_part() {
     use ItemKind::{Call, Commentary, Final, TurnEnd};
     let mut reply = row(
         "assistant",
@@ -90,7 +91,6 @@ fn a_turns_final_text_stands_by_how_its_row_was_written() {
             {"type": "text", "partKey": "3", "text": "", "closingRemoved": true},
         ]),
     );
-    reply["turnFinal"] = json!(true);
     let said = |turn_said| RowFacts {
         turn_said,
         ..RowFacts::default()
@@ -98,11 +98,27 @@ fn a_turns_final_text_stands_by_how_its_row_was_written() {
     let kinds_of = |row: &Value, facts: RowFacts| -> Vec<ItemKind> {
         items(row, facts).iter().map(|item| item.kind).collect()
     };
-    // With no method recorded, only a turn Chat Views decided sent no `say`
-    // message answers in text; an undecided one is never guessed.
+    // A recorded `text` method speaks in text in every row of the turn,
+    // whatever `turnSaid` says and before the turn's end is known.
+    reply["replyMethod"] = json!("text");
+    assert_eq!(
+        kinds_of(&reply, said(Some(true))),
+        [Final, Call, Final, TurnEnd]
+    );
+    // A `say` method never does.
+    reply["replyMethod"] = json!("say");
+    reply["turnFinal"] = json!(true);
     assert_eq!(
         kinds_of(&reply, said(Some(false))),
-        [Commentary, Call, Final, TurnEnd]
+        [Commentary, Call, Commentary, TurnEnd]
+    );
+    // With no method recorded, only the row that ends a turn Chat Views
+    // decided sent no `say` message speaks in text; an undecided one is never
+    // guessed, and a row before the turn's end keeps its commentary.
+    reply.as_object_mut().unwrap().remove("replyMethod");
+    assert_eq!(
+        kinds_of(&reply, said(Some(false))),
+        [Final, Call, Final, TurnEnd]
     );
     for turn_said in [None, Some(true)] {
         assert_eq!(
@@ -111,19 +127,18 @@ fn a_turns_final_text_stands_by_how_its_row_was_written() {
             "{turn_said:?}"
         );
     }
-    // A recorded method decides, whatever `turnSaid` says.
-    reply["replyMethod"] = json!("text");
-    assert_eq!(kinds_of(&reply, said(Some(true)))[2], Final);
-    reply["replyMethod"] = json!("say");
-    assert_eq!(kinds_of(&reply, said(Some(false)))[2], Commentary);
-    // A part with words left before its closing line still answers.
+    reply["turnFinal"] = json!(false);
+    assert_eq!(
+        kinds_of(&reply, said(Some(false))),
+        [Commentary, Call, Commentary, TurnEnd]
+    );
+    // A part with words left before its closing line still speaks, and a
+    // block with no words yet stands as nothing.
     reply["replyMethod"] = json!("text");
     let mut cut = reply.clone();
     cut["parts"][2]["closingRemoved"] = json!(true);
-    assert_eq!(kinds_of(&cut, RowFacts::default())[2], Final);
-    // Without the mark, text is never the answer.
-    reply["turnFinal"] = json!(false);
-    assert_eq!(kinds_of(&reply, RowFacts::default())[2], Commentary);
+    cut["parts"][0]["text"] = json!("  ");
+    assert_eq!(kinds_of(&cut, RowFacts::default()), [Call, Final, TurnEnd]);
 }
 
 #[test]

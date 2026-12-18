@@ -2,8 +2,7 @@
 //!
 //! A reply's method says how it was meant to reach the person
 //! ([`crate::reply_method`]). When a turn's method is unknown, the apps show
-//! its final plain text as the answer only when the turn sent no `say`
-//! message. A turn can start pages before its end, so the apps can't tell
+//! the plain text of its last row only when the turn sent no `say` message. A turn can start pages before its end, so the apps can't tell
 //! that from the rows they hold. Chat Views tells them: for each row it
 //! serves that ends a turn whose method is unknown, once it has read the
 //! whole turn, an app that asks (`acceptTurnSaid`) gets whether the turn sent

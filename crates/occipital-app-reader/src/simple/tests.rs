@@ -121,7 +121,7 @@ fn a_wake_shows_only_when_it_answers_an_ask() {
 #[test]
 fn a_simple_version_names_its_rule() {
     let version = version("history:7:incarnation:abc");
-    assert_eq!(version, "history:7:incarnation:abc:simple:4");
+    assert_eq!(version, "history:7:incarnation:abc:simple:5");
     assert!(is_version(&version));
     assert!(!is_version("history:7:incarnation:abc"));
 }
@@ -190,15 +190,17 @@ fn turn_end(method: Option<&str>, said: Option<bool>, parts: Vec<Value>) -> Valu
     row
 }
 
-/// The view shows a turn's final plain answer where its method is `text`, or
-/// unknown with no `say` message in the turn, trimmed to that text.
+/// The view shows every text part with words of a row that speaks in text:
+/// its method is `text`, or with none it ends a turn with no `say` message.
+/// It keeps them in order, between the calls it drops.
 #[test]
-fn a_turns_final_answer_shows_by_its_method() {
+fn a_row_that_speaks_in_text_keeps_every_text_part() {
     let parts = || {
         vec![
             json!({"type": "reasoning", "text": "Done."}),
             text("Checking."),
             json!({"type": "tool", "tool": "read", "callId": "c"}),
+            text(" "),
             text("Two files changed."),
             json!({"type": "reasoning", "text": "That's all."}),
         ]
@@ -208,29 +210,26 @@ fn a_turns_final_answer_shows_by_its_method() {
         assert!(admit(&mut row, false), "{method:?}");
         assert_eq!(
             row["parts"],
-            json!([text("Two files changed.")]),
+            json!([text("Checking."), text("Two files changed.")]),
             "{method:?}"
         );
         clear_ask_marks(&mut row);
         assert!(row.get(crate::turns::TURN_FINAL).is_none());
     }
     // A turn that sent a message, one not decided, and one answering through
-    // `say` show no answer.
+    // `say` show no text.
     for (method, said) in [(None, Some(true)), (None, None), (Some("say"), None)] {
         let mut row = turn_end(method, said, parts());
         assert!(!admit(&mut row, false), "{method:?} {said:?}");
     }
-    // Text before a call is work in progress, not an answer.
-    let mut working = turn_end(
-        Some("text"),
-        None,
-        vec![text("Checking."), json!({"type": "tool", "tool": "read"})],
-    );
-    assert!(!admit(&mut working, false));
-    // A row that ends no turn shows no answer, whatever its method.
+    // A row written under `text` shows its words before its turn ends; one
+    // with no method doesn't, since its way of answering isn't known yet.
     let mut mid_turn =
         json!({"role": "assistant", "replyMethod": "text", "parts": [text("Two files.")]});
-    assert!(!admit(&mut mid_turn, false));
+    assert!(admit(&mut mid_turn, false));
+    assert_eq!(mid_turn["parts"], json!([text("Two files.")]));
+    let mut unknown = json!({"role": "assistant", "parts": [text("Two files.")]});
+    assert!(!admit(&mut unknown, false));
 }
 
 /// A part that only closed the turn, left empty once its closing line is
@@ -250,8 +249,8 @@ fn the_answer_is_found_past_a_part_that_only_closed_the_turn() {
     assert_eq!(row["parts"], json!([text("It passed.")]));
 }
 
-/// The answer joins a turn's `say` messages on the same row; the work notes
-/// don't.
+/// A row written under `text` keeps its text parts and its `say` messages, in
+/// order.
 #[test]
 fn a_text_turns_answer_keeps_its_messages() {
     let mut row = turn_end(
@@ -266,6 +265,6 @@ fn a_text_turns_answer_keeps_its_messages() {
     assert!(admit(&mut row, false));
     assert_eq!(
         row["parts"],
-        json!([{"type": "message", "text": "Merged."}, text("Done.")])
+        json!([text("Noting."), {"type": "message", "text": "Merged."}, text("Done.")])
     );
 }

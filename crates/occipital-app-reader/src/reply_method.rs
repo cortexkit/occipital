@@ -3,7 +3,7 @@
 //! A runner records, with each assistant message, the reply method of the
 //! plan in force for the step that wrote it: `say`, when the agent answers
 //! through prefrontal's `say` and its plain text is work notes, or `text`,
-//! when the turn's final plain text is the answer. The apps read each row by
+//! when its plain text is the agent's words to the person. The apps read each row by
 //! the method recorded for it, never by today's plan, so a turn keeps its
 //! meaning after the agent's persona changes. A message stored before the
 //! runner recorded methods has none, and its method is unknown.
@@ -16,7 +16,7 @@ pub const REPLY_METHOD: &str = "replyMethod";
 
 /// The method the agent answers through prefrontal's `say`.
 pub const SAY: &str = "say";
-/// The method whose final plain text is the answer.
+/// The method whose plain text is the agent's words to the person.
 pub const TEXT: &str = "text";
 
 /// The method `value` names, when it is one this build knows. A method a

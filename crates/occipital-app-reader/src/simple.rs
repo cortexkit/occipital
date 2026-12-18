@@ -24,10 +24,10 @@ use crate::broca_entries::PART_KEY;
 pub const VIEW: &str = "simple";
 /// The rule's version. Raise it whenever [`admit`] changes what it admits or
 /// keeps, so the apps drop the Simple copies an earlier rule built.
-pub const RULE: u32 = 4;
+pub const RULE: u32 = 5;
 
-/// The mark on the part of a turn's last row that [`admit`] keeps as the
-/// turn's answer. It never reaches the apps.
+/// The mark on each text part [`admit`] keeps as the agent's words to the
+/// person. It never reaches the apps.
 const ANSWER: &str = "_answer";
 
 /// Internal override when projecting a call's arguments loses its actual action.
@@ -92,11 +92,11 @@ pub(crate) fn claims_key(session: &str) -> String {
 /// - The agent's `say` messages and the asks it files: an assistant row keeps
 ///   only its `message` parts and its `ask` calls that file an ask, each
 ///   whole, and none of its prose, reasoning or other calls.
-/// - A turn's final plain answer: on the row that ends a turn whose reply
-///   method is `text`, or unknown with no `say` message in the turn
-///   ([`crate::turns`]), its final text, when that is the row's last part
-///   past its reasoning. Text before a call is work in progress, and a turn
-///   whose method is `say` answers through its messages.
+/// - The agent's words in plain text: every text part with words of a row
+///   that speaks in text, its recorded reply method being `text`, or, with
+///   none recorded, its ending a turn with no `say` message in it
+///   ([`crate::turns`]). A row whose method is `say` answers through its
+///   messages, and one whose way of answering isn't known keeps none.
 /// - The person's answer to an ask: a wake row, with no parts, since the apps
 ///   draw it from the wake record.
 pub fn admit(display: &mut Value, answers_ask: bool) -> bool {
@@ -210,46 +210,34 @@ fn trim_host_frames(display: &mut Value) {
     }
 }
 
-/// Mark the final answer of the turn `display` ends, when it shows one.
+/// Mark each text part with words of `display`, when the row speaks in text:
+/// the rule `occipital_lang::chat::items::speaks_in_text` folds a chat by.
+/// A part Chat Views left only the closing line out of has no words left.
 fn mark_answer(display: &mut Value) {
     use crate::reply_method::{method, REPLY_METHOD, TEXT};
-    if display[crate::turns::TURN_FINAL] != Value::Bool(true) {
-        return;
-    }
-    let answers = match display.get(REPLY_METHOD).and_then(method) {
+    let speaks = match display.get(REPLY_METHOD).and_then(method) {
         Some(method) => method == TEXT,
-        None => display[crate::turns::SAID] == Value::Bool(false),
+        None => {
+            display[crate::turns::TURN_FINAL] == Value::Bool(true)
+                && display[crate::turns::SAID] == Value::Bool(false)
+        }
     };
-    if !answers {
+    if !speaks {
         return;
     }
-    // A part Chat Views left only the closing line out of, with nothing
-    // before it, closed the turn and answers nothing.
-    let only_closed = |part: &Value| {
-        part["closingRemoved"] == Value::Bool(true)
-            && part["text"]
-                .as_str()
-                .is_none_or(|text| text.trim().is_empty())
-    };
-    let Some(last) = display["parts"].as_array_mut().and_then(|parts| {
-        parts
-            .iter_mut()
-            .rev()
-            .find(|part| part["type"] != "reasoning" && !only_closed(part))
-    }) else {
-        return;
-    };
-    let said = last["text"]
-        .as_str()
-        .is_some_and(|text| !text.trim().is_empty());
-    if last["type"] == "text" && said {
-        last[ANSWER] = Value::Bool(true);
+    for part in display["parts"].as_array_mut().into_iter().flatten() {
+        let words = part["text"]
+            .as_str()
+            .is_some_and(|text| !text.trim().is_empty());
+        if part["type"] == "text" && words {
+            part[ANSWER] = Value::Bool(true);
+        }
     }
 }
 
 /// A part of an agent's row the view draws: a `say` message, an `ask` call
-/// that files an ask (its input names no other action), or the turn's final
-/// answer.
+/// that files an ask (its input names no other action), or the agent's words
+/// in plain text.
 fn drawn_for_agent(part: &Value) -> bool {
     if part[ANSWER] == Value::Bool(true) {
         return true;

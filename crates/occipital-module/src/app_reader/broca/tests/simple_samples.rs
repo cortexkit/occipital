@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-simple-v7`: the Simple view of a busy chat as
+//! The sample set `phone-reader-simple-v8`: the Simple view of a busy chat as
 //! the apps read it with `view: "simple"` (`occipital_app_reader::simple`).
 //! Its README says what each file shows. The chat is a Broca head whose plan
 //! gives the agent prefrontal's `say` and `ask`, and whose replies record the
@@ -18,9 +18,10 @@ use subc_protocol::Principal;
 // The frozen v1 replies include hidden tool summaries, v2's ask records lack
 // the `outcome` every record carries, v3's versions name Simple rule 2, v4's
 // newest page read back up to 2,000 messages to fill its limit, v5's
-// versions name Simple rule 3, and v6's chat without a message tool leaves
-// out the answer its history ends on, so Occipital no longer serves them.
-const SET: &str = "phone-reader-simple-v7";
+// versions name Simple rule 3, v6's chat without a message tool leaves out
+// the answer its history ends on, and v7's versions name Simple rule 4, so
+// Occipital no longer serves them.
+const SET: &str = "phone-reader-simple-v8";
 const SESSION: &str = "alfonso:head";
 /// The agent's own prose between the messages the view shows: more than an
 /// older page reads past the newest page's window.
@@ -369,7 +370,7 @@ async fn the_simple_view_samples_are_what_the_reader_serves() {
     let first = &newest["result"];
     assert_eq!(first["view"], "simple");
     assert!(
-        first["version"].as_str().unwrap().ends_with(":simple:4"),
+        first["version"].as_str().unwrap().ends_with(":simple:5"),
         "{first}"
     );
     let rows = first["messages"].as_array().unwrap();
@@ -513,7 +514,7 @@ async fn the_simple_view_samples_are_what_the_reader_serves() {
     assert_eq!(outside["result"]["claim"], "outside_window", "{outside}");
 
     // 08: a full claim sent with the view names the full version: expired.
-    let full = version.as_str().unwrap().trim_end_matches(":simple:4");
+    let full = version.as_str().unwrap().trim_end_matches(":simple:5");
     let expired = served
         .read(
             "08-full-claim-on-the-view",
@@ -701,9 +702,9 @@ async fn late_record_after_full_reads(refreshed: bool) {
     );
 }
 
-/// The sample set `phone-reader-held-copy-v4` (v1's versions name Simple rule
-/// 2, v2's newest page read back up to 2,000 messages, and v3's versions name
-/// Simple rule 3): claims that name
+/// The sample set `phone-reader-held-copy-v5` (v1's versions name Simple rule
+/// 2, v2's newest page read back up to 2,000 messages, v3's versions name
+/// Simple rule 3, and v4's Simple rule 4): claims that name
 /// the copy they hold (`heldCopy`). The phone reads the Simple view's newest
 /// three rows and pages back; prefrontal's record for the `say` in the first
 /// of them then lands, which
@@ -715,7 +716,7 @@ async fn late_record_after_full_reads(refreshed: bool) {
 async fn a_claim_naming_its_copy_is_checked_against_that_copy() {
     let c = chat(true, entries()).await;
     let mut served = Sample {
-        served: Served::new("phone-reader-held-copy-v4", c.app.clone()),
+        served: Served::new("phone-reader-held-copy-v5", c.app.clone()),
         corr: 0,
     };
     let held = |extra: Value| {
@@ -874,9 +875,9 @@ fn hand_off_view() -> cortexkit_role_tool_provider::views::NoticeView {
 const HAND_OFF_ROW: &str = "<ToolHeader icon=\"message\" title=\"From your call\" />\n";
 const HAND_OFF_PAGE: &str = "<TextContent text={input.said} />\n";
 
-/// The sample set `phone-reader-simple-hand-off-v7`: what a voice call hands
-/// the agent, in both views (v1's full view had no `handOff` mark, so
-/// Occipital no longer serves it). The person types a message; a call hands
+/// The sample set `phone-reader-simple-hand-off-v8`: what a voice call hands
+/// the agent, in both views (v1's full view had no `handOff` mark, and v7's
+/// Simple versions name rule 4, so Occipital no longer serves them). The person types a message; a call hands
 /// the agent a question, which it answers with `say`; a second hand-off's
 /// record never arrived; and a module that doesn't front calls sends the
 /// agent a message too. The voice front writes each hand-off's record, the
@@ -935,7 +936,7 @@ async fn the_hand_off_samples_are_what_the_reader_serves() {
     .await;
     assert_eq!(reply, Ok(cortexkit_role_tool_display::WriteReply::Stored));
     let mut served = Sample {
-        served: Served::new("phone-reader-simple-hand-off-v7", c.app.clone()),
+        served: Served::new("phone-reader-simple-hand-off-v8", c.app.clone()),
         corr: 0,
     };
 

@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-reply-method-v4`: how each reply was meant to
+//! The sample set `phone-reader-reply-method-v5`: how each reply was meant to
 //! reach the person (runner contract §9.28), as the apps read it before any
 //! runner records it. The replies are made up for the set and fed through
 //! Chat Views' real handlers: a runner that declares `reply_method` serves
@@ -17,11 +17,12 @@ use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_test_support::ScratchDir;
 use subc_protocol::FrameType;
 
-/// v1, v2 and v3 are frozen. v2 added the ordered feed and both feeds'
+/// v1 to v4 are frozen. v2 added the ordered feed and both feeds'
 /// baselines with a `say` message being written; v3 added a chat of imported
 /// history whose newest turn ends it, and the first chat's newest page asking
-/// for `turnEnds` too; v4's ordered notices and reads name their `mode`.
-const SET: &str = "phone-reader-reply-method-v4";
+/// for `turnEnds` too; v4's ordered notices and reads name their `mode`; v5
+/// shows every text part of a `text` reply in Simple pages (Simple rule 5).
+const SET: &str = "phone-reader-reply-method-v5";
 
 fn entry(ordinal: u64, run: Option<(&str, bool)>, message: Value) -> Value {
     let mut entry = json!({"mid": format!("m{ordinal}"), "ordinal": ordinal,
@@ -460,7 +461,135 @@ async fn the_reply_method_samples_are_what_the_reader_serves() {
 
     check_ordered(&mut served).await;
     check_imported(&mut served).await;
+    check_text_turns(&mut served).await;
     served.check();
+}
+
+/// A part's words, by type, of each row of a page, as `id: type words`.
+fn words_of(reply: &[u8]) -> Vec<String> {
+    decoded(reply)["result"]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let parts: Vec<String> = row["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|part| format!("{} {}", part["type"].as_str().unwrap(), part["text"]))
+                .collect();
+            format!(
+                "{}: {}",
+                row["messageId"].as_str().unwrap(),
+                parts.join(" | ")
+            )
+        })
+        .collect()
+}
+
+/// v5's cases. 15 and 16: a turn recorded `text` that speaks between its
+/// calls, read in the Simple view while it runs and once it has ended, and
+/// a turn of the same shape recorded `say` as the control. A row written
+/// under `text` shows every text part with words as soon as it is stored;
+/// a block of only spaces shows nothing.
+async fn check_text_turns(served: &mut Served) {
+    let c = chat();
+    let mut entries = vec![
+        person(1, Some("r1"), "Why does the build fail?"),
+        keyed(
+            reply(
+                2,
+                ("r1", false),
+                Some("text"),
+                json!([
+                    text("Reading the log."),
+                    call("c1", "read", json!({"path": "test.log"}))
+                ]),
+            ),
+            "c1",
+            "read",
+        ),
+        result(3, "r1", "c1", "timeout in suite"),
+        keyed(
+            reply(
+                4,
+                ("r1", false),
+                Some("text"),
+                json!([
+                    text(" \n"),
+                    text("The test times out. Fixing it."),
+                    call("c2", "bash", json!({"command": "cargo test"}))
+                ]),
+            ),
+            "c2",
+            "bash",
+        ),
+        result(5, "r1", "c2", "ok"),
+    ];
+    *c.route.entries.lock().unwrap() = entries.clone();
+    *c.route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "running"});
+    served.serve_with(c.app.clone());
+
+    // 15: while `r1` runs, its words between calls already show, each row
+    // trimmed to its text parts with words.
+    let simple = page(json!({"view": "simple"}));
+    let body = served.read(15, &simple).await;
+    assert_eq!(
+        words_of(&body),
+        [
+            r#"m1: text "Why does the build fail?""#,
+            r#"m2: text "Reading the log.""#,
+            r#"m4: text "The test times out. Fixing it.""#,
+        ],
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    served.keep("15-text-turn-running-simple-page", &simple, body);
+
+    // 16: `r1` has ended with its last words, and `r2`, the same shape
+    // recorded `say`, shows only its message.
+    entries.extend([
+        reply(
+            6,
+            ("r1", true),
+            Some("text"),
+            json!([text("Fixed: the suite passes.")]),
+        ),
+        person(7, Some("r2"), "And the docs?"),
+        keyed(
+            reply(
+                8,
+                ("r2", false),
+                Some("say"),
+                json!([
+                    text("Checking the docs."),
+                    call("c3", "say", json!({"text": "The docs are current."}))
+                ]),
+            ),
+            "c3",
+            "say",
+        ),
+        result(9, "r2", "c3", "sent"),
+        reply(10, ("r2", true), Some("say"), json!([text("Logged it.")])),
+    ]);
+    *c.route.entries.lock().unwrap() = entries;
+    c.route.history.store(8, Ordering::Relaxed);
+    *c.route.run_state.lock().unwrap() = json!({"run_id": "r2", "state": "completed"});
+    let body = served.read(16, &simple).await;
+    assert_eq!(
+        words_of(&body),
+        [
+            r#"m1: text "Why does the build fail?""#,
+            r#"m2: text "Reading the log.""#,
+            r#"m4: text "The test times out. Fixing it.""#,
+            r#"m6: text "Fixed: the suite passes.""#,
+            r#"m7: text "And the docs?""#,
+            r#"m8: message "The docs are current.""#,
+        ],
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    served.keep("16-text-turn-ended-simple-page", &simple, body);
 }
 
 /// v3's cases. 12 and 13: a chat holding only imported history, with no run

@@ -527,10 +527,11 @@ int32_t occ_chat_levels(char **out);
  * "turnFinal": true when Chat Views' `turnEnds` names it, and `facts_json`
  * {"turnSaid"?: bool, "answersAsk"?: bool}: the row's entry in Chat Views'
  * `turnSaid` map (absent while undecided), and the row is a wake whose
- * record holds the person's answer to an ask. A row that ends a turn
- * answers in text when its "replyMethod" is "text", or when it has none and
- * "turnSaid" is false; its last part, past reasoning and a part that only
- * closed the turn, is then "final".
+ * record holds the person's answer to an ask. A row speaks in text when its
+ * "replyMethod" is "text", or when it has none, ends its turn and
+ * "turnSaid" is false; each of its text parts with words is then "final"
+ * (one with no words gives no item), and its other text parts are
+ * "commentary".
  *
  * *out is a list of {"id", "kind", "messageId", "call"?, "of"?}. "kind"
  * is person, handOff, say, ask, askAnswer, final, turnEnd, thinking,

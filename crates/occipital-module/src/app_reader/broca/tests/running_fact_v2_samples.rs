@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-running-v3`: the session's `running` fact
+//! The sample set `phone-reader-running-v4`: the session's `running` fact
 //! with two calls running at once, one of which has a key but no pin, and in
 //! the Simple view. Its README says what each file shows.
 //!
@@ -16,8 +16,8 @@ use super::served_samples::{decoded, Served};
 use super::*;
 use subc_protocol::FrameType;
 
-/// v2 is frozen: its Simple pages name Simple rule 3.
-const SET: &str = "phone-reader-running-v3";
+/// v2 and v3 are frozen: their Simple pages name Simple rules 3 and 4.
+const SET: &str = "phone-reader-running-v4";
 
 /// Every notice sent to the watch with request id `corr` until it has been
 /// quiet for a second.

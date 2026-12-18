@@ -1,4 +1,4 @@
-//! The `chat-fold-v5` vectors: rows as Chat Views serves them, the items the
+//! The `chat-fold-v6` vectors: rows as Chat Views serves them, the items the
 //! library makes of them, calls' words, and a chat folded change by change,
 //! with the entries each change answers. The apps replay them to check their
 //! calls into the library and what they draw from its answers.
@@ -17,30 +17,40 @@ use serde_json::{json, Value};
 use super::*;
 
 const BLESS: &str = "OCCIPITAL_BLESS_VECTORS";
-const SET: &str = "chat-fold-v5";
+const SET: &str = "chat-fold-v6";
 
-const README: &str = r#"# chat-fold-v5
+const README: &str = r#"# chat-fold-v6
 
 What cortexkit-occipital-lang's `chat` module answers, for the apps to replay
 through its C interface (`occ_chat_*`) or Swift wrappers. Every row is
 synthetic, in the shape Chat Views serves.
 
-This set is `chat-fold-v4` with three changes. v1 to v4 stay published at
+This set is `chat-fold-v5` with one change. v1 to v5 stay published at
 their tags but no longer read as this library answers.
 
-- A turn's answer goes by how its row was written, never by the chat's
-  method today. `facts` drops `say` and gains `turnSaid`, the row's entry in
-  Chat Views' `turnSaid` map. A row the app marked `turnFinal` answers in
-  text when its `replyMethod` is `text`, or when it has none and `turnSaid`
-  is `false`. A missing `turnSaid` means undecided, and the row's text stays
-  commentary. Only the row's last part, past reasoning and a part that only
-  closed the turn, is `final`; text before it is commentary.
-- Notes with no work beside them (a stretch holding only commentary) stand
-  in place with no heading where commentary shows. v4 drew them as a stretch
-  named "Commented".
-- Under `stretches: hidden`, each kind the settings show stands where it
-  happened, as if Group were off: calls and thinking apart, other items
-  alone. The settings keep their Group for when stretches show.
+- A row that speaks in text shows every text block at every level. A row
+  speaks in text when its `replyMethod` is `text`, wherever it sits in its
+  turn, so nothing waits for `turnFinal`. Each of its text parts with words
+  is `final`, between calls as at the end, and a block with no words makes
+  no item. A row with no `replyMethod` (older history) speaks in text only
+  when the app marked it `turnFinal` and `turnSaid` is `false`, and then all
+  its text parts with words are `final`. A row written under `say`, and an
+  older row whose way of answering isn't known, keep their text as
+  commentary. v5 made only the last text part of a turn's last row `final`.
+- New cases: `items` adds `text-mid-turn`, `text-whitespace-only` and
+  `unknown-mid-turn`, and `final-text-before-a-call` and
+  `final-unknown-no-say` now answer `final` for every text part. `folds`
+  adds one turn (words, a call, words, a call, words, a closing line)
+  written under `text` and under `say`, at each of the four levels
+  (`text-mode-*`, `say-mode-*`), the same turn with no method and
+  `turnSaid: false` (`no-method-turn-said-false`), and live words standing
+  as they stream (`text-mode-live`).
+
+The v5 rules stay: `facts` carries `turnSaid`, the row's entry in Chat
+Views' `turnSaid` map, absent while undecided. Notes with no work beside
+them stand in place with no heading where commentary shows. Under
+`stretches: hidden`, each kind the settings show stands where it happened,
+as if Group were off.
 
 When Chat Views names a held row in `turnEnds` or `turnSaid` for the first
 time, an empty `matched` claim answer included, the app rebuilds that row's
@@ -186,7 +196,7 @@ fn item_cases() -> Vec<Value> {
         ),
         (
             "final",
-            "The row that ends a turn written under `text`: its last text is the answer, and reasoning after the answer is still reasoning.",
+            "The row that ends a turn written under `text`: its text is `final`, and reasoning after it is still reasoning.",
             with_method("text", final_row("r2", json!([
                 {"type": "text", "partKey": "0", "text": "It passed: 1,651 tests."},
                 {"type": "reasoning", "partKey": "1", "text": "y"},
@@ -195,7 +205,7 @@ fn item_cases() -> Vec<Value> {
         ),
         (
             "final-text-before-a-call",
-            "Under `text`, only the row's last part past reasoning answers: text before a call is commentary, and a part that only closed the turn is skipped.",
+            "Under `text`, every text part with words is `final`, before a call as after it; a part that only closed the turn is `turnEnd`.",
             with_method("text", final_row("r5", json!([
                 {"type": "text", "partKey": "0", "text": "Running the gate."},
                 tool(1, "ck_gate", "bash", true),
@@ -205,10 +215,39 @@ fn item_cases() -> Vec<Value> {
             json!({}),
         ),
         (
+            "text-mid-turn",
+            "A row written under `text` that doesn't end its turn (no `turnFinal`): its text is `final` all the same, so nothing waits for the turn's end.",
+            with_method("text", reply("r14", json!([
+                {"type": "text", "partKey": "0", "text": "Reading the log."},
+                tool(1, "ck_log", "read", true),
+            ]))),
+            json!({}),
+        ),
+        (
+            "text-whitespace-only",
+            "Under `text`, a block with no words (only spaces and a newline) makes no item, so it never stands as an empty message.",
+            with_method("text", reply("r15", json!([
+                {"type": "text", "partKey": "0", "text": " \n"},
+                tool(1, "ck_ls", "bash", true),
+                {"type": "text", "partKey": "2", "text": "Listed."},
+            ]))),
+            json!({}),
+        ),
+        (
             "final-unknown-no-say",
-            "A row recording no method whose turn Chat Views read whole and found no `say` message in: its text is the answer.",
-            final_row("r6", json!([{"type": "text", "partKey": "0", "text": "Two files changed."}])),
+            "A row recording no method that ends a turn Chat Views read whole and found no `say` message in: every text part with words is `final`.",
+            final_row("r6", json!([
+                {"type": "text", "partKey": "0", "text": "Checking."},
+                tool(1, "ck_diff", "bash", true),
+                {"type": "text", "partKey": "2", "text": "Two files changed."},
+            ])),
             json!({"turnSaid": false}),
+        ),
+        (
+            "unknown-mid-turn",
+            "A row recording no method that doesn't end its turn: its way of answering isn't known, so its text stays commentary.",
+            reply("r16", json!([{"type": "text", "partKey": "0", "text": "Checking."}])),
+            json!({}),
         ),
         (
             "final-unknown-said",
@@ -1070,12 +1109,132 @@ fn quote_cases() -> Vec<Value> {
     .collect()
 }
 
+/// A turn's reply with words between two calls and a closing line, written
+/// under `method`, as its stored row ending the turn.
+fn worked_reply(id: &str, method: &str) -> Value {
+    let text = |order: u64, words: &str| json!({"type": "text", "order": order, "partKey": order.to_string(), "text": words});
+    let mut row = with_method(
+        method,
+        final_row(
+            id,
+            json!([
+                text(0, "Reading the log."),
+                tool(1, &format!("{id}_read"), "read", true),
+                text(2, "The test times out. Fixing it."),
+                tool(3, &format!("{id}_bash"), "bash", true),
+                text(4, "Fixed: the suite passes."),
+                {"type": "text", "order": 5, "partKey": "5", "text": "", "closingRemoved": true},
+            ]),
+        ),
+    );
+    if method == "say" {
+        row["parts"][4] = json!({"type": "message", "order": 4, "partKey": "4",
+            "callId": format!("{id}_say"), "text": "Fixed: the suite passes."});
+    }
+    row
+}
+
+/// The words of [`worked_reply`]'s two calls.
+fn worked_words(id: &str) -> BTreeMap<String, Words> {
+    [
+        (format!("{id}_read"), read_words(&["test.log"])),
+        (format!("{id}_bash"), command_words("cargo test")),
+    ]
+    .into()
+}
+
+/// The v6 cases: a turn written under `text` shows every text block at every
+/// level, the same turn under `say` stays the control, an older row with no
+/// method that ends a turn with no `say` message, and live words that stand
+/// as soon as they arrive.
+fn text_mode_fold_cases() -> Vec<Value> {
+    let ask = person("p20", "Why does the build fail?");
+    let mut cases = Vec::new();
+    for (method, id) in [("text", "r20"), ("say", "r21")] {
+        let reply = worked_reply(id, method);
+        for level in ["conversation", "activity", "work", "everything"] {
+            cases.push(fold_case(
+                &format!("{method}-mode-{level}"),
+                &match method {
+                    "text" => format!("At {level}, a turn written under `text`: every text block with words stands, between its calls and before its closing line."),
+                    _ => format!("At {level}, the same turn written under `say`: its text stays commentary, and its message stands."),
+                },
+                level,
+                vec![Change {
+                    replace: Some(with_items(&[(&ask, false), (&reply, false)])),
+                    words: worked_words(id),
+                    reaches_start: Some(true),
+                    ..Change::default()
+                }],
+            ));
+        }
+    }
+    let mut older = worked_reply("r22", "text");
+    older.as_object_mut().unwrap().remove("replyMethod");
+    let facts = RowFacts {
+        turn_said: Some(false),
+        ..RowFacts::default()
+    };
+    cases.push(fold_case(
+        "no-method-turn-said-false",
+        "At Conversation, an older row with no recorded method that ends a turn Chat Views found no `say` message in: all its text blocks stand.",
+        "conversation",
+        vec![Change {
+            replace: Some({
+                let mut listed = items_of(&ask, false);
+                listed.extend(items(&older, facts));
+                listed
+            }),
+            words: worked_words("r22"),
+            reaches_start: Some(true),
+            ..Change::default()
+        }],
+    ));
+    // Live: the reply's blocks as they stream, before anything marks the
+    // turn's end. Its first words stand at once; a block announced with no
+    // words yet stands as nothing until they come.
+    let live = |parts: Value| with_method("text", reply("r23", parts));
+    let first = live(json!([
+        {"type": "text", "order": 0, "partKey": "0", "text": "Reading"},
+        tool(1, "r23_read", "read", false),
+        {"type": "text", "order": 2, "partKey": "2", "text": ""},
+    ]));
+    let later = live(json!([
+        {"type": "text", "order": 0, "partKey": "0", "text": "Reading the log."},
+        tool(1, "r23_read", "read", true),
+        {"type": "text", "order": 2, "partKey": "2", "text": "It times out"},
+    ]));
+    cases.push(fold_case(
+        "text-mode-live",
+        "At Conversation, live words written under `text` stand as they stream, while the call still runs; an announced block stands once its words arrive.",
+        "conversation",
+        vec![
+            Change {
+                replace: Some(with_items(&[(&ask, false), (&first, false)])),
+                words: [("r23_read".to_owned(), read_words(&["test.log"]))].into(),
+                reaches_start: Some(true),
+                working: Some(true),
+                ..Change::default()
+            },
+            Change {
+                messages: vec![MessageItems {
+                    message_id: "r23".into(),
+                    items: items_of(&later, false),
+                }],
+                ..Change::default()
+            },
+        ],
+    ));
+    cases
+}
+
 /// The set's files: every case below, with the choices that move under its
 /// merges.
 fn generate() -> BTreeMap<String, Vec<u8>> {
     let mut folds = fold_cases();
     folds.extend(more_fold_cases());
     folds.extend(merge_fold_cases());
+    folds.extend(text_mode_fold_cases());
     let picks = pick_cases(&folds);
     let mut words = words_cases();
     words.extend(more_words_cases());
@@ -1129,6 +1288,7 @@ fn the_chat_vectors_are_current() {
 fn the_chat_vectors_say_what_they_claim() {
     let mut folds = fold_cases();
     folds.extend(more_fold_cases());
+    folds.extend(text_mode_fold_cases());
     let last = |name: &str| -> Vec<Value> {
         let case = folds.iter().find(|case| case["name"] == name).unwrap();
         let mut fold = Fold::new(serde_json::from_value(case["settings"].clone()).unwrap());
@@ -1220,6 +1380,42 @@ fn the_chat_vectors_say_what_they_claim() {
     assert_eq!(several[1]["working"], false);
     assert_eq!(several[2]["id"], "r2#k0");
     assert_eq!(several[3]["id"], "local-2");
+
+    // The v6 cases: under `text` every text block stands at every level, in
+    // order around the calls; under `say` only the message does where
+    // commentary is hidden.
+    let stands = |entries: &[Value]| -> Vec<String> {
+        entries
+            .iter()
+            .filter(|entry| entry["type"] == "item")
+            .map(|entry| entry["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    for level in ["conversation", "activity", "work", "everything"] {
+        assert_eq!(
+            stands(&last(&format!("text-mode-{level}"))),
+            ["p20", "r20#0", "r20#2", "r20#4"],
+            "{level}"
+        );
+    }
+    for level in ["conversation", "activity"] {
+        assert_eq!(
+            stands(&last(&format!("say-mode-{level}"))),
+            ["p20", "r21#4"],
+            "{level}"
+        );
+    }
+    assert_eq!(
+        stands(&last("no-method-turn-said-false")),
+        ["p20", "r22#0", "r22#2", "r22#4"]
+    );
+    let live = folds
+        .iter()
+        .find(|case| case["name"] == "text-mode-live")
+        .unwrap();
+    let first = live["steps"][0]["update"]["entries"].as_array().unwrap();
+    assert_eq!(stands(first), ["p20", "r23#0"]);
+    assert_eq!(stands(&last("text-mode-live")), ["p20", "r23#0", "r23#2"]);
 
     // The v3 cases: one merge keeps the first stretch's id, the other names a
     // new stretch twice; the choices move by the rule; the record wins.
