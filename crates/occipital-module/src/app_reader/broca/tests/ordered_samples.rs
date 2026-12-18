@@ -1170,7 +1170,91 @@ async fn the_ordered_samples_are_what_the_reader_serves() {
         1,
         "{shown:?}"
     );
+
+    // Recorded: a real Antigravity turn (`thalamus-antigravity-plain-feed-v1.1`),
+    // whose runner's describe doesn't declare `block_order`. Its words and its
+    // call stream on a plain ring, named by the `mid` and `call_key` its stored
+    // steps get.
+    let (app, route) = plain_chat("antigravity");
+    *route.describe.lock().unwrap() =
+        Some(antigravity("antigravity-role-describe.reply.json")["result"].clone());
+    served.serve_with(app);
+    let frames: Vec<Value> =
+        serde_json::from_value(antigravity("plain-subscribe.reply.json")).unwrap();
+    let watched = watch_case_on(
+        served,
+        &route,
+        "antigravity",
+        "antigravity",
+        next(),
+        &frames,
+    )
+    .await;
+    let mut live = Vec::new();
+    for body in &watched {
+        let notice = decoded(body);
+        assert_eq!(notice["mode"], "plain", "{notice}");
+        assert!(!notice.to_string().contains("\"order\""), "{notice}");
+        live.extend(notice["frames"].as_array().cloned().unwrap_or_default());
+    }
+    let stored = antigravity("session-history-display.reply.json");
+    let stored = stored["result"]["messages"].as_array().unwrap();
+    let call = &stored[1]["row"]["parts"][1];
+    let tool: Vec<&Value> = live
+        .iter()
+        .map(|sequenced| &sequenced["frame"])
+        .filter(|frame| frame["kind"] == "tool")
+        .collect();
+    assert_eq!(
+        tool.iter()
+            .map(|frame| frame["phase"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["running", "answered"],
+        "{live:?}"
+    );
+    for frame in &tool {
+        assert_eq!(frame["messageID"], stored[1]["mid"], "{frame}");
+        assert_eq!(frame["callId"], call["tool_call_id"], "{frame}");
+        assert_eq!(frame["callKey"], call["call_key"], "{frame}");
+        assert_eq!(frame["tool"], "echo", "{frame}");
+    }
+    let words = |mid: &Value| -> String {
+        live.iter()
+            .map(|sequenced| &sequenced["frame"])
+            .filter(|frame| frame["kind"] == "display" && &frame["messageID"] == mid)
+            .map(|frame| frame["chunk"].as_str().unwrap())
+            .collect()
+    };
+    for step in [&stored[1], &stored[3]] {
+        assert_eq!(
+            words(&step["mid"]).trim(),
+            step["row"]["text"].as_str().unwrap(),
+            "{live:?}"
+        );
+    }
     recorder.check();
+}
+
+/// A file of Third-Party Harnesses' real Antigravity plain-feed recording
+/// (`tests/data/thalamus-antigravity-plain-feed-v1.1/`, copied unchanged).
+fn antigravity(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/thalamus-antigravity-plain-feed-v1.1")
+        .join(name);
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_antigravity_plain_feed_recording_keeps_its_checksums() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/thalamus-antigravity-plain-feed-v1.1");
+    let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("781c62619f173e63"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (digest, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(root.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(&bytes)), digest, "{name}");
+    }
 }
 
 /// [`ordered_say_chat`]'s chat on a runner that doesn't order its blocks for
