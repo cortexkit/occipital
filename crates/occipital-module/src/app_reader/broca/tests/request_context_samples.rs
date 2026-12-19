@@ -364,3 +364,57 @@ async fn a_pi_plan_view_reaches_the_app_in_pi_s_tool_order() {
         .iter()
         .any(|call| call["method"] == "session.plan_view"));
 }
+
+/// Antigravity once its chats take plan changes
+/// (`thalamus-antigravity-plan-changes-v1`, recorded from the real
+/// Antigravity 1.5.29 agent, copied unchanged with its checksums): its describe
+/// passes the reader's check and declares the plan view and reply methods, and
+/// each recorded view (before a change, with the change waiting, and after it
+/// applies) reaches the app as served, its tools in the view's order.
+#[tokio::test]
+async fn an_antigravity_plan_view_reaches_the_app_before_and_after_a_change() {
+    let folder = "thalamus-antigravity-plan-changes-v1";
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(folder);
+    let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("91b27796957f"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(root.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
+    let describe = recorded(folder, "role-describe.json");
+    let checked = check_describe(&describe).unwrap();
+    for group in ["plan_view", "reply_method", "session_change"] {
+        assert!(checked.declares(group), "{group}");
+    }
+    assert!(!checked.declares("turn_end_word"));
+    for (file, generation, tools, pending) in [
+        ("session-plan-view.json", 0, ["gone", "echo"], false),
+        ("session-plan-view-pending.json", 0, ["gone", "echo"], true),
+        ("session-plan-view-applied.json", 1, ["echo", "gone"], false),
+    ] {
+        let view = recorded(folder, file);
+        let route = FakeRoute::new();
+        *route.describe.lock().unwrap() = Some(describe.clone());
+        *route.plan_view.lock().unwrap() = Some(Ok(view.clone()));
+        let reply = app(&route, "antigravity")
+            .read(
+                super::super::super::REQUEST_CONTEXT,
+                json!({"session": "ses_head", "harness": "antigravity"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(reply["generation"], generation, "{file}: {reply}");
+        assert_eq!(reply["system"]["text"], view["system"]["text"], "{file}");
+        let names: Vec<&str> = reply["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, tools, "{file}");
+        assert_eq!(reply.get("pending").is_some(), pending, "{file}: {reply}");
+    }
+}
