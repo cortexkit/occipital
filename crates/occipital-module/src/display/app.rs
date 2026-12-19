@@ -286,19 +286,20 @@ impl ToolDisplay {
     /// Whether `writer` serves the notice view `key` names, as kept: the
     /// condition a notice record joins on (tool-display §10.2). When it does,
     /// the view's data schema in the language's subset, which a record a wake
-    /// points at must fit (§8.4). A view not kept yet is asked for, so a later
-    /// read can join it.
+    /// points at must fit (§8.4). The fetcher is asked about the key either
+    /// way: a view not kept yet is fetched so a later read can join it, and a
+    /// kept one is fetched again once its writer's version changed or an hour
+    /// after it was asked, as `display.views` does for a pin. Otherwise a
+    /// notice view would be refreshed only when an app asks for it, and its
+    /// records joined against a writer's older data schema meanwhile.
     pub fn serves_notice_view(&self, writer: &str, key: &str) -> Option<occipital_lang::Schema> {
+        if let Some(views) = &self.views {
+            views.want(writer, key);
+        }
         match self.store.view(writer, key) {
             Ok(Some(ViewState::View { manifest, .. })) => {
                 let view = serde_json::from_slice::<NoticeView>(&manifest).ok()?;
                 Some(occipital_registry::view::input(&view.notice.data_schema))
-            }
-            Ok(None) => {
-                if let Some(views) = &self.views {
-                    views.want(writer, key);
-                }
-                None
             }
             _ => None,
         }

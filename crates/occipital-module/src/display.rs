@@ -289,6 +289,33 @@ mod tests {
         assert!(announced.try_recv().is_err());
     }
 
+    /// Joining a notice record asks the fetcher about its view whether or not
+    /// one is kept, so a kept view is fetched again when due, as `display.views`
+    /// asks for a pin, and records join against the writer's current schema.
+    #[test]
+    fn joining_a_notice_record_asks_about_its_view_when_kept() {
+        let dir = cortexkit_test_support::ScratchDir::new("occipital-display-notice-wants");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let store = Arc::new(store::DisplayStore::open(&descriptor, dir.path()).unwrap());
+        let key = "nv1:colliculus:hand_off:1";
+        let kept = store::ViewState::View {
+            manifest: b"{}".to_vec(),
+            input_schema: b"{}".to_vec(),
+        };
+        store.keep_view("colliculus", key, &kept, "1.0", 1).unwrap();
+        let (queue, mut wanted) = tokio::sync::mpsc::channel(8);
+        let (hints, _) = tokio::sync::broadcast::channel(8);
+        let display = app::ToolDisplay::new(store, Some(views::Fetcher::from_queue(queue)), hints);
+        for writer in ["colliculus", "aft"] {
+            display.serves_notice_view(writer, key);
+            assert_eq!(
+                wanted.try_recv().unwrap(),
+                views::Want::Writer(writer.to_owned(), key.to_owned())
+            );
+        }
+        assert!(wanted.try_recv().is_err());
+    }
+
     /// Asking an app for views asks the fetcher about each writer with a kept
     /// answer for the pin, so one due again is fetched, including a writer
     /// whose catalog didn't hold the pin, since its view may carry the tool.
