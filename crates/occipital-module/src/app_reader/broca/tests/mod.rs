@@ -2367,6 +2367,7 @@ mod queued_sends_samples;
 mod quick_session_samples;
 mod read_cause_samples;
 mod read_cut_samples;
+mod read_cut_v2_samples;
 mod read_moved_samples;
 mod read_role_samples;
 mod request_context;
