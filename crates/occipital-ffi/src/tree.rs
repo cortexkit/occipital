@@ -4,7 +4,9 @@
 //! - The root is `{"m":"root","k":[blocks]}`.
 //! - A component is `{"c":"Badge","p":{props},"k":[children]}`. `p` lists
 //!   the props in the tree's order (source order, then bindings); its keys
-//!   are unique.
+//!   are unique. In a streaming reply's picture a component also has `key`,
+//!   the byte offset where its tag starts, and `open`, true while it is a
+//!   block whose closing tag hasn't arrived.
 //! - An error cell is `{"c":"Badge","e":"E_PROP_TYPE"}`, an inline error
 //!   marker `{"e":"E_TYPE"}`, text `{"t":"…"}` and a reference chip
 //!   `{"r":"7"}`.
@@ -36,7 +38,8 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use occipital_lang::{
-    ActionOperation, DiagnosticCode, DisplayText, MarkdownKind, Tree, TreeNode, TreeStep, TreeValue,
+    ActionOperation, DiagnosticCode, DisplayText, MarkdownKind, Streaming, Tree, TreeNode,
+    TreeStep, TreeValue,
 };
 use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq, Serializer};
@@ -111,10 +114,15 @@ impl Serialize for Node<'_> {
                 name,
                 props,
                 children,
+                streaming,
             } => {
                 map.serialize_entry("c", name.as_str())?;
                 map.serialize_entry("p", &Fields(props))?;
                 map.serialize_entry("k", &Nodes(children))?;
+                if let Some(streaming) = streaming {
+                    map.serialize_entry("key", &streaming.key)?;
+                    map.serialize_entry("open", &streaming.open)?;
+                }
             }
             TreeNode::Text(text) => map.serialize_entry("t", text.as_str())?,
             TreeNode::Reference(n) => map.serialize_entry("r", n.as_str())?,
@@ -366,6 +374,10 @@ struct RawNode {
     title: Option<String>,
     #[serde(default, deserialize_with = "present")]
     image: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    key: Option<u64>,
+    #[serde(default, deserialize_with = "present")]
+    open: Option<bool>,
 }
 
 impl RawNode {
@@ -388,6 +400,8 @@ impl RawNode {
             ("href", self.href.is_some()),
             ("title", self.title.is_some()),
             ("image", self.image.is_some()),
+            ("key", self.key.is_some()),
+            ("open", self.open.is_some()),
         ]
         .into_iter()
         .filter_map(|(name, has)| has.then_some(name))
@@ -477,11 +491,21 @@ impl RawNode {
             });
         }
         if self.c.is_some() {
-            exactly(&["c", "p", "k"])?;
+            let streaming = match (self.key, self.open) {
+                (Some(key), Some(open)) => {
+                    exactly(&["c", "p", "k", "key", "open"])?;
+                    Some(Streaming { key, open })
+                }
+                _ => {
+                    exactly(&["c", "p", "k"])?;
+                    None
+                }
+            };
             return Ok(TreeNode::Component {
                 name: text(self.c),
                 props: self.p.map(|fields| fields.0).unwrap_or_default(),
                 children: children(self.k),
+                streaming,
             });
         }
         if let Some(code) = self.e {

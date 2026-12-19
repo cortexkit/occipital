@@ -66,6 +66,7 @@ fn everything() -> Tree {
         name: t("Badge"),
         props: vec![(t("tone"), TreeValue::String(t("info")))],
         children: vec![TreeNode::Text(t("in a prop"))],
+        streaming: None,
     };
     blocks.push(TreeNode::Component {
         name: t("Card"),
@@ -153,6 +154,7 @@ fn everything() -> Tree {
                 code: DiagnosticCode::MissingProp,
             },
         ],
+        streaming: None,
     });
     Tree { blocks }
 }
@@ -175,6 +177,7 @@ fn every_node_and_value_kind_round_trips() {
                     },
                 )],
                 children: vec![],
+                streaming: None,
             }],
         };
         assert_eq!(decode(&encode(&tree)).unwrap(), tree, "{kind}");
@@ -196,6 +199,7 @@ fn the_encoding_has_the_tree_abi_shape() {
                             (t("count"), num("3")),
                         ],
                         children: vec![TreeNode::Text(t("new"))],
+                        streaming: None,
                     },
                     TreeNode::Reference(t("7")),
                 ],
@@ -212,6 +216,7 @@ fn the_encoding_has_the_tree_abi_shape() {
                     },
                 )],
                 children: vec![],
+                streaming: None,
             },
             TreeNode::ErrorCell {
                 name: t("Chart"),
@@ -247,6 +252,7 @@ fn members_may_come_in_any_order() {
                 (t("a"), TreeValue::Null)
             ],
             children: vec![],
+            streaming: None,
         }]
     );
 }

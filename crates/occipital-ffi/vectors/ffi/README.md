@@ -43,6 +43,13 @@ source with invalid UTF-8; both return `OCC_OK` with the diagnostics in the
 result. The scheduler traces drive a program session, which this library
 does not expose, so they have no vectors.
 
+In a streamed revision every component also has `key`, the byte offset where
+its tag starts in the reply, and `open`. The `reply-open-callout-streamed`
+case streams a reply holding a callout one byte at a time. From the picture
+after its opening tag's line ends, the callout is a component with
+`"open":true` and its body so far, under the same `key` until its closing
+tag's line ends, when it has `"open":false`.
+
 The `measure-blocks-mixed` case measures a component twice, a paragraph and
 an absent block. Each path gets the measurement or status it would get from
 `occ_measure_block`, in request order.

@@ -22,7 +22,7 @@ pub struct Tree {
 }
 
 /// One output node. Each counts once against the node limit (§9.4).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum TreeNode {
     /// A Markdown node.
     Markdown {
@@ -41,6 +41,9 @@ pub enum TreeNode {
         props: Vec<(DisplayText, TreeValue)>,
         /// Its children, in order.
         children: Vec<TreeNode>,
+        /// Where the component stands in a reply that is still streaming;
+        /// `None` in every other tree.
+        streaming: Option<Streaming>,
     },
     /// Sanitized text.
     Text(DisplayText),
@@ -56,6 +59,55 @@ pub enum TreeNode {
         /// The error drawn in the cell.
         code: DiagnosticCode,
     },
+}
+
+/// The derived form, except that a component's `streaming` shows only when it
+/// is set, so a tree that isn't streaming prints as it always has.
+impl std::fmt::Debug for TreeNode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Markdown { kind, children } => f
+                .debug_struct("Markdown")
+                .field("kind", kind)
+                .field("children", children)
+                .finish(),
+            Self::Component {
+                name,
+                props,
+                children,
+                streaming,
+            } => {
+                let mut out = f.debug_struct("Component");
+                out.field("name", name)
+                    .field("props", props)
+                    .field("children", children);
+                if let Some(streaming) = streaming {
+                    out.field("streaming", streaming);
+                }
+                out.finish()
+            }
+            Self::Text(text) => f.debug_tuple("Text").field(text).finish(),
+            Self::Reference(n) => f.debug_tuple("Reference").field(n).finish(),
+            Self::ErrorMarker(code) => f.debug_tuple("ErrorMarker").field(code).finish(),
+            Self::ErrorCell { name, code } => f
+                .debug_struct("ErrorCell")
+                .field("name", name)
+                .field("code", code)
+                .finish(),
+        }
+    }
+}
+
+/// A component in a streaming reply's picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Streaming {
+    /// The byte offset where its tag starts in the reply. It stays the same
+    /// while the tag's body grows and once it closes, so a host can keep the
+    /// view it drew for the component across pictures.
+    pub key: u64,
+    /// The tag is a block whose closing tag hasn't arrived: its children are
+    /// the body so far, and the next picture may hold more of it.
+    pub open: bool,
 }
 
 /// Markdown node kinds of the tree ABI (§14.3).
@@ -720,6 +772,7 @@ impl<'a> Evaluator<'a> {
             name,
             props: tree_props,
             children: nodes,
+            streaming: None,
         });
         Ok(())
     }

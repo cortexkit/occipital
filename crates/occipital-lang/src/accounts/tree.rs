@@ -76,6 +76,7 @@ fn node(unit: &mut Unit, value: &TreeNode) -> Result<(), Refused> {
             name,
             props,
             children,
+            ..
         } => {
             text(unit, name)?;
             record(unit, props)?;

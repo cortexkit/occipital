@@ -830,6 +830,7 @@ impl Session {
                     name: DisplayText::new("LoadingRoot"),
                     props: vec![],
                     children: vec![],
+                    streaming: None,
                 }],
             }
         } else {
@@ -914,6 +915,7 @@ impl Session {
                     TreeValue::String(self.fallback.clone()),
                 )],
                 children: vec![],
+                streaming: None,
             }],
         }
     }

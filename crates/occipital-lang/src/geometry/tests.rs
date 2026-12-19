@@ -56,6 +56,7 @@ fn node(name: &str, props: Vec<(&str, TreeValue)>, children: Vec<TreeNode>) -> T
             .map(|(k, v)| (DisplayText::new(k), v))
             .collect(),
         children,
+        streaming: None,
     }
 }
 fn boxed(node: TreeNode) -> TreeValue {

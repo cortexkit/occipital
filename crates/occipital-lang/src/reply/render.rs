@@ -55,26 +55,51 @@ pub(super) fn provisional_text(tree: &Tree) -> DisplayText {
     DisplayText::new(out.trim_end())
 }
 
+/// The tree a streaming reply's picture draws. Each component carries
+/// [`Streaming`](crate::Streaming): where its tag starts, and whether it is a
+/// block whose closing tag hasn't arrived. Only a block the reply catalog lets
+/// replies hold with block children draws open; any other open tag's body is
+/// drawn in its place with no component, since the stored reply may refuse
+/// the tag.
 pub(super) fn provisional(picture: &cortexkit_rich_ui_syntax::Revision) -> Tree {
+    fn nodes(list: &[std::sync::Arc<DisplayNode>]) -> Vec<T> {
+        let mut out = Vec::with_capacity(list.len());
+        for n in list {
+            match &n.kind {
+                D::OpenTag { name, .. } if !opens(name) => out.extend(nodes(&n.children)),
+                _ => out.push(node(n)),
+            }
+        }
+        out
+    }
+    fn component(
+        n: &DisplayNode,
+        name: &str,
+        props: &[cortexkit_rich_ui_syntax::Prop],
+        open: bool,
+    ) -> T {
+        // The props the stored reply's check would also pass; the syntax
+        // crate already left out every prop that isn't a literal.
+        let props: Vec<(String, crate::Value)> = props
+            .iter()
+            .map(|prop| (prop.name.clone(), crate::eval::literal(&prop.value)))
+            .collect();
+        T::Component {
+            name: DisplayText::new(name),
+            props: crate::eval::tree::provisional_props(name, &props),
+            children: nodes(&n.children),
+            streaming: Some(crate::Streaming {
+                key: n.span.start as u64,
+                open,
+            }),
+        }
+    }
     fn node(n: &DisplayNode) -> T {
-        let children = n.children.iter().map(|n| node(n)).collect();
         let kind = match &n.kind {
             D::Text(s) | D::Literal(s) => return T::Text(DisplayText::new(s)),
             D::PendingReference => return T::Reference(DisplayText::new("pending")),
-            D::Tag { name, props, .. } => {
-                // The props the stored reply's check would also pass; the
-                // syntax crate already left out every prop that isn't a
-                // literal.
-                let props: Vec<(String, crate::Value)> = props
-                    .iter()
-                    .map(|prop| (prop.name.clone(), crate::eval::literal(&prop.value)))
-                    .collect();
-                return T::Component {
-                    name: DisplayText::new(name),
-                    props: crate::eval::tree::provisional_props(name, &props),
-                    children,
-                };
-            }
+            D::Tag { name, props, .. } => return component(n, name, props, false),
+            D::OpenTag { name, props, .. } => return component(n, name, props, true),
             D::Paragraph => M::Paragraph,
             D::Heading(n) => M::Heading(*n),
             D::ThematicBreak => M::ThematicBreak,
@@ -103,11 +128,28 @@ pub(super) fn provisional(picture: &cortexkit_rich_ui_syntax::Revision) -> Tree 
             D::HardBreak => M::HardBreak,
             _ => return T::Text(DisplayText::new("")),
         };
-        T::Markdown { kind, children }
+        T::Markdown {
+            kind,
+            children: nodes(&n.children),
+        }
     }
     Tree {
-        blocks: picture.nodes.iter().map(|n| node(n)).collect(),
+        blocks: nodes(&picture.nodes),
     }
+}
+
+/// Whether an open `name` tag draws as its component while it streams: the
+/// reply catalog lets replies hold it as a block whose children are blocks
+/// (today, `Callout`).
+fn opens(name: &str) -> bool {
+    crate::catalog::Catalog::v1()
+        .components
+        .get(name)
+        .is_some_and(|schema| {
+            schema.profiles.iter().any(|profile| profile == "reply")
+                && schema.flow == "block"
+                && schema.kids.kind == "block"
+        })
 }
 
 /// Catalog failures make an entire tag opaque, including its children (§2.1).
@@ -287,6 +329,7 @@ pub(super) fn late_states(
                         },
                     )],
                     children: vec![],
+                    streaming: None,
                 };
             }
             _ => (),
@@ -304,6 +347,7 @@ pub(super) fn render_limits(tree: &Tree, diagnostics: &mut Vec<crate::Diagnostic
                 name,
                 props,
                 children,
+                ..
             } => {
                 if crate::geometry::render_state(name.as_str(), props)
                     == crate::geometry::RenderState::Error(crate::DiagnosticCode::RenderLimit)
@@ -373,6 +417,7 @@ pub(super) fn plain_text(
                     name,
                     props,
                     children,
+                    ..
                 } if name.as_str() == "Badge" => {
                     if let Some(label) = props.iter().find_map(|(key, value)| match value {
                         V::String(label) if key.as_str() == "text" => Some(label),

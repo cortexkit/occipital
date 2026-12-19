@@ -942,7 +942,7 @@
         "bytes": "Pg=="
       },
       "status": 0,
-      "response": "{\"id\":77,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot.\"}"
+      "response": "{\"id\":77,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot.\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -950,7 +950,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":78,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot.\"}"
+      "response": "{\"id\":78,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot.\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -958,7 +958,7 @@
         "bytes": "SQ=="
       },
       "status": 0,
-      "response": "{\"id\":79,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" I\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. I\"}"
+      "response": "{\"id\":79,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" I\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. I\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -966,7 +966,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":80,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It\"}"
+      "response": "{\"id\":80,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -974,7 +974,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":81,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It\"}"
+      "response": "{\"id\":81,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -982,7 +982,7 @@
         "bytes": "bw=="
       },
       "status": 0,
-      "response": "{\"id\":82,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It o\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It o\"}"
+      "response": "{\"id\":82,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It o\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It o\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -990,7 +990,7 @@
         "bytes": "cA=="
       },
       "status": 0,
-      "response": "{\"id\":83,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It op\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It op\"}"
+      "response": "{\"id\":83,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It op\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It op\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -998,7 +998,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":84,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It ope\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It ope\"}"
+      "response": "{\"id\":84,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It ope\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It ope\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1006,7 +1006,7 @@
         "bytes": "bg=="
       },
       "status": 0,
-      "response": "{\"id\":85,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It open\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It open\"}"
+      "response": "{\"id\":85,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It open\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It open\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1014,7 +1014,7 @@
         "bytes": "cw=="
       },
       "status": 0,
-      "response": "{\"id\":86,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens\"}"
+      "response": "{\"id\":86,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1022,7 +1022,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":87,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens\"}"
+      "response": "{\"id\":87,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1030,7 +1030,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":88,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens a\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens a\"}"
+      "response": "{\"id\":88,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens a\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens a\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1038,7 +1038,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":89,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at\"}"
+      "response": "{\"id\":89,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1046,7 +1046,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":90,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at\"}"
+      "response": "{\"id\":90,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1054,7 +1054,7 @@
         "bytes": "Nw=="
       },
       "status": 0,
-      "response": "{\"id\":91,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7\"}"
+      "response": "{\"id\":91,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1062,7 +1062,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":92,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7\"}"
+      "response": "{\"id\":92,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1070,7 +1070,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":93,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 a\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 a\"}"
+      "response": "{\"id\":93,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 a\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 a\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1078,7 +1078,7 @@
         "bytes": "bg=="
       },
       "status": 0,
-      "response": "{\"id\":94,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 an\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 an\"}"
+      "response": "{\"id\":94,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 an\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 an\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1086,7 +1086,7 @@
         "bytes": "ZA=="
       },
       "status": 0,
-      "response": "{\"id\":95,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and\"}"
+      "response": "{\"id\":95,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1094,7 +1094,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":96,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and\"}"
+      "response": "{\"id\":96,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1102,7 +1102,7 @@
         "bytes": "aA=="
       },
       "status": 0,
-      "response": "{\"id\":97,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and h\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and h\"}"
+      "response": "{\"id\":97,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and h\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and h\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1110,7 +1110,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":98,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and ha\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and ha\"}"
+      "response": "{\"id\":98,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and ha\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and ha\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1118,7 +1118,7 @@
         "bytes": "cw=="
       },
       "status": 0,
-      "response": "{\"id\":99,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has\"}"
+      "response": "{\"id\":99,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1126,7 +1126,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":100,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has\"}"
+      "response": "{\"id\":100,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1134,7 +1134,7 @@
         "bytes": "cw=="
       },
       "status": 0,
-      "response": "{\"id\":101,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has s\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has s\"}"
+      "response": "{\"id\":101,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has s\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has s\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1142,7 +1142,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":102,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has se\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has se\"}"
+      "response": "{\"id\":102,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has se\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has se\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1150,7 +1150,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":103,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has sea\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has sea\"}"
+      "response": "{\"id\":103,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has sea\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has sea\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1158,7 +1158,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":104,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seat\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seat\"}"
+      "response": "{\"id\":104,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seat\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seat\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1166,7 +1166,7 @@
         "bytes": "cw=="
       },
       "status": 0,
-      "response": "{\"id\":105,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats\"}"
+      "response": "{\"id\":105,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1174,7 +1174,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":106,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats\"}"
+      "response": "{\"id\":106,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1182,7 +1182,7 @@
         "bytes": "bw=="
       },
       "status": 0,
-      "response": "{\"id\":107,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats o\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats o\"}"
+      "response": "{\"id\":107,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats o\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats o\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1190,7 +1190,7 @@
         "bytes": "dQ=="
       },
       "status": 0,
-      "response": "{\"id\":108,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats ou\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats ou\"}"
+      "response": "{\"id\":108,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats ou\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats ou\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1198,7 +1198,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":109,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats out\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats out\"}"
+      "response": "{\"id\":109,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats out\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats out\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1206,7 +1206,7 @@
         "bytes": "cw=="
       },
       "status": 0,
-      "response": "{\"id\":110,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outs\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outs\"}"
+      "response": "{\"id\":110,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outs\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outs\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1214,7 +1214,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":111,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outsi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outsi\"}"
+      "response": "{\"id\":111,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outsi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outsi\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1222,7 +1222,7 @@
         "bytes": "ZA=="
       },
       "status": 0,
-      "response": "{\"id\":112,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outsid\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outsid\"}"
+      "response": "{\"id\":112,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outsid\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outsid\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1230,7 +1230,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":113,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside\"}"
+      "response": "{\"id\":113,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1238,7 +1238,7 @@
         "bytes": "Lg=="
       },
       "status": 0,
-      "response": "{\"id\":114,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\"}"
+      "response": "{\"id\":114,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2206,7 +2206,7 @@
         "bytes": "Cg=="
       },
       "status": 0,
-      "response": "{\"id\":115,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\"}"
+      "response": "{\"id\":115,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2238,7 +2238,7 @@
         "bytes": "TA=="
       },
       "status": 0,
-      "response": "{\"id\":116,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"L\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**L\"}"
+      "response": "{\"id\":116,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"L\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**L\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2246,7 +2246,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":117,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Li\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Li\"}"
+      "response": "{\"id\":117,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Li\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Li\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2254,7 +2254,7 @@
         "bytes": "bQ=="
       },
       "status": 0,
-      "response": "{\"id\":118,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Lim\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Lim\"}"
+      "response": "{\"id\":118,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Lim\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Lim\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2262,7 +2262,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":119,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Lima\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Lima\"}"
+      "response": "{\"id\":119,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Lima\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Lima\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2270,7 +2270,7 @@
         "bytes": "bg=="
       },
       "status": 0,
-      "response": "{\"id\":120,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman\"}"
+      "response": "{\"id\":120,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2278,7 +2278,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":121,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman\"}"
+      "response": "{\"id\":121,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2286,7 +2286,7 @@
         "bytes": "Sw=="
       },
       "status": 0,
-      "response": "{\"id\":122,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman K\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman K\"}"
+      "response": "{\"id\":122,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman K\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman K\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2294,7 +2294,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":123,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Ka\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Ka\"}"
+      "response": "{\"id\":123,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Ka\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Ka\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2302,7 +2302,7 @@
         "bytes": "aA=="
       },
       "status": 0,
-      "response": "{\"id\":124,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kah\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kah\"}"
+      "response": "{\"id\":124,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kah\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kah\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2310,7 +2310,7 @@
         "bytes": "dg=="
       },
       "status": 0,
-      "response": "{\"id\":125,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahv\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahv\"}"
+      "response": "{\"id\":125,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahv\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahv\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2318,7 +2318,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":126,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahve\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahve\"}"
+      "response": "{\"id\":126,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahve\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahve\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2326,7 +2326,7 @@
         "bytes": "cw=="
       },
       "status": 0,
-      "response": "{\"id\":127,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahves\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahves\"}"
+      "response": "{\"id\":127,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahves\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahves\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2334,7 +2334,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":128,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahvesi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahvesi\"}"
+      "response": "{\"id\":128,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"**\"},{\"t\":\"Liman Kahvesi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\n**Liman Kahvesi\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2358,7 +2358,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":129,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi\"}"
+      "response": "{\"id\":129,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2366,7 +2366,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":130,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" i\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi i\"}"
+      "response": "{\"id\":130,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" i\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi i\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2374,7 +2374,7 @@
         "bytes": "cw=="
       },
       "status": 0,
-      "response": "{\"id\":131,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is\"}"
+      "response": "{\"id\":131,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2382,7 +2382,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":132,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is\"}"
+      "response": "{\"id\":132,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2390,7 +2390,7 @@
         "bytes": "cQ=="
       },
       "status": 0,
-      "response": "{\"id\":133,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is q\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is q\"}"
+      "response": "{\"id\":133,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is q\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is q\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2398,7 +2398,7 @@
         "bytes": "dQ=="
       },
       "status": 0,
-      "response": "{\"id\":134,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is qu\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is qu\"}"
+      "response": "{\"id\":134,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is qu\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is qu\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2406,7 +2406,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":135,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is qui\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is qui\"}"
+      "response": "{\"id\":135,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is qui\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is qui\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2414,7 +2414,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":136,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quie\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quie\"}"
+      "response": "{\"id\":136,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quie\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quie\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2422,7 +2422,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":137,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quiet\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quiet\"}"
+      "response": "{\"id\":137,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quiet\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quiet\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2430,7 +2430,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":138,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quiete\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quiete\"}"
+      "response": "{\"id\":138,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quiete\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quiete\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2438,7 +2438,7 @@
         "bytes": "cg=="
       },
       "status": 0,
-      "response": "{\"id\":139,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter\"}"
+      "response": "{\"id\":139,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2446,7 +2446,7 @@
         "bytes": "LA=="
       },
       "status": 0,
-      "response": "{\"id\":140,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter,\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter,\"}"
+      "response": "{\"id\":140,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter,\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter,\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2454,7 +2454,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":141,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter,\"}"
+      "response": "{\"id\":141,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter,\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2462,7 +2462,7 @@
         "bytes": "dw=="
       },
       "status": 0,
-      "response": "{\"id\":142,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, w\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, w\"}"
+      "response": "{\"id\":142,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, w\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, w\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2470,7 +2470,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":143,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, wi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, wi\"}"
+      "response": "{\"id\":143,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, wi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, wi\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2478,7 +2478,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":144,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, wit\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, wit\"}"
+      "response": "{\"id\":144,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, wit\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, wit\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2486,7 +2486,7 @@
         "bytes": "aA=="
       },
       "status": 0,
-      "response": "{\"id\":145,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with\"}"
+      "response": "{\"id\":145,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2494,7 +2494,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":146,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with\"}"
+      "response": "{\"id\":146,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2502,7 +2502,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":147,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a\"}"
+      "response": "{\"id\":147,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2510,7 +2510,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":148,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a\"}"
+      "response": "{\"id\":148,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2518,7 +2518,7 @@
         "bytes": "dg=="
       },
       "status": 0,
-      "response": "{\"id\":149,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a v\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a v\"}"
+      "response": "{\"id\":149,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a v\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a v\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2526,7 +2526,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":150,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a vi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a vi\"}"
+      "response": "{\"id\":150,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a vi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a vi\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2534,7 +2534,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":151,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a vie\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a vie\"}"
+      "response": "{\"id\":151,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a vie\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a vie\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2542,7 +2542,7 @@
         "bytes": "dw=="
       },
       "status": 0,
-      "response": "{\"id\":152,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view\"}"
+      "response": "{\"id\":152,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2550,7 +2550,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":153,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view\"}"
+      "response": "{\"id\":153,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2558,7 +2558,7 @@
         "bytes": "bw=="
       },
       "status": 0,
-      "response": "{\"id\":154,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view o\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view o\"}"
+      "response": "{\"id\":154,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view o\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view o\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2566,7 +2566,7 @@
         "bytes": "Zg=="
       },
       "status": 0,
-      "response": "{\"id\":155,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of\"}"
+      "response": "{\"id\":155,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2574,7 +2574,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":156,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of\"}"
+      "response": "{\"id\":156,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2582,7 +2582,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":157,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of t\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of t\"}"
+      "response": "{\"id\":157,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of t\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of t\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2590,7 +2590,7 @@
         "bytes": "aA=="
       },
       "status": 0,
-      "response": "{\"id\":158,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of th\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of th\"}"
+      "response": "{\"id\":158,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of th\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of th\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2598,7 +2598,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":159,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the\"}"
+      "response": "{\"id\":159,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2606,7 +2606,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":160,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the\"}"
+      "response": "{\"id\":160,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2614,7 +2614,7 @@
         "bytes": "Zg=="
       },
       "status": 0,
-      "response": "{\"id\":161,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the f\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the f\"}"
+      "response": "{\"id\":161,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the f\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the f\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2622,7 +2622,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":162,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the fe\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the fe\"}"
+      "response": "{\"id\":162,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the fe\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the fe\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2630,7 +2630,7 @@
         "bytes": "cg=="
       },
       "status": 0,
-      "response": "{\"id\":163,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the fer\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the fer\"}"
+      "response": "{\"id\":163,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the fer\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the fer\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2638,7 +2638,7 @@
         "bytes": "cg=="
       },
       "status": 0,
-      "response": "{\"id\":164,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferr\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferr\"}"
+      "response": "{\"id\":164,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferr\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferr\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2646,7 +2646,7 @@
         "bytes": "eQ=="
       },
       "status": 0,
-      "response": "{\"id\":165,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry\"}"
+      "response": "{\"id\":165,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2654,7 +2654,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":166,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry\"}"
+      "response": "{\"id\":166,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2662,7 +2662,7 @@
         "bytes": "cA=="
       },
       "status": 0,
-      "response": "{\"id\":167,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry p\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry p\"}"
+      "response": "{\"id\":167,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry p\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry p\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2670,7 +2670,7 @@
         "bytes": "aQ=="
       },
       "status": 0,
-      "response": "{\"id\":168,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pi\"}"
+      "response": "{\"id\":168,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pi\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pi\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2678,7 +2678,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":169,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pie\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pie\"}"
+      "response": "{\"id\":169,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pie\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pie\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2686,7 +2686,7 @@
         "bytes": "cg=="
       },
       "status": 0,
-      "response": "{\"id\":170,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier\"}"
+      "response": "{\"id\":170,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2694,7 +2694,7 @@
         "bytes": "Lg=="
       },
       "status": 0,
-      "response": "{\"id\":171,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier.\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier.\"}"
+      "response": "{\"id\":171,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier.\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier.\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2934,7 +2934,7 @@
         "bytes": "Pg=="
       },
       "status": 0,
-      "response": "{\"id\":172,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier.\"}"
+      "response": "{\"id\":172,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":336,\"open\":false}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier.\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -3390,7 +3390,7 @@
         "bytes": "Cg=="
       },
       "status": 0,
-      "response": "{\"id\":173,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[]}]},{\"c\":\"Map\",\"p\":{\"aspect\":\"16:9\"},\"k\":[]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier.\"}"
+      "response": "{\"id\":173,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"h\",\"level\":2,\"k\":[{\"t\":\"Two cafés near the station\"}]},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Kahve Durağı\"}]},{\"t\":\" is the closest, two minutes on foot.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":87,\"open\":false},{\"t\":\" It opens at 7 and has seats outside.\"}]},{\"c\":\"ImageGroup\",\"p\":{\"aspect\":\"4:3\",\"caption\":\"Kahve Durağı, inside and out\"},\"k\":[],\"key\":156,\"open\":false},{\"m\":\"p\",\"k\":[{\"m\":\"strong\",\"k\":[{\"t\":\"Liman Kahvesi\"}]},{\"t\":\" is quieter, with a view of the ferry pier.\"},{\"c\":\"Citation\",\"p\":{},\"k\":[],\"key\":336,\"open\":false}]},{\"c\":\"Map\",\"p\":{\"aspect\":\"16:9\"},\"k\":[],\"key\":368,\"open\":false}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Two cafés near the station\\nKahve Durağı is the closest, two minutes on foot. It opens at 7 and has seats outside.\\nLiman Kahvesi is quieter, with a view of the ferry pier.\"}"
     },
     {
       "entry": "occ_reply_chunk",

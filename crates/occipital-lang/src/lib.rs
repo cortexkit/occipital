@@ -173,7 +173,7 @@ pub use reply::{
 };
 
 // The evaluated tree (§14.3 tree ABI).
-pub use eval::tree::{MarkdownKind, Tree, TreeNode, TreeStep, TreeValue};
+pub use eval::tree::{MarkdownKind, Streaming, Tree, TreeNode, TreeStep, TreeValue};
 
 pub use catalog::Catalog;
 pub use teaching::{reply_teaching, ReplyTeaching};

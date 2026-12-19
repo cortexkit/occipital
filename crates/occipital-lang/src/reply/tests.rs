@@ -769,6 +769,7 @@ fn streamed_props(tree: &Tree) -> Vec<(String, Vec<(String, TreeValue)>)> {
                     name,
                     props,
                     children,
+                    ..
                 } => {
                     out.push((
                         name.as_str().to_owned(),
@@ -830,4 +831,130 @@ fn streamed_components_carry_their_checked_literal_props() {
     assert_eq!(stored[0], streamed[0]);
     assert_eq!(stored[1].1[0].0, "href");
     assert_eq!(stored.len(), 2);
+}
+
+/// Each component in a candidate tree, depth first: its name, its streaming
+/// mark, and the words of its children.
+fn streamed_marks(tree: &Tree) -> Vec<(String, Option<crate::Streaming>, String)> {
+    fn words(nodes: &[crate::eval::tree::TreeNode], out: &mut String) {
+        for node in nodes {
+            match node {
+                crate::eval::tree::TreeNode::Text(text) => out.push_str(text.as_str()),
+                crate::eval::tree::TreeNode::Component { children, .. }
+                | crate::eval::tree::TreeNode::Markdown { children, .. } => words(children, out),
+                _ => {}
+            }
+        }
+    }
+    fn walk(
+        nodes: &[crate::eval::tree::TreeNode],
+        out: &mut Vec<(String, Option<crate::Streaming>, String)>,
+    ) {
+        for node in nodes {
+            match node {
+                crate::eval::tree::TreeNode::Component {
+                    name,
+                    children,
+                    streaming,
+                    ..
+                } => {
+                    let mut said = String::new();
+                    words(children, &mut said);
+                    out.push((name.as_str().to_owned(), *streaming, said));
+                    walk(children, out);
+                }
+                crate::eval::tree::TreeNode::Markdown { children, .. } => walk(children, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&tree.blocks, &mut out);
+    out
+}
+
+/// A callout draws open once its opening tag's line ends, its body streams
+/// inside it, and the same key marks it from the first picture to the
+/// stored one's predecessor. Its closing tag never shows as body text. The
+/// stored reply carries no streaming marks.
+#[test]
+fn a_callout_draws_open_while_its_body_streams() {
+    let lead = "Status:\n\n";
+    let source = format!(
+        "{lead}<Callout tone=\"warning\" title=\"Before you merge\">\nCheck CI first.\nThen tag it.\n</Callout>\n\nDone."
+    );
+    let key = lead.len() as u64;
+    let mut s = session();
+    let mut pictures = Vec::new();
+    for byte in source.as_bytes() {
+        if s.chunk(std::slice::from_ref(byte)).unwrap().is_some() {
+            pictures.push(streamed_marks(&s.candidate.as_ref().unwrap().tree));
+        }
+    }
+    let open = |said: &str| {
+        vec![(
+            "Callout".to_owned(),
+            Some(crate::Streaming { key, open: true }),
+            said.to_owned(),
+        )]
+    };
+    // Nothing draws before the opening tag's line ends.
+    let first = pictures.iter().position(|marks| !marks.is_empty()).unwrap();
+    assert_eq!(pictures[first], open(""), "{pictures:?}");
+    assert!(pictures.contains(&open("Check CI first.")), "{pictures:?}");
+    assert!(
+        pictures.iter().all(|marks| marks
+            .iter()
+            .all(|(_, _, said)| !said.contains("</") && !said.contains("Callout"))),
+        "{pictures:?}"
+    );
+    let closed = pictures.last().unwrap();
+    assert_eq!(
+        closed[0].1,
+        Some(crate::Streaming { key, open: false }),
+        "{closed:?}"
+    );
+    let stored = s.finish(b"", Default::default(), vec![]).unwrap();
+    assert!(streamed_marks(&stored.tree)
+        .iter()
+        .all(|(_, streaming, _)| streaming.is_none()));
+}
+
+/// An open tag the reply catalog doesn't let replies hold as a block of
+/// blocks draws its body as ordinary text, with no component: the stored
+/// reply may refuse it. A closed inline component still carries its key.
+#[test]
+fn an_open_tag_replies_cant_hold_as_a_block_draws_only_its_body() {
+    let source = "<Table>\nRows so far.\nmore";
+    let mut s = session();
+    s.chunk(source.as_bytes()).unwrap();
+    let tree = &s.candidate.as_ref().unwrap().tree;
+    assert!(streamed_marks(tree).is_empty(), "{tree:?}");
+    let mut text = String::new();
+    for block in &tree.blocks {
+        if let crate::eval::tree::TreeNode::Markdown { children, .. } = block {
+            for child in children {
+                if let crate::eval::tree::TreeNode::Text(words) = child {
+                    text.push_str(words.as_str());
+                }
+            }
+        }
+    }
+    assert!(text.starts_with("Rows so far."), "{tree:?}");
+
+    let mut s = session();
+    s.chunk(b"Tests: <Badge tone=\"success\">17 passed</Badge> and more")
+        .unwrap();
+    let marks = streamed_marks(&s.candidate.as_ref().unwrap().tree);
+    assert_eq!(
+        marks,
+        [(
+            "Badge".to_owned(),
+            Some(crate::Streaming {
+                key: 7,
+                open: false
+            }),
+            "17 passed".to_owned()
+        )]
+    );
 }

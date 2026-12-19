@@ -240,6 +240,7 @@ fn fallback_text(committed: &Committed) -> &str {
         name,
         props,
         children,
+        ..
     }] = committed.candidate.tree.blocks.as_slice()
     else {
         panic!("fallback tree")

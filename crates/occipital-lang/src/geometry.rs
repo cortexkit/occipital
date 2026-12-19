@@ -442,6 +442,7 @@ fn citation_ids(tree: &Tree) -> Vec<String> {
                 name,
                 props,
                 children,
+                ..
             } => {
                 if name.as_str() == "Citation" {
                     let identity = citation_identity(props);

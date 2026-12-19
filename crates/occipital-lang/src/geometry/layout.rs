@@ -51,6 +51,7 @@ impl<M: Metrics> Engine<'_, M> {
                 name,
                 props,
                 children,
+                ..
             } => {
                 let state = render_state(name.as_str(), props);
                 let h = self.component(name.as_str(), props, children, width, path)?;
@@ -497,6 +498,7 @@ impl<M: Metrics> Engine<'_, M> {
             name,
             props: p,
             children,
+            ..
         } = node
         else {
             return Ok(None);

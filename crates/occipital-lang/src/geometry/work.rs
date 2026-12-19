@@ -144,6 +144,7 @@ pub(crate) fn known_work(tree: &Tree, placement: Placement) -> Result<u64, Measu
                 name,
                 props,
                 children,
+                ..
             } => {
                 let rows = rows(
                     props,

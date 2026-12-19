@@ -406,6 +406,7 @@ fn inserting_t10_stops_before_the_2001st_node() {
         name,
         props,
         children,
+        ..
     } = &badges[0]
     else {
         panic!("a badge is a component node: {:?}", badges[0]);
@@ -722,6 +723,7 @@ fn a_slot_evaluates_its_content_only_once_its_needs_arrive() {
                     (DisplayText::new("waiting"), TreeValue::Boolean(true)),
                 ],
                 children: vec![],
+                streaming: None,
             }],
             "{needs}"
         );

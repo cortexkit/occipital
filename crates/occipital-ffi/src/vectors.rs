@@ -121,6 +121,13 @@ source with invalid UTF-8; both return `OCC_OK` with the diagnostics in the
 result. The scheduler traces drive a program session, which this library
 does not expose, so they have no vectors.
 
+In a streamed revision every component also has `key`, the byte offset where
+its tag starts in the reply, and `open`. The `reply-open-callout-streamed`
+case streams a reply holding a callout one byte at a time. From the picture
+after its opening tag's line ends, the callout is a component with
+`"open":true` and its body so far, under the same `key` until its closing
+tag's line ends, when it has `"open":false`.
+
 The `measure-blocks-mixed` case measures a component twice, a paragraph and
 an absent block. Each path gets the measurement or status it would get from
 `occ_measure_block`, in request order.
@@ -628,6 +635,34 @@ fn reply(case: &ReplyCase, streamed: bool) -> (Vector, Tree, Json) {
     }
     let tree = s.committed_tree();
     (s.into_vector(), tree, json(&measured)["height"].clone())
+}
+
+/// A reply whose callout streams one byte at a time: from the picture after
+/// its opening tag's line ends, the callout is a component with `open: true`
+/// and its body so far, and once its closing tag's line ends, the same `key`
+/// with `open: false`. Its closing tag never shows as body text.
+fn reply_open_callout() -> Vector {
+    let source = "Status:\n\n<Callout tone=\"warning\" title=\"Before you merge\">\nCheck CI first.\nThen tag it.\n</Callout>\n\nDone.";
+    let mut s = Session::new();
+    let pictures: Vec<String> = source
+        .as_bytes()
+        .iter()
+        .map(|byte| s.chunk(slice::from_ref(byte)))
+        .filter(|picture| picture != "null")
+        .collect();
+    let open = pictures
+        .iter()
+        .position(|picture| picture.contains(r#""key":9,"open":true"#))
+        .expect("the callout draws open");
+    assert!(pictures[open..]
+        .iter()
+        .any(|picture| picture.contains("Check CI first.")));
+    assert!(pictures
+        .iter()
+        .all(|picture| !picture.contains("</Callout")));
+    assert!(pictures.last().unwrap().contains(r#""key":9,"open":false"#));
+    s.finish(&[], &records(&[], json!([])));
+    s.into_vector()
 }
 
 /// Write calls in every place a program could put them, as the
@@ -1654,6 +1689,10 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
             }
         }
     }
+    vectors.push((
+        "reply-open-callout-streamed".to_owned(),
+        reply_open_callout(),
+    ));
     section16_checks(&mut vectors);
     reserved_writes(&mut vectors);
     tool_rows(&mut vectors);

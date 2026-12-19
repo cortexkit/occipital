@@ -199,6 +199,7 @@ fn inline(nodes: &[TreeNode]) -> String {
                 name,
                 props,
                 children,
+                ..
             } => {
                 write!(out, "<{}", name.as_str()).unwrap();
                 for (key, value) in props {
