@@ -11,7 +11,7 @@
 //! reads the other Thalamus hosts, through that projection, so it reaches the
 //! apps in the same row shape.
 
-use super::ordered_samples::{host_chat, store};
+use super::ordered_samples::{host_chat, plain_chat, store};
 use super::say_samples::SESSION;
 use super::served_samples::{decoded, Served};
 use super::*;
@@ -165,5 +165,137 @@ async fn an_antigravity_chat_with_display_facts_reads_as_rows() {
         "{facts}"
     );
     served.keep("02-details", &details, reply);
+    served.check();
+}
+
+/// A file of `thalamus-antigravity-call-identity-v1` (copied unchanged): an
+/// Antigravity chat after the route declared `call_identity`, with one call
+/// answered and one failed. Its `tool_times` and live tool frames name each
+/// call's `call_key`, `schema_pin` and times.
+fn recorded_identity(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/thalamus-antigravity-call-identity-v1")
+        .join(name);
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_antigravity_call_identity_samples_keep_their_checksums() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/thalamus-antigravity-call-identity-v1");
+    let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("0ff1aab2ee0e7cfd"));
+    let mut count = 0;
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(root.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+        count += 1;
+    }
+    assert_eq!(count, 5);
+}
+
+/// `phone-reader-antigravity-v3`: each Antigravity call now reaches the apps
+/// as other hosts' calls do. On a page it carries its `callKey` and its start
+/// and finish times, the answered call as succeeded and the failed one as
+/// failed. On a live watch each call's frames carry its `callKey` and
+/// times, and the failed call ends answered with `isError`.
+#[tokio::test(start_paused = true)]
+async fn antigravity_calls_carry_their_key_and_times() {
+    let describe = recorded_identity("role-describe.json");
+    let checked = check_describe(&describe).unwrap();
+    assert!(checked.declares("call_identity"));
+    let read = recorded_identity("session-read.json");
+    let read = read.get("result").cloned().unwrap_or(read);
+    let times: Vec<Value> = read["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|message| message["tool_times"].as_array())
+        .flatten()
+        .cloned()
+        .collect();
+    assert_eq!(times.len(), 2);
+
+    let (app, route) = plain_chat("antigravity");
+    *route.describe.lock().unwrap() = Some(describe);
+    let mut served = Served::new("phone-reader-antigravity-v3", app.clone());
+
+    // The live watch, while the two calls run.
+    let frames: Vec<Value> =
+        serde_json::from_value(recorded_identity("live-tool-frames.json")).unwrap();
+    let watched = super::ordered_samples::watch_case_on(
+        &mut served,
+        &route,
+        "antigravity",
+        "live",
+        1,
+        &frames,
+    )
+    .await;
+    let tool: Vec<Value> = watched
+        .iter()
+        .flat_map(|body| {
+            decoded(body)["frames"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .map(|sequenced| sequenced["frame"].clone())
+        .filter(|frame| frame["kind"] == "tool")
+        .collect();
+    let seen: Vec<(&str, &str, bool)> = tool
+        .iter()
+        .map(|frame| {
+            (
+                frame["callKey"].as_str().unwrap_or_default(),
+                frame["phase"].as_str().unwrap_or_default(),
+                frame["isError"] == true,
+            )
+        })
+        .collect();
+    let (answered, failed) = (
+        times[0]["call_key"].as_str().unwrap(),
+        times[1]["call_key"].as_str().unwrap(),
+    );
+    assert_eq!(
+        seen,
+        [
+            (answered, "running", false),
+            (answered, "answered", false),
+            (failed, "running", false),
+            (failed, "answered", true),
+        ],
+        "{tool:?}"
+    );
+    for (frame, time) in tool.iter().skip(1).step_by(2).zip(&times) {
+        assert_eq!(frame["startedAtMs"], time["started_at"], "{frame}");
+        assert_eq!(frame["finishedAtMs"], time["finished_at"], "{frame}");
+    }
+
+    // The stored chat: each call with its key and times.
+    store(&route, &read);
+    let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": "antigravity", "limit": 20}});
+    let reply = served.read(10, &page).await;
+    let result = decoded(&reply)["result"].clone();
+    assert!(!reply.windows(10).any(|w| w == b"unreadable"), "{result}");
+    let calls: Vec<Value> = result["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|row| row["parts"].as_array().cloned().unwrap_or_default())
+        .filter(|part| part["type"] == "tool")
+        .collect();
+    assert_eq!(calls.len(), 2, "{result}");
+    for (call, time) in calls.iter().zip(&times) {
+        assert_eq!(call["callKey"], time["call_key"], "{call}");
+        assert_eq!(call["schemaPin"], time["schema_pin"], "{call}");
+        assert_eq!(call["startedAtMs"], time["started_at"], "{call}");
+        assert_eq!(call["finishedAtMs"], time["finished_at"], "{call}");
+    }
+    assert_ne!(calls[0]["isError"], true, "{}", calls[0]);
+    assert_eq!(calls[1]["isError"], true, "{}", calls[1]);
+    served.keep("page", &page, reply);
     served.check();
 }

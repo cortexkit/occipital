@@ -391,7 +391,7 @@ async fn watch_case(
 }
 
 /// [`watch_case`] on a chat of `harness`.
-async fn watch_case_on(
+pub(super) async fn watch_case_on(
     served: &mut Served,
     route: &FakeRoute,
     harness: &str,
@@ -1302,7 +1302,9 @@ fn ordered_describe() -> Value {
 
 /// A chat Thalamus hosts as `harness`, on a runner that doesn't order that
 /// harness's blocks, as it doesn't Antigravity's.
-fn plain_chat(harness: &'static str) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
+pub(super) fn plain_chat(
+    harness: &'static str,
+) -> (Arc<super::super::super::AppReader>, Arc<FakeRoute>) {
     let (app, route) = host_chat(harness);
     *route.describe.lock().unwrap() = Some(describe_with(&[
         "live_events",
