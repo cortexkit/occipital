@@ -1,0 +1,1 @@
+{"method":"session.send","params":{"client_message_id":"client-steer-1","delivery":"steer","model":{"model":"fake","provider":"fake"},"prompt":"synthetic steer correction","send_id":"send-steer"}}
