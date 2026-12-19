@@ -1387,11 +1387,19 @@ fn project(
                 input,
                 provider_executed,
             } => {
-                let name = if name.is_empty() && !full {
-                    "unknown"
-                } else {
-                    name
-                };
+                let times = crate::tool_times::items(message.entry.tool_times.as_ref());
+                // The runner's name for the call wins over the stored body's,
+                // so the row names the tool as its live frames did.
+                let name = decoded
+                    .call_id
+                    .as_deref()
+                    .zip(times)
+                    .and_then(|(id, items)| crate::tool_times::name(items, id))
+                    .unwrap_or(if name.is_empty() && !full {
+                        "unknown"
+                    } else {
+                        name
+                    });
                 let serialized = if input.is_null() {
                     "{}".into()
                 } else {
@@ -1430,8 +1438,7 @@ fn project(
                 }
                 if let Some(id) = &decoded.call_id {
                     call[CALL_ID] = json!(id);
-                    if let Some(items) = crate::tool_times::items(message.entry.tool_times.as_ref())
-                    {
+                    if let Some(items) = times {
                         crate::tool_times::apply(&mut value, items, id);
                     }
                 }

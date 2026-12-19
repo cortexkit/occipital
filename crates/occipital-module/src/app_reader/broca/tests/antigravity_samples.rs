@@ -299,3 +299,44 @@ async fn antigravity_calls_carry_their_key_and_times() {
     served.keep("page", &page, reply);
     served.check();
 }
+
+/// A call's `tool_times` item may name the tool as the runner names it to
+/// readers (llm-runner 0.10.45 §4.2), when the stored body names it another
+/// way. Antigravity's own steps name a plan tool by its MCP name
+/// (`mcp_thalamus_echo`), and its live frames by its plan name (`echo`); with
+/// the item's `name`, the stored row names it as the live frames did. This
+/// adds `name` to the recorded read of `thalamus-antigravity-call-identity-v1`
+/// until Thalamus records it.
+#[tokio::test]
+async fn a_runner_reader_name_names_the_call() {
+    let mut read = recorded_identity("session-read.json");
+    if let Some(result) = read.get("result").cloned() {
+        read = result;
+    }
+    for message in read["messages"].as_array_mut().unwrap() {
+        for item in message["tool_times"].as_array_mut().into_iter().flatten() {
+            item["name"] = json!("echo");
+        }
+    }
+    let (app, route) = plain_chat("antigravity");
+    *route.describe.lock().unwrap() = Some(recorded_identity("role-describe.json"));
+    store(&route, &read);
+    let mut served = Served::new("unkept", app);
+    let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": "antigravity", "limit": 20}});
+    let result = decoded(&served.read(1, &page).await)["result"].clone();
+    let rows = result["messages"].as_array().unwrap();
+    let tools: Vec<&Value> = rows
+        .iter()
+        .flat_map(|row| row["parts"].as_array().into_iter().flatten())
+        .filter(|part| part["type"] == "tool")
+        .map(|part| &part["tool"])
+        .collect();
+    assert_eq!(tools, [&json!("echo"), &json!("echo")], "{result}");
+    let named: Vec<&Value> = rows
+        .iter()
+        .flat_map(|row| row["toolCalls"].as_array().into_iter().flatten())
+        .map(|call| &call["name"])
+        .collect();
+    assert_eq!(named, [&json!("echo"), &json!("echo")], "{result}");
+}

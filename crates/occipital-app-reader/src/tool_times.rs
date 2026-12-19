@@ -2,13 +2,19 @@
 //! entry's `mid` when the read asks for display facts (llm-runner §4.7.1,
 //! `session.read` with `include_display_facts`):
 //! `tool_times: [{tool_call_id, started_at?, finished_at?, unanswered?,
-//! call_key?, call_carrier?, schema_pin?}]`.
+//! call_key?, call_carrier?, schema_pin?, name?}]`.
 //!
 //! The app's tool part carries them as `startedAtMs`, `finishedAtMs`,
 //! `unanswered`, `callKey` and `schemaPin`, each only when known. A runner
 //! sends the key and pin only when it also declares `call_identity`: `callKey`
 //! is the key a provider's display records are filed under, and `schemaPin`
 //! names the tool version whose view draws the call.
+//!
+//! `name` is the tool's name as the runner names it to readers, the name its
+//! live frames carry (§4.2). A runner sends it when the stored body names the
+//! tool another way, as Antigravity's own steps name a plan tool by its MCP
+//! name (`mcp_thalamus_echo` for `echo`). The row builder takes it in place of
+//! the body's name with [`name`].
 //!
 //! `call_carrier` names another runner that minted the call's key, for a call
 //! moved here from that runner with its history. The call's records and
@@ -59,6 +65,16 @@ pub fn apply(part: &mut Value, items: &[Value], call_id: &str) {
             part[member] = json!(text);
         }
     }
+}
+
+/// The name the runner gives readers for call `call_id`, when its item has a
+/// non-empty one.
+pub fn name<'a>(items: &'a [Value], call_id: &str) -> Option<&'a str> {
+    items
+        .iter()
+        .find(|item| item["tool_call_id"] == call_id)
+        .and_then(|item| item["name"].as_str())
+        .filter(|name| !name.is_empty())
 }
 
 /// A tool call as a page names it: its key, its tool version, and for a call
@@ -143,6 +159,21 @@ mod tests {
                 {"type": "text", "text": "hi"}
             ]})
         );
+    }
+
+    #[test]
+    fn a_reader_name_is_taken_only_when_given() {
+        let served = json!([
+            {"tool_call_id": "a", "name": "echo"},
+            {"tool_call_id": "b", "name": ""},
+            {"tool_call_id": "c", "name": 7},
+            {"tool_call_id": "d"}
+        ]);
+        let items = items(Some(&served)).unwrap();
+        assert_eq!(name(items, "a"), Some("echo"));
+        for call in ["b", "c", "d", "missing"] {
+            assert_eq!(name(items, call), None, "{call}");
+        }
     }
 
     #[test]
