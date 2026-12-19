@@ -2393,6 +2393,7 @@ mod thalamus_harness_move_reverse_1203;
 mod tool_output_samples;
 mod tool_picture_samples;
 mod tool_result_cut_samples;
+mod tool_result_cut_v2_samples;
 mod tool_summary_samples;
 mod turn_facts_hosts_samples;
 mod unreadable_samples;
