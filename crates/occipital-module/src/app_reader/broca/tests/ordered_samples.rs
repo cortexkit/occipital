@@ -1342,14 +1342,40 @@ fn the_chat_arrival_recording_keeps_its_checksums() {
 /// started first.
 #[tokio::test(start_paused = true)]
 async fn the_chat_arrival_samples_are_what_the_reader_serves() {
+    chat_arrival_samples("phone-reader-chat-arrival-v2", json!({})).await;
+}
+
+/// `phone-reader-chat-arrival-v3`: v2's chats, with both pages asking for the
+/// turn facts the apps fold a chat with (`acceptTurnEnds`, `acceptTurnSaid`).
+/// The recorded replies name no reply method, so each turn's `turnSaid`
+/// entry is what decides whether its plain text is the answer.
+#[tokio::test(start_paused = true)]
+async fn the_chat_arrival_samples_with_turn_facts_are_what_the_reader_serves() {
+    chat_arrival_samples(
+        "phone-reader-chat-arrival-v3",
+        json!({"acceptTurnEnds": true, "acceptTurnSaid": true}),
+    )
+    .await;
+}
+
+/// Record the arrival chats as the sample set `set`, each page request with
+/// `extra`'s members added.
+async fn chat_arrival_samples(set: &'static str, extra: Value) {
+    let with = |mut request: Value| {
+        for (name, value) in extra.as_object().unwrap() {
+            request["params"][name] = value.clone();
+        }
+        request
+    };
     let mut served: Option<Served> = None;
     let mut corr = 0;
     let mut next = || {
         corr += 10;
         corr
     };
-    let plain = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-        "params": {"session": SESSION, "harness": "broca", "limit": 20}});
+    let plain = with(json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": "broca", "limit": 20}}));
+    let ordered_request = with(ordered_page("broca"));
     for (case, expected) in [
         ("text-first", vec!["text", "reasoning", "tool"]),
         ("reasoning-first", vec!["reasoning", "text", "tool"]),
@@ -1363,7 +1389,7 @@ async fn the_chat_arrival_samples_are_what_the_reader_serves() {
                 served.serve_with(app);
                 served
             }
-            None => served.insert(Served::new("phone-reader-chat-arrival-v2", app)),
+            None => served.insert(Served::new(set, app)),
         };
         let frames: Vec<Value> =
             std::fs::read_to_string(arrival(&format!("{case}.subscribe.jsonl")))
@@ -1378,13 +1404,9 @@ async fn the_chat_arrival_samples_are_what_the_reader_serves() {
         )
         .unwrap();
         store(&route, &read["result"]);
-        let ordered = served.read(next(), &ordered_page("broca")).await;
+        let ordered = served.read(next(), &ordered_request).await;
         let stored = page_orders(&ordered);
-        served.keep(
-            &format!("{case}-page-ordered"),
-            &ordered_page("broca"),
-            ordered,
-        );
+        served.keep(&format!("{case}-page-ordered"), &ordered_request, ordered);
         let reply = served.read(next(), &plain).await;
         served.keep(&format!("{case}-page"), &plain, reply);
         // The first step's stored row: its parts in the stored order, each at
