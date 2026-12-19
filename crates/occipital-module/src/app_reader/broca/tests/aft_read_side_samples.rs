@@ -4,13 +4,15 @@
 //! one recorded call per case. Each view goes through Chat Views' real view
 //! checks, each call's records through `display.write` and the apps' record
 //! read, and each row and page is evaluated with the language library. A row
-//! must draw the title, second part and right end AFT's case names.
+//! must draw the title, second part and right end AFT's case names. The
+//! newest page, `display.views`, `session.tool_records` and each template's
+//! `display.template` replies are the sample set `phone-reader-aft-read-side-v1`.
 
 use super::say_samples::{OneChat, OneRoute, SESSION};
-use super::served_samples::decoded;
+use super::served_samples::{decoded, Served};
 use super::tool_display_samples::reserved;
 use super::*;
-use crate::display::app::{ToolDisplay, RECORDS, VIEWS};
+use crate::display::app::{ToolDisplay, RECORDS, TEMPLATE, VIEWS};
 use crate::display::store::DisplayStore;
 use crate::display::views::{ModuleFacts, Providers};
 use cortexkit_role_tool_provider::catalog::CatalogTool;
@@ -20,8 +22,10 @@ use occipital_lang::{
     CatalogVersion, CheckContext, HostProjection, HostValues, Profile, ToolInputs, TreeNode,
     TreeValue,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+
+const SET: &str = "phone-reader-aft-read-side-v1";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/aft-provider-views-read-side-v1")
@@ -213,12 +217,13 @@ async fn aft_read_side_views_draw_each_recorded_call() {
         Some(views.clone()),
         hints.clone(),
     )));
+    let mut served = Served::new(SET, app);
     let session = json!({"session": SESSION, "harness": "broca"});
     let mut page_params = session.clone();
     page_params["limit"] = json!(100);
-    let page =
-        crate::app_reader::tests::serve(&app, super::super::super::TRANSCRIPT_PAGE, &page_params)
-            .await;
+    let page_request =
+        json!({"method": super::super::super::TRANSCRIPT_PAGE, "params": page_params});
+    let page = served.read(1, &page_request).await;
     let tools = decoded(&page)["result"]["messages"]
         .as_array()
         .unwrap()
@@ -227,6 +232,7 @@ async fn aft_read_side_views_draw_each_recorded_call() {
         .filter(|part| part["type"] == "tool")
         .count();
     assert_eq!(tools, 32);
+    served.keep("01-page", &page_request, page);
     for case in &cases {
         for _ in 0..1_000 {
             if store.call_pin("broca", &case.name).unwrap().is_some() {
@@ -272,8 +278,11 @@ async fn aft_read_side_views_draw_each_recorded_call() {
         }
     }
     let mut params = session.clone();
-    params["pins"] = json!(documents.keys().collect::<Vec<_>>());
-    let reply = crate::app_reader::tests::serve(&app, VIEWS, &params).await;
+    let mut pins: Vec<_> = documents.keys().collect();
+    pins.sort();
+    params["pins"] = json!(pins);
+    let views_request = json!({"method": VIEWS, "params": params});
+    let reply = served.read(2, &views_request).await;
     let answers = decoded(&reply)["result"]["views"].clone();
     for pin in documents.keys() {
         let view = &answers[pin];
@@ -284,10 +293,13 @@ async fn aft_read_side_views_draw_each_recorded_call() {
             problems.push(format!("{pin}: summary differs: {}", view["summary"]));
         }
     }
+    served.keep("02-views", &views_request, reply);
     let mut params = session.clone();
     params["callKeys"] = json!(cases.iter().map(|case| &case.name).collect::<Vec<_>>());
-    let reply = crate::app_reader::tests::serve(&app, RECORDS, &params).await;
+    let records_request = json!({"method": RECORDS, "params": params});
+    let reply = served.read(3, &records_request).await;
     let records = decoded(&reply)["result"]["calls"].clone();
+    served.keep("03-records", &records_request, reply);
 
     let mut evaluations = 0;
     for case in &cases {
@@ -399,4 +411,36 @@ async fn aft_read_side_views_draw_each_recorded_call() {
     // A row and a page per case.
     assert_eq!(evaluations, 64);
     assert!(problems.is_empty(), "{problems:#?}");
+
+    // Each row and page template the views name, by digest, once, named after
+    // the first tool and slot that use it.
+    let mut digests: BTreeMap<String, String> = BTreeMap::new();
+    let mut pins: Vec<_> = documents.keys().collect();
+    pins.sort();
+    for pin in pins {
+        let tool = pin.split(':').nth(1).unwrap();
+        for slot in ["row", "page"] {
+            let digest = answers[pin][slot].as_str().unwrap().to_owned();
+            digests
+                .entry(digest)
+                .or_insert_with(|| format!("{tool}-{slot}"));
+        }
+    }
+    let mut named: BTreeMap<String, usize> = BTreeMap::new();
+    for (corr, (digest, name)) in (4..).zip(digests) {
+        let count = named.entry(name.clone()).or_default();
+        *count += 1;
+        let template_request = json!({"method": TEMPLATE, "params": {"digest": digest}});
+        let reply = served.read(corr, &template_request).await;
+        assert!(
+            decoded(&reply)["result"]["template"]["source"].is_string(),
+            "{name}"
+        );
+        served.keep(
+            &format!("04-template-{name}-{count}"),
+            &template_request,
+            reply,
+        );
+    }
+    served.check();
 }
