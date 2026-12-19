@@ -1480,9 +1480,9 @@ fn a_watch_names_its_caller() {
     assert_eq!(super::watch_caller(None), "unknown");
 }
 
-/// The frames a display watch notice carries are counted by kind: tool frames
-/// and message frames in an incremental notice, and a baseline's running
-/// calls and live messages.
+/// The frames a display watch notice carries are counted by kind: tool frames,
+/// message frames and batches of reply words in an incremental notice, and a
+/// baseline's running calls and live messages.
 #[test]
 fn a_display_notices_frames_are_counted_by_kind() {
     let incremental = json!({"frames": [
@@ -1490,19 +1490,26 @@ fn a_display_notices_frames_are_counted_by_kind() {
         {"frame": {"kind": "display", "partType": "message", "chunk": "b"}, "seq": 2},
         {"frame": {"kind": "message", "callId": "c", "withdrawn": true}, "seq": 3},
         {"frame": {"kind": "tool", "callId": "d", "phase": "running"}, "seq": 4},
-        {"frame": {"kind": "display_end"}, "seq": 5}
-    ], "seq": 5});
+        {"frame": {"kind": "display", "partType": "reasoning", "chunk": "think"}, "seq": 5},
+        {"frame": {"kind": "display_end"}, "seq": 6}
+    ], "seq": 6});
+    let frames = |tools, messages, texts, text_bytes| super::route::Frames {
+        tools,
+        messages,
+        texts,
+        text_bytes,
+    };
     assert_eq!(
         super::route::frames_in(&serde_json::to_vec(&incremental).unwrap()),
-        (1, 2)
+        frames(1, 2, 2, 6)
     );
     let baseline = json!({"frame": {"kind": "display_gap"}, "seq": 9,
         "tools": [{"callId": "d"}, {"callId": "e"}], "messages": [{"callId": "c"}]});
     assert_eq!(
         super::route::frames_in(&serde_json::to_vec(&baseline).unwrap()),
-        (2, 1)
+        frames(2, 1, 0, 0)
     );
-    assert_eq!(super::route::frames_in(b"not json"), (0, 0));
+    assert_eq!(super::route::frames_in(b"not json"), frames(0, 0, 0, 0));
 }
 
 async fn ends(h: &mut Harness) {

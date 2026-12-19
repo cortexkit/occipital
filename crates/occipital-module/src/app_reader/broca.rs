@@ -2593,6 +2593,26 @@ impl BrocaSource {
         let Some(mut normalized) = normalize(envelope) else {
             return false;
         };
+        // Off unless asked for (`CK_LOG=…,live=debug`): each live event as it
+        // arrives, by shape only, never its words.
+        if tracing::enabled!(target: "live", tracing::Level::DEBUG) {
+            let event = &normalized["event"];
+            let text = |member: &str| {
+                event
+                    .get(member)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+            };
+            let words = ["delta", "text", "arguments_delta"]
+                .iter()
+                .map(|member| text(member).len())
+                .sum::<usize>();
+            let session = self.resolved.guard().reference.session.clone();
+            tracing::debug!(target: "live", %session, kind = %normalized["kind"].as_str().unwrap_or_default(),
+                event = %text("type"), mid = %text("mid"), live_id = %text("live_id"),
+                order = ?event.get("order").and_then(serde_json::Value::as_u64), bytes = words,
+                "live event received");
+        }
         let event = &mut normalized["event"];
         let name = event["type"].as_str().unwrap_or_default().to_string();
         // A notice riding a tool result changes no message, so it neither wakes

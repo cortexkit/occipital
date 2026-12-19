@@ -189,31 +189,53 @@ struct Watch {
     /// line shows whether a reader that asked for them got any.
     tool_frames: std::sync::atomic::AtomicU32,
     message_frames: std::sync::atomic::AtomicU32,
+    /// And the reply words among them: text and reasoning batches.
+    text_frames: std::sync::atomic::AtomicU32,
 }
 
-/// The tool frames and message frames in a display watch notice: an
-/// incremental one's `frames`, or a baseline's running calls and live
-/// messages. A message frame is a message's words (`partType: "message"`) or
-/// its freeze or withdrawal (`kind: "message"`).
-pub(super) fn frames_in(body: &[u8]) -> (u32, u32) {
+/// The frames a display watch notice carries, by kind.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Frames {
+    pub tools: u32,
+    pub messages: u32,
+    /// Batches of reply words: text and reasoning, not a message's words.
+    pub texts: u32,
+    /// The bytes those batches hold.
+    pub text_bytes: usize,
+}
+
+/// The frames in a display watch notice: an incremental one's `frames`, or a
+/// baseline's running calls and live messages. A message frame is a
+/// message's words (`partType: "message"`) or its freeze or withdrawal
+/// (`kind: "message"`).
+pub(super) fn frames_in(body: &[u8]) -> Frames {
     let Ok(notice) = serde_json::from_slice::<Value>(body) else {
-        return (0, 0);
+        return Frames::default();
     };
     let count = |member: &str| {
         notice[member]
             .as_array()
             .map_or(0, |list| u32::try_from(list.len()).unwrap_or(u32::MAX))
     };
-    let (mut tools, mut messages) = (count("tools"), count("messages"));
+    let mut frames = Frames {
+        tools: count("tools"),
+        messages: count("messages"),
+        ..Frames::default()
+    };
     for sequenced in notice["frames"].as_array().into_iter().flatten() {
         let frame = &sequenced["frame"];
         if frame["kind"] == "tool" {
-            tools = tools.saturating_add(1);
+            frames.tools = frames.tools.saturating_add(1);
         } else if frame["kind"] == "message" || frame["partType"] == "message" {
-            messages = messages.saturating_add(1);
+            frames.messages = frames.messages.saturating_add(1);
+        } else if frame["kind"] == "display" {
+            frames.texts = frames.texts.saturating_add(1);
+            frames.text_bytes = frames
+                .text_bytes
+                .saturating_add(frame["chunk"].as_str().map_or(0, str::len));
         }
     }
-    (tools, messages)
+    frames
 }
 
 /// A watch refused before it opened, for a request the module can't read,
@@ -609,6 +631,7 @@ pub(super) async fn serve(
         queue_lists: std::sync::atomic::AtomicU32::new(0),
         tool_frames: std::sync::atomic::AtomicU32::new(0),
         message_frames: std::sync::atomic::AtomicU32::new(0),
+        text_frames: std::sync::atomic::AtomicU32::new(0),
     };
     let ended = slot.ended();
     let started = std::time::Instant::now();
@@ -729,6 +752,7 @@ pub(super) async fn serve(
             view = host.params["view"].as_str().unwrap_or("full"),
             tool_frames = load(&host.tool_frames),
             message_frames = load(&host.message_frames),
+            text_frames = load(&host.text_frames),
             end, "app watch ended");
     }
     match result {
@@ -804,14 +828,23 @@ impl DisplayWatchHost for Watch {
             })
     }
     async fn emit(&self, body: Vec<u8>) -> Result<(), DisplayWatchStopped> {
-        let (tools, messages) = frames_in(&body);
+        let frames = frames_in(&body);
+        let bytes = body.len();
         self.emit_body(body)
             .await
             .map_err(|_| DisplayWatchStopped)?;
+        // Off unless asked for (`CK_LOG=…,live=debug`): when each notice
+        // went out and what it held, to tell a runner that sends words in
+        // one piece from a watch that sends them late.
+        tracing::debug!(target: "live", session = %self.params["session"].as_str().unwrap_or_default(),
+            tools = frames.tools, messages = frames.messages, texts = frames.texts,
+            text_bytes = frames.text_bytes, bytes, "display watch notice sent");
         self.tool_frames
-            .fetch_add(tools, std::sync::atomic::Ordering::Relaxed);
+            .fetch_add(frames.tools, std::sync::atomic::Ordering::Relaxed);
         self.message_frames
-            .fetch_add(messages, std::sync::atomic::Ordering::Relaxed);
+            .fetch_add(frames.messages, std::sync::atomic::Ordering::Relaxed);
+        self.text_frames
+            .fetch_add(frames.texts, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
     async fn stopped(&self) {
