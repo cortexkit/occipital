@@ -96,6 +96,39 @@ fn worked_replies_every_split_and_single_bytes_equal_one_shot_and_replay() {
     }
 }
 
+/// Every component block a streamed reply publishes can be measured, as an
+/// app measures each block of a revision on its own: a component streamed
+/// without a prop only the stored reply holds (an `ImageGroup`'s pictures)
+/// still has a height, so an app never has to drop the frame.
+#[test]
+fn every_streamed_component_of_the_worked_replies_measures() {
+    let mut measured = 0;
+    for source in EXAMPLES {
+        let mut s = session();
+        for (at, byte) in source.as_bytes().iter().enumerate() {
+            let Some(revision) = s.chunk(std::slice::from_ref(byte)).unwrap() else {
+                continue;
+            };
+            for block in &revision.tree.blocks {
+                if !matches!(block, crate::TreeNode::Component { .. }) {
+                    continue;
+                }
+                let tree = crate::Tree {
+                    blocks: vec![block.clone()],
+                };
+                let input = crate::MeasureRevision {
+                    tree: &tree,
+                    ..revision.measure_revision()
+                };
+                geometry::measure(&input, &layout(), &Fixed)
+                    .unwrap_or_else(|error| panic!("byte {at}: {block:?}: {error:?}"));
+                measured += 1;
+            }
+        }
+    }
+    assert!(measured > 0);
+}
+
 #[test]
 fn degradation_is_literal_and_has_exactly_the_two_specified_diagnostics() {
     let result = finish(EXAMPLES[3].as_bytes());

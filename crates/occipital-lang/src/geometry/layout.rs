@@ -287,7 +287,15 @@ impl<M: Metrics> Engine<'_, M> {
                 h
             }
             "ImageGroup" => {
-                let n = list(p, "images").len() as i128;
+                // A streamed group has no `images` until the reply is stored,
+                // since a handle never shows before then (`provisional.rs`).
+                // It holds the space of one row of two pictures, the usual
+                // group, so the reply moves least when the stored group lands.
+                let n = if has(p, "images") {
+                    list(p, "images").len() as i128
+                } else {
+                    2
+                };
                 if n == 0 {
                     return Err(MeasureError::InvalidTree("ImageGroup.images".into()).into());
                 }

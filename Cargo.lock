@@ -589,7 +589,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-lang"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "allocation-counter",
  "cortexkit-rich-ui-syntax",

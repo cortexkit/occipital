@@ -54,7 +54,12 @@
  *   revision's tree each component also has "key", the byte offset where its
  *   tag starts in the reply, which stays the same while its body grows, and
  *   "open", true while it is a block whose closing tag hasn't arrived; its
- *   children are then its body so far.
+ *   children are then its body so far. A provisional component carries only
+ *   plain props (text, numbers, booleans, choices, sizes, lists of those):
+ *   a handle, snapshot, address, action, binding or node arrives only with
+ *   the stored reply, even a required one (an ImageGroup's "images"). The
+ *   measure entry points still size such a component, so draw it as a
+ *   placeholder of that height until the stored reply replaces it.
  *
  *   A measurement is {"height", "key", "known_work_visits", "reservation",
  *   "boxes", "row_frame"}. A height is {"known": "<decimal>"} or
