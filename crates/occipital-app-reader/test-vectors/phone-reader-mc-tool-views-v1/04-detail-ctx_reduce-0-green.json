@@ -1,0 +1,1 @@
+{"result":{"detail":{"ranges":["3-5"],"skipped":[{"range":"6","reason":"protected_notice"},{"range":"7","reason":"protected_file"},{"range":"8","reason":"provider_framing"},{"range":"9","reason":"before_cut"}]}}}

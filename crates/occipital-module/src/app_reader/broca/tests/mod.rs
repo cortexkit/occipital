@@ -1,6 +1,7 @@
 mod held;
 mod held_status_1029;
 mod live_frames;
+mod mc_tool_views_samples;
 mod media_1030;
 mod provider_fallback_1028;
 mod pruned_reasoning;
