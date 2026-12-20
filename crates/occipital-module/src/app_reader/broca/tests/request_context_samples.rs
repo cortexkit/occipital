@@ -418,3 +418,45 @@ async fn an_antigravity_plan_view_reaches_the_app_before_and_after_a_change() {
         assert_eq!(reply.get("pending").is_some(), pending, "{file}: {reply}");
     }
 }
+
+/// Third-Party Harnesses' Antigravity update declares `turn_end_word` and its
+/// applied plan names `sent`: Chat Views reads the describe, serves the plan,
+/// and takes the word for closing lines from it.
+#[tokio::test]
+async fn an_antigravity_plan_names_its_turn_end_word() {
+    let folder = "thalamus-antigravity-turn-end-word-v1";
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(folder);
+    let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("d625db773f699852"));
+    for line in String::from_utf8(sums).unwrap().lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(root.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
+    let describe = recorded(folder, "role-describe-antigravity.json");
+    let checked = check_describe(&describe).unwrap();
+    for group in ["plan_view", "turn_end_word"] {
+        assert!(checked.declares(group), "{group}");
+    }
+    let view = recorded(folder, "plan-view-applied-antigravity.json");
+    let route = FakeRoute::new();
+    *route.describe.lock().unwrap() = Some(describe.clone());
+    *route.plan_view.lock().unwrap() = Some(Ok(view.clone()));
+    let reply = app(&route, "antigravity")
+        .read(
+            super::super::super::REQUEST_CONTEXT,
+            json!({"session": "ses_head", "harness": "antigravity"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reply["generation"], view["generation"], "{reply}");
+
+    let mut chat = resolved();
+    chat.reference.session = "antigravity-turn-end".into();
+    let source = BrocaSource::new(chat, route.clone());
+    assert!(source.describe().await.is_some());
+    let facts = source.read_plan_facts(None).await.unwrap();
+    assert_eq!(facts.turn_end_word.as_deref(), Some("sent"));
+}
