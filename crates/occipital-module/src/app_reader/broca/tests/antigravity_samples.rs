@@ -168,23 +168,30 @@ async fn an_antigravity_chat_with_display_facts_reads_as_rows() {
     served.check();
 }
 
-/// A file of `thalamus-antigravity-call-identity-v1` (copied unchanged): an
-/// Antigravity chat after the route declared `call_identity`, with one call
-/// answered and one failed. Its `tool_times` and live tool frames name each
-/// call's `call_key`, `schema_pin` and times.
-fn recorded_identity(name: &str) -> Value {
+/// A file of a Thalamus recording of an Antigravity chat after the route
+/// declared `call_identity` (copied unchanged), with one call answered and one
+/// failed. Its `tool_times` and live tool frames name each call's `call_key`,
+/// `schema_pin` and times: `thalamus-antigravity-call-identity-v1`, and
+/// `thalamus-antigravity-tool-name-v1`, where each plan call's `tool_times`
+/// item also names the tool as live frames do (`name`, llm-runner 0.10.45
+/// §4.2) while the stored step keeps its MCP name (`mcp_thalamus_echo`).
+fn recorded_in(folder: &str, name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/thalamus-antigravity-call-identity-v1")
+        .join("tests/data")
+        .join(folder)
         .join(name);
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
-#[test]
-fn the_antigravity_call_identity_samples_keep_their_checksums() {
+const IDENTITY: &str = "thalamus-antigravity-call-identity-v1";
+const TOOL_NAME: &str = "thalamus-antigravity-tool-name-v1";
+
+fn keeps_checksums(folder: &str, digest: &str, files: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/thalamus-antigravity-call-identity-v1");
+        .join("tests/data")
+        .join(folder);
     let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("0ff1aab2ee0e7cfd"));
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with(digest));
     let mut count = 0;
     for line in String::from_utf8(sums).unwrap().lines() {
         let (expected, name) = line.split_once("  ").unwrap();
@@ -192,20 +199,30 @@ fn the_antigravity_call_identity_samples_keep_their_checksums() {
         assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
         count += 1;
     }
-    assert_eq!(count, 5);
+    assert_eq!(count, files);
 }
 
-/// `phone-reader-antigravity-v3`: each Antigravity call now reaches the apps
-/// as other hosts' calls do. On a page it carries its `callKey` and its start
-/// and finish times, the answered call as succeeded and the failed one as
-/// failed. On a live watch each call's frames carry its `callKey` and
-/// times, and the failed call ends answered with `isError`.
-#[tokio::test(start_paused = true)]
-async fn antigravity_calls_carry_their_key_and_times() {
-    let describe = recorded_identity("role-describe.json");
+#[test]
+fn the_antigravity_call_identity_samples_keep_their_checksums() {
+    keeps_checksums(IDENTITY, "0ff1aab2ee0e7cfd", 5);
+}
+
+#[test]
+fn the_antigravity_tool_name_samples_keep_their_checksums() {
+    keeps_checksums(TOOL_NAME, "1921ee8a2d5be097", 5);
+}
+
+/// Serve `folder`'s chat, live and stored, as the sample set `set`: each
+/// Antigravity call reaches the apps as other hosts' calls do. On a page it
+/// carries its `callKey` and its start and finish times, the answered call as
+/// succeeded and the failed one as failed. On a live watch each call's frames
+/// carry its `callKey` and times, and the failed call ends answered with
+/// `isError`. Returns the page's tool parts.
+async fn identity_case(folder: &str, set: &'static str) -> Vec<Value> {
+    let describe = recorded_in(folder, "role-describe.json");
     let checked = check_describe(&describe).unwrap();
     assert!(checked.declares("call_identity"));
-    let read = recorded_identity("session-read.json");
+    let read = recorded_in(folder, "session-read.json");
     let read = read.get("result").cloned().unwrap_or(read);
     let times: Vec<Value> = read["messages"]
         .as_array()
@@ -219,11 +236,11 @@ async fn antigravity_calls_carry_their_key_and_times() {
 
     let (app, route) = plain_chat("antigravity");
     *route.describe.lock().unwrap() = Some(describe);
-    let mut served = Served::new("phone-reader-antigravity-v3", app.clone());
+    let mut served = Served::new(set, app.clone());
 
     // The live watch, while the two calls run.
     let frames: Vec<Value> =
-        serde_json::from_value(recorded_identity("live-tool-frames.json")).unwrap();
+        serde_json::from_value(recorded_in(folder, "live-tool-frames.json")).unwrap();
     let watched = super::ordered_samples::watch_case_on(
         &mut served,
         &route,
@@ -298,45 +315,30 @@ async fn antigravity_calls_carry_their_key_and_times() {
     assert_eq!(calls[1]["isError"], true, "{}", calls[1]);
     served.keep("page", &page, reply);
     served.check();
+    calls
 }
 
-/// A call's `tool_times` item may name the tool as the runner names it to
-/// readers (llm-runner 0.10.45 §4.2), when the stored body names it another
-/// way. Antigravity's own steps name a plan tool by its MCP name
-/// (`mcp_thalamus_echo`), and its live frames by its plan name (`echo`); with
-/// the item's `name`, the stored row names it as the live frames did. This
-/// adds `name` to the recorded read of `thalamus-antigravity-call-identity-v1`
-/// until Thalamus records it.
-#[tokio::test]
-async fn a_runner_reader_name_names_the_call() {
-    let mut read = recorded_identity("session-read.json");
-    if let Some(result) = read.get("result").cloned() {
-        read = result;
+/// `phone-reader-antigravity-v3`: before Thalamus named plan calls in
+/// `tool_times`, the page named each by the stored step's MCP name.
+#[tokio::test(start_paused = true)]
+async fn antigravity_calls_carry_their_key_and_times() {
+    let calls = identity_case(IDENTITY, "phone-reader-antigravity-v3").await;
+    for call in &calls {
+        assert_eq!(call["tool"], "mcp_thalamus_echo", "{call}");
     }
-    for message in read["messages"].as_array_mut().unwrap() {
-        for item in message["tool_times"].as_array_mut().into_iter().flatten() {
-            item["name"] = json!("echo");
-        }
+}
+
+/// `phone-reader-antigravity-v4`: with each plan call's `tool_times` item
+/// naming it `echo`, the page names it as its live frames do, while the
+/// stored step keeps `mcp_thalamus_echo`.
+#[tokio::test(start_paused = true)]
+async fn antigravity_plan_calls_carry_their_plan_name() {
+    let read = recorded_in(TOOL_NAME, "session-read.json");
+    assert!(serde_json::to_string(&read)
+        .unwrap()
+        .contains("mcp_thalamus_echo"));
+    let calls = identity_case(TOOL_NAME, "phone-reader-antigravity-v4").await;
+    for call in &calls {
+        assert_eq!(call["tool"], "echo", "{call}");
     }
-    let (app, route) = plain_chat("antigravity");
-    *route.describe.lock().unwrap() = Some(recorded_identity("role-describe.json"));
-    store(&route, &read);
-    let mut served = Served::new("unkept", app);
-    let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-        "params": {"session": SESSION, "harness": "antigravity", "limit": 20}});
-    let result = decoded(&served.read(1, &page).await)["result"].clone();
-    let rows = result["messages"].as_array().unwrap();
-    let tools: Vec<&Value> = rows
-        .iter()
-        .flat_map(|row| row["parts"].as_array().into_iter().flatten())
-        .filter(|part| part["type"] == "tool")
-        .map(|part| &part["tool"])
-        .collect();
-    assert_eq!(tools, [&json!("echo"), &json!("echo")], "{result}");
-    let named: Vec<&Value> = rows
-        .iter()
-        .flat_map(|row| row["toolCalls"].as_array().into_iter().flatten())
-        .map(|call| &call["name"])
-        .collect();
-    assert_eq!(named, [&json!("echo"), &json!("echo")], "{result}");
 }
