@@ -12,7 +12,7 @@ mod held_samples;
 #[cfg(unix)]
 mod not_permitted_samples;
 mod recovery_samples;
-mod samples;
+pub(crate) mod samples;
 mod video_samples;
 
 const PHONE: &str = "0123456789abcdef0123456789abcdef";

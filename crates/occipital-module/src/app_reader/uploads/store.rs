@@ -43,6 +43,13 @@ ALTER TABLE harness_app_upload ADD COLUMN destination TEXT NOT NULL DEFAULT 'fol
 ALTER TABLE harness_app_upload ADD COLUMN runner TEXT;
 ALTER TABLE harness_app_upload ADD COLUMN runner_upload TEXT;",
     },
+    Migration {
+        // The harness the upload's chat was named under, so a placement finds
+        // the chat's project folder again. Rows written before have none.
+        version: 3,
+        statements: "
+ALTER TABLE harness_app_upload ADD COLUMN harness TEXT;",
+    },
 ];
 
 /// Where a finished upload's file goes.
@@ -157,13 +164,25 @@ pub(crate) struct Row {
     pub placed: Option<Placed>,
     pub destination: Destination,
     pub runner_upload: Option<RunnerUpload>,
+    /// The harness the app named the chat under at begin.
+    pub harness: Harness,
+}
+
+/// The harness an upload's chat was named under, as `upload.begin` received it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Harness {
+    /// Kept: the app's harness, or `None` when it named none (Broca).
+    Kept(Option<String>),
+    /// A row written before the harness was kept, which can't find its chat's
+    /// folder again.
+    Unknown,
 }
 
 pub(crate) struct Rows(Arc<SqliteStore>);
 
 const COLUMNS: &str =
     "upload_id,device,session,project_root,name,mime,size,sha256,committed,state,\
-created_at,expires_at,path,inode,mtime_ns,finished_at,destination,runner,runner_upload";
+created_at,expires_at,path,inode,mtime_ns,finished_at,destination,runner,runner_upload,harness";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     let path: Option<String> = r.get(12)?;
@@ -196,6 +215,13 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
             (Some(runner), Some(upload_id)) => Some(RunnerUpload { runner, upload_id }),
             _ => None,
         },
+        // Kept as `""` for a chat named under no harness, so NULL is only ever a
+        // row written before the column.
+        harness: match r.get::<_, Option<String>>(19)? {
+            None => Harness::Unknown,
+            Some(harness) if harness.is_empty() => Harness::Kept(None),
+            Some(harness) => Harness::Kept(Some(harness)),
+        },
     })
 }
 
@@ -210,7 +236,7 @@ impl Rows {
     pub fn insert(&self, row: &Row) -> Result<(), crate::Error> {
         self.0.with_conn(|conn| {
             conn.execute(
-                &format!("INSERT INTO harness_app_upload({COLUMNS}) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,NULL,NULL,NULL,NULL,?13,NULL,NULL)"),
+                &format!("INSERT INTO harness_app_upload({COLUMNS}) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,NULL,NULL,NULL,NULL,?13,NULL,NULL,?14)"),
                 params![
                     row.upload_id,
                     row.device,
@@ -225,6 +251,10 @@ impl Rows {
                     row.created_at,
                     row.expires_at,
                     row.destination.as_str(),
+                    match &row.harness {
+                        Harness::Kept(harness) => Some(harness.as_deref().unwrap_or_default()),
+                        Harness::Unknown => None,
+                    },
                 ],
             )
         })?;

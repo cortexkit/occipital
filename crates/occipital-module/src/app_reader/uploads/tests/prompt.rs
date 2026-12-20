@@ -5,6 +5,8 @@
 
 use super::*;
 
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
 fn prompt_begin(name: &str, mime: &str, content: &[u8]) -> Value {
     json!({"session": SESSION, "name": name, "mime": mime, "size": content.len(),
         "sha256": sha(content), "prompt": true})
@@ -42,7 +44,10 @@ async fn a_prompt_upload_is_named_not_placed_until_placed() {
     let id = begun["upload_id"].as_str().unwrap().to_owned();
 
     let finished = wire.id_call(FINISH, &id).await.ok();
-    assert_eq!(finished, json!({"attachment_id": id, "size": 3000}));
+    assert_eq!(
+        finished,
+        json!({"attachment_id": id, "size": 3000, "expires_at": START + DAY})
+    );
     assert!(f.blob(&id).exists(), "the bytes wait for a send");
     assert!(!f.date_dir().exists(), "nothing lands in the project");
     assert_eq!(wire.id_call(FINISH, &id).await.ok(), finished);
@@ -119,7 +124,7 @@ async fn a_chat_with_no_project_folder_takes_files_only_into_the_prompt() {
     wire.chunk(&id, 0, &data).await.ok();
     assert_eq!(
         wire.id_call(FINISH, &id).await.ok(),
-        json!({"attachment_id": id, "size": 100})
+        json!({"attachment_id": id, "size": 100, "expires_at": START + DAY})
     );
     assert_eq!(wire.id_call(PLACE, &id).await.code(), "media_unsupported");
     assert!(f.blob(&id).exists(), "the bytes still wait for a send");
@@ -157,7 +162,7 @@ async fn with_nothing_held_the_file_stays_headed_for_the_prompt() {
     let id = begun["upload_id"].as_str().unwrap().to_owned();
     assert_eq!(
         wire.id_call(FINISH, &id).await.ok(),
-        json!({"attachment_id": id, "size": 100})
+        json!({"attachment_id": id, "size": 100, "expires_at": START + DAY})
     );
 }
 
@@ -256,7 +261,7 @@ async fn a_send_takes_only_a_ready_upload_of_its_own_device_and_session() {
     assert_eq!(wire.id_call(PLACE, &id).await.code(), codes::UPLOAD_SENT);
     assert_eq!(
         wire.id_call(FINISH, &id).await.ok(),
-        json!({"attachment_id": id, "size": 64})
+        json!({"attachment_id": id, "size": 64, "expires_at": START + DAY})
     );
 }
 
@@ -315,4 +320,24 @@ async fn sent_upload_status_and_late_chunks_never_recreate_the_blob() {
     assert_eq!(wire.id_call(STATUS, &id).await.ok()["committed"], 4);
     assert_eq!(wire.chunk(&id, 0, b"done").await.ok()["committed"], 4);
     assert!(!f.blob(&id).exists());
+}
+
+/// Placing a prompt upload after a refused send reads the chat's project
+/// folder again, as a folder upload's finish does.
+#[tokio::test]
+async fn placing_a_prompt_upload_checks_the_chat_folder_again() {
+    let f = Fixture::new();
+    let mut wire = f.prompt_wire(true);
+    wire.bind_all().await;
+    let data = content(64);
+    let id = ready(&mut wire, &data).await;
+    *f.folder.lock().unwrap() = f.dir.path().join("moved");
+    let changed = wire.id_call(PLACE, &id).await;
+    assert_eq!(changed.code(), codes::DESTINATION_UNSAFE);
+    assert_eq!(
+        changed.body()["detail"],
+        json!({"cause": "project_folder_changed"})
+    );
+    assert!(!f.date_dir().exists());
+    assert!(f.blob(&id).exists(), "the upload stays ready");
 }

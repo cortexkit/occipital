@@ -191,7 +191,13 @@ the file checks again and copies it to the runner; a runner that can't answer
 then holds the send. Otherwise the file is placed in the project, and the app
 puts its path in the message text. `upload.place` is the app's fallback when a
 send naming a prompt file is refused at once; one refused after a hold is listed
-unsent with the refusal's code. A message naming files with no text, to a runner
+unsent with the refusal's code. A placement reads the chat's project folder
+again and refuses for good (`destination_unsafe`, `detail.cause:
+"project_folder_changed"`) when the project left the folder recorded at begin,
+or `not_permitted` when the computer won't let Chat Views write there; either way
+nothing is written and the upload stays whole until it expires (the begin's
+`expires_at`, or a prompt finish's). `upload.begin` answers
+`placement_checks_folder: true`. A message naming files with no text, to a runner
 that stores no message of files alone (the begin reply's `media_only: false`, or
 unknown when the reply leaves it out), is refused `files_need_text`, so an app
 can tell it from a request built wrong (`invalid_request`).

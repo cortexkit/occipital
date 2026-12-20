@@ -12,7 +12,7 @@ use super::samples::{file_part, phone_route, Recorder};
 use super::*;
 use crate::app_reader::{broca::tests::served_samples::Served, AppReader};
 
-const SET: &str = "phone-uploads-files-need-text-v1";
+const SET: &str = "phone-uploads-files-need-text-v2";
 const PHOTO: &[u8] = b"a photo sent with no words\n";
 const SECOND: &[u8] = b"a second photo sent with no words\n";
 

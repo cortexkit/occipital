@@ -1,0 +1,1 @@
+{"code":"invalid_request","message":"each part must be {type: \"file\", attachment_id} naming a finished upload"}

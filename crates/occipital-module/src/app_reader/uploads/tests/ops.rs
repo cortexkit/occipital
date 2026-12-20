@@ -907,3 +907,81 @@ async fn a_failed_finish_commit_recovers_the_original_project_file() {
     assert_eq!(path, folder.join("note.txt").to_string_lossy().as_ref());
     assert_eq!(listing(&folder), ["note.txt"]);
 }
+
+/// A placement reads the chat's project folder again: when the project moved
+/// to another folder since the upload began, the file is never written into
+/// the old one, and the refusal is final. A lookup that can't answer writes
+/// nothing and may be retried.
+#[tokio::test]
+async fn a_placement_checks_the_chat_folder_again() {
+    let f = Fixture::new();
+    let mut wire = f.wire();
+    wire.bind_all().await;
+    let file = content(100);
+    let begun = wire
+        .call(PHONE_ROUTE, BEGIN, begin_params("notes.txt", &file))
+        .await
+        .ok();
+    assert_eq!(begun["placement_checks_folder"], true);
+    let id = begun["upload_id"].as_str().unwrap().to_owned();
+    wire.chunk(&id, 0, &file).await.ok();
+
+    // Agents and Projects doesn't answer: nothing is placed, and it may pass later.
+    f.entorhinal_down.store(true, Ordering::SeqCst);
+    let unknown = wire.id_call(FINISH, &id).await;
+    assert_eq!(
+        unknown.code(),
+        "provider_unavailable",
+        "{:?}",
+        unknown.body()
+    );
+    assert!(!f.date_dir().exists());
+    f.entorhinal_down.store(false, Ordering::SeqCst);
+
+    // The project moved to another folder: refused for good, nothing written.
+    let moved = f.dir.path().join("moved");
+    std::fs::create_dir(&moved).unwrap();
+    *f.folder.lock().unwrap() = moved.clone();
+    let changed = wire.id_call(FINISH, &id).await;
+    assert_eq!(changed.code(), codes::DESTINATION_UNSAFE);
+    assert_eq!(
+        changed.body()["detail"],
+        json!({"cause": "project_folder_changed"})
+    );
+    assert!(!f.date_dir().exists());
+    assert!(listing(&moved).is_empty());
+    assert!(f.blob(&id).exists(), "the upload stays as it was");
+
+    // Back in the folder the upload began in, the same upload places.
+    *f.folder.lock().unwrap() = f.project.clone();
+    let placed = wire.id_call(FINISH, &id).await.ok();
+    assert_eq!(placed["size"], 100);
+    assert!(PathBuf::from(placed["path"].as_str().unwrap()).starts_with(f.date_dir()));
+}
+
+/// An upload begun before the harness was kept can't find its chat again, so
+/// it is placed in the folder recorded at begin, as before.
+#[tokio::test]
+async fn an_upload_begun_before_the_harness_was_kept_places_as_before() {
+    let f = Fixture::new();
+    let mut wire = f.wire();
+    wire.bind_all().await;
+    let file = content(100);
+    let begun = wire
+        .call(PHONE_ROUTE, BEGIN, begin_params("notes.txt", &file))
+        .await
+        .ok();
+    let id = begun["upload_id"].as_str().unwrap().to_owned();
+    wire.chunk(&id, 0, &file).await.ok();
+    f.store
+        .with_conn(|conn| {
+            conn.execute(
+                "UPDATE harness_app_upload SET harness=NULL WHERE upload_id=?1",
+                [&id],
+            )
+        })
+        .unwrap();
+    *f.folder.lock().unwrap() = f.dir.path().join("elsewhere");
+    let placed = wire.id_call(FINISH, &id).await.ok();
+    assert!(PathBuf::from(placed["path"].as_str().unwrap()).starts_with(f.date_dir()));
+}

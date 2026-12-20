@@ -14,7 +14,7 @@ use super::samples::{phone_route, Recorder};
 use super::*;
 use crate::app_reader::{broca::tests::served_samples::Served, AppReader};
 
-const SET: &str = "phone-uploads-video-v1";
+const SET: &str = "phone-uploads-video-v2";
 /// A real one-second QuickTime movie, 32 by 32 pixels, as the phone's library
 /// hands it over.
 const CLIP: &[u8] = include_bytes!("clip.mov");

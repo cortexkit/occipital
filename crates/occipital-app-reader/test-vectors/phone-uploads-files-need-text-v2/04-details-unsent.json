@@ -1,0 +1,1 @@
+{"result":{"incarnation":"inc-a","queuedSends":[{"acceptedAtMs":1767225600000,"clientMessageId":"5d2e9f10-7a3b-4c6d-8e9f-0a1b2c3d4e02","effectId":"app-ffa7e74b78a33bcfa27be9d611bc410cd6196abe7d9d6ece5b0121682ba2165c","endedAtMs":1767225600000,"reason":"files_need_text","state":"unsent"}]}}

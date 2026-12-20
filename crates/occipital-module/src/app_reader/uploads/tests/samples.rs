@@ -2,13 +2,14 @@
 //! from the real handlers through the module's frame loop.
 //!
 //! `the_published_samples_are_what_the_handlers_answer` records the set again and
-//! compares it byte for byte with `tests/fixtures/phone-upload-v1/`.
+//! compares it byte for byte with `tests/fixtures/phone-upload-v2/`, or writes
+//! it to `phone-upload-v2/` in the folder `OCCIPITAL_WRITE_SAMPLES` names.
 //! `THALAMUS_PRINT_PHONE_UPLOAD_SAMPLES` is rejected so an inherited flag cannot
 //! skip that comparison.
 
 use super::*;
 
-const SET: &str = "tests/fixtures/phone-upload-v1";
+const SET: &str = "tests/fixtures/phone-upload-v2";
 /// The tests' temporary project root is replaced with this in every sample, so the
 /// samples don't depend on where the test ran.
 const PROJECT: &str = "/path/to/project";
@@ -250,6 +251,21 @@ async fn the_published_samples_are_what_the_handlers_answer() {
         "unset THALAMUS_PRINT_PHONE_UPLOAD_SAMPLES: correctness tests must compare the published samples"
     );
     let recorded = record().await;
+    if let Some(folder) = std::env::var_os("OCCIPITAL_WRITE_SAMPLES") {
+        let dir = PathBuf::from(folder).join("phone-upload-v2");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut sorted: Vec<&(String, Vec<u8>)> = recorded.iter().collect();
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
+        let sums: String = sorted
+            .iter()
+            .map(|(name, bytes)| format!("{}  {name}\n", sha(bytes)))
+            .collect();
+        for (name, bytes) in &recorded {
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
+        std::fs::write(dir.join("SHA256SUMS"), sums).unwrap();
+        return;
+    }
     // Every refusal code the phone's retry policy reads has a sample.
     for code in [
         codes::UPLOAD_TOO_LARGE,

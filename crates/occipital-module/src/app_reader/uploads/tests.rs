@@ -9,10 +9,12 @@ use crate::app_reader::{
 };
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::Mutex;
 use subc_protocol::{BindIdentity, Frame, FrameType, Principal, RouteTarget};
 use tokio::sync::mpsc;
 
+mod folder_check_samples;
 mod names;
 mod ops;
 mod prompt;
@@ -27,14 +29,22 @@ pub(super) const HELD: &str = "held-session";
 const GIB: u64 = 1 << 30;
 
 /// Entorhinal's session lookup for two Broca sessions: one bound to the test's
-/// project, one held on another machine. Anything else is not found.
+/// project folder (`root`, which a test may change), one held on another
+/// machine. Anything else is not found, and nothing answers while `down`.
 struct Lookup {
-    root: PathBuf,
+    root: Arc<Mutex<PathBuf>>,
+    down: Arc<AtomicBool>,
 }
 
 #[async_trait]
 impl Entorhinal for Lookup {
     async fn request(&self, method: &str, params: Value) -> Result<Value, ReadError> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(ReadError::new(
+                "provider_unavailable",
+                "entorhinal didn't answer",
+            ));
+        }
         let session = params["session"].as_str().unwrap_or_default();
         if method != "agent.session_for_runner" || (session != SESSION && session != HELD) {
             return Ok(json!({"code": "not_found", "message":"not registered"}));
@@ -43,7 +53,7 @@ impl Entorhinal for Lookup {
             "agent_id":"agent-test", "ref_kind":"alfonso", "ref":"test-ref",
             "incarnation":"entorhinal-test", "ended_at_ms":null,
             "runner": "broca", "session": session, "harness": "broca",
-            "project_root": self.root,
+            "project_root": *self.root.lock().unwrap(),
             "heldOn": (session == HELD).then_some("other-computer"),
         }}))
     }
@@ -69,6 +79,10 @@ pub(super) struct Fixture {
     pub free_project: Arc<AtomicU64>,
     pub next_id: Arc<AtomicU64>,
     pub uploads: Arc<Uploads>,
+    /// The chat's project folder as Entorhinal answers it, at first `project`.
+    pub folder: Arc<Mutex<PathBuf>>,
+    /// Entorhinal answers nothing while set.
+    pub entorhinal_down: Arc<AtomicBool>,
 }
 
 impl Fixture {
@@ -91,6 +105,8 @@ impl Fixture {
                 free_project.clone(),
                 next_id.clone(),
             ),
+            folder: Arc::new(Mutex::new(project.clone())),
+            entorhinal_down: Arc::new(AtomicBool::new(false)),
             dir,
             store,
             project,
@@ -167,7 +183,8 @@ impl Fixture {
     pub fn app(&self) -> Arc<AppReader> {
         let resolver = Arc::new(BrocaSources::new(
             Arc::new(Resolver::new(Arc::new(Lookup {
-                root: self.project.clone(),
+                root: self.folder.clone(),
+                down: self.entorhinal_down.clone(),
             }))),
             Arc::new(NoRoutes),
         ));
@@ -187,16 +204,21 @@ impl Fixture {
     /// The reader serving uploads where the check whether a file may go into the
     /// prompt answers `fit`.
     pub fn prompt_wire_answering(&self, fit: Fit) -> Wire {
+        Wire::new(self.prompt_app(fit))
+    }
+
+    /// The reader over this fixture's uploads where the check whether a file
+    /// may go into the prompt answers `fit`.
+    pub fn prompt_app(&self, fit: Fit) -> Arc<AppReader> {
         let inner = BrocaSources::new(
             Arc::new(Resolver::new(Arc::new(Lookup {
-                root: self.project.clone(),
+                root: self.folder.clone(),
+                down: self.entorhinal_down.clone(),
             }))),
             Arc::new(NoRoutes),
         );
         let resolver = Arc::new(PromptResolver { inner, fit });
-        Wire::new(Arc::new(
-            AppReader::new(resolver).with_uploads(Some(self.uploads.clone())),
-        ))
+        Arc::new(AppReader::new(resolver).with_uploads(Some(self.uploads.clone())))
     }
 }
 

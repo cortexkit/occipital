@@ -14,7 +14,7 @@ use super::*;
 use crate::app_reader::{broca::tests::served_samples::Served, AppReader};
 use std::os::unix::fs::PermissionsExt;
 
-const SET: &str = "phone-uploads-not-permitted-v1";
+const SET: &str = "phone-uploads-not-permitted-v2";
 const RECORDING: &[u8] = b"a screen recording\n";
 
 #[tokio::test]

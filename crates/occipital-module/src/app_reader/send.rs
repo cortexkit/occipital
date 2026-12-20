@@ -2273,4 +2273,4 @@ mod resend;
 pub mod stop;
 pub mod stop_all;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

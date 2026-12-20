@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
 const SET: &str = "phone-reader-quick-session-v1";
-const SET_V2: &str = "phone-reader-quick-session-v2";
+const SET_V3: &str = "phone-reader-quick-session-v3";
 
 /// A paired phone's route, as Callosum stamps it, which may open uploads.
 fn paired_phone() -> super::super::super::RouteBinding {
@@ -550,7 +550,7 @@ fn head_through(recording: &Recording, read: &Value) -> serde_json::Map<String, 
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_quick_session_v2_samples_are_what_the_reader_serves() {
+async fn the_quick_session_v3_samples_are_what_the_reader_serves() {
     let mut served: Option<Served> = None;
     let mut corr = 0;
     let wait = Duration::from_secs(5);
@@ -568,7 +568,7 @@ async fn the_quick_session_v2_samples_are_what_the_reader_serves() {
                 served
             }
             // A paired phone, which may open uploads.
-            None => served.insert(Served::new(SET_V2, app).on_route(paired_phone())),
+            None => served.insert(Served::new(SET_V3, app).on_route(paired_phone())),
         };
         let params = |extra: Value| {
             let mut params = json!({"session": SESSION, "harness": recording.harness});

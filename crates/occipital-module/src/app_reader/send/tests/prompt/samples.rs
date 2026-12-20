@@ -16,7 +16,7 @@ use crate::app_reader::{broca::tests::served_samples::Served, AppReader};
 use std::time::Duration;
 use subc_protocol::{BindIdentity, Principal, RouteTarget};
 
-const SET: &str = "phone-uploads-prompt-v3";
+const SET: &str = "phone-uploads-prompt-v4";
 /// The image limits the test session's model reports.
 const MAX_IMAGE_BYTES: u64 = 5_242_880;
 const MAX_IMAGE_DIMENSION: u64 = 8_000;
@@ -76,7 +76,7 @@ impl Recorder {
 /// [`PROJECT`] and `/` between the names of every path under it, so a sample
 /// recorded on any platform has the same bytes. In JSON text a Windows path's
 /// backslashes are escaped, so the folder is looked for as JSON writes it.
-fn normal(json: &str, root: &str) -> Vec<u8> {
+pub(crate) fn normal(json: &str, root: &str) -> Vec<u8> {
     let quoted = serde_json::to_string(root).unwrap();
     let escaped = &quoted[1..quoted.len() - 1];
     let mut out = String::new();

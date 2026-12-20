@@ -59,7 +59,7 @@ use subc_protocol::manifest::{ManagementOperation, ManagementOperationKind, Oper
 use super::{Caller, PromptAnswer, SourceResolver};
 use sha2::{Digest, Sha256};
 pub(crate) use store::RunnerUpload;
-use store::{Destination, Row, Rows, State};
+use store::{Destination, Harness, Row, Rows, State};
 
 pub const BEGIN: &str = "upload.begin";
 pub const CHUNK: &str = "upload.chunk";
@@ -432,17 +432,63 @@ impl Uploads {
             }
             STATUS | FINISH | ABORT | PLACE => {
                 let request: IdParams = parse(method, params)?;
+                // A placement writes into the chat's project folder as it is
+                // now, so the folder is read again before any byte is written.
+                let folder = if matches!(method, FINISH | PLACE) {
+                    this.folder_now(&device, &request.upload_id, method, resolver.as_ref())
+                        .await?
+                } else {
+                    FolderNow::NotRead
+                };
                 let method = method.to_owned();
                 blocking(move || match method.as_str() {
                     STATUS => this.status(&device, &request.upload_id),
-                    FINISH => this.finish(&device, &request.upload_id),
-                    PLACE => this.place(&device, &request.upload_id),
+                    FINISH => this.finish(&device, &request.upload_id, &folder),
+                    PLACE => this.place(&device, &request.upload_id, &folder),
                     _ => this.abort(&device, &request.upload_id),
                 })
                 .await
             }
             _ => Err(invalid(format!("unknown upload operation {method}"))),
         }
+    }
+
+    /// The chat's project folder now, read from Agents and Projects for an
+    /// upload `method` would place: a folder upload's finish, or any placement.
+    /// A lookup that fails is the refusal, so nothing is placed on a guess.
+    async fn folder_now(
+        self: &Arc<Self>,
+        device: &str,
+        upload_id: &str,
+        method: &str,
+        resolver: &dyn SourceResolver,
+    ) -> Result<FolderNow, ReadError> {
+        let this = self.clone();
+        let id = upload_id.to_owned();
+        let row = tokio::task::spawn_blocking(move || this.rows.get(&id))
+            .await
+            .map_err(|error| storage(format!("upload worker failed: {error}")))?
+            .map_err(storage)?;
+        // An upload that won't be placed (unknown, another device's, already
+        // placed or sent, or expired by cleanup) skips the lookup; the
+        // operation itself answers or refuses it.
+        let Some(row) = row.filter(|row| row.device == device) else {
+            return Ok(FolderNow::NotRead);
+        };
+        let places = match method {
+            FINISH => row.destination == Destination::Folder && row.state == State::Open,
+            _ => matches!(row.state, State::Open | State::Ready),
+        };
+        if !places || row.project_root.as_os_str().is_empty() {
+            return Ok(FolderNow::NotRead);
+        }
+        let Harness::Kept(harness) = &row.harness else {
+            return Ok(FolderNow::Unchecked);
+        };
+        let now = resolver
+            .project_root(&row.session, harness.as_deref())
+            .await?;
+        Ok(FolderNow::Is(now))
     }
 
     /// Refuse unless both volumes keep [`DISK_FLOOR_BYTES`] free after `incoming` more
@@ -493,6 +539,7 @@ impl Uploads {
         let row = Row {
             upload_id: upload_id.clone(),
             device,
+            harness: Harness::Kept(request.harness),
             session: request.session,
             project_root,
             name: request.name,
@@ -519,6 +566,9 @@ impl Uploads {
             "upload_id": upload_id,
             "chunk_bytes": CHUNK_BYTES,
             "expires_at": row.expires_at,
+            // A placement reads the chat's folder again and refuses when it
+            // changed, so an app may offer to place this upload later.
+            "placement_checks_folder": true,
         });
         if prompt {
             reply["destination"] = json!(destination.as_str());
@@ -692,7 +742,12 @@ impl Uploads {
         Ok(json!({"committed": committed}))
     }
 
-    fn finish(&self, device: &str, upload_id: &str) -> Result<Value, ReadError> {
+    fn finish(
+        &self,
+        device: &str,
+        upload_id: &str,
+        folder: &FolderNow,
+    ) -> Result<Value, ReadError> {
         let lock = self.lock(upload_id);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let row = self.lookup(device, upload_id)?;
@@ -715,11 +770,13 @@ impl Uploads {
                 ));
             }
             let now = (self.clock)();
+            let expires_at = now + OPEN_LIFE_MS;
             self.rows
-                .ready(upload_id, now, now + OPEN_LIFE_MS)
+                .ready(upload_id, now, expires_at)
                 .map_err(storage)?;
-            return Ok(prompt_answer(&row));
+            return Ok(prompt_answer(&Row { expires_at, ..row }));
         }
+        folder.same_as(&row)?;
         self.place_held(&row, blob)
     }
 
@@ -727,7 +784,7 @@ impl Uploads {
     /// finish does: the app's fallback when a send naming it was refused, for
     /// example because the model can't take its type. A folder upload's finished
     /// file answers the same; an unfinished upload is finished into the folder.
-    fn place(&self, device: &str, upload_id: &str) -> Result<Value, ReadError> {
+    fn place(&self, device: &str, upload_id: &str, folder: &FolderNow) -> Result<Value, ReadError> {
         let lock = self.lock(upload_id);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let row = self.lookup(device, upload_id)?;
@@ -747,6 +804,7 @@ impl Uploads {
         self.refuse_expired(&row)?;
         let (blob, committed) = self.reconcile(&row)?;
         held_whole(&row, committed)?;
+        folder.same_as(&row)?;
         self.place_held(&row, blob)
     }
 
@@ -1053,8 +1111,42 @@ fn placed_answer(placed: &store::Placed, size: u64) -> Value {
 }
 
 /// A prompt upload's finish: the id a send names it by, which is the upload's own.
+/// A prompt upload's finish: its id for a send, and when it expires unless a
+/// send carries it first.
 fn prompt_answer(row: &Row) -> Value {
-    json!({"attachment_id": row.upload_id, "size": row.size})
+    json!({"attachment_id": row.upload_id, "size": row.size, "expires_at": row.expires_at})
+}
+
+/// The chat's project folder as read just before a placement.
+pub(super) enum FolderNow {
+    /// Read: the chat's folder now, or `None` when the chat has none.
+    Is(Option<PathBuf>),
+    /// An upload begun before its harness was kept, whose chat can't be found
+    /// again: it is placed in the folder recorded at begin.
+    Unchecked,
+    /// Not read, because the operation looked as if it wouldn't place.
+    NotRead,
+}
+
+impl FolderNow {
+    /// Refuse unless `row` may be placed in its recorded folder: the chat's
+    /// folder is still the one recorded at begin.
+    fn same_as(&self, row: &Row) -> Result<(), ReadError> {
+        match self {
+            Self::Is(Some(now)) if *now == row.project_root => Ok(()),
+            Self::Is(_) => Err(refusal(
+                codes::DESTINATION_UNSAFE,
+                "the chat's project folder changed since the upload began",
+            )
+            .with_detail(json!({"cause": "project_folder_changed"}))),
+            Self::Unchecked => Ok(()),
+            // Another request moved the upload on between the read and now.
+            Self::NotRead => Err(refusal(
+                "provider_unavailable",
+                "the upload changed while its folder was checked; try again",
+            )),
+        }
+    }
 }
 
 /// Refuse unless every declared byte is held.

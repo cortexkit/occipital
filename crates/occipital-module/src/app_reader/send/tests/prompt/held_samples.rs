@@ -14,7 +14,7 @@ use super::samples::{file_part, phone_route, Recorder, PROJECT};
 use super::*;
 use crate::app_reader::{broca::tests::served_samples::Served, AppReader};
 
-const SET: &str = "phone-uploads-held-v1";
+const SET: &str = "phone-uploads-held-v2";
 const PHOTO: &[u8] = b"a photo, as a phone would send its bytes\n";
 const NOTES: &[u8] = b"notes from the meeting\n";
 const SECOND: &[u8] = b"a second photo\n";
