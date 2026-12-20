@@ -675,7 +675,19 @@ impl Checker<'_> {
             // and every kind but completion lines is text, a number or a
             // boolean, so a field read straight from the record passes.
             let record_field = matches!(ty, Type::Unknown) && reads_record_field(value);
-            if !fact_value(&ty) && !record_field {
+            // An app draws a served template without the tool's input schema,
+            // so there an input field's type isn't known. The display server
+            // checked the template with that schema before serving it, so a
+            // field read straight from the input passes when no schema types
+            // the input; with one, the field's type decides.
+            let untyped_input = self
+                .context
+                .tool
+                .as_ref()
+                .is_none_or(|tool| untyped(&tool.input.schema));
+            let input_field =
+                matches!(ty, Type::Unknown) && untyped_input && reads_input_field(value);
+            if !fact_value(&ty) && !record_field && !input_field {
                 self.report(Code::FactValue, value, "value", Some(signature));
             }
         }
@@ -772,6 +784,25 @@ fn reads_record_field(node: &Node) -> bool {
         }),
         _ => false,
     }
+}
+
+/// Whether `node` reads one field of the call's input, possibly with a `??`
+/// fallback: `input.path`.
+fn reads_input_field(node: &Node) -> bool {
+    match &node.kind {
+        Kind::Expression(E::Binary(op)) if op == "??" => {
+            node.children.first().is_some_and(reads_input_field)
+        }
+        Kind::Expression(E::Member(_)) => node.children.first().is_some_and(
+            |root| matches!(&root.kind, Kind::Expression(E::Name(name)) if name == "input"),
+        ),
+        _ => false,
+    }
+}
+
+/// Whether `schema` types nothing: no type and no properties.
+fn untyped(schema: &crate::Schema) -> bool {
+    schema.kind.is_none() && schema.properties.is_empty() && schema.items.is_none()
 }
 
 /// Whether a fact may show a value of type `ty`: text, a number, a boolean or

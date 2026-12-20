@@ -1311,6 +1311,37 @@ fn facts_show_words() {
     assert!(found.contains(&Code::FactValue), "{found:?}");
 }
 
+/// An app draws a served template with no input schema, so an input field's
+/// type isn't known there. A fact value read straight from the input passes
+/// then, as a record field's does; the display server's check, with the
+/// schema, already decided it. A typed schema still decides.
+#[test]
+fn a_fact_reads_an_untyped_input_field() {
+    let mut page = tool(Profile::ToolPage);
+    page.tool = Some(ToolInputs {
+        input: HostProjection {
+            value: json!({"path": "a.rs", "env": {"name": "x"}}),
+            schema: schema(json!({})),
+        },
+        view: HostProjection {
+            value: json!({}),
+            schema: schema(json!({"type": "object"})),
+        },
+        truncated: false,
+        truncated_fields: vec![],
+    });
+    clean_in(
+        "<Facts>\n<Fact label=\"Path\" value={input.path} />\n<Fact label=\"Folder\" value={input.folder ?? \".\"} />\n</Facts>",
+        &page,
+    );
+    // Only a field read straight from the input: not a value made from it.
+    let found = codes(
+        "<Facts>\n<Fact label=\"Paths\" value={[input.path, input.env]} />\n</Facts>",
+        &page,
+    );
+    assert!(found.contains(&Code::FactValue), "{found:?}");
+}
+
 /// The page parts for what a call did take their data as typed props, and a
 /// record missing a member its part requires is refused.
 #[test]
