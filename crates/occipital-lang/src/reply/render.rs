@@ -533,11 +533,14 @@ pub(super) fn plain_text(
         }
         lines.join("\n")
     }
-    fn rows(v: &V) -> usize {
+    /// How many rows `v` holds, or `None` when it is a snapshot whose data
+    /// hasn't loaded (unresolved, too large or held), whose count is unknown.
+    fn rows(v: &V) -> Option<usize> {
         match v {
-            V::List(values) => values.len(),
+            V::List(values) => Some(values.len()),
             V::Snapshot { value: Some(v), .. } => rows(v),
-            _ => 0,
+            V::Snapshot { value: None, .. } => None,
+            _ => Some(0),
         }
     }
     /// What a `<Table>` the check left as its source text reads as, for the
@@ -669,14 +672,16 @@ pub(super) fn plain_text(
                     fields.push(("label".into(), label));
                 }
                 let count = if name == "ImageGroup" {
-                    get("images").map(rows).unwrap_or(0)
+                    get("images").map_or(Some(0), rows)
                 } else {
-                    get(if name == "Map" { "places" } else { "data" })
-                        .map(rows)
-                        .unwrap_or(0)
+                    get(if name == "Map" { "places" } else { "data" }).map_or(Some(0), rows)
                 };
-                fields.push(("n".into(), count.to_string()));
-                fields.push(("N".into(), count.to_string()));
+                // An unknown count is left out, so the text form says the data
+                // hasn't loaded rather than writing 0.
+                if let Some(count) = count {
+                    fields.push(("n".into(), count.to_string()));
+                    fields.push(("N".into(), count.to_string()));
+                }
                 if name == "Citation" {
                     let identity = match get("source") {
                         Some(V::Snapshot { record_id, .. }) => record_id.as_str().to_owned(),

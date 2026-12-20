@@ -129,6 +129,38 @@ fn every_streamed_component_of_the_worked_replies_measures() {
     assert!(measured > 0);
 }
 
+/// A map or chart whose data hasn't loaded has no count, so its text form
+/// says the data isn't loaded rather than writing 0.
+#[test]
+fn a_count_whose_data_has_not_loaded_is_not_written_as_zero() {
+    let chart = finish(EXAMPLES[0].as_bytes());
+    assert!(
+        chart
+            .plain_text
+            .as_str()
+            .contains("[chart: bar, points not loaded]"),
+        "{}",
+        chart.plain_text.as_str()
+    );
+    let map = finish(EXAMPLES[1].as_bytes());
+    for text in [&map.plain_text, &map.readable_text] {
+        assert!(
+            text.as_str().contains("[map: places not loaded]"),
+            "{}",
+            text.as_str()
+        );
+        assert!(!text.as_str().contains("0 places"), "{}", text.as_str());
+    }
+    // A count the reply holds is still written.
+    assert!(
+        map.plain_text
+            .as_str()
+            .contains("[2 images: Kahve Durağı, inside and out]"),
+        "{}",
+        map.plain_text.as_str()
+    );
+}
+
 #[test]
 fn degradation_is_literal_and_has_exactly_the_two_specified_diagnostics() {
     let result = finish(EXAMPLES[3].as_bytes());

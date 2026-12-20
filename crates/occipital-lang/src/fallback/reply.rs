@@ -105,14 +105,26 @@ fn text_form(output: &mut Output, template: &str, fields: &[(&str, &str)]) {
             return;
         };
         let key = &rest[start + 1..end];
+        let mut after = &rest[end + 1..];
         if let Some((_, value)) = fields.iter().find(|(name, _)| *name == key) {
             output.write(value);
+        } else if key == "n" || key == "N" {
+            // A count the reply doesn't know, because the data it counts hasn't
+            // loaded: the noun after it says so instead of a made-up 0
+            // ("places not loaded").
+            let noun = after.strip_prefix(' ').unwrap_or(after);
+            let len = noun
+                .find(|c: char| !c.is_alphanumeric())
+                .unwrap_or(noun.len());
+            output.write(&noun[..len]);
+            output.write(" not loaded");
+            after = &noun[len..];
         }
         if output.full() {
-            output.cut |= end + 1 < rest.len();
+            output.cut |= !after.is_empty();
             return;
         }
-        rest = &rest[end + 1..];
+        rest = after;
     }
     output.write(rest);
 }
