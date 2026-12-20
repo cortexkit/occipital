@@ -56,6 +56,9 @@ struct FakeRoute {
     artifacts: Mutex<HashMap<String, (String, Vec<u8>)>>,
     /// The `session.plan_view` answer, or its refusal; none refuses `no_plan`.
     plan_view: Mutex<Option<Result<Value, ReadError>>>,
+    /// `session.plan_view` never answers while set, as a runner busy taking a
+    /// moved chat's history in held it.
+    plan_view_stalls: AtomicBool,
     /// The runner build the catalog names, or `None` for unknown.
     build: Mutex<Option<String>>,
     /// The modules the catalog lists as fronting voice calls.
@@ -257,6 +260,7 @@ impl FakeRoute {
             media: Mutex::new(HashMap::new()),
             artifacts: Mutex::new(HashMap::new()),
             plan_view: Mutex::new(None),
+            plan_view_stalls: AtomicBool::new(false),
             build: Mutex::new(None),
             voice_fronts: Mutex::new(HashSet::new()),
         })
@@ -344,6 +348,9 @@ impl BrocaRoute for FakeRoute {
         self.calls.lock().unwrap().push(request.clone());
         if self.unavailable.load(Ordering::Relaxed) {
             return Err(ReadError::new("provider_unavailable", "Broca route lost"));
+        }
+        if matches!(op, ReadOp::PlanView) && self.plan_view_stalls.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
         }
         if let Some(body) = self.refusal.lock().unwrap().clone() {
             return Err(super::read_call_error(

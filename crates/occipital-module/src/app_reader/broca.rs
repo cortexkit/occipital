@@ -369,6 +369,13 @@ impl ReadOp {
 /// still unknown then come without a size, and get one on a later read.
 const SIZE_WAIT: Duration = Duration::from_secs(1);
 
+/// How long a page or `session.details` waits for the session's plan, which
+/// only decides closing lines and the message tool. A runner that holds the
+/// plan read (while it takes a moved chat's history in, for example) then
+/// costs the read this long, not the call's whole timeout; the answer last
+/// kept stands in, or none.
+const PLAN_WAIT: Duration = Duration::from_secs(3);
+
 /// How often a session whose plan can't be read logs that its older answer
 /// stands in ([`BrocaSource::stale_plan_facts`]).
 const STALE_PLAN_LOG: Duration = Duration::from_secs(600);
@@ -1696,7 +1703,7 @@ impl BrocaSource {
         if !rows.iter().any(|row| turn_end::could_close(&row.display)) {
             return;
         }
-        let Ok(facts) = self.read_plan_facts().await else {
+        let Ok(facts) = self.read_plan_facts(Some(PLAN_WAIT)).await else {
             return;
         };
         let Some(word) = facts.turn_end_word else {
@@ -1711,7 +1718,7 @@ impl BrocaSource {
     /// names it: none while the session's plan can't be read and no earlier
     /// answer is kept (see [`Self::read_plan_facts`]).
     pub async fn message_tool(&self) -> Option<&'static str> {
-        self.read_plan_facts()
+        self.read_plan_facts(Some(PLAN_WAIT))
             .await
             .ok()
             .and_then(|facts| facts.tool)
@@ -1722,8 +1729,12 @@ impl BrocaSource {
     /// (`super::message_tool`). A runner that serves no plan view, or holds no
     /// plan for the session, answers neither. A plan read that fails for now
     /// gives the answer last kept, however old, and isn't kept, so the next
-    /// read asks again; with none kept, it's `Err`.
-    async fn read_plan_facts(&self) -> Result<super::message_tool::PlanFacts, ReadError> {
+    /// read asks again; with none kept, it's `Err`. A plan that doesn't answer
+    /// within `wait` counts as one that can't be read now.
+    async fn read_plan_facts(
+        &self,
+        wait: Option<Duration>,
+    ) -> Result<super::message_tool::PlanFacts, ReadError> {
         let slot = self.message_tool.guard().clone();
         let kept = slot.guard().clone();
         if let Some((at, facts)) = &kept {
@@ -1731,7 +1742,18 @@ impl BrocaSource {
                 return Ok(facts.clone());
             }
         }
-        let facts = match self.plan_view().await {
+        let read = match wait {
+            Some(wait) => tokio::time::timeout(wait, self.plan_view())
+                .await
+                .unwrap_or_else(|_| {
+                    Err(ReadError::new(
+                        "provider_unavailable",
+                        format!("the session's plan didn't answer within {wait:?}"),
+                    ))
+                }),
+            None => self.plan_view().await,
+        };
+        let facts = match read {
             Ok(view) => super::message_tool::from_plan(&view),
             Err(error) if NO_MESSAGE_TOOL.contains(&error.code) => Default::default(),
             Err(error) => {
@@ -2149,7 +2171,9 @@ impl BrocaSource {
         if kept.guard().is_none() {
             let source = self.clone();
             tokio::spawn(async move {
-                let _ = source.read_plan_facts().await;
+                // Nothing waits on this read, so it may take as long as the
+                // runner does.
+                let _ = source.read_plan_facts(None).await;
             });
         }
         // Events queued since the subscribe come after this, so a run that started or
