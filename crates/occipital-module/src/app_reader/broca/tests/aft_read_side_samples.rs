@@ -1,12 +1,13 @@
 //! AFT's read-side tool views (`aft-provider-views-read-side-v1`, copied
-//! unchanged from AFT main `f1e74a286a`): app rows and pages for `read`,
-//! `grep`, `search`, `glob`, `outline`, `zoom` and the bash task tools, with
-//! one recorded call per case. Each view goes through Chat Views' real view
-//! checks, each call's records through `display.write` and the apps' record
-//! read, and each row and page is evaluated with the language library. A row
-//! must draw the title, second part and right end AFT's case names. The
-//! newest page, `display.views`, `session.tool_records` and each template's
-//! `display.template` replies are the sample set `phone-reader-aft-read-side-v1`.
+//! unchanged from AFT's re-recording whose SHA256SUMS digest starts
+//! `de8312388328c876`): app rows and pages for `read`, `grep`, `search`,
+//! `glob`, `outline`, `zoom` and the bash task tools, with one recorded call
+//! per case. Each view goes through Chat Views' real view checks, each call's
+//! records through `display.write` and the apps' record read, and each row and
+//! page is evaluated with the language library. A row must draw the title,
+//! second part and right end AFT's case names. The newest page,
+//! `display.views`, `session.tool_records` and each template's
+//! `display.template` replies are the sample set `phone-reader-aft-read-side-v2`.
 
 use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
@@ -25,7 +26,7 @@ use occipital_lang::{
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-const SET: &str = "phone-reader-aft-read-side-v1";
+const SET: &str = "phone-reader-aft-read-side-v2";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/aft-provider-views-read-side-v1")
@@ -34,7 +35,7 @@ fn root() -> PathBuf {
 #[test]
 fn the_aft_read_side_samples_keep_their_checksums() {
     let sums = std::fs::read(root().join("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("442abe669a1b426d"));
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("de8312388328c876"));
     let mut count = 0;
     for line in String::from_utf8(sums).unwrap().lines() {
         let (expected, name) = line.split_once("  ").unwrap();
