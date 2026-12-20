@@ -257,6 +257,9 @@ pub struct Uploads {
     /// Test-only crash point between the blob's sync and the row's update.
     #[cfg(test)]
     pub(crate) crash_after_blob_sync: std::sync::atomic::AtomicBool,
+    /// Test-only crash point between a placed file's move and its recorded answer.
+    #[cfg(test)]
+    pub(crate) crash_after_place: std::sync::atomic::AtomicBool,
 }
 
 impl Uploads {
@@ -311,6 +314,8 @@ impl Uploads {
             locks: Mutex::default(),
             #[cfg(test)]
             crash_after_blob_sync: Default::default(),
+            #[cfg(test)]
+            crash_after_place: Default::default(),
         }))
     }
 
@@ -862,6 +867,13 @@ impl Uploads {
             destination::PlaceError::Io(error) => storage(error),
             destination::PlaceError::Refused(error) => error,
         })?;
+        #[cfg(test)]
+        if self
+            .crash_after_place
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(storage("simulated crash after the placed file's move"));
+        }
         self.rows
             .finish(
                 upload_id,
@@ -1021,6 +1033,28 @@ impl Uploads {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
+            }
+            // A placement cut off after it named its file never answered the
+            // app, so nothing refers to what it wrote: the file, still exactly
+            // as written, and the temporary copy beside it go with the upload.
+            // Its retry may have been refused because the project left that
+            // folder, so this is the only place the leftover is removed.
+            if let Some(intent) = &row.placed {
+                if unchanged(intent, row.size) {
+                    match std::fs::remove_file(&intent.path) {
+                        Ok(()) => swept.files_removed += 1,
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error.into()),
+                    }
+                }
+                if let Some(folder) = intent.path.parent() {
+                    let temporary = folder.join(format!(".{}.partial", row.upload_id));
+                    if std::fs::symlink_metadata(&temporary)
+                        .is_ok_and(|meta| meta.is_file() && !destination::is_link(&meta))
+                    {
+                        let _ = std::fs::remove_file(&temporary);
+                    }
+                }
             }
             self.rows.expire(&row.upload_id)?;
             swept.expired += 1;

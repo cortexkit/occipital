@@ -985,3 +985,38 @@ async fn an_upload_begun_before_the_harness_was_kept_places_as_before() {
     let placed = wire.id_call(FINISH, &id).await.ok();
     assert!(PathBuf::from(placed["path"].as_str().unwrap()).starts_with(f.date_dir()));
 }
+
+/// A placement cut off after it moved its file into place never answered the
+/// app. When its retry is refused because the project left that folder, the
+/// file stays until the upload expires, and then goes with it, as long as it
+/// is still exactly as written.
+#[tokio::test]
+async fn a_cut_off_placement_leaves_nothing_once_its_upload_expires() {
+    let f = Fixture::new();
+    let mut wire = f.wire();
+    wire.bind_all().await;
+    let file = content(100);
+    let begun = wire
+        .call(PHONE_ROUTE, BEGIN, begin_params("notes.txt", &file))
+        .await
+        .ok();
+    let id = begun["upload_id"].as_str().unwrap().to_owned();
+    wire.chunk(&id, 0, &file).await.ok();
+
+    f.uploads.crash_after_place.store(true, Ordering::SeqCst);
+    let cut = wire.id_call(FINISH, &id).await;
+    assert_eq!(cut.code(), "provider_unavailable", "{:?}", cut.body());
+    let written = f.date_dir().join("notes.txt");
+    assert_eq!(std::fs::read(&written).unwrap(), file);
+
+    *f.folder.lock().unwrap() = f.dir.path().join("moved");
+    let refused = wire.id_call(FINISH, &id).await;
+    assert_eq!(refused.body()["detail"]["cause"], "project_folder_changed");
+    assert!(written.exists(), "kept until the upload expires");
+
+    f.advance(DAY);
+    let swept = f.uploads.cleanup_pass().unwrap();
+    assert_eq!((swept.expired, swept.files_removed), (1, 1));
+    assert!(!written.exists());
+    assert_eq!(listing(&f.date_dir()), Vec::<String>::new());
+}
