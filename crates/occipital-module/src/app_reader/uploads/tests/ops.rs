@@ -499,6 +499,39 @@ async fn a_symlink_anywhere_in_the_destination_chain_is_refused() {
     }
 }
 
+/// A project folder the computer won't let this module write in refuses the
+/// placement for good (`destination_unsafe`, cause `not_permitted`), never as
+/// the storage failure an app retries. The upload stays whole, so it finishes
+/// once the folder may be written.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_this_module_may_not_write_in_is_refused_for_good() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let read_only = std::fs::Permissions::from_mode(0o555);
+    std::fs::set_permissions(&f.project, read_only).unwrap();
+    // A user that writes past permissions (root) can't show the refusal.
+    if std::fs::create_dir(f.project.join("probe")).is_ok() {
+        return;
+    }
+    let mut wire = f.wire();
+    wire.bind_all().await;
+    let file = content(100);
+    let id = wire.begin("a.bin", &file).await;
+    wire.chunk(&id, 0, &file).await.ok();
+    let refused = wire.id_call(FINISH, &id).await;
+    assert_eq!(refused.code(), codes::DESTINATION_UNSAFE, "{:?}", refused);
+    assert_eq!(
+        refused.body()["detail"]["cause"],
+        "not_permitted",
+        "{:?}",
+        refused
+    );
+    std::fs::set_permissions(&f.project, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wire.id_call(FINISH, &id).await.ok();
+    assert_eq!(std::fs::read(f.date_dir().join("a.bin")).unwrap(), file);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 async fn a_symlinked_project_root_is_accepted() {

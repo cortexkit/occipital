@@ -9,6 +9,8 @@ use std::{path::PathBuf, sync::atomic::AtomicU64};
 mod attachments_samples;
 mod files_need_text_samples;
 mod held_samples;
+#[cfg(unix)]
+mod not_permitted_samples;
 mod recovery_samples;
 mod samples;
 mod video_samples;

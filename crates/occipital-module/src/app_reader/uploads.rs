@@ -788,6 +788,19 @@ impl Uploads {
         .map_err(|error| match error {
             destination::PlaceError::Unsafe(reason) => refusal(codes::DESTINATION_UNSAFE, reason),
             destination::PlaceError::Checksum(reason) => refusal(codes::CHECKSUM_MISMATCH, reason),
+            // The computer refusing this module the folder (a folder macOS
+            // guards, such as Documents, or one this user can't write) won't
+            // pass on a retry, so it is final, not the storage failure an app
+            // retries.
+            destination::PlaceError::Io(error)
+                if error.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                refusal(
+                    codes::DESTINATION_UNSAFE,
+                    "this computer doesn't let Chat Views write in the project folder",
+                )
+                .with_detail(json!({ "cause": "not_permitted" }))
+            }
             destination::PlaceError::Io(error) => storage(error),
             destination::PlaceError::Refused(error) => error,
         })?;
