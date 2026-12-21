@@ -186,7 +186,7 @@ fn recorded_in(folder: &str, name: &str) -> Value {
 const IDENTITY: &str = "thalamus-antigravity-call-identity-v1";
 const TOOL_NAME: &str = "thalamus-antigravity-tool-name-v1";
 
-fn keeps_checksums(folder: &str, digest: &str, files: usize) {
+pub(super) fn keeps_checksums(folder: &str, digest: &str, files: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data")
         .join(folder);

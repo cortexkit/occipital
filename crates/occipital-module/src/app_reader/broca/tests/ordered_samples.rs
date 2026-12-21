@@ -297,7 +297,7 @@ fn ordered_watch(harness: &str) -> Value {
 }
 
 /// Entorhinal's record of the one chat, which Thalamus hosts as `harness`.
-struct HostChat(&'static str);
+pub(super) struct HostChat(pub(super) &'static str);
 
 #[async_trait]
 impl Entorhinal for HostChat {

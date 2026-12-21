@@ -1,0 +1,790 @@
+{
+  "pages": [
+    {
+      "history_version": 0,
+      "incarnation": "inc_de0bb8c1470b4174b182b45f80baa939",
+      "messages": [
+        {
+          "completed_at": 2,
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-2",
+            "kind": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "a",
+                  "name": "mcp_thalamus_echo"
+                }
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "b",
+                  "name": "mcp_thalamus_echo"
+                }
+              }
+            ],
+            "role": "model",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-2",
+          "ordinal": 3,
+          "role": "assistant",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [
+            {
+              "call_key": "old-a",
+              "dispatched_to": "fixture-provider",
+              "indeterminate": false,
+              "tool_call_id": "a"
+            },
+            {
+              "call_carrier": "broca",
+              "call_key": "old-b",
+              "dispatched_to": "fixture-provider",
+              "indeterminate": false,
+              "tool_call_id": "b"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "old-a",
+              "name": "echo",
+              "schema_pin": "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:1",
+              "tool_call_id": "a"
+            },
+            {
+              "call_carrier": "broca",
+              "call_key": "old-b",
+              "name": "echo",
+              "schema_pin": "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:2",
+              "tool_call_id": "b"
+            }
+          ],
+          "written_at": 3
+        }
+      ],
+      "next_from_ordinal": 4
+    },
+    {
+      "history_version": 0,
+      "incarnation": "inc_de0bb8c1470b4174b182b45f80baa939",
+      "messages": [
+        {
+          "mid": "step-2",
+          "ordinal": 3,
+          "row": {
+            "parts": [
+              {
+                "arguments": "{\"test\":true}",
+                "call_key": "old-a",
+                "name": "echo",
+                "part": "0",
+                "schema_pin": "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:1",
+                "tool_call_id": "a",
+                "type": "tool_call"
+              },
+              {
+                "arguments": "{\"test\":true}",
+                "call_carrier": "broca",
+                "call_key": "old-b",
+                "name": "echo",
+                "part": "1",
+                "schema_pin": "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:2",
+                "tool_call_id": "b",
+                "type": "tool_call"
+              }
+            ],
+            "role": "assistant",
+            "text": ""
+          },
+          "written_at": 3
+        },
+        {
+          "mid": "step-3",
+          "ordinal": 4,
+          "row": {
+            "parts": [
+              {
+                "content": "result 4",
+                "part": "0",
+                "tool_call_id": "b",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool",
+            "text": ""
+          },
+          "written_at": 4
+        },
+        {
+          "mid": "step-4",
+          "ordinal": 5,
+          "row": {
+            "parts": [
+              {
+                "content": "result 5",
+                "part": "0",
+                "tool_call_id": "a",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool",
+            "text": ""
+          },
+          "written_at": 5
+        }
+      ],
+      "newer": "eyJzZXNzaW9uIjoiYzNjNThhZjMxZmFkYzRiYzg4OGFjYTExM2ZiMWRjZGUiLCJoaXN0b3J5X3ZlcnNpb24iOjAsImZvcndhcmQiOnRydWUsImF0Ijo2LCJhbmNob3IiOnsib3JkaW5hbCI6NSwibWlkIjoic3RlcC00IiwiZGlnZXN0IjoiOTY3MWQ0MzVkMTdlODU0NzZhZDJjNzljOTg2NWRiMTNjMjYxMzdmYTQ0YmY4N2I1YmE5MzQzZDYwYTc2YzY4NSJ9fQ",
+      "older": "eyJzZXNzaW9uIjoiYzNjNThhZjMxZmFkYzRiYzg4OGFjYTExM2ZiMWRjZGUiLCJoaXN0b3J5X3ZlcnNpb24iOjAsImZvcndhcmQiOmZhbHNlLCJhdCI6MywiYW5jaG9yIjp7Im9yZGluYWwiOjMsIm1pZCI6InN0ZXAtMiIsImRpZ2VzdCI6IjNmYzAzYmRmNWViZGNiOTliODliNGZhOGI5NzU5NzNjNjljMzQzM2RhNDcwZjU0NWIxMWI5MjVmMmQ2ODNlMzEifX0"
+    },
+    {
+      "history_version": 0,
+      "incarnation": "inc_de0bb8c1470b4174b182b45f80baa939",
+      "messages": [
+        {
+          "completed_at": 2,
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-5",
+            "kind": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "a",
+                  "name": "mcp_thalamus_echo"
+                }
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "b",
+                  "name": "mcp_thalamus_echo"
+                }
+              }
+            ],
+            "role": "model",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-5",
+          "ordinal": 6,
+          "role": "assistant",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [
+            {
+              "call_key": "old-a-reused",
+              "indeterminate": false,
+              "tool_call_id": "a"
+            },
+            {
+              "indeterminate": false,
+              "tool_call_id": "b"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "old-a-reused",
+              "name": "echo",
+              "tool_call_id": "a"
+            },
+            {
+              "name": "echo",
+              "tool_call_id": "b"
+            }
+          ],
+          "written_at": 6
+        }
+      ],
+      "next_from_ordinal": 7
+    },
+    {
+      "history_version": 0,
+      "incarnation": "inc_de0bb8c1470b4174b182b45f80baa939",
+      "messages": [
+        {
+          "mid": "step-5",
+          "ordinal": 6,
+          "row": {
+            "parts": [
+              {
+                "arguments": "{\"test\":true}",
+                "call_key": "old-a-reused",
+                "name": "echo",
+                "part": "0",
+                "tool_call_id": "a",
+                "type": "tool_call"
+              },
+              {
+                "arguments": "{\"test\":true}",
+                "name": "echo",
+                "part": "1",
+                "tool_call_id": "b",
+                "type": "tool_call"
+              }
+            ],
+            "role": "assistant",
+            "text": ""
+          },
+          "written_at": 6
+        },
+        {
+          "mid": "step-6",
+          "ordinal": 7,
+          "row": {
+            "parts": [
+              {
+                "content": "result 7",
+                "part": "0",
+                "tool_call_id": "a",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool",
+            "text": ""
+          },
+          "written_at": 7
+        },
+        {
+          "mid": "step-7",
+          "ordinal": 8,
+          "row": {
+            "parts": [
+              {
+                "content": "result 8",
+                "part": "0",
+                "tool_call_id": "b",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool",
+            "text": ""
+          },
+          "written_at": 8
+        }
+      ],
+      "newer": "eyJzZXNzaW9uIjoiYzNjNThhZjMxZmFkYzRiYzg4OGFjYTExM2ZiMWRjZGUiLCJoaXN0b3J5X3ZlcnNpb24iOjAsImZvcndhcmQiOnRydWUsImF0Ijo5LCJhbmNob3IiOnsib3JkaW5hbCI6OCwibWlkIjoic3RlcC03IiwiZGlnZXN0IjoiMWE2MjgzNmM5Zjc1N2NiMmYwY2MzNmU2ZTM0YWEzMGJkOGVlZDkwMzY4NzRjZjNmZjE4Yjc5OWVkMjk2ZDE3MyJ9fQ",
+      "older": "eyJzZXNzaW9uIjoiYzNjNThhZjMxZmFkYzRiYzg4OGFjYTExM2ZiMWRjZGUiLCJoaXN0b3J5X3ZlcnNpb24iOjAsImZvcndhcmQiOmZhbHNlLCJhdCI6NiwiYW5jaG9yIjp7Im9yZGluYWwiOjYsIm1pZCI6InN0ZXAtNSIsImRpZ2VzdCI6ImI4YmQwNmYxZjIwMzljM2QzYTFhMTAwN2UyZjk0OGNhZTgxOWRjYjE0NmY4MmY3YWJmMTk0NGNjZjYwZDVmMjkifX0"
+    }
+  ],
+  "role.describe": {
+    "params": {},
+    "result": {
+      "capabilities": [
+        "tool_routes",
+        "plans",
+        "adopt",
+        "structured_output",
+        "submit_streamed_siblings",
+        "queue",
+        "send_status",
+        "run_status",
+        "run_ops",
+        "run_cancel",
+        "run_cancel_by_interrupt",
+        "delivery_order",
+        "transcript_reads",
+        "host_history",
+        "history_display",
+        "read_display_facts",
+        "call_identity",
+        "app_readers",
+        "session_change",
+        "plan_view",
+        "turn_end_word",
+        "reply_method",
+        "serves",
+        "agent-data/v1",
+        "harness_move"
+      ],
+      "delivery_order_modes": [
+        "idle_start"
+      ],
+      "extensions": [
+        "harness.host_start"
+      ],
+      "harness_move": {
+        "exports": [],
+        "format": "harness-move/v1",
+        "imports": [],
+        "within": [
+          {
+            "from": "opencode2",
+            "to": "claude-code"
+          },
+          {
+            "from": "claude-code",
+            "to": "opencode2"
+          },
+          {
+            "from": "opencode2",
+            "to": "antigravity"
+          },
+          {
+            "from": "claude-code",
+            "to": "antigravity"
+          }
+        ]
+      },
+      "implementation_version": "0.1.0",
+      "majors": [
+        {
+          "ops": [
+            "role.describe",
+            "session.baseline",
+            "session.send",
+            "session.send_status",
+            "send.status",
+            "session.read",
+            "session.plan_view",
+            "session.history",
+            "session.head",
+            "session.subscribe",
+            "session.refresh",
+            "session.refresh_policy",
+            "session.flush_prefix",
+            "run.result",
+            "run.status",
+            "run.cancel",
+            "session.adopt"
+          ],
+          "stability": "alpha",
+          "version": "llm-runner/v1"
+        }
+      ],
+      "max_bytes": {
+        "default": 1048576,
+        "maximum": 3145728
+      },
+      "session_capabilities_from": "admission"
+    }
+  },
+  "schema": {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "test": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "test"
+      ],
+      "type": "object"
+    },
+    "name": "echo",
+    "pins": [
+      "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:1",
+      "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:2"
+    ]
+  },
+  "session.head": {
+    "params": {},
+    "result": {
+      "first_ordinal": 1,
+      "history_version": 0,
+      "incarnation": "inc_de0bb8c1470b4174b182b45f80baa939",
+      "input": {
+        "attachments": "unknown"
+      },
+      "last_ordinal": 9,
+      "sender": {
+        "interrupt": true,
+        "modes": [
+          "idle_start"
+        ],
+        "owner": true
+      },
+      "updated_at": 1000000
+    }
+  },
+  "session.plan_view": {
+    "params": {},
+    "result": {
+      "as_planned": true,
+      "generation": 0,
+      "system": {
+        "text": "Synthetic tool-card reader check."
+      },
+      "tools": []
+    }
+  },
+  "session.read": {
+    "params": {
+      "from_ordinal": 1,
+      "include_display_facts": true,
+      "include_reply_method": true,
+      "include_rich_ui": true
+    },
+    "result": {
+      "history_version": 0,
+      "incarnation": "inc_de0bb8c1470b4174b182b45f80baa939",
+      "messages": [
+        {
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-0",
+            "kind": "prompt",
+            "parts": [
+              {
+                "text": "Run two pairs of synthetic calls."
+              }
+            ],
+            "role": "user",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-0",
+          "ordinal": 1,
+          "role": "user",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [],
+          "written_at": 1
+        },
+        {
+          "completed_at": 2,
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-1",
+            "kind": "model",
+            "parts": [
+              {
+                "text": "Starting the synthetic check."
+              }
+            ],
+            "role": "model",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-1",
+          "ordinal": 2,
+          "role": "assistant",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [],
+          "written_at": 2
+        },
+        {
+          "completed_at": 2,
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-2",
+            "kind": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "a",
+                  "name": "mcp_thalamus_echo"
+                }
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "b",
+                  "name": "mcp_thalamus_echo"
+                }
+              }
+            ],
+            "role": "model",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-2",
+          "ordinal": 3,
+          "role": "assistant",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [
+            {
+              "call_key": "old-a",
+              "dispatched_to": "fixture-provider",
+              "indeterminate": false,
+              "tool_call_id": "a"
+            },
+            {
+              "call_carrier": "broca",
+              "call_key": "old-b",
+              "dispatched_to": "fixture-provider",
+              "indeterminate": false,
+              "tool_call_id": "b"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "old-a",
+              "name": "echo",
+              "schema_pin": "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:1",
+              "tool_call_id": "a"
+            },
+            {
+              "call_carrier": "broca",
+              "call_key": "old-b",
+              "name": "echo",
+              "schema_pin": "tp2:echo:d2ee6b5c9c4bf2a4aa8bdee274aad01bd71f31674f6ddda9b4b330a2885be18f:2",
+              "tool_call_id": "b"
+            }
+          ],
+          "written_at": 3
+        },
+        {
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-3",
+            "kind": "tool",
+            "parts": [
+              {
+                "functionResponse": {
+                  "id": "b",
+                  "name": "mcp_thalamus_echo",
+                  "response": {
+                    "output": "result 4"
+                  }
+                }
+              }
+            ],
+            "role": "user",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-3",
+          "ordinal": 4,
+          "role": "user",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [],
+          "written_at": 4
+        },
+        {
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-4",
+            "kind": "tool",
+            "parts": [
+              {
+                "functionResponse": {
+                  "id": "a",
+                  "name": "mcp_thalamus_echo",
+                  "response": {
+                    "output": "result 5"
+                  }
+                }
+              }
+            ],
+            "role": "user",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-4",
+          "ordinal": 5,
+          "role": "user",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [],
+          "written_at": 5
+        },
+        {
+          "completed_at": 2,
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-5",
+            "kind": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "a",
+                  "name": "mcp_thalamus_echo"
+                }
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "test": true
+                  },
+                  "id": "b",
+                  "name": "mcp_thalamus_echo"
+                }
+              }
+            ],
+            "role": "model",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-5",
+          "ordinal": 6,
+          "role": "assistant",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [
+            {
+              "call_key": "old-a-reused",
+              "indeterminate": false,
+              "tool_call_id": "a"
+            },
+            {
+              "indeterminate": false,
+              "tool_call_id": "b"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "old-a-reused",
+              "name": "echo",
+              "tool_call_id": "a"
+            },
+            {
+              "name": "echo",
+              "tool_call_id": "b"
+            }
+          ],
+          "written_at": 6
+        },
+        {
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-6",
+            "kind": "tool",
+            "parts": [
+              {
+                "functionResponse": {
+                  "id": "a",
+                  "name": "mcp_thalamus_echo",
+                  "response": {
+                    "output": "result 7"
+                  }
+                }
+              }
+            ],
+            "role": "user",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-6",
+          "ordinal": 7,
+          "role": "user",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [],
+          "written_at": 7
+        },
+        {
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-7",
+            "kind": "tool",
+            "parts": [
+              {
+                "functionResponse": {
+                  "id": "b",
+                  "name": "mcp_thalamus_echo",
+                  "response": {
+                    "output": "result 8"
+                  }
+                }
+              }
+            ],
+            "role": "user",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-7",
+          "ordinal": 8,
+          "role": "user",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [],
+          "written_at": 8
+        },
+        {
+          "completed_at": 2,
+          "created_at": 1,
+          "message": {
+            "createdAt": 1,
+            "finishedAt": 2,
+            "id": "step-8",
+            "kind": "model",
+            "parts": [
+              {
+                "text": "Both pairs completed."
+              }
+            ],
+            "role": "model",
+            "status": 3,
+            "stepDigest": "untouched"
+          },
+          "mid": "step-8",
+          "ordinal": 9,
+          "role": "assistant",
+          "time": {
+            "completed": 2,
+            "created": 1
+          },
+          "tool_calls": [],
+          "written_at": 9
+        }
+      ]
+    }
+  }
+}

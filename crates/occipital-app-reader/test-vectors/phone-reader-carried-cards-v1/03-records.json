@@ -1,0 +1,1 @@
+{"result":{"calls":{"old-a":{"detail":false,"record":{"durationMs":40,"outcome":"success","said":"Echoed from this runner"}},"old-b":{"detail":false,"record":{"durationMs":40,"outcome":"success","said":"Echoed from Model Runner"}}},"loadingWindowMs":5000}}
