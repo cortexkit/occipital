@@ -346,12 +346,20 @@ impl Ordered {
 
     /// A live message withdrawn or frozen. Sent only when its block is placed.
     pub(super) fn message_state(&mut self, mut state: MessageState) -> bool {
-        let Some(block) = self
+        // A model may reuse a call id in a later message, so the block is the
+        // one of the state's own message when it names one.
+        let wanted = state.message_id.as_deref().map(|id| self.named(id));
+        let call = state.call_id.clone();
+        let mut blocks = self
             .messages
             .iter_mut()
             .flat_map(|message| message.blocks.iter_mut())
-            .find(|block| block.frame.call_id.as_deref() == Some(state.call_id.as_str()))
-        else {
+            .filter(|block| block.frame.call_id.as_deref() == Some(call.as_str()));
+        let found = match &wanted {
+            Some(wanted) => blocks.find(|block| block.frame.message_id == *wanted),
+            None => blocks.next(),
+        };
+        let Some(block) = found else {
             return false;
         };
         state.message_id = Some(block.frame.message_id.clone());

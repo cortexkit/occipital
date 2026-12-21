@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-ordered-v8`: the apps' ordered feed
+//! The sample set `phone-reader-ordered-v9`: the apps' ordered feed
 //! (`acceptOrderedFrames`), as a display watch and page reads serve it. Its
 //! README says what each file shows.
 //!
@@ -46,7 +46,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
-const SET: &str = "phone-reader-ordered-v8";
+const SET: &str = "phone-reader-ordered-v9";
 /// The `mid` Pi stored its recorded reply as, after streaming it under a
 /// `live_id`.
 const PI_STORED: &str = "0810dc5a";

@@ -164,7 +164,9 @@ pub struct MessageState {
     /// The call's block, on the ordered feed only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
-    /// The block's message, on the ordered feed only: a block is named by
+    /// The call's message, as its text frames name it (`messageID`). A model
+    /// may reuse a call id in a later message, so the id alone doesn't say
+    /// which message's text this is. On the ordered feed a block is named by
     /// its message and order together.
     #[serde(rename = "messageID", skip_serializing_if = "Option::is_none")]
     pub message_id: Option<String>,
@@ -1046,7 +1048,7 @@ impl DisplayProjection {
         {
             if end.outcome != "ok" {
                 let say = state.messages.remove(index);
-                state.message_state(say.call_id, true, false);
+                state.message_state(&say, true, false);
             } else if state.messages[index].stored {
                 let say = state.messages.remove(index);
                 state.remember_said(say.call_id);
@@ -1106,7 +1108,7 @@ impl DisplayProjection {
                 .position(|say| say.call_id == input.call_id)
             {
                 let say = state.messages.remove(index);
-                state.message_state(say.call_id, true, false);
+                state.message_state(&say, true, false);
                 changed = true;
             }
             if input.message {
@@ -1600,13 +1602,13 @@ impl DisplayProjectionState {
         }
     }
 
-    fn message_state(&mut self, call_id: String, withdrawn: bool, frozen: bool) {
+    fn message_state(&mut self, say: &LiveSay, withdrawn: bool, frozen: bool) {
         let state = MessageState {
-            call_id,
+            call_id: say.call_id.clone(),
             withdrawn,
             frozen,
             order: None,
-            message_id: None,
+            message_id: Some(say.message_id.clone()),
         };
         self.ordered.message_state(state.clone());
         self.message_ring.push(DisplayStreamFrame::Message(state));
@@ -1668,18 +1670,15 @@ impl DisplayProjectionState {
     /// Freeze each message being written: its text keeps showing, and grows
     /// no more. An answered message is whole, so it is left as it is.
     fn freeze_messages(&mut self) {
-        let open: Vec<String> = self
-            .messages
+        let mut messages = std::mem::take(&mut self.messages);
+        for say in messages
             .iter_mut()
             .filter(|say| !say.frozen && !say.answered)
-            .map(|say| {
-                say.frozen = true;
-                say.call_id.clone()
-            })
-            .collect();
-        for call_id in open {
-            self.message_state(call_id, false, true);
+        {
+            say.frozen = true;
+            self.message_state(say, false, true);
         }
+        self.messages = messages;
     }
 
     /// Withdraw each message being written. An answered message went out, so
@@ -1690,7 +1689,7 @@ impl DisplayProjectionState {
             .partition(|say| say.answered);
         self.messages = answered;
         for say in open {
-            self.message_state(say.call_id, true, false);
+            self.message_state(&say, true, false);
         }
     }
 }

@@ -123,7 +123,7 @@ which a cursored `session.display_read` sends back as `sinceRing`, and `mode`:
 `ordered`, or `plain` on a chat whose runner doesn't order its blocks (a host
 that can't, such as Antigravity), whose notices carry the tool and message
 frames instead; a mode change comes on a new ring. In an ordered chat, a reply
-the runner didn't order shows only once stored. `phone-reader-ordered-v8` shows every
+the runner didn't order shows only once stored. `phone-reader-ordered-v9` shows every
 case. Stored reply parts carry
 the same `order`. Without the opt-in the frames are as before.
 

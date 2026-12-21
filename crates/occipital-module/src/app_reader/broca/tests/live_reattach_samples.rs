@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-live-reattach-v1`: a runner ending a chat's
+//! The sample set `phone-reader-live-reattach-v2`: a runner ending a chat's
 //! live subscription mid-turn while an app watches, as Third-Party Harnesses
 //! does when a Claude Code host rewrites its newest message ("subscription
 //! source changed; reattach"). Chat Views subscribes again in place, so the
@@ -93,7 +93,7 @@ fn frames(bodies: &[Vec<u8>]) -> Vec<String> {
 #[tokio::test(start_paused = true)]
 async fn the_live_reattach_samples_are_what_the_reader_serves() {
     let (app, route) = chat(true);
-    let mut served = Served::new("phone-reader-live-reattach-v1", app);
+    let mut served = Served::new("phone-reader-live-reattach-v2", app);
     let session = json!({"session": SESSION, "harness": "broca"});
     let mut params = session.clone();
     params["acceptToolFrames"] = json!(true);

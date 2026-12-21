@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-say-live-v2`: an agent's `say` message shown
+//! The sample set `phone-reader-say-live-v3`: an agent's `say` message shown
 //! as the model writes it. Its README says what each file shows.
 //!
 //! An app's display watch, with `acceptToolFrames` and `acceptMessageFrames`,
@@ -73,7 +73,7 @@ fn frames(notices: &[Value]) -> Vec<Value> {
 async fn the_say_live_samples_are_what_the_reader_serves() {
     let (app, route) = chat(true);
     *route.run_state.lock().unwrap() = json!({"run_id": "r0", "state": "completed"});
-    let mut served = Served::new("phone-reader-say-live-v2", app);
+    let mut served = Served::new("phone-reader-say-live-v3", app);
     let session = json!({"session": SESSION, "harness": "broca"});
     let mut watch_params = session.clone();
     watch_params["acceptToolFrames"] = json!(true);
