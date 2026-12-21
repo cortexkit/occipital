@@ -10,8 +10,14 @@
 //! its step is stored, marked `pending` until its result is stored, so the
 //! message the live view showed never leaves the screen. A second step's
 //! `say` fails: its live text is withdrawn and its stored part becomes a tool
-//! card once the failure is stored. Its README says what each file shows;
-//! `served_samples` says how the set is checked and rewritten.
+//! card once the failure is stored.
+//!
+//! `phone-reader-call-outcomes-v1` is the same run from a runner that declares
+//! `call_outcomes`: it records how each call ended before it says so live, so
+//! the stored step shows each call's end while the slowest still runs.
+//!
+//! Each set's README says what each file shows; `served_samples` says how a
+//! set is checked and rewritten.
 
 use super::claude_code_samples::fixed_clock;
 use super::say_samples::{chat_of, stamped, CATALOG, SESSION};
@@ -20,6 +26,7 @@ use super::*;
 use subc_protocol::FrameType;
 
 const SET: &str = "phone-reader-say-pending-v1";
+const OUTCOMES_SET: &str = "phone-reader-call-outcomes-v1";
 
 fn control(event: Value) -> Value {
     json!({"kind": "control", "event": event})
@@ -114,9 +121,23 @@ fn results() -> Value {
     )
 }
 
-/// The message parts of row `mid` in the rows a transcript notice or page
-/// carries, newest copy last.
-fn message_parts(bodies: &[Vec<u8>], mid: &str) -> Vec<Value> {
+/// Record the end of call `id` on the stored entry `mid`, as a runner declaring
+/// `call_outcomes` does before it publishes the call's `tool_finished`.
+fn record_end(stored: &mut [Value], mid: &str, id: &str, outcome: &str, bytes: u64, at: u64) {
+    let entry = stored.iter_mut().find(|entry| entry["mid"] == mid).unwrap();
+    let times = entry["tool_times"].as_array_mut().unwrap();
+    let time = times
+        .iter_mut()
+        .find(|time| time["tool_call_id"] == id)
+        .unwrap();
+    time["finished_at"] = json!(at);
+    time["outcome"] = json!(outcome);
+    time["output_bytes"] = json!(bytes);
+}
+
+/// The parts of row `mid` in the rows a transcript notice or page carries,
+/// newest copy last.
+fn row_parts(bodies: &[Vec<u8>], mid: &str) -> Vec<Vec<Value>> {
     let mut found = Vec::new();
     for body in bodies {
         let result = decoded(body);
@@ -127,17 +148,27 @@ fn message_parts(bodies: &[Vec<u8>], mid: &str) -> Vec<Value> {
             .or_else(|| result["resync"]["messages"].as_array())
             .cloned()
             .unwrap_or_default();
-        for row in rows.iter().filter(|row| row["messageId"] == mid) {
-            found.push(json!(row["parts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|part| part["type"] == "message" || part["tool"] == "say")
-                .cloned()
-                .collect::<Vec<_>>()));
-        }
+        found.extend(
+            rows.iter()
+                .filter(|row| row["messageId"] == mid)
+                .map(|row| row["parts"].as_array().unwrap().clone()),
+        );
     }
     found
+}
+
+/// The message parts of row `mid` in the rows a transcript notice or page
+/// carries, newest copy last.
+fn message_parts(bodies: &[Vec<u8>], mid: &str) -> Vec<Value> {
+    row_parts(bodies, mid)
+        .into_iter()
+        .map(|parts| {
+            parts
+                .into_iter()
+                .filter(|part| part["type"] == "message" || part["tool"] == "say")
+                .collect()
+        })
+        .collect()
 }
 
 /// The frames of display notices, each as `kind call`.
@@ -203,18 +234,23 @@ pub(super) struct Replay {
     pub(super) stored: Vec<Vec<u8>>,
     /// The display notices once the `say` call is answered.
     pub(super) answered: Vec<Vec<u8>>,
+    /// The transcript notices of the same stage.
+    pub(super) answered_rows: Vec<Vec<u8>>,
     /// A reopened app's page while the step's results wait.
     pub(super) reopened: Vec<u8>,
     /// The transcript notices once the results are stored.
     pub(super) results: Vec<Vec<u8>>,
     /// The display notices of the second step's refused `say`.
     pub(super) refused_live: Vec<Vec<u8>>,
+    /// The transcript notices of the same stage, before its failure is stored.
+    pub(super) refused_rows: Vec<Vec<u8>>,
     /// The transcript notices once the second step and its failure are stored.
     pub(super) refused_stored: Vec<Vec<u8>>,
 }
 
-/// Replay the run through Chat Views' real handlers as `set`.
-pub(super) async fn replay(set: &'static str) -> Replay {
+/// Replay the run through Chat Views' real handlers as `set`, from a runner
+/// that declares `call_outcomes` when `outcomes` is set.
+pub(super) async fn replay(set: &'static str, outcomes: bool) -> Replay {
     let (app, route) = chat_of(before(), true);
     let mut served = Served::new(set, app);
     let session = json!({"session": SESSION, "harness": "broca"});
@@ -296,9 +332,13 @@ pub(super) async fn replay(set: &'static str) -> Replay {
         ("call_say", 55_564),
         ("call_quick", 57_601),
     ] {
+        if outcomes {
+            record_end(&mut stored, "m3", id, "ok", 2, at);
+            *route.entries.lock().unwrap() = stored.clone();
+        }
         route.emit(finished(id, at)).await;
     }
-    let (answered, _) = recorder.stage(&mut served).await;
+    let (answered, answered_rows) = recorder.stage(&mut served).await;
 
     // A reopened app reads the chat while the results wait.
     let reopened = served.read(9, &page).await;
@@ -311,6 +351,9 @@ pub(super) async fn replay(set: &'static str) -> Replay {
     recorder.next += 1;
 
     // 75.989Z: the slowest call ends, and the step's results are stored together.
+    if outcomes {
+        record_end(&mut stored, "m3", "call_slow", "ok", 2, 75_989);
+    }
     stored.push(results());
     *route.entries.lock().unwrap() = stored.clone();
     route.emit(finished("call_slow", 75_989)).await;
@@ -343,14 +386,20 @@ pub(super) async fn replay(set: &'static str) -> Replay {
             "name": "say", "arguments": json!({"text": REFUSED}).to_string(),
             "started_at": 80_010, "call_key": "broca:call_say_2"}),
         ),
-        control(
-            json!({"type": "tool_finished", "mid": "m5", "tool_call_id": "call_say",
-            "outcome": "error", "output_bytes": 7, "finished_at": 80_020}),
-        ),
     ] {
         route.emit(event).await;
     }
-    let (refused_live, _) = recorder.stage(&mut served).await;
+    if outcomes {
+        record_end(&mut stored, "m5", "call_say", "error", 7, 80_020);
+        *route.entries.lock().unwrap() = stored.clone();
+    }
+    route
+        .emit(control(
+            json!({"type": "tool_finished", "mid": "m5", "tool_call_id": "call_say",
+            "outcome": "error", "output_bytes": 7, "finished_at": 80_020}),
+        ))
+        .await;
+    let (refused_live, refused_rows) = recorder.stage(&mut served).await;
     stored.push(entry(
         6,
         80_030,
@@ -368,16 +417,18 @@ pub(super) async fn replay(set: &'static str) -> Replay {
     Replay {
         stored: stored_rows,
         answered,
+        answered_rows,
         reopened,
         results: result_rows,
         refused_live,
+        refused_rows,
         refused_stored,
     }
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_say_pending_samples_are_what_the_reader_serves() {
-    let replay = replay(SET).await;
+    let replay = replay(SET, false).await;
     let pending = json!([{"type": "message", "partIndex": 1, "partKey": "1",
         "callId": "call_say", "callKey": "broca:call_say", "text": MESSAGE, "pending": true}]);
     let sent = json!([{"type": "message", "partIndex": 1, "partKey": "1",
@@ -418,4 +469,52 @@ async fn the_say_pending_samples_are_what_the_reader_serves() {
     let card = last.last().unwrap();
     assert_eq!(card[0]["type"], "tool", "{card}");
     assert_eq!(card[0]["isError"], true, "{card}");
+}
+
+/// With `call_outcomes`, the stored step shows each call's end as soon as the
+/// runner records it: the message is sent, a finished call is finished, and
+/// only the slow one still runs. The results change nothing but that one.
+#[tokio::test(start_paused = true)]
+async fn the_call_outcomes_samples_are_what_the_reader_serves() {
+    let replay = replay(OUTCOMES_SET, true).await;
+    // Each part of a row by its call, as (sent, ended).
+    let ends = |parts: &[Value]| {
+        parts
+            .iter()
+            .filter_map(|part| {
+                let call = part["callId"].as_str()?.to_owned();
+                let ended = part.get("outputBytes").is_some()
+                    || (part["type"] == "message" && part.get("pending").is_none());
+                Some((call, ended))
+            })
+            .collect::<Vec<_>>()
+    };
+    let waiting = CALLS.map(|(id, _)| (id.to_owned(), id != "call_slow"));
+    let done = CALLS.map(|(id, _)| (id.to_owned(), true));
+
+    let answered = row_parts(&replay.answered_rows, "m3");
+    assert_eq!(ends(answered.last().unwrap()), waiting);
+    let reopened = row_parts(std::slice::from_ref(&replay.reopened), "m3");
+    assert_eq!(ends(&reopened[0]), waiting);
+    assert_eq!(reopened[0], *answered.last().unwrap());
+
+    // The grouped results end the slow call and leave every other part alone.
+    let results = row_parts(&replay.results, "m3");
+    let results = results.last().unwrap();
+    assert_eq!(ends(results), done);
+    for (before, after) in reopened[0].iter().zip(results) {
+        if before["callId"] != "call_slow" {
+            assert_eq!(before, after);
+        }
+    }
+
+    // The refused message is a failed card before its result is stored, and
+    // storing it changes nothing.
+    let refused = row_parts(&replay.refused_rows, "m5");
+    let refused = &refused.last().unwrap()[0];
+    assert_eq!(refused["type"], "tool", "{refused}");
+    assert_eq!(refused["isError"], true, "{refused}");
+    for parts in row_parts(&replay.refused_stored, "m5") {
+        assert_eq!(parts[0], *refused);
+    }
 }

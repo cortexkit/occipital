@@ -1440,6 +1440,14 @@ fn project(
                     call[CALL_ID] = json!(id);
                     if let Some(items) = times {
                         crate::tool_times::apply(&mut value, items, id);
+                        // The stored result says how the call ended once
+                        // there is one; until then the runner's facts do.
+                        if !outcomes.contains_key(&(index, part_index)) {
+                            crate::tool_times::finish(&mut value, items, id);
+                            if let Some(bytes) = value.get("outputBytes") {
+                                call["outputBytes"] = bytes.clone();
+                            }
+                        }
                     }
                 }
                 crate::tool_input::attach(&mut value, Some(input), full);
@@ -2184,6 +2192,34 @@ mod tests {
     /// folds a tool result into its call (a full read shows it as its own part), so
     /// shown parts sit earlier in the row than in the stored message. The
     /// identities follow the stored message.
+    /// An exact read of a call that ended before its result was stored says
+    /// it ended, and that its content isn't there yet. The call summary the
+    /// row keeps beside its parts counts the same bytes.
+    #[test]
+    fn a_call_that_ended_before_its_result_is_stored_has_no_content_yet() {
+        let mut message = entry(json!([
+            {"type":"tool_call", "name":"read", "tool_call_id":"a", "input":{}},
+            {"type":"tool_call", "name":"read", "tool_call_id":"b", "input":{}},
+        ]));
+        message["tool_times"] = json!([
+            {"tool_call_id":"a", "finished_at":9, "outcome":"error", "output_bytes":12},
+            {"tool_call_id":"b", "started_at":5},
+        ]);
+        for full in [false, true] {
+            let mapped = rows(&[message.clone()], full).unwrap();
+            let display = &mapped[0].display;
+            let ended = &display["parts"][0];
+            assert_eq!(ended["outputBytes"], 12, "{display}");
+            assert_eq!(ended["isError"], true, "{display}");
+            assert_eq!(ended["finishedAtMs"], 9, "{display}");
+            assert!(ended.get("content").is_none(), "{display}");
+            assert_eq!(display["toolCalls"][0]["outputBytes"], 12, "{display}");
+            let running = &display["parts"][1];
+            assert!(running.get("outputBytes").is_none(), "{display}");
+            assert_eq!(display.get("fullContentUnavailable").is_some(), full);
+        }
+    }
+
     #[test]
     fn part_identity_names_the_stored_block_not_the_row_position() {
         let content = json!([

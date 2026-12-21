@@ -243,6 +243,14 @@ since a runner may store the step before its calls run; one that failed stays
 a tool card. The sample set `phone-reader-say-v5` shows each case, and
 `phone-reader-say-pending-v1` one Model Runner turn on both watches.
 
+A runner declaring `call_outcomes` (runner contract §4.7.2) records how each
+call ended before it says so live, so a call's part shows its end, and a `say`
+is sent or a failed card, while a slower call of the same step still runs and
+none of the step's results are stored. The call's output joins with its stored
+result; until then an exact read of the call has no `content` and the row says
+so in `fullContentUnavailable`. `phone-reader-call-outcomes-v1` is the same
+turn from such a runner.
+
 Such an agent has already said everything through `say` when its turn ends,
 yet it must end the turn with some text, and its plan tells it which one word
 to use. Where the plan in force names that word (`turn_end_word`), Occipital

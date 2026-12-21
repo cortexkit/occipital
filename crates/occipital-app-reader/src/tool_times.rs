@@ -1,14 +1,19 @@
 //! A tool call's start and answer times, as a runner serves them beside a read
 //! entry's `mid` when the read asks for display facts (llm-runner §4.7.1,
 //! `session.read` with `include_display_facts`):
-//! `tool_times: [{tool_call_id, started_at?, finished_at?, unanswered?,
-//! call_key?, call_carrier?, schema_pin?, name?}]`.
+//! `tool_times: [{tool_call_id, started_at?, finished_at?, outcome?,
+//! output_bytes?, unanswered?, call_key?, call_carrier?, schema_pin?, name?}]`.
 //!
 //! The app's tool part carries them as `startedAtMs`, `finishedAtMs`,
 //! `unanswered`, `callKey` and `schemaPin`, each only when known. A runner
 //! sends the key and pin only when it also declares `call_identity`: `callKey`
 //! is the key a provider's display records are filed under, and `schemaPin`
 //! names the tool version whose view draws the call.
+//!
+//! `outcome` and `output_bytes` come from a runner declaring `call_outcomes`,
+//! which records how a call ended before it says so live (§4.7.2). A runner may
+//! store the results of a step's calls together, when the slowest one ends, so
+//! [`finish`] marks a call whose result isn't stored yet as ended from them.
 //!
 //! `name` is the tool's name as the runner names it to readers, the name its
 //! live frames carry (§4.2). A runner sends it when the stored body names the
@@ -63,6 +68,38 @@ pub fn apply(part: &mut Value, items: &[Value], call_id: &str) {
     ] {
         if let Some(text) = item[served].as_str().filter(|text| !text.is_empty()) {
             part[member] = json!(text);
+        }
+    }
+}
+
+/// Mark the tool part of call `call_id`, whose result isn't stored yet, as
+/// ended when its item says how it ended: `outputBytes`, `isError` for an
+/// error, and why a call that got no answer didn't (`unanswered`), as the
+/// call's live end frame and its stored result do. Any outcome but `ok` and
+/// `error` is such a reason, so it's `unanswered` when the item has none of its
+/// own. The part has no output until the result is stored. An item without an
+/// `outcome` leaves the part as it is: a time alone doesn't say whether the
+/// call failed.
+pub fn finish(part: &mut Value, items: &[Value], call_id: &str) {
+    let Some(item) = items.iter().find(|item| item["tool_call_id"] == call_id) else {
+        return;
+    };
+    let Some(outcome) = item["outcome"]
+        .as_str()
+        .filter(|outcome| !outcome.is_empty())
+    else {
+        return;
+    };
+    if let Some(bytes) = item["output_bytes"].as_u64() {
+        part["outputBytes"] = json!(bytes);
+    }
+    match outcome {
+        "ok" => {}
+        "error" => part["isError"] = json!(true),
+        reason => {
+            if part.get("unanswered").is_none() {
+                part["unanswered"] = json!(reason);
+            }
         }
     }
 }
@@ -159,6 +196,44 @@ mod tests {
                 {"type": "text", "text": "hi"}
             ]})
         );
+    }
+
+    /// A call whose result isn't stored yet ends from the runner's facts, as
+    /// its live end frame says it: an unknown outcome is why it got no answer,
+    /// and the runner's own reason wins over it.
+    #[test]
+    fn a_call_without_a_stored_result_ends_from_its_outcome() {
+        let served = json!([
+            {"tool_call_id": "ok", "finished_at": 5, "outcome": "ok", "output_bytes": 6},
+            {"tool_call_id": "error", "finished_at": 5, "outcome": "error", "output_bytes": 10},
+            {"tool_call_id": "new", "finished_at": 5, "outcome": "paused", "output_bytes": 0},
+            {"tool_call_id": "own", "finished_at": 5, "outcome": "cancelled", "output_bytes": 0,
+                "unanswered": "not_executed"},
+            {"tool_call_id": "time", "finished_at": 5, "output_bytes": 6},
+            {"tool_call_id": "empty", "finished_at": 5, "outcome": ""},
+            {"tool_call_id": "running", "started_at": 5}
+        ]);
+        let items = items(Some(&served)).unwrap();
+        for (call, expected) in [
+            ("ok", json!({"outputBytes": 6})),
+            ("error", json!({"outputBytes": 10, "isError": true})),
+            ("new", json!({"outputBytes": 0, "unanswered": "paused"})),
+            (
+                "own",
+                json!({"outputBytes": 0, "unanswered": "not_executed"}),
+            ),
+            ("time", json!({})),
+            ("empty", json!({})),
+            ("running", json!({})),
+            ("missing", json!({})),
+        ] {
+            let mut part = json!({});
+            if call == "own" {
+                part["unanswered"] = json!("not_executed");
+            }
+            finish(&mut part, items, call);
+            assert_eq!(part, expected, "{call}");
+        }
     }
 
     #[test]
