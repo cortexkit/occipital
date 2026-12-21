@@ -1,0 +1,61 @@
+{
+  "handoff": {
+    "from": {
+      "chat_id": "chat-1",
+      "epoch": 2,
+      "runner": "broca",
+      "harness": null,
+      "session_id": "chat-b"
+    },
+    "to": {
+      "chat_id": "chat-1",
+      "epoch": 3,
+      "runner": "thalamus-harness",
+      "harness": "opencode2",
+      "session_id": "ses_chat_c"
+    },
+    "move_id": "switch-2",
+    "attachment": {
+      "chat_id": "chat-1",
+      "revision": "fixture-revision-1",
+      "archive_ref": "fixture-archive-1",
+      "sealed_through": {
+        "mid": "m0",
+        "ordinal": 1
+      },
+      "through": {
+        "mid": "m5",
+        "ordinal": 6
+      }
+    },
+    "tag_checkpoint": 41,
+    "applied_view": {
+      "version": 7,
+      "sha256": "f9e244f39a92b8c46e63717d32fec02df07edf4776e8fa5ade74357b92cf55ae",
+      "cut": {
+        "mid": "m0",
+        "ordinal": 1
+      }
+    },
+    "active_digest": "6344c6d35486ef5e49d9ad9d3bbe2c9a9d2ed00325af656711933cb739b3608d"
+  },
+  "receipt": {
+    "active_digest": "6344c6d35486ef5e49d9ad9d3bbe2c9a9d2ed00325af656711933cb739b3608d",
+    "from": {
+      "chat_id": "chat-1",
+      "epoch": 2,
+      "harness": null,
+      "runner": "broca",
+      "session_id": "chat-b"
+    },
+    "move_id": "switch-2",
+    "revision": "fixture-revision-1",
+    "to": {
+      "chat_id": "chat-1",
+      "epoch": 3,
+      "harness": "opencode2",
+      "runner": "thalamus-harness",
+      "session_id": "ses_chat_c"
+    }
+  }
+}

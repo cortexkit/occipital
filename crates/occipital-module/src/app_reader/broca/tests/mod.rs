@@ -2482,6 +2482,7 @@ mod simple_samples;
 mod simple_scan;
 mod spend_limit_samples;
 mod steer_stored_samples;
+mod switch_samples;
 mod tag_read_history_describe;
 mod tag_rows;
 mod thalamus_pi_head_input_1205;

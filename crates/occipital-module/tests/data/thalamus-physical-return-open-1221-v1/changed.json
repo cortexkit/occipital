@@ -1,0 +1,818 @@
+{
+  "after_read": {
+    "answer": {
+      "first_ordinal": 1,
+      "head": {
+        "session": "52f952c5e517efd4",
+        "sub_index": 0,
+        "wal_seq": 3
+      },
+      "history_version": 0,
+      "incarnation": "inc_5a1f43eb835b4971a1e29b05ca1409ad",
+      "input": {
+        "attachments": "yes",
+        "mime_types": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ],
+        "modalities": [
+          "text",
+          "image"
+        ]
+      },
+      "last_ordinal": 7,
+      "model": {
+        "model": "probe",
+        "provider": "probe"
+      },
+      "retention_policy": {
+        "archive_after_days": 0,
+        "backup": false,
+        "keep": "forever",
+        "request_dumps": false
+      },
+      "retention_state": {
+        "source": "runner"
+      },
+      "sender": {
+        "interrupt": true,
+        "modes": [
+          "tool_result",
+          "turn_system_cleared",
+          "steer",
+          "idle_start"
+        ],
+        "owner": true
+      },
+      "service_tier": "standard",
+      "updated_at": 1797877228862
+    },
+    "method": "session.head",
+    "params": {}
+  },
+  "binding": "ses_chat_c",
+  "describe": {
+    "answer": {
+      "capabilities": [
+        "tool_routes",
+        "session_retention",
+        "structured_output",
+        "submit_streamed_siblings",
+        "plans",
+        "adopt",
+        "queue",
+        "steer",
+        "interrupt",
+        "interrupt_reason",
+        "retract",
+        "retract_own_send",
+        "send_status",
+        "run_status",
+        "run_ops",
+        "run_usage",
+        "session_usage",
+        "finish_reason",
+        "step_events",
+        "run_cancel",
+        "run_cancel_by_interrupt",
+        "delivery_order",
+        "template_datetime",
+        "head_sender",
+        "sender_succession",
+        "app_readers",
+        "transcript_reads",
+        "host_history",
+        "history_display",
+        "read_display_facts",
+        "client_message_id",
+        "streaming",
+        "live_events",
+        "message_senders",
+        "send_ids",
+        "call_identity",
+        "run_tool_calls",
+        "attachments",
+        "media_only_send",
+        "media_refs",
+        "output_refs",
+        "max_steps",
+        "max_output_tokens",
+        "no_tools",
+        "turn_directives",
+        "user_commands",
+        "rich_ui_stamp",
+        "system_text_default",
+        "retention",
+        "session_change",
+        "tool_versions",
+        "refresh_relaunch",
+        "plan_notes",
+        "plan_view",
+        "turn_end_word",
+        "head_selection",
+        "notices",
+        "message_marks",
+        "notice_with_speaks_for",
+        "notice_keep",
+        "tag_read",
+        "tag_read_history",
+        "history_intake",
+        "call_yield",
+        "notice_yield",
+        "stop_all",
+        "send_promote",
+        "fork_answer",
+        "admission_reports",
+        "tool_media_refs",
+        "fork_effort",
+        "reply_method",
+        "serves",
+        "agent-data/v1",
+        "harness_move",
+        "service_tier"
+      ],
+      "delivery_order_modes": [
+        "tool_result",
+        "turn_system_cleared",
+        "steer",
+        "idle_start"
+      ],
+      "extensions": [
+        "harness.host_start"
+      ],
+      "fork_idle_s": 600,
+      "harness_move": {
+        "exports": [],
+        "format": "harness-move/v1",
+        "imports": [],
+        "within": [
+          {
+            "from": "opencode2",
+            "to": "claude-code"
+          },
+          {
+            "from": "claude-code",
+            "to": "opencode2"
+          },
+          {
+            "from": "opencode2",
+            "to": "antigravity"
+          },
+          {
+            "from": "claude-code",
+            "to": "antigravity"
+          }
+        ]
+      },
+      "implementation_version": "0.1.0",
+      "majors": [
+        {
+          "ops": [
+            "role.describe",
+            "session.baseline",
+            "session.send",
+            "session.send_status",
+            "send.status",
+            "session.read",
+            "session.plan_view",
+            "session.history",
+            "session.head",
+            "session.release",
+            "run.result",
+            "run.status",
+            "run.cancel",
+            "session.retract",
+            "session.subscribe",
+            "session.user_command",
+            "session.user_command_status",
+            "session.adopt",
+            "session.refresh",
+            "session.refresh_policy",
+            "session.flush_prefix",
+            "session.upload_begin",
+            "session.upload_append",
+            "session.upload_status",
+            "session.upload_commit",
+            "session.media_read",
+            "session.output_refs",
+            "session.output_ref_read",
+            "run.tool_calls",
+            "session.export",
+            "session.stop_all",
+            "session.promote",
+            "session.fork_prepare",
+            "session.fork_ask",
+            "session.fork_end"
+          ],
+          "stability": "alpha",
+          "version": "llm-runner/v1"
+        }
+      ],
+      "max_bytes": {
+        "default": 1048576,
+        "maximum": 3145728
+      },
+      "retention": {
+        "delete_within_ms": 300000,
+        "max_seconds": 31536000
+      },
+      "service_tiers": {
+        "openai.chatgpt_responses": {
+          "levels": [
+            "fast",
+            "ultrafast"
+          ],
+          "served": "unknown"
+        }
+      },
+      "session_capabilities_from": "admission",
+      "session_retention": {
+        "deletion_waits_for_readers": true,
+        "max_days": 365,
+        "max_unreleased_hold_ms": 300000,
+        "release_expect": true,
+        "required": false
+      },
+      "step_events": {
+        "granularity": "per_completed_step",
+        "history_key": "harness"
+      },
+      "step_hooks": [
+        "pre_user"
+      ]
+    },
+    "method": "role.describe",
+    "params": {}
+  },
+  "head": {
+    "answer": {
+      "first_ordinal": 1,
+      "head": {
+        "session": "52f952c5e517efd4",
+        "sub_index": 0,
+        "wal_seq": 3
+      },
+      "history_version": 0,
+      "incarnation": "inc_5a1f43eb835b4971a1e29b05ca1409ad",
+      "input": {
+        "attachments": "yes",
+        "mime_types": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ],
+        "modalities": [
+          "text",
+          "image"
+        ]
+      },
+      "last_ordinal": 7,
+      "model": {
+        "model": "probe",
+        "provider": "probe"
+      },
+      "retention_policy": {
+        "archive_after_days": 0,
+        "backup": false,
+        "keep": "forever",
+        "request_dumps": false
+      },
+      "retention_state": {
+        "source": "runner"
+      },
+      "sender": {
+        "interrupt": true,
+        "modes": [
+          "tool_result",
+          "turn_system_cleared",
+          "steer",
+          "idle_start"
+        ],
+        "owner": true
+      },
+      "service_tier": "standard",
+      "updated_at": 1797877228862
+    },
+    "method": "session.head",
+    "params": {}
+  },
+  "newest": {
+    "answer": {
+      "head": {
+        "session": "52f952c5e517efd4",
+        "sub_index": 0,
+        "wal_seq": 3
+      },
+      "history_version": 0,
+      "incarnation": "inc_5a1f43eb835b4971a1e29b05ca1409ad",
+      "messages": [
+        {
+          "created_at": 1797760000000,
+          "message": {
+            "files": [],
+            "id": "msg_299d55c1b0011iJYI9mXrdzOXE",
+            "text": "<session-history>\n## 1-1\nEarlier question.\n</session-history>",
+            "time": {
+              "created": 1797760000000
+            },
+            "type": "user"
+          },
+          "mid": "msg_299d55c1b0011iJYI9mXrdzOXE",
+          "ordinal": 1,
+          "role": "user",
+          "time": {
+            "created": 1797760000000
+          },
+          "tool_calls": [],
+          "written_at": 1797760000000
+        },
+        {
+          "created_at": 1797760000000,
+          "message": {
+            "files": [],
+            "id": "msg_299d55c1b002hW6KuXtYZ0M587",
+            "text": "<session-history-since>(no new content since last materialization)</session-history-since>",
+            "time": {
+              "created": 1797760000000
+            },
+            "type": "user"
+          },
+          "mid": "msg_299d55c1b002hW6KuXtYZ0M587",
+          "ordinal": 2,
+          "role": "user",
+          "time": {
+            "created": 1797760000000
+          },
+          "tool_calls": [],
+          "written_at": 1797760000000
+        },
+        {
+          "created_at": 1797760000001,
+          "message": {
+            "files": [],
+            "id": "msg_299d55c1b003LOXvRDLRpL71Lb",
+            "text": "Check this file.",
+            "time": {
+              "created": 1797760000001
+            },
+            "type": "user"
+          },
+          "mid": "msg_299d55c1b003LOXvRDLRpL71Lb",
+          "ordinal": 3,
+          "role": "user",
+          "time": {
+            "created": 1797760000001
+          },
+          "tool_calls": [],
+          "written_at": 1797760000001
+        },
+        {
+          "completed_at": 1797760000002,
+          "created_at": 1797760000002,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "executed": false,
+                "id": "call_3_0",
+                "name": "read",
+                "state": {
+                  "content": [
+                    {
+                      "text": "abc\n[The runner cut this result: 1 more line (4 bytes) was left out.]",
+                      "type": "text"
+                    }
+                  ],
+                  "input": {
+                    "path": "demo.txt"
+                  },
+                  "status": "completed"
+                },
+                "time": {
+                  "completed": 1797760000003,
+                  "created": 1797760000002,
+                  "ran": 1797760000003
+                },
+                "type": "tool"
+              },
+              {
+                "executed": false,
+                "id": "call_3_1",
+                "name": "read",
+                "state": {
+                  "error": {
+                    "message": "File not found",
+                    "type": "tool.error"
+                  },
+                  "input": {
+                    "path": "missing.txt"
+                  },
+                  "status": "error"
+                },
+                "time": {
+                  "completed": 1797760000003,
+                  "created": 1797760000002,
+                  "ran": 1797760000003
+                },
+                "type": "tool"
+              }
+            ],
+            "cost": 0,
+            "finish": "tool-calls",
+            "id": "msg_299d55c1b004mSnUPEB44rxqD2",
+            "model": {
+              "id": "probe",
+              "providerID": "probe"
+            },
+            "time": {
+              "completed": 1797760000002,
+              "created": 1797760000002
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 0,
+              "output": 0,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_299d55c1b004mSnUPEB44rxqD2",
+          "ordinal": 4,
+          "role": "assistant",
+          "time": {
+            "completed": 1797760000002,
+            "created": 1797760000002
+          },
+          "tool_calls": [
+            {
+              "call_key": "msg_299d55c1b004mSnUPEB44rxqD2/call_3_0",
+              "indeterminate": false,
+              "tool_call_id": "call_3_0"
+            },
+            {
+              "call_key": "msg_299d55c1b004mSnUPEB44rxqD2/call_3_1",
+              "indeterminate": false,
+              "tool_call_id": "call_3_1"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "msg_299d55c1b004mSnUPEB44rxqD2/call_3_0",
+              "finished_at": 1797760000003,
+              "started_at": 1797760000003,
+              "tool_call_id": "call_3_0"
+            },
+            {
+              "call_key": "msg_299d55c1b004mSnUPEB44rxqD2/call_3_1",
+              "finished_at": 1797760000003,
+              "started_at": 1797760000003,
+              "tool_call_id": "call_3_1"
+            }
+          ],
+          "written_at": 1797760000002
+        },
+        {
+          "completed_at": 1797760000004,
+          "created_at": 1797760000004,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "executed": false,
+                "id": "call_5_0",
+                "name": "read",
+                "state": {
+                  "content": [
+                    {
+                      "text": "short result",
+                      "type": "text"
+                    }
+                  ],
+                  "input": {
+                    "path": "other.txt"
+                  },
+                  "status": "completed"
+                },
+                "time": {
+                  "completed": 1797760000005,
+                  "created": 1797760000004,
+                  "ran": 1797760000005
+                },
+                "type": "tool"
+              }
+            ],
+            "cost": 0,
+            "finish": "tool-calls",
+            "id": "msg_299d55c1b005UUMYZefxbrPQnh",
+            "model": {
+              "id": "probe",
+              "providerID": "probe"
+            },
+            "time": {
+              "completed": 1797760000004,
+              "created": 1797760000004
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 0,
+              "output": 0,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_299d55c1b005UUMYZefxbrPQnh",
+          "ordinal": 5,
+          "role": "assistant",
+          "time": {
+            "completed": 1797760000004,
+            "created": 1797760000004
+          },
+          "tool_calls": [
+            {
+              "call_key": "msg_299d55c1b005UUMYZefxbrPQnh/call_5_0",
+              "indeterminate": false,
+              "tool_call_id": "call_5_0"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "msg_299d55c1b005UUMYZefxbrPQnh/call_5_0",
+              "finished_at": 1797760000005,
+              "started_at": 1797760000005,
+              "tool_call_id": "call_5_0"
+            }
+          ],
+          "written_at": 1797760000004
+        },
+        {
+          "created_at": 1797760000006,
+          "message": {
+            "files": [],
+            "id": "msg_299d55c1b0067kQj9U22nTBKTd",
+            "text": "What changed?",
+            "time": {
+              "created": 1797760000006
+            },
+            "type": "user"
+          },
+          "mid": "msg_299d55c1b0067kQj9U22nTBKTd",
+          "ordinal": 6,
+          "role": "user",
+          "time": {
+            "created": 1797760000006
+          },
+          "tool_calls": [],
+          "written_at": 1797760000006
+        },
+        {
+          "completed_at": 1797760000007,
+          "created_at": 1797760000007,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "The return trip keeps this answer.",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_299d55c1b007Ooz3v7qx3dnxXC",
+            "model": {
+              "id": "probe",
+              "providerID": "probe"
+            },
+            "time": {
+              "completed": 1797760000007,
+              "created": 1797760000007
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 0,
+              "output": 0,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_299d55c1b007Ooz3v7qx3dnxXC",
+          "ordinal": 7,
+          "role": "assistant",
+          "time": {
+            "completed": 1797760000007,
+            "created": 1797760000007
+          },
+          "tool_calls": [],
+          "written_at": 1797760000007
+        }
+      ]
+    },
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 1,
+      "include_display_facts": true,
+      "include_reply_method": true,
+      "include_rich_ui": true,
+      "limit": 7,
+      "max_bytes": 2097152,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "older": {
+    "answer": {
+      "head": {
+        "session": "52f952c5e517efd4",
+        "sub_index": 0,
+        "wal_seq": 3
+      },
+      "history_version": 0,
+      "incarnation": "inc_5a1f43eb835b4971a1e29b05ca1409ad",
+      "messages": [
+        {
+          "created_at": 1797760000000,
+          "message": {
+            "files": [],
+            "id": "msg_299d55c1b0011iJYI9mXrdzOXE",
+            "text": "<session-history>\n## 1-1\nEarlier question.\n</session-history>",
+            "time": {
+              "created": 1797760000000
+            },
+            "type": "user"
+          },
+          "mid": "msg_299d55c1b0011iJYI9mXrdzOXE",
+          "ordinal": 1,
+          "role": "user",
+          "time": {
+            "created": 1797760000000
+          },
+          "tool_calls": [],
+          "written_at": 1797760000000
+        },
+        {
+          "created_at": 1797760000000,
+          "message": {
+            "files": [],
+            "id": "msg_299d55c1b002hW6KuXtYZ0M587",
+            "text": "<session-history-since>(no new content since last materialization)</session-history-since>",
+            "time": {
+              "created": 1797760000000
+            },
+            "type": "user"
+          },
+          "mid": "msg_299d55c1b002hW6KuXtYZ0M587",
+          "ordinal": 2,
+          "role": "user",
+          "time": {
+            "created": 1797760000000
+          },
+          "tool_calls": [],
+          "written_at": 1797760000000
+        },
+        {
+          "created_at": 1797760000001,
+          "message": {
+            "files": [],
+            "id": "msg_299d55c1b003LOXvRDLRpL71Lb",
+            "text": "Check this file.",
+            "time": {
+              "created": 1797760000001
+            },
+            "type": "user"
+          },
+          "mid": "msg_299d55c1b003LOXvRDLRpL71Lb",
+          "ordinal": 3,
+          "role": "user",
+          "time": {
+            "created": 1797760000001
+          },
+          "tool_calls": [],
+          "written_at": 1797760000001
+        }
+      ],
+      "next_from_ordinal": 4
+    },
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 1,
+      "include_display_facts": true,
+      "include_reply_method": true,
+      "include_rich_ui": true,
+      "limit": 3,
+      "max_bytes": 2097152,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "plan": {
+    "answer": {
+      "as_planned": true,
+      "generation": 0,
+      "system": {
+        "text": "Frozen OpenCode 2 system"
+      },
+      "tools": [
+        {
+          "description": "ask from prefrontal-core",
+          "input_schema": {
+            "properties": {},
+            "type": "object"
+          },
+          "name": "ask",
+          "provider": "prefrontal-core",
+          "tokens": {
+            "count": 26,
+            "exact": false
+          }
+        },
+        {
+          "description": "browser_use from prefrontal-core",
+          "input_schema": {
+            "properties": {},
+            "type": "object"
+          },
+          "name": "browser_use",
+          "provider": "prefrontal-core",
+          "tokens": {
+            "count": 28,
+            "exact": false
+          }
+        },
+        {
+          "description": "computer_use from prefrontal-core",
+          "input_schema": {
+            "properties": {},
+            "type": "object"
+          },
+          "name": "computer_use",
+          "provider": "prefrontal-core",
+          "tokens": {
+            "count": 28,
+            "exact": false
+          }
+        },
+        {
+          "description": "knowhow from prefrontal-core",
+          "input_schema": {
+            "properties": {},
+            "type": "object"
+          },
+          "name": "knowhow",
+          "provider": "prefrontal-core",
+          "tokens": {
+            "count": 28,
+            "exact": false
+          }
+        },
+        {
+          "description": "sidekick from prefrontal-core",
+          "input_schema": {
+            "properties": {},
+            "type": "object"
+          },
+          "name": "sidekick",
+          "provider": "prefrontal-core",
+          "tokens": {
+            "count": 28,
+            "exact": false
+          }
+        }
+      ]
+    },
+    "method": "session.plan_view",
+    "params": {}
+  },
+  "tip": {
+    "answer": {
+      "head": {
+        "session": "52f952c5e517efd4",
+        "sub_index": 0,
+        "wal_seq": 3
+      },
+      "history_version": 0,
+      "incarnation": "inc_5a1f43eb835b4971a1e29b05ca1409ad",
+      "messages": []
+    },
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 8,
+      "include_display_facts": true,
+      "include_reply_method": true,
+      "include_rich_ui": true,
+      "limit": 7,
+      "max_bytes": 2097152,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "variant": "changed"
+}

@@ -1,0 +1,381 @@
+[
+  {
+    "request": {
+      "binding": {
+        "chat_id": "chat-1",
+        "epoch": 3,
+        "runner": "thalamus-harness",
+        "harness": "opencode2",
+        "session_id": "ses_chat_c"
+      },
+      "attachment": {
+        "chat_id": "chat-1",
+        "revision": "fixture-revision-1",
+        "archive_ref": "fixture-archive-1",
+        "sealed_through": {
+          "mid": "m0",
+          "ordinal": 1
+        },
+        "through": {
+          "mid": "m5",
+          "ordinal": 6
+        }
+      },
+      "after": null,
+      "limit": 2
+    },
+    "response": {
+      "after": null,
+      "attachment": {
+        "archive_ref": "fixture-archive-1",
+        "chat_id": "chat-1",
+        "revision": "fixture-revision-1",
+        "sealed_through": {
+          "mid": "m0",
+          "ordinal": 1
+        },
+        "through": {
+          "mid": "m5",
+          "ordinal": 6
+        }
+      },
+      "binding": {
+        "chat_id": "chat-1",
+        "epoch": 3,
+        "harness": "opencode2",
+        "runner": "thalamus-harness",
+        "session_id": "ses_chat_c"
+      },
+      "layouts": [],
+      "records": [
+        {
+          "display": null,
+          "entry": {
+            "at_ms": 1797760000000,
+            "parts": [
+              {
+                "id": "p1",
+                "kind": "text",
+                "text": "Earlier question."
+              }
+            ],
+            "role": "user",
+            "source_entry": 1,
+            "source_mid": "m0"
+          },
+          "position": 0,
+          "tags": [
+            {
+              "number": 30,
+              "part_id": "p1"
+            }
+          ]
+        },
+        {
+          "display": null,
+          "entry": {
+            "at_ms": 1797760000001,
+            "parts": [
+              {
+                "id": "p1",
+                "kind": "text",
+                "text": "Check this file."
+              },
+              {
+                "host_written": true,
+                "id": "p2",
+                "kind": "text",
+                "text": "File attached."
+              },
+              {
+                "bytes": 3,
+                "id": "p3",
+                "kind": "file",
+                "media_ref": "f1",
+                "mime": "text/plain",
+                "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+              }
+            ],
+            "role": "user",
+            "source_entry": 2,
+            "source_mid": "m1"
+          },
+          "position": 1,
+          "tags": [
+            {
+              "number": 32,
+              "part_id": "p1"
+            },
+            {
+              "number": 33,
+              "part_id": "p2"
+            },
+            {
+              "number": 34,
+              "part_id": "p3"
+            }
+          ]
+        }
+      ],
+      "terminal": false
+    }
+  },
+  {
+    "request": {
+      "binding": {
+        "chat_id": "chat-1",
+        "epoch": 3,
+        "runner": "thalamus-harness",
+        "harness": "opencode2",
+        "session_id": "ses_chat_c"
+      },
+      "attachment": {
+        "chat_id": "chat-1",
+        "revision": "fixture-revision-1",
+        "archive_ref": "fixture-archive-1",
+        "sealed_through": {
+          "mid": "m0",
+          "ordinal": 1
+        },
+        "through": {
+          "mid": "m5",
+          "ordinal": 6
+        }
+      },
+      "after": {
+        "ordinal": 2,
+        "mid": "m1"
+      },
+      "limit": 4
+    },
+    "response": {
+      "after": {
+        "mid": "m1",
+        "ordinal": 2
+      },
+      "attachment": {
+        "archive_ref": "fixture-archive-1",
+        "chat_id": "chat-1",
+        "revision": "fixture-revision-1",
+        "sealed_through": {
+          "mid": "m0",
+          "ordinal": 1
+        },
+        "through": {
+          "mid": "m5",
+          "ordinal": 6
+        }
+      },
+      "binding": {
+        "chat_id": "chat-1",
+        "epoch": 3,
+        "harness": "opencode2",
+        "runner": "thalamus-harness",
+        "session_id": "ses_chat_c"
+      },
+      "layouts": [
+        {
+          "original_slots": 2,
+          "target": {
+            "mid": "m3",
+            "ordinal": 4
+          }
+        },
+        {
+          "original_slots": 1,
+          "target": {
+            "mid": "m5",
+            "ordinal": 6
+          }
+        }
+      ],
+      "records": [
+        {
+          "display": null,
+          "entry": {
+            "at_ms": 1797760000002,
+            "parts": [
+              {
+                "id": "p1",
+                "kind": "reasoning",
+                "seal": "encrypted",
+                "signature": {
+                  "data": "AQID",
+                  "model": "m1",
+                  "provider": "example"
+                }
+              },
+              {
+                "call_id": "a",
+                "cut": {
+                  "bytes_omitted": 4,
+                  "lines_omitted": 1
+                },
+                "id": "p2",
+                "input": {
+                  "path": "demo.txt"
+                },
+                "kind": "tool",
+                "name": "read",
+                "output": "abc\n[The runner cut this result: 1 more line (4 bytes) was left out.]",
+                "output_format": "text",
+                "result_entry": 4,
+                "result_index": 1,
+                "seal": "signed",
+                "signature": {
+                  "data": "BAUG",
+                  "model": "m1",
+                  "provider": "example"
+                },
+                "status": "completed"
+              },
+              {
+                "call_id": "b",
+                "id": "p3",
+                "input": {
+                  "path": "missing.txt"
+                },
+                "kind": "tool",
+                "name": "read",
+                "output": "File not found",
+                "output_format": "text",
+                "result_entry": 4,
+                "result_index": 0,
+                "status": "error"
+              }
+            ],
+            "role": "assistant",
+            "source_entry": 3,
+            "source_mid": "m2"
+          },
+          "position": 2,
+          "tags": [
+            {
+              "number": 36,
+              "part_id": "p2"
+            },
+            {
+              "number": 37,
+              "part_id": "p3"
+            }
+          ]
+        },
+        {
+          "display": null,
+          "entry": {
+            "at_ms": 1797760000003,
+            "parts": [],
+            "role": "tool",
+            "source_entry": 4,
+            "source_mid": "m3"
+          },
+          "position": 3,
+          "tags": []
+        },
+        {
+          "display": null,
+          "entry": {
+            "at_ms": 1797760000004,
+            "parts": [
+              {
+                "call_id": "a",
+                "id": "p2",
+                "input": {
+                  "path": "other.txt"
+                },
+                "kind": "tool",
+                "name": "read",
+                "output": "def",
+                "output_format": "text",
+                "result_entry": 6,
+                "result_index": 0,
+                "status": "completed"
+              }
+            ],
+            "role": "assistant",
+            "source_entry": 5,
+            "source_mid": "m4"
+          },
+          "position": 4,
+          "tags": [
+            {
+              "number": 40,
+              "part_id": "p2"
+            }
+          ]
+        },
+        {
+          "display": null,
+          "entry": {
+            "at_ms": 1797760000005,
+            "parts": [],
+            "role": "tool",
+            "source_entry": 6,
+            "source_mid": "m5"
+          },
+          "position": 5,
+          "tags": []
+        }
+      ],
+      "terminal": true
+    }
+  },
+  {
+    "request": {
+      "binding": {
+        "chat_id": "chat-1",
+        "epoch": 3,
+        "runner": "thalamus-harness",
+        "harness": "opencode2",
+        "session_id": "ses_chat_c"
+      },
+      "attachment": {
+        "chat_id": "chat-1",
+        "revision": "fixture-revision-1",
+        "archive_ref": "fixture-archive-1",
+        "sealed_through": {
+          "mid": "m0",
+          "ordinal": 1
+        },
+        "through": {
+          "mid": "m5",
+          "ordinal": 6
+        }
+      },
+      "after": {
+        "ordinal": 6,
+        "mid": "m5"
+      },
+      "limit": 4
+    },
+    "response": {
+      "after": {
+        "mid": "m5",
+        "ordinal": 6
+      },
+      "attachment": {
+        "archive_ref": "fixture-archive-1",
+        "chat_id": "chat-1",
+        "revision": "fixture-revision-1",
+        "sealed_through": {
+          "mid": "m0",
+          "ordinal": 1
+        },
+        "through": {
+          "mid": "m5",
+          "ordinal": 6
+        }
+      },
+      "binding": {
+        "chat_id": "chat-1",
+        "epoch": 3,
+        "harness": "opencode2",
+        "runner": "thalamus-harness",
+        "session_id": "ses_chat_c"
+      },
+      "layouts": [],
+      "records": [],
+      "terminal": true
+    }
+  }
+]

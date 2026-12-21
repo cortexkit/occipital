@@ -1,0 +1,61 @@
+{
+  "handoff": {
+    "active_digest": "02574321a3f667d91c96a5fd005d0c81d95b3c8e0d16ba3f3b844b5032ba5021",
+    "applied_view": {
+      "cut": {
+        "mid": "m0",
+        "ordinal": 1
+      },
+      "sha256": "e272fb00908280b92e30b1180861cc3f4021366e470f9827096790dec1b8678b",
+      "version": 8
+    },
+    "attachment": {
+      "archive_ref": "fixture-archive-1",
+      "chat_id": "chat-1",
+      "revision": "fixture-revision-2",
+      "sealed_through": {
+        "mid": "m0",
+        "ordinal": 1
+      },
+      "through": {
+        "mid": "m7",
+        "ordinal": 8
+      }
+    },
+    "from": {
+      "chat_id": "chat-1",
+      "epoch": 2,
+      "harness": null,
+      "runner": "broca",
+      "session_id": "chat-b"
+    },
+    "move_id": "switch-2",
+    "tag_checkpoint": 43,
+    "to": {
+      "chat_id": "chat-1",
+      "epoch": 3,
+      "harness": "opencode2",
+      "runner": "thalamus-harness",
+      "session_id": "ses_chat_c"
+    }
+  },
+  "receipt": {
+    "active_digest": "02574321a3f667d91c96a5fd005d0c81d95b3c8e0d16ba3f3b844b5032ba5021",
+    "from": {
+      "chat_id": "chat-1",
+      "epoch": 2,
+      "harness": null,
+      "runner": "broca",
+      "session_id": "chat-b"
+    },
+    "move_id": "switch-2",
+    "revision": "fixture-revision-2",
+    "to": {
+      "chat_id": "chat-1",
+      "epoch": 3,
+      "harness": "opencode2",
+      "runner": "thalamus-harness",
+      "session_id": "ses_chat_c"
+    }
+  }
+}
