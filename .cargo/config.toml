@@ -1,0 +1,10 @@
+# Windows builds link the C runtime statically, so ck-occipital.exe starts on a
+# clean Windows install without the Visual C++ Redistributable. The C and C++
+# code `cc` builds (SQLite, the OpenH264 video decoder) follows this flag and is
+# compiled with /MT. The release refuses a Windows binary that still imports
+# the Visual C++ runtime (`scripts/release/assets.py check-windows`).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

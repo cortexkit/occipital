@@ -37,6 +37,14 @@ LINUX_LIBRARIES = frozenset({
     "libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "libgcc_s.so.1",
     "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1",
 })
+# The Visual C++ runtime DLLs a Windows binary must not load, directly or
+# delay-loaded: a clean Windows install lacks them, and the binary would stop
+# before `main`. The C runtime is linked in statically instead (see
+# `.cargo/config.toml`). The Universal CRT (`api-ms-win-crt-*`, `ucrtbase.dll`)
+# ships with Windows 10 and later and stays allowed; its debug build doesn't.
+WINDOWS_RUNTIME = re.compile(
+    r"(?:vcruntime|msvcp|msvcr|concrt|vcomp|vccorlib)[0-9][^.]*\.dll|ucrtbased\.dll", re.I
+)
 
 
 def archive_path(directory, target):
@@ -149,6 +157,86 @@ def check_linux(args):
         raise ValueError(f"{args.binary}: {'; '.join(problems)}")
 
 
+def pe_imports(data):
+    """The DLLs a PE file imports, as `(name, delayed)` pairs in file order:
+    its import directory, then its delay-load import directory."""
+    u16 = lambda offset: int.from_bytes(data[offset:offset + 2], "little")
+    u32 = lambda offset: int.from_bytes(data[offset:offset + 4], "little")
+    u64 = lambda offset: int.from_bytes(data[offset:offset + 8], "little")
+    if data[:2] != b"MZ":
+        raise ValueError("not a PE file: no MZ header")
+    header = u32(0x3C)
+    if data[header:header + 4] != b"PE\0\0":
+        raise ValueError("not a PE file: no PE signature")
+    sections = u16(header + 6)
+    optional = header + 24
+    magic = u16(optional)
+    if magic == 0x20B:
+        image_base, count, directories = u64(optional + 24), u32(optional + 108), optional + 112
+    elif magic == 0x10B:
+        image_base, count, directories = u32(optional + 28), u32(optional + 92), optional + 96
+    else:
+        raise ValueError(f"not a PE file: optional header magic {magic:#x}")
+    table = optional + u16(header + 20)
+    spans = [
+        (u32(entry + 12), max(u32(entry + 8), u32(entry + 16)), u32(entry + 20))
+        for entry in (table + 40 * index for index in range(sections))
+    ]
+
+    def offset_of(rva):
+        for address, size, raw in spans:
+            if address <= rva < address + size:
+                return raw + rva - address
+        raise ValueError(f"address {rva:#x} is outside every section")
+
+    def name_at(rva):
+        start = offset_of(rva)
+        end = data.index(b"\0", start)
+        return data[start:end].decode("ascii")
+
+    def directory(index):
+        return u32(directories + 8 * index) if index < count else 0
+
+    imports = []
+    # Each import descriptor is 20 bytes, its DLL name's address at 12; a
+    # zeroed descriptor ends the list.
+    if rva := directory(1):
+        entry = offset_of(rva)
+        while any(data[entry:entry + 20]):
+            imports.append((name_at(u32(entry + 12)), False))
+            entry += 20
+    # Each delay-load descriptor is 32 bytes, its DLL name's address at 4. Its
+    # attributes' low bit says addresses are relative; an old linker wrote
+    # virtual addresses instead, which count from the image base.
+    if rva := directory(13):
+        entry = offset_of(rva)
+        while name := u32(entry + 4):
+            relative = u32(entry) & 1
+            imports.append((name_at(name if relative else name - image_base), True))
+            entry += 32
+    return imports
+
+
+def windows_problems(imports):
+    """Why a Windows binary with these imports breaks the release's rules."""
+    return sorted({
+        f"{'delay-loads' if delayed else 'loads'} {name}"
+        for name, delayed in imports
+        if WINDOWS_RUNTIME.fullmatch(name)
+    })
+
+
+def check_windows(args):
+    """Refuses a Windows binary that loads the Visual C++ runtime, directly or
+    delay-loaded, and prints what it loads."""
+    imports = pe_imports(args.binary.read_bytes())
+    listed = ", ".join(f"{name}{' (delayed)' if delayed else ''}" for name, delayed in imports)
+    print(f"{args.binary}: loads {listed or 'nothing'}")
+    problems = windows_problems(imports)
+    if problems:
+        raise ValueError(f"{args.binary}: {'; '.join(problems)}")
+
+
 def validate_revision(revision):
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("expected a full 40-character Git commit SHA")
@@ -220,6 +308,8 @@ def main():
     commands.add_parser("check-floor")
     linux = commands.add_parser("check-linux")
     linux.add_argument("binary", type=Path)
+    windows = commands.add_parser("check-windows")
+    windows.add_argument("binary", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "pack":
@@ -232,6 +322,8 @@ def main():
             print(f"requires_core: {core_floor(dry_run=False)}")
         elif args.command == "check-linux":
             check_linux(args)
+        elif args.command == "check-windows":
+            check_windows(args)
     except (BadZipFile, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"release assets: {error}\n")
 

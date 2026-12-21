@@ -26,7 +26,7 @@ Chat Views runs as part of the CortexKit stack and needs nothing from you. Open 
 
 ## Features
 
-Chat Views does the same on Windows, Linux and macOS. File placement, free-space checks and file names work alike on all three, and on Linux and macOS the folders and files it creates for uploads are readable only by you.
+Chat Views does the same on Windows, Linux and macOS, and on Windows it needs no separate Visual C++ runtime. File placement, free-space checks and file names work alike on all three, and on Linux and macOS the folders and files it creates for uploads are readable only by you.
 
 ## Security
 

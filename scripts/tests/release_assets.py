@@ -186,6 +186,90 @@ Version needs section '.gnu.version_r' contains 2 entries:
                 libraries, needs = assets.linux_requirements(dynamic, version_info)
                 self.assertIn(problem, assets.linux_problems(libraries, needs))
 
+    @staticmethod
+    def windows_binary(imports):
+        """A minimal 64-bit PE file importing `imports`, each `(name, delayed)`
+        or `(name, delayed, relative)`: one section at address 0x1000 holding
+        the import descriptors at its start, the delay-load descriptors at
+        0x200 and the names from 0x400. A delay-load descriptor that isn't
+        relative names its DLL by virtual address, as old linkers wrote it, so
+        the image base is one a 32-bit address can hold."""
+        image_base, section_rva, raw = 0x40_0000, 0x1000, 0x200
+        section = bytearray(0x1000)
+        normal = [entry for entry in imports if not entry[1]]
+        delayed = [entry for entry in imports if entry[1]]
+        name_at = 0x400
+
+        def name(text):
+            nonlocal name_at
+            start = name_at
+            section[start:start + len(text) + 1] = text.encode("ascii") + b"\0"
+            name_at += len(text) + 1
+            return section_rva + start
+
+        for index, (dll, *_rest) in enumerate(normal):
+            section[20 * index + 12:20 * index + 16] = name(dll).to_bytes(4, "little")
+            section[20 * index + 16:20 * index + 20] = (section_rva + 0x800).to_bytes(4, "little")
+        for index, (dll, _, *relative) in enumerate(delayed):
+            entry = 0x200 + 32 * index
+            relative = relative[0] if relative else True
+            address = name(dll) + (0 if relative else image_base)
+            section[entry:entry + 4] = (1 if relative else 0).to_bytes(4, "little")
+            section[entry + 4:entry + 8] = address.to_bytes(4, "little")
+        header = bytearray(raw)
+        header[0:2] = b"MZ"
+        header[0x3C:0x40] = (0x40).to_bytes(4, "little")
+        header[0x40:0x44] = b"PE\0\0"
+        header[0x44:0x46] = (0x8664).to_bytes(2, "little")
+        header[0x46:0x48] = (1).to_bytes(2, "little")
+        header[0x54:0x56] = (240).to_bytes(2, "little")
+        optional = 0x58
+        header[optional:optional + 2] = (0x20B).to_bytes(2, "little")
+        header[optional + 24:optional + 32] = image_base.to_bytes(8, "little")
+        header[optional + 108:optional + 112] = (16).to_bytes(4, "little")
+        if normal:
+            header[optional + 120:optional + 124] = section_rva.to_bytes(4, "little")
+        if delayed:
+            header[optional + 216:optional + 220] = (section_rva + 0x200).to_bytes(4, "little")
+        table = optional + 240
+        header[table:table + 6] = b".idata"
+        header[table + 8:table + 12] = len(section).to_bytes(4, "little")
+        header[table + 12:table + 16] = section_rva.to_bytes(4, "little")
+        header[table + 16:table + 20] = len(section).to_bytes(4, "little")
+        header[table + 20:table + 24] = raw.to_bytes(4, "little")
+        return bytes(header + section)
+
+    def test_a_windows_binary_with_a_static_runtime_passes(self):
+        imports = [("KERNEL32.dll", False), ("api-ms-win-crt-runtime-l1-1-0.dll", False),
+                   ("ucrtbase.dll", False), ("bcrypt.dll", True), ("msvcrt.dll", True, False)]
+        found = assets.pe_imports(self.windows_binary(imports))
+        self.assertEqual(found, [("KERNEL32.dll", False), ("api-ms-win-crt-runtime-l1-1-0.dll", False),
+                                 ("ucrtbase.dll", False), ("bcrypt.dll", True), ("msvcrt.dll", True)])
+        self.assertEqual(assets.windows_problems(found), [])
+
+    def test_a_windows_binary_loading_the_visual_cpp_runtime_is_refused(self):
+        cases = {
+            # A plain MSVC build, which links the runtime dynamically.
+            "imported": (("VCRUNTIME140.dll", False), "loads VCRUNTIME140.dll"),
+            # The video decoder's C++ runtime, delay-loaded.
+            "delay-loaded": (("MSVCP140.dll", True), "delay-loads MSVCP140.dll"),
+            # The same, as an old linker wrote it, by virtual address.
+            "by address": (("vcruntime140_1.dll", True, False), "delay-loads vcruntime140_1.dll"),
+            "debug runtime": (("ucrtbased.dll", False), "loads ucrtbased.dll"),
+        }
+        for case, (dll, problem) in cases.items():
+            with self.subTest(case):
+                binary = self.windows_binary([("KERNEL32.dll", False), dll])
+                self.assertEqual(assets.windows_problems(assets.pe_imports(binary)), [problem])
+                path = self.root / f"{case}.exe"
+                path.write_bytes(binary)
+                with self.assertRaisesRegex(ValueError, problem):
+                    assets.check_windows(argparse.Namespace(binary=path))
+
+    def test_a_file_that_is_not_a_windows_binary_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "not a PE file"):
+            assets.pe_imports(b"\x7fELF" + bytes(60))
+
     def test_a_non_windows_archive_must_hold_an_executable(self):
         binary = self.source / "ck-occipital"
         binary.write_text("not executable\n")

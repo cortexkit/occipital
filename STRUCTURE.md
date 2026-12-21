@@ -17,6 +17,7 @@ crates/
 ports/swift/             OccipitalCore.xcframework (built, committed) and the OccipitalKit sources
 docs/module/occipital.md the module's page for the documentation site, attached to each release
 Package.swift            the OccipitalKit Swift package
+.cargo/config.toml       Windows builds link the C runtime statically
 scripts/                 check.sh, build-xcframework.sh, xcframework-source-hash.sh, release-build.sh
   release/               assets.py (packs and verifies release files, adds the docs page), macos-sign-notarize.sh
   tests/                 the release file tests
@@ -84,7 +85,7 @@ scripts/                 check.sh, build-xcframework.sh, xcframework-source-hash
 ## Conventions
 
 - **Builds:** on the Rust toolchain `rust-toolchain.toml` pins. Push CI (`.github/workflows/ci.yml`) runs format, lint and `scripts/check.sh`, and the whole test suite natively on each of the five release targets: macOS arm64, Linux x64 and arm64, Windows x64 and arm64. Day to day, Rust builds and tests also run on the maintainers' Linux build server, and development builds for the maintainers' own computers are built on a macOS build machine from a tree with no modified tracked files.
-- **Releases:** a tag `v<occipital-module version>` runs `.github/workflows/release.yml`. It builds `ck-occipital` with `scripts/release-build.sh` on each target's own runner, the Linux ones with `cargo zigbuild` against glibc 2.28 (core's floor), refusing a Linux binary that needs a newer glibc or loads a C++ library (`assets.py check-linux`), signs and notarizes the macOS file, and publishes a release only after that commit's push CI passed its tests on all five targets and every uploaded file matches what was built. It writes `release-manifest.json`, which names the core floor (`OCCIPITAL_REQUIRES_CORE`). A manual run rehearses the release without publishing.
+- **Releases:** a tag `v<occipital-module version>` runs `.github/workflows/release.yml`. It builds `ck-occipital` with `scripts/release-build.sh` on each target's own runner, the Linux ones with `cargo zigbuild` against glibc 2.28 (core's floor), refusing a Linux binary that needs a newer glibc or loads a C++ library (`assets.py check-linux`), links the C runtime into the Windows ones (`.cargo/config.toml`) and refuses a Windows binary that loads the Visual C++ runtime, directly or delay-loaded (`assets.py check-windows`), signs and notarizes the macOS file, and publishes a release only after that commit's push CI passed its tests on all five targets and every uploaded file matches what was built. It writes `release-manifest.json`, which names the core floor (`OCCIPITAL_REQUIRES_CORE`). A manual run rehearses the release without publishing.
 - **No panics in shipped code:** the language library, the C interface, the registry and the module deny `unwrap`, `expect` and `panic!` outside tests. A broken assumption becomes a status or an error code.
 - **Logging:** through `cortexkit-log` only. Never log message text, file names or credentials.
 - **Public wording:** the repository is public. Prose calls the phone and desktop apps "the apps"; module names are fine.

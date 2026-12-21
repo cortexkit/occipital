@@ -171,6 +171,12 @@ jobs:
         if: runner.os == 'Linux'
         run: python scripts/release/assets.py check-linux "$RELEASE_DIR/ck-occipital"
 
+      # The C runtime is linked in statically (`.cargo/config.toml`), so a clean
+      # Windows install runs the binary without the Visual C++ Redistributable.
+      - name: Check the Windows binary loads no Visual C++ runtime
+        if: runner.os == 'Windows'
+        run: python scripts/release/assets.py check-windows "$RELEASE_DIR/ck-occipital.exe"
+
       - name: Import Developer ID certificate
         if: runner.os == 'macOS'
         env:
