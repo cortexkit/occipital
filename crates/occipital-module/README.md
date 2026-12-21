@@ -238,8 +238,10 @@ writes each call's message record before answering it (`display.write` with
 `kind: "message"`, refused `display_writer_unverified` from any other writer),
 and the part takes from it the message it answers (`replyTo`, with the quote
 prefrontal verified), its media and how it alerted. A `say` still running is
-left out of its row, and one that failed stays a tool card. The sample set
-`phone-reader-say-v4` shows each case.
+already a `message` part, marked `pending: true` and holding only its text,
+since a runner may store the step before its calls run; one that failed stays
+a tool card. The sample set `phone-reader-say-v5` shows each case, and
+`phone-reader-say-pending-v1` one Model Runner turn on both watches.
 
 Such an agent has already said everything through `say` when its turn ends,
 yet it must end the turn with some text, and its plan tells it which one word

@@ -94,23 +94,32 @@ fn a_failed_say_stays_a_tool_card() {
     }
 }
 
-/// A `say` still running is left out of the row until it's answered.
+/// A `say` still running is already the message, at the call's place, marked
+/// pending and holding only its text: none of the record's or the input's
+/// settings join it until it's answered.
 #[test]
-fn a_running_say_is_left_out() {
-    let mut display = row(json!({}));
+fn a_running_say_is_a_pending_message() {
+    let mut display = row(json!({"sayRecord": {"reply_to": "479640",
+        "quote": "Did it pass?", "level": "attention"}}));
     display[crate::reply_method::REPLY_METHOD] = json!("say");
     resolve(&mut display);
-    let kinds: Vec<&Value> = display["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|part| &part["type"])
-        .collect();
-    assert_eq!(kinds, [&json!("text"), &json!("tool")]);
+    assert_eq!(
+        display["parts"][1],
+        json!({"type": "message", "partIndex": 1, "partKey": "1", "callId": "c1", "callKey": "ck_1",
+            "text": "Build passed. <Badge tone=\"success\">ok</Badge>", "pending": true})
+    );
     assert_eq!(
         display["toolCalls"],
         json!([{"name": "read", "callId": "c0"}])
     );
+    assert!(!any_marked([&display]));
+
+    // Its answer turns the same part into the sent message.
+    let mut display = row(json!({"outputBytes": 4}));
+    display[crate::reply_method::REPLY_METHOD] = json!("say");
+    resolve(&mut display);
+    assert_eq!(display["parts"][1]["callId"], "c1");
+    assert!(display["parts"][1].get("pending").is_none());
 }
 
 /// An exact read's answered call (with `content`) becomes the message too.

@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-simple-v8`: the Simple view of a busy chat as
+//! The sample set `phone-reader-simple-v9`: the Simple view of a busy chat as
 //! the apps read it with `view: "simple"` (`occipital_app_reader::simple`).
 //! Its README says what each file shows. The chat is a Broca head whose plan
 //! gives the agent prefrontal's `say` and `ask`, and whose replies record the
@@ -21,7 +21,7 @@ use subc_protocol::Principal;
 // versions name Simple rule 3, v6's chat without a message tool leaves out
 // the answer its history ends on, and v7's versions name Simple rule 4, so
 // Occipital no longer serves them.
-const SET: &str = "phone-reader-simple-v8";
+const SET: &str = "phone-reader-simple-v9";
 const SESSION: &str = "alfonso:head";
 /// The agent's own prose between the messages the view shows: more than an
 /// older page reads past the newest page's window.
@@ -431,9 +431,10 @@ async fn the_simple_view_samples_are_what_the_reader_serves() {
     assert_eq!(matched["result"]["claim"], "matched", "{matched}");
     assert_eq!(ids(&matched), [m(at + 12)]);
 
-    // 05: a `say` call that was still unanswered when the claimant last read
-    // the page is answered after the person's next message: its row now joins
-    // the view inside the held range, so the claim answers `diverged` from it.
+    // 05: a `say` call still unanswered when the claimant last read the page
+    // was in the view as a pending message. It's answered after the person's
+    // next message, which changes its row in place inside the held range, so
+    // the claim answers `diverged` from it.
     {
         let mut entries = c.route.entries.lock().unwrap();
         let mut late = entry(
@@ -447,10 +448,10 @@ async fn the_simple_view_samples_are_what_the_reader_serves() {
     }
     let baseline = served
         .quiet(page(
-            json!({"limit": 5, "claim": claim(&version, &m(at + 12), &m(at + 4))}),
+            json!({"limit": 6, "claim": claim(&version, &m(at + 12), &m(at + 4))}),
         ))
         .await;
-    assert_eq!(ids(&baseline), [m(at + 14)]);
+    assert_eq!(ids(&baseline), [m(at + 13), m(at + 14)]);
     c.route
         .entries
         .lock()
@@ -459,7 +460,9 @@ async fn the_simple_view_samples_are_what_the_reader_serves() {
     let diverged = served
         .read(
             "05-claim-diverged-say-answered",
-            page(json!({"limit": 5, "claim": claim(&version, &m(at + 14), &m(at + 5))})),
+            // Six rows: the pending message is in the view, and the window
+            // still reaches `m(at + 5)` for the next claim.
+            page(json!({"limit": 6, "claim": claim(&version, &m(at + 14), &m(at + 5))})),
         )
         .await;
     assert_eq!(diverged["result"]["claim"], "diverged", "{diverged}");

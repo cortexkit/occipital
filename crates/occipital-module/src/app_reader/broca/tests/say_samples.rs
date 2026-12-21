@@ -1,8 +1,9 @@
-//! The sample set `phone-reader-say-v4`: an agent's `say` calls as the apps
+//! The sample set `phone-reader-say-v5`: an agent's `say` calls as the apps
 //! get them. In a reply whose recorded method is `say`, or for a call with
 //! prefrontal's message record, an answered call is the agent's message, a
 //! `message` part in the call's place; a call that failed stays a tool card;
-//! one still running is left out. Any other call named `say` is a tool card.
+//! one still running is the message already, marked `pending`. Any other call
+//! named `say` is a tool card.
 //! Today's plan never decides it. `session.details` names the chat's message
 //! tool now to an app that asks. Its README says what each file shows.
 
@@ -158,6 +159,12 @@ pub(super) fn chat_of(
     (app, route)
 }
 
+/// The `say` still running in `m7`, as a pending message holding only its text.
+fn running_message() -> Value {
+    json!({"type": "message", "partIndex": 0, "partKey": "0", "callId": "call_running",
+        "text": "Starting the next step.", "pending": true})
+}
+
 /// The parts of the row with message id `mid` on a newest page.
 fn parts(page: &Value, mid: &str) -> Vec<Value> {
     page["result"]["messages"]
@@ -176,7 +183,7 @@ async fn the_say_samples_are_what_the_reader_serves() {
     let (app, route) = chat_of(stamped(entries()), true);
     // The frozen v1, v2 and v3 sets drew calls by the plan in force; v4 by
     // each reply's recorded method or the call's message record.
-    let mut served = Served::new("phone-reader-say-v4", app);
+    let mut served = Served::new("phone-reader-say-v5", app);
     let newest = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION}});
 
@@ -201,7 +208,8 @@ async fn the_say_samples_are_what_the_reader_serves() {
     let failed = parts(&page, "m5");
     assert_eq!(failed[0]["type"], "tool", "{page}");
     assert!(failed[0].get(occipital_app_reader::say::SAY_TEXT).is_none());
-    assert_eq!(parts(&page, "m7"), Vec::<Value>::new(), "{page}");
+    // The `say` still running is already the message, pending.
+    assert_eq!(parts(&page, "m7"), [running_message()], "{page}");
     assert!(!reply
         .windows(occipital_app_reader::say::SAY_TEXT.len())
         .any(|window| window == occipital_app_reader::say::SAY_TEXT.as_bytes()));
@@ -238,7 +246,8 @@ async fn the_say_samples_are_what_the_reader_serves() {
     let reply = served.read(4, &newest).await;
     let page = decoded(&reply);
     assert_eq!(parts(&page, "m2")[2]["type"], "message", "{page}");
-    assert_eq!(parts(&page, "m7"), Vec::<Value>::new(), "{page}");
+    // The `say` still running is already the message, pending.
+    assert_eq!(parts(&page, "m7"), [running_message()], "{page}");
     served.keep("04-newest-page-plan-without-say", &newest, reply);
 
     let reply = served.read(5, &details).await;
@@ -341,7 +350,7 @@ fn chat_with_records(
     (app, store, dir, task)
 }
 
-/// The keyed half of `phone-reader-say-v4`: the messages with prefrontal's
+/// The keyed half of `phone-reader-say-v5`: the messages with prefrontal's
 /// records joined, in replies that record no method, so the record alone
 /// makes each call a message. The first answers the person's message with a
 /// verified quote, carries a picture and a link, and alerts; the second

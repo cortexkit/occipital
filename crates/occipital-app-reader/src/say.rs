@@ -25,6 +25,11 @@ pub const SAY_TEXT: &str = "sayText";
 /// message alerted. [`resolve`] always removes it too.
 pub const SAY_RECORD: &str = "sayRecord";
 
+/// The member marking a message whose `say` call hasn't been answered yet:
+/// the person hasn't got it. [`resolve`] sets it to `true` and leaves it out
+/// otherwise.
+pub const PENDING: &str = "pending";
+
 /// The members of a message the record decides when there is one, in place
 /// of what the call's input wrote.
 const RECORD_SETTINGS: [&str; 4] = ["level", "key", "done", "deliver"];
@@ -99,10 +104,15 @@ pub fn any_marked<'a>(displays: impl IntoIterator<Item = &'a Value>) -> bool {
 /// is `say` ([`crate::reply_method`]), or when prefrontal's message record
 /// for the call is attached, which only prefrontal's `say` writes. Such a call
 /// becomes a `message` part once it's answered without an error: the person
-/// got a message. While it runs, it's left out of the row, since the message
-/// isn't sent yet and its row would only flash a tool card. A call that failed
-/// or got no answer stays a tool card, so the full view shows what went
-/// wrong. Any other marked part is a plain tool part again: in a row whose
+/// got a message. While it runs it's already a `message` part, marked
+/// [`PENDING`] and holding only its text: a runner stores a step once the
+/// model has written it whole, often before its calls run, and the live view
+/// has shown the message since its first words, so a stored copy without it
+/// would take it off the screen until the call's result is stored. The
+/// person hasn't got it yet, so nothing prefrontal's record says (the message
+/// it answers, its media, how it alerts) joins it until it's answered. A call
+/// that failed or got no answer stays a tool card, so the full view shows
+/// what went wrong. Any other marked part is a plain tool part again: in a row whose
 /// method is unknown or `text`, a `say` call with no record can't be told
 /// from another tool of that name. Message records are kept 180 days, so an
 /// unstamped row older than that shows its `say` calls as tool cards.
@@ -114,8 +124,7 @@ pub fn resolve(display: &mut Value) {
     let Some(parts) = display.get_mut("parts").and_then(Value::as_array_mut) else {
         return;
     };
-    let mut sent = Vec::new();
-    let mut running = Vec::new();
+    let mut gone: Vec<Option<Value>> = Vec::new();
     for part in parts.iter_mut() {
         let Some(fields) = part.as_object_mut() else {
             continue;
@@ -135,10 +144,6 @@ pub fn resolve(display: &mut Value) {
         if failed {
             continue;
         }
-        if !answered {
-            running.push(call_id);
-            continue;
-        }
         let mut message = Map::new();
         message.insert("type".into(), json!("message"));
         // The part's identity and its announced order, so an app keeps the
@@ -149,26 +154,22 @@ pub fn resolve(display: &mut Value) {
             }
         }
         message.insert("text".into(), json!(text));
-        match record {
-            Some(Value::Object(record)) => add_record(&mut message, &record),
-            _ => {
-                if let Some(Value::Object(settings)) = settings {
-                    message.extend(settings);
+        if !answered {
+            message.insert(PENDING.into(), json!(true));
+        } else {
+            match record {
+                Some(Value::Object(record)) => add_record(&mut message, &record),
+                _ => {
+                    if let Some(Value::Object(settings)) = settings {
+                        message.extend(settings);
+                    }
                 }
             }
         }
         *part = Value::Object(message);
-        sent.push(call_id);
+        gone.push(call_id);
     }
-    if !running.is_empty() {
-        parts.retain(|part| {
-            !(part["type"] == "tool"
-                && part.get("tool").and_then(Value::as_str) == Some(TOOL)
-                && running.contains(&part.get("callId").cloned()))
-        });
-    }
-    // A message, sent or still being written, is no tool call of the row.
-    let gone: Vec<Option<Value>> = sent.into_iter().chain(running).collect();
+    // A message, sent or not yet, is no tool call of the row.
     if gone.is_empty() {
         return;
     }

@@ -740,8 +740,9 @@ struct LiveSay {
     /// stays live until its message is stored too, since only then does a page
     /// show the stored message.
     answered: bool,
-    /// The call's message is stored. Until its call is answered a page leaves
-    /// it out, so the live text stays.
+    /// The call's message is stored. A page shows it as a pending message
+    /// until its call is answered, but only on a row that says the call is
+    /// prefrontal's `say` (`crate::say`), so the live text stays until then.
     stored: bool,
 }
 
@@ -1147,7 +1148,8 @@ impl DisplayProjection {
         state.closing.drop_message(mid);
         let released = state.ordered.stored(mid, &key);
         // A message call of the stored message whose call was answered is now
-        // on the page; one still running stays live until it is answered.
+        // on the page; one still running stays live until it is answered, for
+        // a page that can't tell it's a message yet.
         for say in &mut state.messages {
             if say.message_id == key || say.message_id == mid {
                 say.stored = true;

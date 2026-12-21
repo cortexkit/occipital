@@ -2474,6 +2474,7 @@ mod running_fact_v2_samples;
 #[path = "../../../../../occipital-app-reader/tests/fixtures/broca_0_7.rs"]
 pub(crate) mod samples_0_7;
 mod say_live_samples;
+mod say_pending_samples;
 mod say_samples;
 mod say_video_samples;
 pub(crate) mod served_samples;

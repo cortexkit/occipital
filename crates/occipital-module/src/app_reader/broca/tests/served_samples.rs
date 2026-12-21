@@ -115,6 +115,17 @@ impl Served {
         .ok()
     }
 
+    /// Every frame for any request, in the order the app receives them, until
+    /// none has come for `quiet`: for watches whose frames interleave, which
+    /// [`Served::next`] would drop for every request but one.
+    pub(crate) async fn drain(&mut self, quiet: Duration) -> Vec<(u64, FrameType, Vec<u8>)> {
+        let mut frames = Vec::new();
+        while let Ok(Some(frame)) = tokio::time::timeout(quiet, self.rx.recv()).await {
+            frames.push((frame.header.corr, frame.header.ty, frame.body));
+        }
+        frames
+    }
+
     /// The app's Cancel for request `corr`.
     pub(super) fn cancel(&mut self, corr: u64) {
         self.connection.cancel((1, 1, corr));
