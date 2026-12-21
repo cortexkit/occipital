@@ -37,6 +37,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use subc_client_rs::consumer::{
     CallError, CallOptions, ConsumerOptions, SubcConsumer, SubscribeOptions, Subscription,
+    SubscriptionEnd,
 };
 use subc_protocol::RouteTarget;
 use tokio::sync::{broadcast, watch};
@@ -1044,6 +1045,13 @@ fn subscribe_params(opt_ins: LiveOptIns) -> Value {
 /// A runner's live event stream, and the runner's module id for its errors.
 struct DaemonEvents(Subscription, String);
 
+/// The code of a live feed's end that asks to be subscribed again, which
+/// never leaves this module: the runner ended the subscription while the
+/// chat goes on, with a transient error or a clean end. A Claude Code host
+/// rewriting its newest message mid-turn ends one so ("subscription source
+/// changed; reattach").
+const REATTACH: &str = "live_feed_reattach";
+
 #[async_trait]
 impl EventStream for DaemonEvents {
     async fn next(&mut self) -> Result<Option<Value>, ReadError> {
@@ -1051,8 +1059,13 @@ impl EventStream for DaemonEvents {
             Some(bytes) => decode_subscription_frame(&bytes).map(Some),
             None => {
                 let end = self.0.ended().await;
+                let code = match &end {
+                    SubscriptionEnd::StreamEnd => REATTACH,
+                    SubscriptionEnd::Error(body) if body.code == "transient" => REATTACH,
+                    _ => "provider_unavailable",
+                };
                 Err(ReadError::new(
-                    "provider_unavailable",
+                    code,
                     format!("{} subscription ended: {end:?}", self.1),
                 ))
             }
@@ -2126,36 +2139,7 @@ impl BrocaSource {
         if let Some(old) = feed.take() {
             old.task.abort();
         }
-        // A runner that names some messages only when storing them streams them
-        // under a `live_id` to a subscriber that asks; one that isn't asked holds
-        // their words until then. One declaring `block_order` announces each
-        // block of an ordered message, which only the apps' ordered feed uses;
-        // every other reader's frames stay as they were.
-        let describe = self.describe().await;
-        let declares = |group: &str| describe.as_ref().is_some_and(|d| d.declares(group));
-        let opt_ins = LiveOptIns {
-            live_ids: declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS),
-            block_order: declares(cortexkit_role_llm_runner::capabilities::BLOCK_ORDER),
-        };
-        // A runner declares ordering per harness (a host that can't order, such
-        // as Antigravity, doesn't), and can change it only across its own
-        // restart, which ends this subscription. The chat views this feed
-        // serves take the new subscription's mode before any of its events, so
-        // an ordered reader gets plain frames from one that doesn't order.
-        self.feed_ordered
-            .store(opt_ins.block_order, Ordering::Release);
-        for (session, target) in self.display_targets.guard().iter() {
-            if let Some(hub) = target.upgrade() {
-                hub.set_ordered(session, opt_ins.block_order);
-            }
-        }
-        let runner = self.runner();
-        let stream =
-            super::observe::remote(&runner, "session.subscribe", self.route.subscribe(opt_ins))
-                .await?;
-        // Attach before reading so control events committed during the cold read
-        // stay queued, rather than disappearing between the snapshot and attach.
-        self.newest(SOURCE_PAGE_LIMIT).await?;
+        let stream = self.open_stream().await?;
         if let Some((session, hub)) = display {
             self.attach_display(session, hub);
         }
@@ -2192,6 +2176,59 @@ impl BrocaSource {
             users,
             events,
         })
+    }
+
+    /// Subscribe to the session's live events, then read its newest page.
+    async fn open_stream(&self) -> Result<Box<dyn EventStream>, ReadError> {
+        // A runner that names some messages only when storing them streams them
+        // under a `live_id` to a subscriber that asks; one that isn't asked holds
+        // their words until then. One declaring `block_order` announces each
+        // block of an ordered message, which only the apps' ordered feed uses;
+        // every other reader's frames stay as they were.
+        let describe = self.describe().await;
+        let declares = |group: &str| describe.as_ref().is_some_and(|d| d.declares(group));
+        let opt_ins = LiveOptIns {
+            live_ids: declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS),
+            block_order: declares(cortexkit_role_llm_runner::capabilities::BLOCK_ORDER),
+        };
+        // A runner declares ordering per harness (a host that can't order, such
+        // as Antigravity, doesn't), and can change it only across its own
+        // restart, which ends this subscription. The chat views this feed
+        // serves take the new subscription's mode before any of its events, so
+        // an ordered reader gets plain frames from one that doesn't order.
+        self.feed_ordered
+            .store(opt_ins.block_order, Ordering::Release);
+        for (session, target) in self.display_targets.guard().iter() {
+            if let Some(hub) = target.upgrade() {
+                hub.set_ordered(session, opt_ins.block_order);
+            }
+        }
+        let runner = self.runner();
+        let stream =
+            super::observe::remote(&runner, "session.subscribe", self.route.subscribe(opt_ins))
+                .await?;
+        // Attach before reading so control events committed during the cold read
+        // stay queued, rather than disappearing between the snapshot and attach.
+        self.newest(SOURCE_PAGE_LIMIT).await?;
+        Ok(stream)
+    }
+
+    /// Open the live feed again after the runner ended it while the chat goes
+    /// on ([`REATTACH`]), keeping the chat views it serves. Each takes a gap,
+    /// where events may have been missed: a message still being written is
+    /// withdrawn, one already answered stays until its stored message shows
+    /// it, and the runner reports the calls still running again.
+    async fn reopen_stream(&self) -> Result<Box<dyn EventStream>, ReadError> {
+        // The runner may describe itself differently now.
+        *self.describe.guard() = None;
+        let stream = self.open_stream().await?;
+        self.bump();
+        self.display_input(DisplayInput::Restart);
+        let running = self.running_stamps.guard().clone();
+        if let Some((stamps, run_id)) = running {
+            self.display_input(DisplayInput::RunStart { stamps, run_id });
+        }
+        Ok(stream)
     }
 
     fn bump(&self) {
@@ -2765,12 +2802,17 @@ impl Drop for SubscriptionLease {
     }
 }
 
+/// How many times a minute a live feed the runner ended is opened again in
+/// place ([`REATTACH`]); past that it ends for its watchers instead.
+const REOPENS_PER_MINUTE: usize = 3;
+
 async fn pump(
     source: Arc<BrocaSource>,
     mut stream: Box<dyn EventStream>,
     mut users: watch::Receiver<usize>,
 ) {
     let mut deadline = None;
+    let mut reopened: std::collections::VecDeque<tokio::time::Instant> = Default::default();
     loop {
         let count = *users.borrow_and_update();
         if count == 0 {
@@ -2780,7 +2822,8 @@ async fn pump(
         }
         // Why the feed ends, for the log: a feed that ends while apps watch
         // leaves their live text without a source until one reopens it.
-        let ended: std::borrow::Cow<'static, str> = tokio::select! {
+        let mut reattach = false;
+        let mut ended: std::borrow::Cow<'static, str> = tokio::select! {
             biased;
             changed = users.changed() => { if changed.is_ok() { continue; } else { "no_watchers".into() } }
             _ = async { match deadline { Some(at) => tokio::time::sleep_until(at).await, None => std::future::pending().await } } => "linger_elapsed".into(),
@@ -2791,16 +2834,50 @@ async fn pump(
                     format!("event_unreadable kind={kind}").into()
                 }
                 Ok(None) => "stream_ended".into(),
-                Err(error) => format!("stream_failed code={} {}", error.code, error.message).into(),
+                Err(error) => {
+                    reattach = error.code == REATTACH;
+                    format!("stream_failed code={} {}", error.code, error.message).into()
+                }
             }
         };
         // Serialize linger expiry with acquisition so a reconnect at the deadline
         // cannot receive a lease for a feed that is already being detached.
+        // Held through a reopen too, so a watch opening meanwhile joins the
+        // feed once it is live again rather than starting a second one.
         let _feed = source.feed.lock().await;
         if ended == "linger_elapsed" && *users.borrow() != 0 {
             continue;
         }
         let reference = source.resolved.guard().reference.clone();
+        if reattach && *users.borrow() != 0 {
+            let now = tokio::time::Instant::now();
+            while reopened
+                .front()
+                .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
+            {
+                reopened.pop_front();
+            }
+            if reopened.len() < REOPENS_PER_MINUTE {
+                reopened.push_back(now);
+                match source.reopen_stream().await {
+                    Ok(next) => {
+                        tracing::info!(target: "app_reader", runner = %reference.runner,
+                            session = %reference.session, reason = %ended, "live subscription reopened");
+                        stream = next;
+                        continue;
+                    }
+                    Err(error) => {
+                        ended = format!(
+                            "{ended}; reopen failed code={} {}",
+                            error.code, error.message
+                        )
+                        .into();
+                    }
+                }
+            } else {
+                ended = format!("{ended}; reopened {REOPENS_PER_MINUTE} times this minute").into();
+            }
+        }
         tracing::info!(target: "app_reader", runner = %reference.runner,
             session = %reference.session, reason = %ended, "live subscription ended");
         source.lost();
