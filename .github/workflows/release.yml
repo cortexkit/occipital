@@ -186,7 +186,7 @@ jobs:
       # static Windows runtime adds; `licenses/components.json` names anything
       # else. The packing step puts the file beside the binary.
       - name: Generate third-party notices
-        uses: cortexkit/commons/.github/actions/third-party-notices@f2b7e501a87a7f6d119086b331c7743406807ded
+        uses: cortexkit/commons/.github/actions/third-party-notices@eab5798f49b5b69b9a16d1ea7dd845980ca7ccf0
         with:
           manifest-paths: crates/occipital-module/Cargo.toml
           target: ${{ matrix.notices_target }}
@@ -243,7 +243,7 @@ jobs:
         run: python scripts/release/assets.py pack "$RELEASE_DIR" target/release-assets "$RELEASE_TARGET"
 
       - name: Check third-party notices in the ZIP
-        uses: cortexkit/commons/.github/actions/third-party-notices@f2b7e501a87a7f6d119086b331c7743406807ded
+        uses: cortexkit/commons/.github/actions/third-party-notices@eab5798f49b5b69b9a16d1ea7dd845980ca7ccf0
         with:
           mode: check
           manifest-paths: crates/occipital-module/Cargo.toml
