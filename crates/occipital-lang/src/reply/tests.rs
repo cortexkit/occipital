@@ -321,7 +321,7 @@ fn provisional_exhaustion_freezes_the_frame_and_protects_final_reply_and_chat_ch
     s.work
         .as_mut()
         .unwrap()
-        .provisional(1_400_000 - spent)
+        .provisional(crate::accounts::PROVISIONAL_FUEL - spent)
         .unwrap();
     assert!(s.chunk(b"<Badge>late</Badge>").unwrap().is_none());
     assert!(s.frozen);
@@ -332,7 +332,7 @@ fn provisional_exhaustion_freezes_the_frame_and_protects_final_reply_and_chat_ch
     assert_eq!(chat.usage().reserved_fuel, 0);
     assert_eq!(
         chat.usage().spent_fuel,
-        1_400_000 + 2 * b"visible\n\n<Badge>late</Badge>".len() as u64
+        crate::accounts::PROVISIONAL_FUEL + 2 * b"visible\n\n<Badge>late</Badge>".len() as u64
     );
 }
 
@@ -397,6 +397,45 @@ fn provisional_pictures_at_every_prefix_do_not_depend_on_transport_chunking() {
                 combined.candidate.as_ref().map(|r| &r.tree)
             );
         }
+    }
+}
+
+/// A long reply keeps growing on screen until its end, in whatever pieces it
+/// arrives, and most of its budget is left when it does in pieces of a few
+/// words, as an app feeds it.
+#[test]
+fn a_long_reply_is_drawn_to_its_end_while_it_streams() {
+    let step = "## Step\n\nThe parser **reads** `src/reader.rs` and passes [it](https://a.example) on.\n\n- one\n- two\n\n";
+    let mut source = step.repeat(32 * 1024 / step.len());
+    source.push_str("<Badge>done</Badge> the end");
+    for piece in [1, 60, 4_096] {
+        let mut s = session();
+        for chunk in source.as_bytes().chunks(piece) {
+            s.chunk(chunk).unwrap();
+        }
+        assert!(!s.frozen, "{piece}");
+        let words = &s.candidate.as_ref().unwrap().readable_text;
+        // A piece smaller than the growth a new picture needs can leave the
+        // last few bytes undrawn, which finishing the reply brings.
+        let missing = if piece == 1 {
+            source.len() / 128
+        } else {
+            source.len() / 128 + 60
+        };
+        let drawn = source.len() - missing;
+        let mut prefix = session();
+        let prefix = prefix.chunk(&source.as_bytes()[..drawn]).unwrap().unwrap();
+        assert!(
+            words.as_str().len() >= prefix.readable_text.as_str().len(),
+            "{piece}: {}",
+            words.as_str().len()
+        );
+        let spent = s.accounts.chat_handle().usage().spent_fuel;
+        assert!(piece == 1 || spent < 1_200_000, "{piece}: {spent}");
+        same(
+            &finish(source.as_bytes()),
+            &s.finish(&[], BTreeMap::new(), vec![]).unwrap(),
+        );
     }
 }
 

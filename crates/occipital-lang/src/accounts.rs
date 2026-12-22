@@ -759,6 +759,11 @@ impl RevisionReservation {
     }
 }
 
+/// The most a reply's pictures may cost while it streams. With the 600,000
+/// kept for its final parse and one data preparation of 3,000,000, it fits the
+/// reply's own account.
+pub(crate) const PROVISIONAL_FUEL: u64 = 2_400_000;
+
 impl ReplyWork {
     pub fn new(accounts: &Accounts) -> Result<Self, Refused> {
         if accounts.local.scope != AccountScope::Reply {
@@ -781,7 +786,7 @@ impl ReplyWork {
         let total = self
             .provisional
             .checked_add(fuel)
-            .filter(|n| *n <= 1_400_000)
+            .filter(|n| *n <= PROVISIONAL_FUEL)
             .ok_or(Refused::UnitFuel)?;
         let mut reservation = self
             .accounts

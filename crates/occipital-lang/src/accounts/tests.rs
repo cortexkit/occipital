@@ -525,7 +525,7 @@ fn provisional_reply_work_cannot_spend_the_final_parse_reservation() {
     let accounts = Accounts::isolated(AccountScope::Reply).unwrap();
     let mut reply = ReplyWork::new(&accounts).unwrap();
     assert_eq!(accounts.chat.usage().reserved_fuel, 600_000);
-    reply.provisional(1_400_000).unwrap();
+    reply.provisional(PROVISIONAL_FUEL).unwrap();
     assert_eq!(reply.provisional(1), Err(Refused::UnitFuel));
     let mut finalized = false;
     reply
@@ -535,7 +535,7 @@ fn provisional_reply_work_cannot_spend_the_final_parse_reservation() {
         })
         .unwrap();
     assert!(finalized);
-    assert_eq!(accounts.chat.usage().spent_fuel, 1_400_004);
+    assert_eq!(accounts.chat.usage().spent_fuel, PROVISIONAL_FUEL + 4);
     assert_eq!(accounts.chat.usage().reserved_fuel, 0);
 }
 

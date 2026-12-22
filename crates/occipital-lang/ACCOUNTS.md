@@ -24,7 +24,7 @@ also consumes reply/chat fuel. Fallback and evaluation do not consume the
 preparation queue's fuel. Parse reserves twice the bounded source-prefix byte
 length before entering the syntax crate, then settles at twice the returned
 `Document.parsed_bytes`; its unit ceiling remains 600,000. Streamed replies
-protect 600,000 fuel for finalization and allow at most 1,400,000 provisional
+protect 600,000 fuel for finalization and allow at most 2,400,000 provisional
 work, returning the final reservation's unused portion after settlement.
 Hosts must schedule visible rows in transcript order; a shared chat admits at
 most two simultaneous preparation/conversion units.

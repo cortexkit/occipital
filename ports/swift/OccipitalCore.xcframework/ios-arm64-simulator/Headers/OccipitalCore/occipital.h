@@ -308,8 +308,10 @@ int32_t occ_reply_new(const char *stamp_json, const char *layout_json,
 /*
  * Feeds streamed reply bytes, passed to the library unvalidated: a UTF-8
  * sequence may be split across calls and the finish tail. *out is the
- * provisional revision JSON, or JSON `null` when nothing visible changed.
- * After the reply is finished this is OCC_SESSION_STATE.
+ * provisional revision JSON, or JSON `null` when nothing visible changed or
+ * a long reply grew too little for a new picture; a later call or the finish
+ * then brings those bytes. After the reply is finished this is
+ * OCC_SESSION_STATE.
  */
 int32_t occ_reply_chunk(OccReply *reply, const uint8_t *bytes, size_t len,
                         char **out);

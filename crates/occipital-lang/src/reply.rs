@@ -108,6 +108,13 @@ impl From<Refused> for Error {
     }
 }
 
+/// Up to this length, a streaming reply is drawn again for every piece.
+const PICTURE_EVERY_PIECE: usize = 1024;
+/// Past that length, it is drawn again once it grew by what it is longer,
+/// divided by this. The pictures of a 32 KiB reply then stay within the
+/// provisional budget even when it arrives a byte at a time.
+const PICTURE_GROWTH: usize = 128;
+
 /// A host-owned instance. The catalog is the pinned v1 catalog, never source data.
 /// Chunk results are provisional views with no actions or fetch identities.
 /// Finalization binds the reference and handle records supplied by the host.
@@ -118,6 +125,8 @@ pub struct Session {
     work: Option<ReplyWork>,
     parser: Option<StreamParser>,
     source: Vec<u8>,
+    /// How many bytes of `source` the streaming parser has read.
+    drawn: usize,
     _source_retention: [Reservation; 2],
     frozen: bool,
     program: Option<Resolved>,
@@ -175,6 +184,7 @@ impl Session {
             work: Some(work),
             parser: Some(StreamParser::new(Mode::Reply)),
             source: Vec::with_capacity(cortexkit_rich_ui_syntax::REPLY_BYTES + 4),
+            drawn: 0,
             frozen: false,
             _source_retention: source_retention,
             program: None,
@@ -197,56 +207,47 @@ impl Session {
 
     /// Feed streamed bytes. Returns a provisional revision when the visible
     /// picture changed, or `None`.
+    ///
+    /// A call draws at most one picture, whatever its length, and in a long
+    /// reply none until enough was added since the last one. A picture costs as
+    /// much as the whole reply so far, so one per byte would spend a long
+    /// reply's budget long before its end.
     pub fn chunk(&mut self, chunk: &[u8]) -> Result<Option<Revision>, Error> {
         if self.program.is_some() {
             return Err(Error::Finished);
         }
         self.append(chunk);
-        let mut latest = None;
-        // Canonical byte steps make both promotion work and the freeze point
-        // independent of transport chunk boundaries (§3.10).
-        for byte in chunk {
-            if self.frozen {
-                break;
-            }
-            let parser = self.parser.as_mut().ok_or(Error::Finished)?;
-            let picture = parser.feed(std::slice::from_ref(byte));
-            let work = parser.work();
-            // The existing conservative parse tariff is two fuel per examined byte.
-            // The syntax crate reports bounded reexamination separately from scanning.
-            let fuel = 2 * (work.scanned as u64 + work.reexamined as u64);
-            if self
-                .work
-                .as_mut()
-                .ok_or(Error::Finished)?
-                .provisional(fuel)
-                .is_err()
-            {
-                self.frozen = true;
-                self.parser = None;
-                break;
-            }
-            let Some(picture) = picture else {
-                continue;
-            };
-            if self
-                .work
-                .as_mut()
-                .ok_or(Error::Finished)?
-                .provisional(render::promotion_fuel(&picture))
-                .is_err()
-            {
-                self.frozen = true;
-                self.parser = None;
-                break;
-            }
-            let tree = render::provisional(&picture);
-            let readable = render::provisional_text(&tree);
-            let revision =
-                self.publish(tree, vec![], vec![], (DisplayText::new(""), readable), true)?;
-            latest = Some(revision);
+        let waiting = self.source.len() - self.drawn;
+        let growth = self.source.len().saturating_sub(PICTURE_EVERY_PIECE) / PICTURE_GROWTH;
+        if self.frozen || waiting == 0 || waiting < growth {
+            return Ok(None);
         }
-        Ok(latest)
+        let parser = self.parser.as_mut().ok_or(Error::Finished)?;
+        let picture = parser.feed(&self.source[self.drawn..]);
+        let work = parser.work();
+        self.drawn = self.source.len();
+        // The existing conservative parse tariff is two fuel per examined byte.
+        // The syntax crate reports bounded reexamination separately from scanning.
+        let fuel = 2 * (work.scanned as u64 + work.reexamined as u64)
+            + picture.as_ref().map_or(0, render::promotion_fuel);
+        if self
+            .work
+            .as_mut()
+            .ok_or(Error::Finished)?
+            .provisional(fuel)
+            .is_err()
+        {
+            self.frozen = true;
+            self.parser = None;
+            return Ok(None);
+        }
+        let Some(picture) = picture else {
+            return Ok(None);
+        };
+        let tree = render::provisional(&picture);
+        let readable = render::provisional_text(&tree);
+        self.publish(tree, vec![], vec![], (DisplayText::new(""), readable), true)
+            .map(Some)
     }
 
     /// Append the remaining bytes and bind records stamped at storage. With no
@@ -261,14 +262,10 @@ impl Session {
             return Err(Error::Finished);
         }
         self.append(tail);
-        let parser = self.parser.take();
+        self.parser = None;
         let work = self.work.take().ok_or(Error::Finished)?;
         let document = work.finish(|| {
-            let document = if let Some(parser) = parser.filter(|_| tail.is_empty()) {
-                parser.finish()
-            } else {
-                cortexkit_rich_ui_syntax::parse_bytes(&self.source, Mode::Reply)
-            };
+            let document = cortexkit_rich_ui_syntax::parse_bytes(&self.source, Mode::Reply);
             let bytes =
                 crate::prepare::source_prefix(&self.source, cortexkit_rich_ui_syntax::REPLY_BYTES)
                     .len();
