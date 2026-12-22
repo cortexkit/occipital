@@ -35,7 +35,7 @@ Each line has `at`, `stream` and exactly one of the others.
 | --- | --- |
 | `message-before-its-tools-end.jsonl` | A reply with a `say` message and four tools at once. The step is stored before its tools ran, so the stored copy holds the message as `pending`; the results come together, when the slowest tool ends. Rows and live words on two watches. As `phone-reader-say-pending-v1` |
 | `each-tool-ends-by-itself.jsonl` | The same reply from a runner that records each tool's end at once: a card's end reaches the stored row while the slow tool still runs. As `phone-reader-call-outcomes-v1` |
-| `pi-renames-a-live-step.jsonl` | A Pi chat: live words under a temporary id, which the stored message replaces, and tool calls that follow. As `phone-reader-live-ids-v3` |
+| `pi-renames-a-live-step.jsonl` | A chat on the harness Pi: live words under a temporary id, which the stored message replaces, and tool calls that follow. As `phone-reader-live-ids-v3` |
 | `live-feed-reopened.jsonl` | The runner ends the live feed in the middle of a reply. The watch stays open: a gap, an unfinished message withdrawn, a sent one kept. As `phone-reader-live-reattach-v2` |
 | `history-rewritten-during-a-claim.jsonl` | An app asks whether what it holds is still right while the chat is busy, once while its history is rewritten. As `phone-reader-claim-retry-v3` |
 | `messages-wait-for-the-runner.jsonl` | Messages sent while the runner is away: held, listed as waiting, delivered, given up. As `phone-reader-send-held-v1` |
@@ -50,6 +50,7 @@ These have no other sample set (`event_cases.rs` writes them):
 | `fonso-switches-its-harness.jsonl` | The Fonso moves to another harness on the same computer while its chat is open. A message is refused with `session_moving`, both watches end, the old session answers `session_unknown`. Under the new session: the same messages with the same ids and numbers, another version, and the same message sent again under its own `clientMessageId` |
 | `older-page-during-a-reply.jsonl` | The person scrolls up during a reply: the older page arrives between live words |
 | `older-page-crosses-a-rewrite.jsonl` | An older page is asked for, then the history is rewritten. The watch brings the new rows first; the older page then fails with `observation_unstable`. The rows on screen stay |
+| `older-page-overtaken.jsonl` | **One line of this list was moved by hand.** An older page was answered before the history was rewritten, but arrives after the new rows, as it can on the way to a phone. Its `version` is not the one the app now holds, so the app drops it |
 | `newest-page-of-hidden-work.jsonl` | The newest pages hold only tool calls, which the simplest level hides. The app goes on to older pages until a message shows, and new rows that arrive meanwhile don't end that search |
 | `call-id-used-again.jsonl` | Two replies with a call `call_0` each, as Gemini numbers them. Only the message and the call together name a call; each has a `callKey` of its own |
 

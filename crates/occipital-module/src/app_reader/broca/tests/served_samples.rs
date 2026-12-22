@@ -23,7 +23,7 @@ use subc_protocol::{BindIdentity, Flags, Frame, FrameType, Principal, Priority};
 /// `event_cases` tests write only their lists. Its README says what a line
 /// holds.
 const EVENTS_SET: &str = "phone-reader-events-v1";
-const EVENTS: [(&str, &str); 14] = [
+const EVENTS: [(&str, &str); 15] = [
     (
         "phone-reader-say-pending-v1",
         "message-before-its-tools-end",
@@ -48,6 +48,7 @@ const EVENTS: [(&str, &str); 14] = [
         "older-page-crosses-a-rewrite",
         "older-page-crosses-a-rewrite",
     ),
+    ("older-page-overtaken", "older-page-overtaken"),
     ("newest-page-of-hidden-work", "newest-page-of-hidden-work"),
     ("call-id-used-again", "call-id-used-again"),
 ];
@@ -116,6 +117,25 @@ impl Served {
         let line = json!({"at": at, "stream": stream, what: body});
         self.events.push_str(&line.to_string());
         self.events.push('\n');
+    }
+
+    /// Move the reply to request `corr` to the end of the event list, as if it
+    /// had been overtaken on its way to a phone. Chat Views itself answers in
+    /// the order it is asked, so no recording has it there.
+    pub(super) fn overtaken(&mut self, corr: u64) {
+        let stream = self.streams[&corr];
+        let mut lines: Vec<Value> = self
+            .events
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let at = lines
+            .iter()
+            .position(|line| line["stream"] == stream && line.get("reply").is_some())
+            .unwrap();
+        let reply = lines.remove(at)["reply"].clone();
+        self.events = lines.iter().map(|line| format!("{line}\n")).collect();
+        self.event(self.began.elapsed(), stream, "reply", reply);
     }
 
     /// Add a frame the app received to the event list.

@@ -347,7 +347,7 @@ impl App {
     }
 }
 
-/// The live words a notice adds or, in a baseline, holds.
+/// The live words a notice adds, or, as a watch's first notice, holds so far.
 fn text(notice: &Value) -> String {
     let single = notice.get("frame").map(|_| notice);
     let added = single
@@ -718,6 +718,42 @@ async fn an_older_page_that_crosses_a_rewrite() {
         .find(|(corr, ..)| *corr == older)
         .unwrap_or_else(|| panic!("{told:?} {arrived:?}"));
     assert_eq!(late.2["code"], "observation_unstable", "{arrived:?}");
+    app.served.cancel(rows);
+    app.served.cancel(live);
+    app.served.check_events();
+}
+
+/// An older page answered before the history was rewritten, but overtaken on its
+/// way by the watch's notice of the rewrite. It belongs to the version the app
+/// no longer holds.
+#[tokio::test(start_paused = true)]
+async fn an_older_page_overtaken_by_a_rewrite() {
+    let mut app = App::new("older-page-overtaken");
+    let route = app.places.here.route.clone();
+    twelve(&route);
+    let newest = app.page_request(json!({"limit": 6}));
+    let (_, page) = app.ask(newest).await;
+    let rows = app.watch_rows(&page).await;
+    let live = app.watch_words().await;
+    app.settle().await;
+    let older = app.page_request(json!({"limit": 6, "beforeOrdinal": 7}));
+    let (_, late) = app.ask(older).await;
+    let older = app.corr;
+    route.entries.lock().unwrap()[3]["message"]["content"][0]["text"] =
+        json!("Message 4, corrected.");
+    route.history.fetch_add(1, Ordering::Relaxed);
+    route.updated_at.fetch_add(10, Ordering::Relaxed);
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m4"})))
+        .await;
+    let told = app.settle().await;
+    let notice = told
+        .iter()
+        .find(|(corr, _, body)| *corr == rows && body["claim"] == "cursor_expired")
+        .unwrap_or_else(|| panic!("{told:?}"));
+    assert_eq!(late["result"]["version"], "history:7:incarnation:inc-a");
+    assert_eq!(notice.2["version"], "history:8:incarnation:inc-a");
+    app.served.overtaken(older);
     app.served.cancel(rows);
     app.served.cancel(live);
     app.served.check_events();
