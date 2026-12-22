@@ -96,9 +96,11 @@ impl Providers for Basal {
 }
 
 /// The chat: the person's request, then one step per call, each with its key
-/// and pin, and each call's result. The held program is still running.
-fn entries() -> Vec<Value> {
-    let calls = [
+/// and pin, and each call's result. The held program is still running. Its
+/// programs carry the pin `codemode`; `reads` adds a program with a large
+/// result and two calls that read on in one.
+fn entries(codemode: &str, reads: bool) -> Vec<Value> {
+    let mut calls = vec![
         (
             "call_list",
             "flow-list",
@@ -119,7 +121,7 @@ fn entries() -> Vec<Value> {
             "call_failed",
             "program-failed",
             "codemode",
-            CODEMODE,
+            codemode,
             json!({"code": "throw new Error('x')"}),
             Some("Error: x"),
         ),
@@ -127,7 +129,7 @@ fn entries() -> Vec<Value> {
             "call_ok",
             "program-ok",
             "codemode",
-            CODEMODE,
+            codemode,
             json!({"code": "return await tools.read({path: 'a'})"}),
             Some("ok"),
         ),
@@ -135,11 +137,40 @@ fn entries() -> Vec<Value> {
             "call_held",
             "program-held",
             "codemode",
-            CODEMODE,
+            codemode,
             json!({"code": "await tools.ask({question: 'Go?'})"}),
             None,
         ),
     ];
+    if reads {
+        let more = |offset: u64| json!({"run_id": "run_1", "offset": offset});
+        calls.extend([
+            (
+                "call_large",
+                "program-large",
+                "codemode",
+                codemode,
+                json!({"code": "return await tools.read({path: 'big'})"}),
+                Some("The first part. Read on with run_id and offset."),
+            ),
+            (
+                "call_read",
+                "result-read",
+                "codemode",
+                codemode,
+                more(1_000),
+                Some("The second part."),
+            ),
+            (
+                "call_missing",
+                "result-missing",
+                "codemode",
+                codemode,
+                more(2_000),
+                Some("run_not_found"),
+            ),
+        ]);
+    }
     let mut entries = vec![json!({"mid": "m1", "ordinal": 1, "written_at": 1_000,
         "message": {"role": "user", "content": [{"type": "text", "text": "Run the checks."}]}})];
     for (id, key, tool, pin, input, result) in calls {
@@ -154,12 +185,14 @@ fn entries() -> Vec<Value> {
             "message": {"role": "assistant", "content": [{"type": "tool_call",
                 "tool_call_id": id, "tool_name": tool, "input": input}]}}));
         if let Some(text) = result {
+            let failed =
+                ["not_permitted", "run_not_found"].contains(&text) || text.starts_with("Error");
             let ordinal = ordinal + 1;
             entries.push(json!({"mid": format!("m{ordinal}"), "ordinal": ordinal,
                 "written_at": 1_000 * ordinal,
                 "message": {"role": "tool", "content": [{"type": "tool_result",
                     "tool_call_id": id, "output": {"kind": "text", "text": text},
-                    "is_error": text == "not_permitted" || text.starts_with("Error")}]}}));
+                    "is_error": failed}]}}));
         }
     }
     entries
@@ -193,12 +226,20 @@ async fn write(
 
 #[tokio::test]
 async fn the_basal_tool_view_samples_are_what_the_reader_serves() {
-    serve_samples("basal-tool-views-v1", "phone-reader-basal-tool-views-v1").await;
+    serve_samples(
+        "basal-tool-views-v1",
+        "phone-reader-basal-tool-views-v1",
+        CODEMODE,
+        false,
+    )
+    .await;
 }
 
 /// Serve Basal's recording in `tests/data/{data}` as the apps read it, and
-/// keep the answers as the sample set `set`.
-pub(super) async fn serve_samples(data: &str, set: &'static str) {
+/// keep the answers as the sample set `set`. `codemode` is the recording's
+/// current pin of that tool, and `reads` whether it has calls that read on in
+/// a result.
+pub(super) async fn serve_samples(data: &str, set: &'static str, codemode: &str, reads: bool) {
     let recorded = |name: &str| recorded_in(data, name);
     let dir = ScratchDir::new("occipital-basal-samples");
     let descriptor = crate::store::tests::descriptor(&dir);
@@ -211,7 +252,7 @@ pub(super) async fn serve_samples(data: &str, set: &'static str) {
     let (call_pins, _pins) = crate::display::call_pins::start(store.clone(), None);
     let _ = slot.set(call_pins);
     let route = FakeRoute::new();
-    *route.entries.lock().unwrap() = entries();
+    *route.entries.lock().unwrap() = entries(codemode, reads);
     *route.run_state.lock().unwrap() = Value::Null;
     let app = Arc::new(super::super::super::AppReader::new(Arc::new(
         BrocaSources::new(
@@ -245,15 +286,19 @@ pub(super) async fn serve_samples(data: &str, set: &'static str) {
         .filter(|part| part["type"] == "tool")
         .map(|part| json!([part["callKey"], part["schemaPin"]]))
         .collect();
-    assert_eq!(keys.len(), 5, "{keys:?}");
+    assert_eq!(keys.len(), if reads { 8 } else { 5 }, "{keys:?}");
     served.keep("01-page", &page_request, page);
-    for key in [
+    let mut calls = vec![
         "flow-list",
         "flow-enable",
         "program-failed",
         "program-ok",
         "program-held",
-    ] {
+    ];
+    if reads {
+        calls.extend(["program-large", "result-read", "result-missing"]);
+    }
+    for key in &calls {
         for _ in 0..1_000 {
             if store.call_pin("broca", key).unwrap().is_some() {
                 break;
@@ -269,7 +314,7 @@ pub(super) async fn serve_samples(data: &str, set: &'static str) {
         write(&store, &views, &hints, request).await;
     }
     write(&store, &views, &hints, &held[0]).await;
-    for pin in [CODEMODE, FLOW] {
+    for pin in [codemode, FLOW] {
         for _ in 0..1_000 {
             if store.view("basal", pin).unwrap().is_some() {
                 break;
@@ -288,11 +333,11 @@ pub(super) async fn serve_samples(data: &str, set: &'static str) {
 
     // 02: Basal's views: a record schema each, and no row or page, so the
     // calls draw as the plain pill. An older pin is served the same way.
-    let views_request = json!({"method": VIEWS, "params": {"pins": [CODEMODE, FLOW, OLD_FLOW]}});
+    let views_request = json!({"method": VIEWS, "params": {"pins": [codemode, FLOW, OLD_FLOW]}});
     let reply = served.read(2, &views_request).await;
     let served_views = decoded(&reply)["result"]["views"].clone();
     for (pin, name) in [
-        (CODEMODE, "basal.codemode"),
+        (codemode, "basal.codemode"),
         (FLOW, "basal.flow"),
         (OLD_FLOW, "basal.flow"),
     ] {
@@ -307,14 +352,7 @@ pub(super) async fn serve_samples(data: &str, set: &'static str) {
     served.keep("02-views", &views_request, reply);
 
     // 03: every call's record, the held program's alone.
-    let keys = json!([
-        "flow-list",
-        "flow-enable",
-        "program-failed",
-        "program-ok",
-        "program-held"
-    ]);
-    let records_request = session(RECORDS, json!({"callKeys": keys}));
+    let records_request = session(RECORDS, json!({"callKeys": calls}));
     let reply = served.read(3, &records_request).await;
     let calls = decoded(&reply)["result"]["calls"].clone();
     assert_eq!(calls["flow-list"]["record"]["action"], "list", "{calls}");
@@ -327,6 +365,16 @@ pub(super) async fn serve_samples(data: &str, set: &'static str) {
     assert_eq!(calls["program-ok"]["record"]["tools_called"], 1);
     assert_eq!(calls["program-held"]["record"]["outcome"], "held");
     assert!(calls["program-held"].get("completion").is_none(), "{calls}");
+    if reads {
+        assert_eq!(calls["program-large"]["record"]["outcome"], "success");
+        let read = &calls["result-read"]["record"];
+        assert_eq!(read["action"], "read_result", "{calls}");
+        assert!(read.get("tools_called").is_none(), "{read}");
+        assert_eq!(
+            calls["result-missing"]["record"]["error_code"],
+            "run_not_found"
+        );
+    }
     served.keep("03-records", &records_request, reply);
 
     // 04: withdrawal stops the held program, and its completion arrives.

@@ -50,12 +50,14 @@ async fn the_basal_v2_samples_are_what_the_reader_serves() {
     super::basal_tool_views_samples::serve_samples(
         "basal-tool-views-v1.1",
         "phone-reader-basal-tool-views-v2",
+        CODEMODE,
+        false,
     )
     .await;
 }
 
 /// Basal as Chat Views reaches it, answering with the recorded views.
-struct Basal(ViewsReply);
+pub(super) struct Basal(pub(super) ViewsReply, pub(super) &'static str);
 
 #[async_trait]
 impl Providers for Basal {
@@ -63,7 +65,7 @@ impl Providers for Basal {
         Ok([(
             "basal".to_owned(),
             ModuleFacts {
-                version: "0.1.0+1905461e".into(),
+                version: self.1.into(),
                 serves_views: true,
             },
         )]
@@ -108,8 +110,11 @@ async fn basal_v11_views_keep_their_summary_words() {
         .collect();
     assert_eq!(pins.len(), 6);
     let hints = tokio::sync::broadcast::channel(crate::display::app::HINTS).0;
-    let (views, _fetcher) =
-        crate::display::views::start(store.clone(), Arc::new(Basal(answer)), Some(hints.clone()));
+    let (views, _fetcher) = crate::display::views::start(
+        store.clone(),
+        Arc::new(Basal(answer, "0.1.0+1905461e")),
+        Some(hints.clone()),
+    );
     let app = Arc::new(super::super::super::AppReader::new(Arc::new(
         BrocaSources::new(
             Arc::new(Resolver::new(Arc::new(OneChat))),

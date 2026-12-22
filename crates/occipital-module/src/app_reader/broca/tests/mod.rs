@@ -2336,6 +2336,7 @@ mod archived_samples;
 mod around_message_samples;
 mod basal_tool_views_samples;
 mod basal_tool_views_v11_samples;
+mod basal_tool_views_v12_samples;
 mod bounded_reads;
 mod broca_call_outcomes;
 mod broca_reply_method_samples;
