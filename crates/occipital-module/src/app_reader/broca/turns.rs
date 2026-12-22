@@ -263,8 +263,7 @@ impl BrocaSource {
         while next < to {
             let request = range_request(describe.as_deref(), next, (to - next).min(READ_LIMIT));
             let value = self.remote_read(ReadOp::Read, json_of(&request)?).await?;
-            let page: RawPage =
-                serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
+            let page = RawPage::read(value)?;
             if !page.agrees_with(head) {
                 return Err(unstable());
             }

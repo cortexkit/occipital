@@ -28,6 +28,29 @@ pub(super) fn range_request(describe: Option<&RoleDescribe>, next: u64, limit: u
     }
 }
 
+/// Where a window may start when the chat's sealed history can't be read up to
+/// the message it was asked from. The messages after that part still can be.
+#[derive(Clone, Copy)]
+pub(super) enum Start {
+    /// After the part: a page back holds fewer messages, and the next one
+    /// back is refused until the part can be read.
+    Later,
+    /// After the part, when that is still at or before this message.
+    Before(u64),
+    /// Nowhere else.
+    Exact,
+}
+
+impl Start {
+    fn allows(self, first: u64) -> bool {
+        match self {
+            Self::Later => true,
+            Self::Before(message) => first <= message,
+            Self::Exact => false,
+        }
+    }
+}
+
 impl BrocaSource {
     /// Project entries read from the history `head` names, which the caller has
     /// checked page by page, once a second head read shows that history unchanged.
@@ -108,13 +131,13 @@ impl BrocaSource {
     pub(super) async fn numbered_window(
         &self,
         head: Head,
-        from: u64,
+        mut from: u64,
         end: u64,
+        start: Start,
     ) -> Result<Snapshot, ReadError> {
         let mut next = from;
         let mut entries = Vec::new();
         let mut pruned_reasoning = Vec::new();
-        let older = from > FIRST_ORDINAL;
         let describe = self.describe().await;
         let display_facts = describe
             .as_ref()
@@ -129,9 +152,24 @@ impl BrocaSource {
         while next < read_end {
             let request =
                 range_request(describe.as_deref(), next, (read_end - next).min(READ_LIMIT));
-            let value = self.remote_read(ReadOp::Read, json_of(&request)?).await?;
-            let mut page: RawPage =
-                serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
+            let value = match self.remote_read(ReadOp::Read, json_of(&request)?).await {
+                Err(error) => {
+                    let first = error.sealed_through().map(|last| last.saturating_add(1));
+                    let Some(first) =
+                        first.filter(|first| *first > next && *first < end && start.allows(*first))
+                    else {
+                        return Err(error);
+                    };
+                    // A page never leaves a gap, so it starts after the part.
+                    entries.clear();
+                    pruned_reasoning.clear();
+                    from = first;
+                    next = first;
+                    continue;
+                }
+                Ok(value) => value,
+            };
+            let mut page = RawPage::read(value)?;
             if !page.agrees_with(&head) {
                 return Err(unstable());
             }
@@ -161,6 +199,7 @@ impl BrocaSource {
             };
             next = cursor;
         }
+        let older = from > FIRST_ORDINAL;
         let newer = head.last_ordinal.is_some_and(|last| end <= last);
         let served =
             entries.partition_point(|entry| entry["ordinal"].as_u64().is_some_and(|at| at < end));

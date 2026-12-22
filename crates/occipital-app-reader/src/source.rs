@@ -26,7 +26,17 @@ pub struct ReadError {
     pub detail: Option<Value>,
 }
 
+/// In a refusal's detail: the number of the last message of the sealed part of
+/// the chat's history that couldn't be read. Every message after it can.
+pub const SEALED_THROUGH: &str = "sealedThrough";
+
 impl ReadError {
+    /// The last message a sealed part that couldn't be read holds, when that is
+    /// why the read failed.
+    pub fn sealed_through(&self) -> Option<u64> {
+        self.detail.as_ref()?.get(SEALED_THROUGH)?.as_u64()
+    }
+
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,

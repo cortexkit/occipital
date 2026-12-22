@@ -29,7 +29,7 @@ use occipital_app_reader::{
     display_events::{self, DisplayInput},
     source::{
         Anchor, Attachments, Head, HistoryPage, InputCapability, Positioned, ReadError, Row,
-        SendGrant, TranscriptSource,
+        SendGrant, TranscriptSource, SEALED_THROUGH,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -764,9 +764,11 @@ fn read_code(code: Option<&str>) -> &'static str {
         Some("unknown_mid" | "unknown_ordinal" | "cursor_expired") => "cursor_expired",
         // A runner that finds the session's name under more than one project
         // can't tell which chat is meant; nothing the app retries changes it.
-        Some("session_unknown" | "unknown_session" | SESSION_ADDRESS_AMBIGUOUS) => {
-            "session_unknown"
-        }
+        // A session its chat left for another harness answers no read again;
+        // the app finds the chat under its agent's current session.
+        Some(
+            "session_unknown" | "unknown_session" | "session_left" | SESSION_ADDRESS_AMBIGUOUS,
+        ) => "session_unknown",
         Some("scope_owner_mismatch") => CHAT_NOT_READABLE,
         _ => "provider_unavailable",
     }
@@ -818,6 +820,22 @@ fn with_cause(error: ReadError, cause: Option<String>) -> ReadError {
         }
         _ => error,
     }
+}
+
+/// A read refused because a sealed part of the chat's history can't be read
+/// (llm-runner §9.31.6), with the part's last message and the runner's reason.
+/// The messages after that part can be read.
+fn sealed_unreadable(code: &str, detail: Option<&Value>) -> Option<ReadError> {
+    let detail = detail.filter(|_| code == "sealed_part_unreadable")?;
+    let through = detail["through"]["ordinal"].as_u64()?;
+    let reason = detail["reason"].as_str().unwrap_or("unknown");
+    Some(
+        ReadError::new(
+            "provider_unavailable",
+            format!("sealed history through message {through} can't be read: {reason}"),
+        )
+        .with_detail(json!({ "cause": reason, SEALED_THROUGH: through })),
+    )
 }
 
 /// The runner refusals that reach the app under their own code, because each
@@ -899,6 +917,9 @@ fn result(value: Value) -> Result<Value, ReadError> {
     if let Some(code) = value.get("code").and_then(Value::as_str) {
         if let Some(moved) = held_elsewhere(Some(code), value.get("detail")) {
             return Err(moved);
+        }
+        if let Some(unreadable) = sealed_unreadable(code, value.get("detail")) {
+            return Err(unreadable);
         }
         return Err(with_cause(
             ReadError::new(
@@ -1555,6 +1576,8 @@ mod turn_ends;
 mod turns;
 mod windows;
 
+use windows::Start;
+
 impl BrocaSource {
     /// The phone's rows for stored entries, by the session's message shape.
     fn rows(
@@ -1580,10 +1603,21 @@ impl BrocaSource {
             "antigravity" => Some(broca_entries::DisplayProfile::Antigravity),
             _ => None,
         };
-        let mut rows = match profile {
-            Some(profile) => broca_entries::display_rows(entries, full, profile, pruned_reasoning),
-            None => broca_entries::rows_with_pruned_reasoning(entries, full, pruned_reasoning),
-        }?;
+        // A window can join pages of closed rows and of the runner's own. A
+        // call and its results are never on two sides of such a border, so
+        // each stretch pairs its own.
+        let mut rows = Vec::with_capacity(entries.len());
+        for stretch in entries.chunk_by(|a, b| is_closed(a) == is_closed(b)) {
+            rows.extend(match profile {
+                _ if is_closed(&stretch[0]) => {
+                    broca_entries::closed_rows(stretch, full, pruned_reasoning)
+                }
+                Some(profile) => {
+                    broca_entries::display_rows(stretch, full, profile, pruned_reasoning)
+                }
+                None => broca_entries::rows_with_pruned_reasoning(stretch, full, pruned_reasoning),
+            }?);
+        }
         // Look-ahead supplies outcomes only. Its rows must not be decorated,
         // recorded as seen, or included in the reply or its cursors.
         rows.truncate(served);
@@ -2573,7 +2607,7 @@ impl BrocaSource {
                 json_of(&request.with_max_bytes(2_097_152))?,
             )
             .await?;
-        serde_json::from_value(value).map_err(|error| invalid(error.to_string()))
+        RawPage::read(value)
     }
 
     async fn window_head(&self) -> Result<Head, ReadError> {
@@ -2908,9 +2942,43 @@ struct RawPage {
     newer: Option<String>,
     history_version: u64,
     incarnation: String,
+    /// The shape of the page's messages when it isn't the runner's own
+    /// (llm-runner §9.31.6): `broca` on a page of closed rows, older messages
+    /// kept in Broca's format whichever harness wrote them.
+    #[serde(default)]
+    row_shape: Option<String>,
+}
+
+/// Set on each entry of a page of closed rows, since a window joins the pages
+/// it read.
+const CLOSED: &str = "occipital_closed";
+
+fn is_closed(entry: &Value) -> bool {
+    entry[CLOSED] == true
 }
 
 impl RawPage {
+    /// The page in a runner's answer, its entries marked when it holds closed
+    /// rows.
+    fn read(value: Value) -> Result<Self, ReadError> {
+        let mut page: Self =
+            serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
+        match page.row_shape.as_deref() {
+            None => {}
+            Some("broca") => {
+                for entry in &mut page.messages {
+                    if let Some(entry) = entry.as_object_mut() {
+                        entry.insert(CLOSED.into(), json!(true));
+                    }
+                }
+            }
+            Some(shape) => {
+                return Err(invalid(format!("the runner served row shape {shape}")));
+            }
+        }
+        Ok(page)
+    }
+
     /// Whether the page was read from the history `head` names: the same history
     /// counter and the same log.
     fn agrees_with(&self, head: &Head) -> bool {
@@ -3107,7 +3175,7 @@ impl TranscriptSource for BrocaSource {
         let snapshot = if let Some(last) = head.last_ordinal {
             let end = last.saturating_add(1);
             let from = end.saturating_sub(u64::from(limit)).max(FIRST_ORDINAL);
-            self.numbered_window(head, from, end).await?
+            self.numbered_window(head, from, end, Start::Later).await?
         } else {
             Self::empty_window(head)
         };
@@ -3159,7 +3227,10 @@ impl TranscriptSource for BrocaSource {
                     ordinal,
                 )
             };
-            self.numbered_window(head, from, end).await?
+            // A page back may stop short of its start; one going on from a held
+            // message may not leave a gap after it.
+            let start = if after { Start::Exact } else { Start::Later };
+            self.numbered_window(head, from, end, start).await?
         };
         let start = usize::from(
             after
@@ -3210,7 +3281,9 @@ impl TranscriptSource for BrocaSource {
             .saturating_add(u64::from(limit))
             .saturating_add(1)
             .min(last.saturating_add(1));
-        let snapshot = self.numbered_window(head, from, end).await?;
+        let snapshot = self
+            .numbered_window(head, from, end, Start::Before(ordinal))
+            .await?;
         Ok(Some(Positioned {
             page: snapshot.page(0, snapshot.rows.len()),
             anchor: Some(ordinal),
@@ -3239,7 +3312,7 @@ impl TranscriptSource for BrocaSource {
         let end = from
             .saturating_add(u64::from(limit))
             .min(last.saturating_add(1));
-        let snapshot = self.numbered_window(head, from, end).await?;
+        let snapshot = self.numbered_window(head, from, end, Start::Exact).await?;
         Ok(Positioned {
             page: snapshot.page(0, snapshot.rows.len()),
             anchor: None,
@@ -3259,8 +3332,16 @@ impl TranscriptSource for BrocaSource {
         let end = ordinal
             .saturating_add(u64::from(SOURCE_PAGE_LIMIT))
             .min(head.last_ordinal.unwrap_or(ordinal).saturating_add(1));
-        let snapshot = self.numbered_window(head, ordinal, end).await?;
-        if snapshot.entries.is_empty() {
+        let snapshot = self
+            .numbered_window(head, ordinal, end, Start::Exact)
+            .await?;
+        // A number no message has, or whose message the runner doesn't list,
+        // names none; the window then starts at a later one.
+        if snapshot
+            .entries
+            .first()
+            .is_none_or(|entry| entry["ordinal"].as_u64() != Some(ordinal))
+        {
             return Ok(None);
         }
         // Start result pairing at the selected message, as the full-message read

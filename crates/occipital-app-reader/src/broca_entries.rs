@@ -35,10 +35,10 @@
 //! row's `origin` names the module, so the apps don't draw the message as the
 //! person's own.
 //!
-//! A chat that switched harness serves its older messages in Broca's shape too,
-//! whichever harness wrote them. So Broca's decoding also handles what only
-//! other harnesses store: a tool's result inside its call's own message, a
-//! `user` message holding only tool results, and the wrapper below.
+//! A chat's older messages can be served as closed rows, in Broca's shape
+//! whichever harness wrote them ([`closed_rows`]). They hold what only other
+//! harnesses store: a tool's result inside its call's own message, a `user`
+//! message holding only tool results, and the wrapper below.
 //!
 //! A message the person sends while a Claude Code turn runs is stored by
 //! Claude Code inside two fixed sentences of its own, as a `system` message
@@ -145,6 +145,10 @@ struct Entry {
     /// A malformed fact drops only itself.
     #[serde(default, deserialize_with = "lenient_orders")]
     part_orders: Vec<PartOrder>,
+    /// The names of the message's files, by stored position, on a closed row
+    /// whose harness kept them. A malformed fact drops only itself.
+    #[serde(default, deserialize_with = "lenient")]
+    file_names: Option<Vec<FileName>>,
     /// The module that relayed this message, once its header is verified and
     /// cut. Never read from the entry itself.
     #[serde(skip)]
@@ -175,6 +179,12 @@ struct PartOrder {
 }
 
 #[derive(Deserialize)]
+struct FileName {
+    part: usize,
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct ReasoningSummary {
     part: usize,
     text: String,
@@ -197,20 +207,20 @@ impl Entry {
     }
 
     /// Keep `part_orders` only as the contract allows them (llm-runner §4.2):
-    /// every one of the entry's `stored` parts listed once, in stored part
-    /// order, by its key where the runner serves one, with strictly ascending
-    /// orders. Anything else reads as absent, so the parts of a reply carry an
-    /// order each, or none do.
-    fn keep_valid_orders(&mut self, stored: usize) {
+    /// every one of the entry's `stored` parts, named by position, listed once,
+    /// in stored part order, by its key where the runner serves one, with
+    /// strictly ascending orders. Anything else reads as absent, so the parts
+    /// of a reply carry an order each, or none do.
+    fn keep_valid_orders(&mut self, stored: impl ExactSizeIterator<Item = usize>) {
         if self.part_orders.is_empty() {
             return;
         }
-        let listed = self.part_orders.len() == stored
+        let listed = self.part_orders.len() == stored.len()
             && self
                 .part_orders
                 .iter()
-                .enumerate()
-                .all(|(at, fact)| self.part_key(at).is_none_or(|key| key == fact.part));
+                .zip(stored)
+                .all(|(fact, at)| self.part_key(at).is_none_or(|key| key == fact.part));
         let mut parts = std::collections::HashSet::new();
         let distinct = self
             .part_orders
@@ -224,6 +234,12 @@ impl Entry {
             tracing::debug!(mid = %self.mid, "ignoring part orders that break the contract");
             self.part_orders.clear();
         }
+    }
+
+    fn file_name(&self, stored: usize) -> Option<&str> {
+        let names = self.file_names.as_deref()?;
+        let named = names.iter().find(|fact| fact.part == stored)?;
+        Some(named.name.as_str())
     }
 
     /// The runner's key for the part at `stored`, if it serves one.
@@ -361,13 +377,37 @@ pub fn rows_with_pruned_reasoning(
     full: bool,
     pruned_reasoning: &[PrunedReasoning],
 ) -> Result<Vec<Row>, ReadError> {
+    broca_rows(entries, full, pruned_reasoning, false)
+}
+
+/// The rows of a page of closed rows: older messages every runner serves in
+/// Broca's shape, whichever harness wrote them (llm-runner §9.31.6). Any of them
+/// may be from a harness that writes a reply before it finishes, so only a
+/// served `completed_at` says when one finished.
+pub fn closed_rows(
+    entries: &[Value],
+    full: bool,
+    pruned_reasoning: &[PrunedReasoning],
+) -> Result<Vec<Row>, ReadError> {
+    broca_rows(entries, full, pruned_reasoning, true)
+}
+
+/// Rows from Broca's shape: Broca's own messages, or `closed` rows of any
+/// harness.
+fn broca_rows(
+    entries: &[Value],
+    full: bool,
+    pruned_reasoning: &[PrunedReasoning],
+    closed: bool,
+) -> Result<Vec<Row>, ReadError> {
     let mut parsed = Vec::with_capacity(entries.len());
     let mut failures = HashMap::new();
     let mut why = Unreadable::default();
     for (index, raw) in entries.iter().enumerate() {
         match serde_json::from_value::<Entry>(raw.clone()) {
             Ok(mut entry) if !entry.mid.is_empty() => {
-                entry.keep_valid_orders(entry.message.content.len());
+                let ordered = ordered_blocks(&entry.message.content, closed);
+                entry.keep_valid_orders(ordered.into_iter());
                 let header = relay_header(raw, &entry.message.content);
                 entry.origin = header.as_ref().map(|fact| fact.module.clone());
                 let frames = read_frames(raw, raw.get("attribution").is_some());
@@ -419,7 +459,14 @@ pub fn rows_with_pruned_reasoning(
                         .iter()
                         .find(|summary| summary.part == stored)
                         .map(|summary| Part::Reasoning(summary.text.clone()));
-                    if let Some(part) = decode_part(value).or(summary) {
+                    if let Some(mut part) = decode_part(value).or(summary) {
+                        // Broca's file block has no name, so a closed row
+                        // names its files beside the message.
+                        if let (Part::File { raw }, Some(name)) =
+                            (&mut part, entry.file_name(stored))
+                        {
+                            raw["filename"] = json!(name);
+                        }
                         let call_id = call_id
                             .filter(|_| matches!(part, Part::Call { .. } | Part::Result { .. }));
                         // Broca keys a part by its served part key, falling back
@@ -442,12 +489,15 @@ pub fn rows_with_pruned_reasoning(
                         });
                     }
                 }
-                fold_inline_results(&mut parts);
+                if closed {
+                    fold_inline_results(&mut parts);
+                }
                 // The words a host wrapped are the person's, whatever role the
                 // host stored them under.
                 if !entry.host_frames.is_empty() {
                     entry.message.role = "user".into();
-                } else if entry.message.role == "user"
+                } else if closed
+                    && entry.message.role == "user"
                     && !parts.is_empty()
                     && parts
                         .iter()
@@ -457,11 +507,12 @@ pub fn rows_with_pruned_reasoning(
                     // tool's answer, which is a `tool` row on every runner.
                     entry.message.role = "tool".into();
                 }
-                // Broca writes an assistant message only after its step completes.
                 parsed.push(Some(Parsed {
                     entry,
                     parts,
-                    written_when_finished: true,
+                    // Broca writes an assistant message only after its step
+                    // completes.
+                    written_when_finished: !closed,
                 }));
             }
             Ok(_) => {
@@ -748,6 +799,7 @@ pub fn display_rows(
             reasoning_summaries: Vec::new(),
             runner_entry: facts.runner_entry.or(row.runner_entry),
             part_orders: facts.part_orders,
+            file_names: None,
             origin: relayed.as_ref().map(|fact| fact.module.clone()),
             host_frames: Vec::new(),
         };
@@ -764,7 +816,7 @@ pub fn display_rows(
                     .map_or(key, |(stored, _)| stored)
             })
             .collect();
-        entry.keep_valid_orders(stored.len());
+        entry.keep_valid_orders(0..stored.len());
         let header_part = relayed.as_ref().map(|fact| fact.part.to_string());
         let mut parts = Vec::new();
         for (position, part) in row.parts.into_iter().enumerate() {
@@ -860,6 +912,26 @@ pub fn display_rows(
     why.log(profile.name());
     not_shown.log(profile.name());
     Ok(assemble(parsed, failures, full))
+}
+
+/// The positions of the stored blocks `part_orders` lists: all of them, but in
+/// a `closed` row not a result beside its call, which shares the call's order.
+fn ordered_blocks(content: &[Value], closed: bool) -> Vec<usize> {
+    let mut calls = std::collections::HashSet::new();
+    let mut ordered = Vec::with_capacity(content.len());
+    for (at, block) in content.iter().enumerate() {
+        let id = tool_call_id(block);
+        let inline = closed
+            && block["type"] == "tool_result"
+            && id.as_ref().is_some_and(|id| calls.contains(id));
+        if block["type"] == "tool_call" {
+            calls.extend(id);
+        }
+        if !inline {
+            ordered.push(at);
+        }
+    }
+    ordered
 }
 
 /// Fold each tool result into its call when one message stores both, as
@@ -1489,7 +1561,15 @@ fn project(
                 };
                 let truncated = arguments.len() < serialized.len();
                 let mut value = json!({"type":"tool", "tool":name, "arguments":arguments, "argumentsTruncated":truncated});
-                if *provider_executed {
+                // Broca's shape has no place for the fact, so a closed row
+                // carries it beside the call's times.
+                let provider_executed = *provider_executed
+                    || decoded
+                        .call_id
+                        .as_deref()
+                        .zip(times)
+                        .is_some_and(|(id, items)| crate::tool_times::provider_executed(items, id));
+                if provider_executed {
                     value["providerExecuted"] = json!(true);
                 }
                 if full {
@@ -1895,7 +1975,7 @@ mod tests {
         {
             for full in [false, true] {
                 let native = display_rows(&native, full, profile, &[]).unwrap();
-                let closed = rows(&closed, full).unwrap();
+                let closed = closed_rows(&closed, full, &[]).unwrap();
                 assert_eq!(native.len(), closed.len());
                 for (native, closed) in native.iter().zip(&closed) {
                     assert_eq!(
@@ -1909,16 +1989,21 @@ mod tests {
         // OpenCode 2 stores a call and its result under one key, so the parts
         // after the first call have other keys and positions here.
         let inline = |full| {
-            rows(
+            closed_rows(
                 &[entry(
                     5,
-                    json!({}),
+                    // A result beside its call shares the call's order, so
+                    // the list leaves it out.
+                    json!({"part_keys": ["0", "1", "2", "3", "4"], "part_orders": [
+                        {"part": "0", "order": 0}, {"part": "2", "order": 1},
+                        {"part": "4", "order": 3}]}),
                     json!({"role": "assistant", "content": [
                         call("same", "a"), answer("same", "one"),
                         call("same", "b"), answer("same", "three"),
                         {"type": "text", "text": "Done."}]}),
                 )],
                 full,
+                &[],
             )
             .unwrap()
             .remove(0)
@@ -1943,11 +2028,59 @@ mod tests {
             ("tool".to_owned(), 2, 5),
             ("text".to_owned(), 4, 0),
         ];
-        assert_eq!(shown(&inline(false)), expected);
+        let page = inline(false);
+        assert_eq!(shown(&page), expected);
+        let orders: Vec<_> = page["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|part| part[ORDER].as_u64())
+            .collect();
+        assert_eq!(orders, [Some(0), Some(1), Some(3)]);
         let full = inline(true);
         assert_eq!(shown(&full), expected);
         assert_eq!(full["parts"][0]["content"], "one");
         assert_eq!(full["parts"][1]["content"], "three");
+    }
+
+    /// A file keeps its name in a closed row, though Broca's shape has none.
+    #[test]
+    fn a_closed_row_names_its_files() {
+        let sent = json!({"mid":"m1", "ordinal":1, "written_at":9,
+            "file_names":[{"part":1, "name":"report.pdf"}],
+            "message":{"role":"user", "content":[{"type":"text", "text":"Read this."},
+                {"type":"media_ref", "mime":"application/pdf", "sha256":"ab", "byte_size":7},
+                {"type":"media_ref", "mime":"application/pdf", "sha256":"cd", "byte_size":8}]}});
+        let row = closed_rows(&[sent], false, &[]).unwrap().remove(0);
+        assert_eq!(row.display["files"][0]["filename"], "report.pdf");
+        assert!(row.display["files"][1].get("filename").is_none());
+    }
+
+    /// A closed row may come from any harness, so it says itself when it
+    /// finished and which of its calls the model's provider ran. A row of
+    /// Broca's own finished when it was written.
+    #[test]
+    fn a_closed_row_never_takes_its_finish_from_the_write() {
+        let mut reply = json!({"mid":"m1", "ordinal":1, "written_at":9, "tool_times":[
+                {"tool_call_id":"c1", "provider_executed":true}, {"tool_call_id":"c2"}],
+            "message":{"role":"assistant", "content":[
+                {"type":"tool_call", "tool_call_id":"c1", "tool_name":"web_search", "input":{}},
+                {"type":"tool_call", "tool_call_id":"c2", "tool_name":"read", "input":{}}]}});
+        let closed = |reply: &Value| {
+            closed_rows(std::slice::from_ref(reply), false, &[])
+                .unwrap()
+                .remove(0)
+                .display
+        };
+        let display = closed(&reply);
+        assert_eq!(display["completion"], "unknown");
+        assert!(display.get("completedAtMs").is_none());
+        assert_eq!(display["parts"][0]["providerExecuted"], true);
+        assert!(display["parts"][1].get("providerExecuted").is_none());
+        let own = rows(std::slice::from_ref(&reply), false).unwrap().remove(0);
+        assert_eq!(own.display["completedAtMs"], 9);
+        reply["completed_at"] = json!(7);
+        assert_eq!(closed(&reply)["completedAtMs"], 7);
     }
 
     /// A reply stored from an ordered message gives each part the order
@@ -2443,10 +2576,10 @@ mod tests {
         }
     }
 
-    /// Encrypted reasoning and a turn end are stored but never shown, and a
-    /// tool result in its call's own message folds into the call, so shown
-    /// parts sit earlier in the row than in the stored message. The identities
-    /// follow the stored message.
+    /// Encrypted reasoning and a turn end are stored but never shown, and a page read
+    /// folds a tool result into its call (a full read shows it as its own part), so
+    /// shown parts sit earlier in the row than in the stored message. The
+    /// identities follow the stored message.
     #[test]
     fn part_identity_names_the_stored_block_not_the_row_position() {
         let content = json!([
@@ -2484,8 +2617,7 @@ mod tests {
             json!([{"partIndex":8, "mime":"image/png", "filename":"proof.png"}])
         );
 
-        // The exact read leaves out the last block, a file, and gives the call
-        // its answer's content.
+        // The full read shows the result as its own part, which lands on its call.
         let full = rows(&[entry(content)], true).unwrap();
         assert_eq!(
             identities(&full[0].display),
@@ -2493,11 +2625,11 @@ mod tests {
                 (0, json!("1"), json!(1), null.clone()),
                 (1, json!("2"), json!(2), null.clone()),
                 (2, json!("3"), json!(3), json!("call_a")),
-                (3, json!("6"), json!(6), null.clone()),
-                (4, json!("7"), json!(7), null.clone()),
+                (3, json!("4"), json!(4), json!("call_a")),
+                (4, json!("6"), json!(6), null.clone()),
+                (5, json!("7"), json!(7), null.clone()),
             ]
         );
-        assert_eq!(full[0].display["parts"][2]["content"], "2026\n");
     }
 
     #[test]

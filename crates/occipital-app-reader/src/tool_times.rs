@@ -114,6 +114,14 @@ pub fn name<'a>(items: &'a [Value], call_id: &str) -> Option<&'a str> {
         .filter(|name| !name.is_empty())
 }
 
+/// Whether the runner says beside call `call_id`'s times that the model's
+/// provider ran it, as it does on a page of closed rows (llm-runner §9.31.6).
+pub fn provider_executed(items: &[Value], call_id: &str) -> bool {
+    items
+        .iter()
+        .any(|item| item["tool_call_id"] == call_id && item["provider_executed"] == true)
+}
+
 /// A tool call as a page names it: its key, its tool version, and for a call
 /// moved from another runner, the runner that minted the key.
 #[derive(Debug, Clone, PartialEq, Eq)]

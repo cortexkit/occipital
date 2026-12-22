@@ -337,9 +337,16 @@ async fn back(
         let page = if head.last_ordinal.is_some_and(|last| tail.from > last) {
             source.newest_from(head, SCAN_PAGE).await?
         } else {
-            source
+            let older = source
                 .older_from(head, &Anchor::Ordinal(tail.from), SCAN_PAGE)
-                .await?
+                .await;
+            match older {
+                // Sealed history that can't be read ends the scan, not the
+                // page: what it found is served, and the app's next page back
+                // gets the refusal, or the messages once they can be read.
+                Err(error) if error.sealed_through().is_some() && *read > 0 => return Ok(()),
+                older => older?,
+            }
         };
         agreed(&page, head)?;
         // Unnumbered history is outside the view's reach: a Simple page goes

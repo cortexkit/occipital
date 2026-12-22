@@ -2397,6 +2397,7 @@ mod run_awaits_1112;
 mod run_provider_code_1113;
 mod runner_0842_samples;
 mod running_call_frames_1204;
+mod sealed_history;
 mod send_awaits_samples;
 mod send_held_samples;
 mod send_ids_1110;
