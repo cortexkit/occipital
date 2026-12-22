@@ -2,6 +2,7 @@
 name = "occipital-files"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 description = "A no-replace move, a file's volume identity and the space free to the caller, on Windows, Linux and macOS"
 publish = false
 

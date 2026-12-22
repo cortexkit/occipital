@@ -2,6 +2,7 @@
 name = "occipital-ffi"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 description = "The C ABI that embeds occipital-lang in apps as a static library"
 publish = false
 

@@ -2,6 +2,7 @@
 name = "occipital-app-reader"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 publish = false
 description = "Transport-independent transcript claims, app page reads and live display for the phone and desktop apps"
 
