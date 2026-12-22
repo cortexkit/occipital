@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use cortexkit_role_llm_runner::errors;
 use cortexkit_role_llm_runner::read::{LastRunError, LastRunState};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -223,7 +224,7 @@ fn last_run_with_error_value(run: &LastRunState, error: Option<&LastRunError>) -
         if let Some(code) = error
             .provider_code
             .as_deref()
-            .filter(|code| cortexkit_role_llm_runner::errors::provider_codes::CODES.contains(code))
+            .filter(|code| errors::provider_codes::CODES.contains(code))
         {
             error_value["providerCode"] = json!(code);
         }
@@ -232,9 +233,32 @@ fn last_run_with_error_value(run: &LastRunState, error: Option<&LastRunError>) -
         if let Some(window) = error.limit_window().filter(|window| limit_window(window)) {
             error_value["limitWindow"] = json!(window);
         }
+        // Why a run stopped because the computer's model list isn't trusted.
+        // The code alone can't tell a withdrawn list from one that can't be
+        // checked, or from one that was only replaced, after which a new
+        // message works at once.
+        if let Some(cause) = error.cause.as_deref().filter(|cause| {
+            error.provider_code.as_deref() == Some(errors::CATALOG_WITHDRAWN)
+                && model_list_cause(cause)
+        }) {
+            error_value["cause"] = json!(cause);
+        }
         value["error"] = error_value;
     }
     value
+}
+
+/// Whether `cause` is one the runner contract names for a model list that
+/// isn't trusted (`catalog_withdrawn`, §14.8). Causes are open strings, so
+/// one this crate doesn't know is left out rather than sent for an app to
+/// word.
+pub fn model_list_cause(cause: &str) -> bool {
+    [
+        errors::causes::MODEL_LIST_REPLACED,
+        errors::causes::MODEL_LIST_REFRESH_FAILED,
+        errors::causes::TRUST_RECORD_UNREADABLE,
+    ]
+    .contains(&cause)
 }
 
 /// Whether `window` passes to the apps as a run's `limitWindow`. The runner
@@ -1416,4 +1440,27 @@ fn inactive_revision_and_activity_entries_are_evicted_together_or_revalidated() 
         .transcript_activity_token_matches("old", &token));
     reader.sync_revision("old", 0);
     assert_ne!(reader.activity.ensure_transcript_version("old"), token);
+}
+
+#[cfg(test)]
+#[test]
+fn a_run_errors_cause_is_shown_only_when_the_contract_names_it_for_the_model_list() {
+    let run: LastRunState =
+        serde_json::from_value(json!({"run_id": "run_a", "state": "error"})).unwrap();
+    let shown = |code: &str, cause: &str| {
+        let error: LastRunError = serde_json::from_value(
+            json!({"class": "transient", "provider_code": code, "cause": cause}),
+        )
+        .unwrap();
+        last_run_with_error_value(&run, Some(&error))["error"]["cause"].clone()
+    };
+    assert_eq!(
+        shown("catalog_withdrawn", "model_list_replaced"),
+        "model_list_replaced"
+    );
+    assert_eq!(
+        shown("catalog_withdrawn", "a_cause_named_later"),
+        Value::Null
+    );
+    assert_eq!(shown("provider_error", "model_list_replaced"), Value::Null);
 }

@@ -2248,24 +2248,28 @@ async fn ended_run(
     })
 }
 
-/// Why the host refused a send for good (`host_refused`), when the run's error
-/// names one of the contract's causes. Causes are open strings, so one this
+/// Why a queued send's run ended without it, when the run's error names one of
+/// the contract's causes and the app words them: a host's final refusal
+/// (`host_refused`), and a model list the runner no longer trusts, can't check
+/// or couldn't read (`catalog_withdrawn`). Causes are open strings, so one this
 /// module doesn't know is left out, as an unnamed code is, rather than shown
 /// to the person as text it can't word.
 fn refusal_cause(error: &Value) -> Option<String> {
-    use cortexkit_role_llm_runner::errors::{causes, run_error_classes};
-    if error["class"].as_str() != Some(run_error_classes::HOST_REFUSED) {
-        return None;
-    }
+    use cortexkit_role_llm_runner::errors::{causes, provider_codes, run_error_classes};
     let cause = error["cause"].as_str()?;
-    [
-        causes::ATTACHMENT_UNREADABLE,
-        causes::HOST_CONFIGURATION_INVALID,
-        causes::HOST_VERSION_UNSUPPORTED,
-        causes::HOST_POLICY_REFUSED,
-    ]
-    .contains(&cause)
-    .then(|| cause.to_owned())
+    let named = if error["class"] == run_error_classes::HOST_REFUSED {
+        [
+            causes::ATTACHMENT_UNREADABLE,
+            causes::HOST_CONFIGURATION_INVALID,
+            causes::HOST_VERSION_UNSUPPORTED,
+            causes::HOST_POLICY_REFUSED,
+        ]
+        .contains(&cause)
+    } else {
+        error["provider_code"] == provider_codes::CATALOG_WITHDRAWN
+            && occipital_app_reader::source::model_list_cause(cause)
+    };
+    named.then(|| cause.to_owned())
 }
 
 pub mod promote;
