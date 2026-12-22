@@ -149,22 +149,22 @@ macro_rules! checksum {
 checksum!(
     mapping_sha256,
     "tables/mapping.rs",
-    "97f6010a7467080814618c4eefa93bbdb2412ede337847b01db6574ff8f8cd20"
+    "5d459a5fa731284b250226b8d0faf1bfda725c4774e3d9b6cae074052b05e682"
 );
 checksum!(
     nfc_sha256,
     "tables/nfc.rs",
-    "533efe70952ea55d780b94953e41ece5e95cdda4f9313b38b745a0c0cd39cdd2"
+    "6d7b1981360090c435129e62cb2217371efe43ad727ce3e8a069a08e1a103292"
 );
 checksum!(
     bidi_sha256,
     "tables/bidi.rs",
-    "e513152bebb1f4188aacf81605cc6e558be2527da6acfe275fc27eb8382dec0a"
+    "1ec779fdd5716149092f110c3713c5e18d696900221b926d686e70afead16fc1"
 );
 checksum!(
     joining_sha256,
     "tables/joining.rs",
-    "c2f9a879397b532996c7702475b1adfc8a026561bbd4ca363d88ccee6d6e1e6a"
+    "a03a229f86ac925fa6c594980e99ea307cbd56d46b80ef309da2c0e28978803d"
 );
 
 #[test]

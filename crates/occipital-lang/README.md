@@ -38,7 +38,7 @@ assert!(result.ok());
   detail, the same way in every app: the level table, whose words a row
   holds, a call's words from its view's `summary`, the stretches of work with
   their phrases ("Read 3 files"), and the line saying what the agent does
-  now. The repository's `crates/occipital-lang/vectors/chat-fold-v5` holds
+  now. The repository's `crates/occipital-lang/vectors/chat-fold-v6` holds
   its answers for apps to replay.
 - **Numbers:** the language's decimals are exact. The crate doesn't turn on
   serde_json's `arbitrary_precision`, which Cargo would apply to every
@@ -47,4 +47,6 @@ assert!(result.ok());
   serde_json holds it, so it is exact only if your app's serde_json keeps
   exact numbers.
 
-Licensed under MIT.
+Licensed under MIT. The Unicode tables are generated from Unicode 16.0 data under
+Unicode-3.0; `licenses/` has that text and names the data for programs that ship
+this crate.

@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Unicode Character Database and IDNA mapping data",
+    "version": "16.0.0",
+    "license": "Unicode-3.0",
+    "source": "https://www.unicode.org/Public/16.0.0/",
+    "text_file": "unicode.txt"
+  }
+]

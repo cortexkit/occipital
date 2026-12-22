@@ -63,4 +63,5 @@ entities, including non-scalar numeric references. `tests/syntax_entities.rs`
 checks plain text, paired children and text beside references. Quoted prop strings
 remain ordinary expression string literals. No entity table is added here.
 
-Unicode data is distributed under the accompanying `LICENSE.txt` (Unicode-3.0).
+Unicode data is distributed under Unicode-3.0. Its text is in `../licenses/unicode.txt`, and
+`../licenses/components.json` names the data for every program that ships this crate.

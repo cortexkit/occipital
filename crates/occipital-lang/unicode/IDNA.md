@@ -79,7 +79,7 @@ literal SHA-256 test. `nfc.rs` contains canonical decompositions, composition
 pairs excluding Full_Composition_Exclusion, canonical combining classes, and
 General_Category=Mark ranges. Hangul decomposition/composition is algorithmic.
 The bidi/joining generator applies UAX #44 `@missing` defaults before explicit
-values. Unicode's license is in `LICENSE.txt` beside this file.
+values. Unicode's license is in `../licenses/unicode.txt`.
 
 ## Vectors and independent browser check
 

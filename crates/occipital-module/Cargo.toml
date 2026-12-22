@@ -3,6 +3,7 @@ name = "occipital-module"
 version = "0.1.0"
 edition = "2021"
 license.workspace = true
+repository.workspace = true
 description = "The module the phone and desktop apps use for a chat: transcript reads, live text, sends, uploads and stop, plus the rich-UI reply teaching"
 publish = false
 

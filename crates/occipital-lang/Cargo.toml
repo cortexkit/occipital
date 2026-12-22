@@ -1,6 +1,6 @@
 [package]
 name = "cortexkit-occipital-lang"
-version = "0.1.28"
+version = "0.1.29"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -20,6 +20,7 @@ include = [
     "catalog/catalog-v1.json",
     "catalog/catalog-tool-v1.1.json",
     "chat/chat-levels.json",
+    "licenses/*",
     "fixtures/section16/**/*",
 ]
 

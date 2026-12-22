@@ -14,37 +14,37 @@ macro_rules! checksum_test {
 checksum_test!(
     upper_table_sha256_is_pinned,
     "upper.rs",
-    "35b7f6ce84b20dc8cc2845677e46dc07d728e883f90d86dd6fa3f6eeecfee210"
+    "c0df41e673607a09c9a6e450e1e652cbdf825ee16e23ac246290903a736f5fec"
 );
 checksum_test!(
     lower_table_sha256_is_pinned,
     "lower.rs",
-    "968970df55eedddf41001a93ae9976f3c1a3507a256df32728816aa56a7d9aab"
+    "c443f29ab43851edc02b35270423d281ed6c47e6d416f249da76970c3cf2d0e8"
 );
 checksum_test!(
     white_space_table_sha256_is_pinned,
     "white_space.rs",
-    "16c6cf974ab0afb59aaf6ea1d0ba0c1aea6f412ab0ea32f93139853d26367af6"
+    "5d2214c33cda3a8d8f2e417aaebe04401ca2e148b292266b40941d4371439968"
 );
 checksum_test!(
     bidi_control_table_sha256_is_pinned,
     "bidi_control.rs",
-    "3e6c9d9c00495b7480b19b07c25754b4113e544039320d426915bcdc0d107212"
+    "5a87f053bed3f74a361f93585a0f5fe1fc7246a8be1544e4977c23d3ef236512"
 );
 checksum_test!(
     default_ignorable_table_sha256_is_pinned,
     "default_ignorable.rs",
-    "74a627e6bd42d8a0866c096aa5d3d6989be922604245e74283557ae1d3e04e3f"
+    "391d500ab3c45244157ec6e1f89cbefc7553f7bf094c7041c74cb308fbb87ace"
 );
 checksum_test!(
     cased_table_sha256_is_pinned,
     "cased.rs",
-    "811b5ca1b3fcd37d843268339811d4461865b25f080b96898266d23e85f7e095"
+    "399e9e0008f1a9f6957b145cdc8ba5ab76896bfea1ba2f6926b632ec5eb7916e"
 );
 checksum_test!(
     case_ignorable_table_sha256_is_pinned,
     "case_ignorable.rs",
-    "93b6ed5b5fbf7e580f7e080d4768891096f4788be3b5a49355e8aa291795d806"
+    "6c0d42931172ffc3c3cfc40d4c80122a4bb4eea20692c99ba64551007ebe75c6"
 );
 
 fn upper(input: &str) -> String {
