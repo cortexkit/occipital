@@ -139,9 +139,11 @@ pub(super) struct Ordered {
     /// Calls whose place isn't known yet, each at its latest frame: their
     /// message is unstored, and unordered or its call block not yet announced.
     held: Vec<ToolFrame>,
-    /// The calls this ring shows, with the order each was placed at, so each
-    /// later frame of theirs follows at that place.
-    shown: HashMap<String, Option<u32>>,
+    /// The calls this ring shows, each with its message and the order it was
+    /// placed at, so each later frame of theirs follows at that place. A model
+    /// may use a call id again in a later message, which is another call: it
+    /// takes the id over once it's placed itself.
+    shown: HashMap<String, (String, Option<u32>)>,
     /// The `mid` each `live_id` of this run was stored as. Frames about the
     /// message carry the `mid` from then on, calls included, whose events the
     /// projection keys by the `live_id`.
@@ -255,8 +257,9 @@ impl Ordered {
         // A call replayed before its block's announcement waits for it.
         self.release(
             |call| {
-                frame.call_id.as_deref() == Some(call.call_id.as_str())
-                    || (call.message_id == frame.message_id && call.order == Some(frame.order))
+                call.message_id == frame.message_id
+                    && (frame.call_id.as_deref() == Some(call.call_id.as_str())
+                        || call.order == Some(frame.order))
             },
             Some(frame.order),
         );
@@ -293,16 +296,18 @@ impl Ordered {
         true
     }
 
-    /// The call `call_id` of the chat's message tool went to its tool under
-    /// `call_key`: its message block names the key from now on, on a baseline
-    /// too, as its later text frames do.
-    pub(super) fn message_call_key(&mut self, call_id: &str, call_key: Option<&str>) {
+    /// The call `call_id` of the message keyed `key`, a call of the chat's
+    /// message tool, went to its tool under `call_key`: its message block names
+    /// the call key from now on, on a baseline too, as its later text frames do.
+    pub(super) fn message_call_key(&mut self, key: &str, call_id: &str, call_key: Option<&str>) {
         let Some(call_key) = call_key else {
             return;
         };
+        let key = self.named(key);
         for block in self
             .messages
             .iter_mut()
+            .filter(|message| message.is(&key))
             .flat_map(|message| message.blocks.iter_mut())
             .filter(|block| block.frame.call_id.as_deref() == Some(call_id))
         {
@@ -379,24 +384,30 @@ impl Ordered {
     /// never a card. Returns whether a frame was sent.
     pub(super) fn tool(&mut self, mut frame: ToolFrame, mid: &str, order: Option<u32>) -> bool {
         frame.message_id = self.named(&frame.message_id);
-        let placed = self.messages.iter().find_map(|message| {
-            message
-                .blocks
-                .iter()
-                .find(|block| {
-                    block.frame.call_id.as_deref() == Some(frame.call_id.as_str())
-                        || (message.is(mid) && Some(block.frame.order) == order)
-                })
-                .map(|block| block.frame.order)
-        });
-        let known = self.shown.get(&frame.call_id).copied().flatten();
-        frame.order = order.or(placed).or(known).or(frame.order);
-        let shows = self.shown.contains_key(&frame.call_id)
+        let placed = self
+            .messages
+            .iter()
+            .filter(|message| message.is(mid) || message.is(&frame.message_id))
+            .find_map(|message| {
+                message
+                    .blocks
+                    .iter()
+                    .find(|block| {
+                        block.frame.call_id.as_deref() == Some(frame.call_id.as_str())
+                            || Some(block.frame.order) == order
+                    })
+                    .map(|block| block.frame.order)
+            });
+        let known = self.shown_at(&frame);
+        frame.order = order.or(placed).or(known.flatten()).or(frame.order);
+        let shows = known.is_some()
             || self.stored.contains(mid)
             || self.stored.contains(&frame.message_id)
             || placed.is_some();
         if !shows {
-            self.held.retain(|call| call.call_id != frame.call_id);
+            self.held.retain(|call| {
+                call.call_id != frame.call_id || call.message_id != frame.message_id
+            });
             self.held.push(frame);
             return false;
         }
@@ -415,9 +426,24 @@ impl Ordered {
                     .get_or_insert_with(|| frame.call_id.clone());
             }
         }
-        self.shown.insert(frame.call_id.clone(), frame.order);
+        self.show(&frame);
         self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
         true
+    }
+
+    /// The order `call` is shown at, or `None` when this ring doesn't show it,
+    /// also when it shows another message's call with the same id.
+    fn shown_at(&self, call: &ToolFrame) -> Option<Option<u32>> {
+        self.shown
+            .get(&call.call_id)
+            .filter(|(message, _)| *message == self.named(&call.message_id))
+            .map(|(_, order)| *order)
+    }
+
+    /// Note where `call` is shown.
+    fn show(&mut self, call: &ToolFrame) {
+        self.shown
+            .insert(call.call_id.clone(), (call.message_id.clone(), call.order));
     }
 
     /// Send each held call `select` names, at `order` when given.
@@ -428,7 +454,7 @@ impl Ordered {
         let released = !ready.is_empty();
         for mut frame in ready {
             frame.order = order.or(frame.order);
-            self.shown.insert(frame.call_id.clone(), frame.order);
+            self.show(&frame);
             self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
         }
         released
@@ -462,6 +488,11 @@ impl Ordered {
         for call in &mut self.held {
             if call.message_id == live_id {
                 mid.clone_into(&mut call.message_id);
+            }
+        }
+        for (message, _) in self.shown.values_mut() {
+            if message == live_id {
+                mid.clone_into(message);
             }
         }
         let Some(index) = self.find(live_id) else {
@@ -518,15 +549,22 @@ impl Ordered {
     }
 
     fn withdraw_unstored(&mut self, running: &[ToolFrame]) {
-        let calls: HashSet<String> = self
+        let calls: HashSet<(String, String)> = self
             .messages
             .drain(..)
             .flat_map(|message| message.blocks.into_iter())
-            .filter_map(|block| block.frame.call_id)
+            .filter_map(|block| Some((block.frame.message_id, block.frame.call_id?)))
             .collect();
-        for call in running.iter().filter(|call| calls.contains(&call.call_id)) {
-            self.shown.remove(&call.call_id);
-            self.held.retain(|held| held.call_id != call.call_id);
+        for call in running {
+            let name = (self.named(&call.message_id), call.call_id.clone());
+            if !calls.contains(&name) {
+                continue;
+            }
+            if self.shown_at(call).is_some() {
+                self.shown.remove(&call.call_id);
+            }
+            self.held
+                .retain(|held| held.call_id != name.1 || held.message_id != name.0);
             self.held.push(call.clone());
         }
         self.ring.push(DisplayStreamFrame::DisplayGap);
@@ -534,8 +572,8 @@ impl Ordered {
 
     fn resend_stored(&mut self, running: &[ToolFrame]) {
         for call in running {
-            if let Some(order) = self.shown.get(&call.call_id) {
-                let frame = self.renamed_call(call, *order);
+            if let Some(order) = self.shown_at(call) {
+                let frame = self.renamed_call(call, order);
                 self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
             }
         }
@@ -550,8 +588,8 @@ impl Ordered {
     /// The run ended: each call this ring showed gets its end, then the end.
     pub(super) fn end_run(&mut self, closed: &[ToolFrame]) {
         for call in closed {
-            if let Some(order) = self.shown.get(&call.call_id) {
-                let frame = self.renamed_call(call, *order);
+            if let Some(order) = self.shown_at(call) {
+                let frame = self.renamed_call(call, order);
                 self.ring.push(DisplayStreamFrame::Tool(Box::new(frame)));
             }
         }
@@ -587,12 +625,14 @@ impl Ordered {
             .flat_map(|message| message.blocks.iter())
             .map(|block| {
                 let call = block.frame.call_id.as_ref().and_then(|id| {
-                    running
-                        .iter()
-                        .find(|call| call.call_id == *id && self.shown.contains_key(id))
+                    running.iter().find(|call| {
+                        call.call_id == *id
+                            && self.named(&call.message_id) == block.frame.message_id
+                            && self.shown_at(call).is_some()
+                    })
                 });
                 if let Some(call) = call {
-                    in_blocks.insert(call.call_id.clone());
+                    in_blocks.insert((call.message_id.clone(), call.call_id.clone()));
                 }
                 let texty = matches!(
                     block.frame.block_kind,
@@ -615,12 +655,12 @@ impl Ordered {
             .collect();
         let tools = running
             .iter()
-            .filter(|call| !in_blocks.contains(&call.call_id))
+            .filter(|call| !in_blocks.contains(&(call.message_id.clone(), call.call_id.clone())))
             .filter_map(|call| {
-                let order = self.shown.get(&call.call_id)?;
+                let order = self.shown_at(call)?;
                 Some(ToolFrame {
                     message_id: self.named(&call.message_id),
-                    order: *order,
+                    order,
                     ..stamped(call)
                 })
             })

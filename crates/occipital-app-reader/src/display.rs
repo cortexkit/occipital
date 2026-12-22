@@ -686,11 +686,14 @@ struct DisplayProjectionState {
     running: Vec<ToolFrame>,
     /// The calls of the chat's message tool not yet ended.
     message_calls: Vec<String>,
-    /// The messages being written, in the order they began.
+    /// The messages being written, in the order they began. A call id a model
+    /// used again names the newest one.
     messages: Vec<LiveSay>,
     /// The latest message calls whose text went out whole and is no longer
-    /// live, so a start the runner replays never sends it twice.
-    said: VecDeque<String>,
+    /// live, as (message, call), so a start the runner replays never sends it
+    /// twice. A model may use a call id again in a later message (Gemini's
+    /// start over in each reply), so the id alone would hide that one.
+    said: VecDeque<(String, String)>,
     display_turn_open: bool,
     display_end_emitted: bool,
     /// The running run's stamps, set when the run starts and cleared when it
@@ -983,31 +986,34 @@ impl DisplayProjection {
         if let Some(say) = state
             .messages
             .iter_mut()
-            .find(|say| say.call_id == frame.call_id)
+            .rfind(|say| say.call_id == frame.call_id)
         {
             say.call_key.clone_from(&frame.call_key);
         }
         if message {
-            state
-                .ordered
-                .message_call_key(&frame.call_id, frame.call_key.as_deref());
+            state.ordered.message_call_key(
+                &frame.message_id,
+                &frame.call_id,
+                frame.call_key.as_deref(),
+            );
         }
         // A runner that streams no argument pieces (OpenCode 2) still sends a
         // message call's whole arguments when the call goes to its tool. Its
         // text shows then, as one chunk, so the message needn't wait for its
         // step to be stored. Text pieces already showed is never sent twice.
         if let Some(arguments) = whole {
-            let shown = state.said.contains(&frame.call_id)
+            let is_this =
+                |say: &LiveSay| say.call_id == frame.call_id && say.message_id == frame.message_id;
+            let shown = state
+                .said
+                .iter()
+                .any(|(message, call)| *message == frame.message_id && *call == frame.call_id)
                 || state
                     .messages
                     .iter()
-                    .any(|say| say.call_id == frame.call_id && !say.text.is_empty());
+                    .any(|say| is_this(say) && !say.text.is_empty());
             if !shown && !state.display_end_emitted {
-                if !state
-                    .messages
-                    .iter()
-                    .any(|say| say.call_id == frame.call_id)
-                {
+                if !state.messages.iter().any(is_this) {
                     state.messages.push(LiveSay {
                         call_id: frame.call_id.clone(),
                         message_id: frame.message_id.clone(),
@@ -1044,14 +1050,14 @@ impl DisplayProjection {
         if let Some(index) = state
             .messages
             .iter()
-            .position(|say| say.call_id == end.call_id)
+            .rposition(|say| say.call_id == end.call_id)
         {
             if end.outcome != "ok" {
                 let say = state.messages.remove(index);
                 state.message_state(&say, true, false);
             } else if state.messages[index].stored {
                 let say = state.messages.remove(index);
-                state.remember_said(say.call_id);
+                state.remember_said(say);
             } else {
                 state.messages[index].answered = true;
             }
@@ -1102,10 +1108,11 @@ impl DisplayProjection {
         }
         let mut changed = false;
         if input.tool_name.is_some() {
+            let message_id = state.key_for(&input.mid);
             if let Some(index) = state
                 .messages
                 .iter()
-                .position(|say| say.call_id == input.call_id)
+                .position(|say| say.call_id == input.call_id && say.message_id == message_id)
             {
                 let say = state.messages.remove(index);
                 state.message_state(&say, true, false);
@@ -1115,7 +1122,6 @@ impl DisplayProjection {
                 if !state.message_calls.contains(&input.call_id) {
                     state.message_calls.push(input.call_id.clone());
                 }
-                let message_id = state.key_for(&input.mid);
                 changed |= state.release_closing(&message_id, input.order);
                 state.messages.push(LiveSay {
                     call_id: input.call_id.clone(),
@@ -1162,7 +1168,7 @@ impl DisplayProjection {
             .partition(|say| say.stored && say.answered);
         state.messages = live;
         for say in shown {
-            state.remember_said(say.call_id);
+            state.remember_said(say);
         }
         if state.display_end_emitted || !state.live.as_ref().is_some_and(|live| live.is(mid)) {
             drop(state);
@@ -1297,7 +1303,7 @@ impl DisplayProjection {
         // An answered message went out and stays shown until its stored
         // message replaces it, but no baseline carries it past its run's end.
         for say in std::mem::take(&mut state.messages) {
-            state.remember_said(say.call_id);
+            state.remember_said(say);
         }
         state.message_calls.clear();
         if !state.display_turn_open || state.display_end_emitted {
@@ -1614,13 +1620,13 @@ impl DisplayProjectionState {
         self.message_ring.push(DisplayStreamFrame::Message(state));
     }
 
-    /// Note that the message call `call_id` is no longer live after its text
-    /// went out, keeping the latest [`SAID_KEPT`].
-    fn remember_said(&mut self, call_id: String) {
+    /// Note that the message `say` is no longer live after its text went out,
+    /// keeping the latest [`SAID_KEPT`].
+    fn remember_said(&mut self, say: LiveSay) {
         if self.said.len() == SAID_KEPT {
             self.said.pop_front();
         }
-        self.said.push_back(call_id);
+        self.said.push_back((say.message_id, say.call_id));
     }
 
     /// Feed `delta`, a piece of the arguments of the message call `call_id`, to
@@ -1637,7 +1643,7 @@ impl DisplayProjectionState {
         let Some(frame) = self
             .messages
             .iter_mut()
-            .find(|say| say.call_id == call_id && !say.frozen && !say.answered)
+            .rfind(|say| say.call_id == call_id && !say.frozen && !say.answered)
             .and_then(|say| {
                 let chunk = say.reader.feed(delta);
                 if chunk.is_empty() {

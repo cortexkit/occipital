@@ -169,6 +169,65 @@ fn a_say_sent_whole_fills_its_block_when_its_call_starts() {
     assert_eq!(baseline["blocks"][0]["callKey"], "ck_s1", "{baseline}");
 }
 
+/// A model may use a call id again in its next message (Gemini's start over
+/// in each reply): that's another call. A later `say` sent whole under a used
+/// id shows its text, and a later call isn't placed or shown by the earlier
+/// one's: it waits for its own message's announcement.
+#[test]
+fn a_call_id_used_again_in_a_later_message_is_another_call() {
+    let session = chat();
+    let say = |mid: &str, text: &str| {
+        let mut start = started(mid, "call_1", "say", Some(0));
+        start["event"]["arguments"] = json!(json!({"text": text}).to_string());
+        start
+    };
+    run(
+        &session,
+        &[
+            call_block("m1", 0, "call_1", Some("say")),
+            stored("m1"),
+            say("m1", "First."),
+            finished("call_1", "ok"),
+            call_block("m2", 0, "call_1", Some("say")),
+            say("m2", "Second."),
+            finished("call_1", "ok"),
+            stored("m2"),
+            started("m3", "call_1", "bash", None),
+        ],
+    );
+    assert_eq!(
+        feed(&session),
+        ["block 0 message", "block 0 message", "message 0 Second."]
+    );
+    // The plain feed shows both messages, each once, and the later call.
+    let plain = read(&session, Some(0), false);
+    let shown: Vec<(&str, &str)> = plain["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|sequenced| &sequenced["frame"])
+        .filter(|frame| frame["callId"] == "call_1")
+        .map(|frame| {
+            (
+                frame["messageID"].as_str().unwrap(),
+                frame["chunk"]
+                    .as_str()
+                    .unwrap_or_else(|| frame["phase"].as_str().unwrap()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [("m1", "First."), ("m2", "Second."), ("m3", "running")]
+    );
+    // Its message is announced: the call goes out at its own place.
+    run(&session, &[call_block("m3", 0, "call_1", Some("bash"))]);
+    assert_eq!(
+        feed(&session)[3..],
+        ["block 0 tool", "tool 0 call_1 running"]
+    );
+}
+
 /// A `say` whose text streamed as pieces gets its call key when its call
 /// goes to its tool; its block on a baseline names the key from then on.
 #[test]
