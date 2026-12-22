@@ -23,7 +23,7 @@ use subc_protocol::{BindIdentity, Flags, Frame, FrameType, Principal, Priority};
 /// `event_cases` tests write only their lists. Its README says what a line
 /// holds.
 const EVENTS_SET: &str = "phone-reader-events-v1";
-const EVENTS: [(&str, &str); 15] = [
+const EVENTS: [(&str, &str); 16] = [
     (
         "phone-reader-say-pending-v1",
         "message-before-its-tools-end",
@@ -40,6 +40,10 @@ const EVENTS: [(&str, &str); 15] = [
     (
         "runner-restarts-during-a-reply",
         "runner-restarts-during-a-reply",
+    ),
+    (
+        "harness-writes-on-through-a-restart",
+        "harness-writes-on-through-a-restart",
     ),
     ("fonso-switches-its-harness", "fonso-switches-its-harness"),
     ("chat-left-and-opened-again", "chat-left-and-opened-again"),

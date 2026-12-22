@@ -396,7 +396,7 @@ async fn a_late_piece_of_an_old_watch() {
     app.served.check_events();
 }
 
-/// The runner goes away in the middle of a reply. Both watches end, a page is
+/// Model Runner goes away in the middle of a reply. Both watches end, a page is
 /// refused, and a message the person sends meanwhile is kept. Once the runner
 /// is back, it writes the reply again under a new id, and takes the message.
 #[tokio::test(start_paused = true)]
@@ -471,6 +471,78 @@ async fn a_runner_that_restarts_during_a_reply() {
         stored
             .iter()
             .any(|(corr, _, body)| *corr == rows && body["newTurns"][0]["messageId"] == "m5"),
+        "{stored:?}"
+    );
+    app.served.cancel(rows);
+    app.served.cancel(live);
+    app.served.check_events();
+}
+
+/// The module that hosts OpenCode 2 restarts in the middle of a reply, while
+/// OpenCode itself writes on. Both watches end; the next live watch gets the
+/// reply from its first word again, under the same id.
+#[tokio::test(start_paused = true)]
+async fn a_harness_that_writes_on_through_a_restart() {
+    let mut app = App::new("harness-writes-on-through-a-restart");
+    app.session = THERE;
+    app.harness = "opencode2";
+    let place = app.places.there.clone();
+    let route = place.route.clone();
+    let (_, page) = app.page().await;
+    let rows = app.watch_rows(&page).await;
+    let live = app.watch_words().await;
+    app.settle().await;
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+    for event in [
+        control(json!({"type": "run_started", "run_id": "r1"})),
+        words("m4", "The logs are "),
+    ] {
+        route.emit(event).await;
+    }
+    app.settle().await;
+
+    place.away(true);
+    let feed = route.senders.lock().unwrap().last().unwrap().clone();
+    let gone = ReadError::new("provider_unavailable", "the module restarts");
+    feed.send(Err(gone)).await.unwrap();
+    let ended = app.settle_rows().await;
+    for watch in [rows, live] {
+        assert!(
+            ended
+                .iter()
+                .any(|(corr, ty, _)| *corr == watch && *ty != FrameType::StreamData),
+            "{watch}: {ended:?}"
+        );
+    }
+
+    // It is back, and first sends the reply so far.
+    place.away(false);
+    let (_, page) = app.page().await;
+    let rows = app.watch_rows(&page).await;
+    let live = app.watch_words().await;
+    app.settle().await;
+    for event in [
+        control(json!({"type": "run_started", "run_id": "r1"})),
+        words("m4", "The logs are clean, "),
+    ] {
+        route.emit(event).await;
+    }
+    let again = app.settle().await;
+    let caught_up = again.iter().find(|(corr, ..)| *corr == live).unwrap();
+    assert_eq!(text(&caught_up.2), "The logs are clean, ", "{again:?}");
+    route.emit(words("m4", "both hours.")).await;
+    app.settle().await;
+    let reply = message(4, "assistant", "The logs are clean, both hours.");
+    route.entries.lock().unwrap().push(reply);
+    route.updated_at.fetch_add(10, Ordering::Relaxed);
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m4"})))
+        .await;
+    let stored = app.settle_rows().await;
+    assert!(
+        stored
+            .iter()
+            .any(|(corr, _, body)| *corr == rows && body["newTurns"][0]["messageId"] == "m4"),
         "{stored:?}"
     );
     app.served.cancel(rows);
