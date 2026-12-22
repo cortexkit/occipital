@@ -37,3 +37,7 @@ cargo build --release -p occipital-module --bin ck-occipital
 cargo test --workspace
 cargo test -p occipital-module --features show-ui
 ```
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). The licenses of the libraries inside a release are in the download, in `THIRD-PARTY-NOTICES.md`.
