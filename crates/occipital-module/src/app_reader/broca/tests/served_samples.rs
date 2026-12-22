@@ -19,9 +19,11 @@ use std::path::PathBuf;
 use subc_protocol::{BindIdentity, Flags, Frame, FrameType, Principal, Priority};
 
 /// The set of event lists, and the sample sets it is written from: each one's
-/// name and the name of its list. Its README says what a line holds.
+/// name and the name of its list. Those from the first pair of equal names on have no sample set; the
+/// `event_cases` tests write only their lists. Its README says what a line
+/// holds.
 const EVENTS_SET: &str = "phone-reader-events-v1";
-const EVENTS: [(&str, &str); 6] = [
+const EVENTS: [(&str, &str); 14] = [
     (
         "phone-reader-say-pending-v1",
         "message-before-its-tools-end",
@@ -34,6 +36,20 @@ const EVENTS: [(&str, &str); 6] = [
         "history-rewritten-during-a-claim",
     ),
     ("phone-reader-send-held-v1", "messages-wait-for-the-runner"),
+    ("late-piece-of-an-old-watch", "late-piece-of-an-old-watch"),
+    (
+        "runner-restarts-during-a-reply",
+        "runner-restarts-during-a-reply",
+    ),
+    ("fonso-switches-its-harness", "fonso-switches-its-harness"),
+    ("chat-left-and-opened-again", "chat-left-and-opened-again"),
+    ("older-page-during-a-reply", "older-page-during-a-reply"),
+    (
+        "older-page-crosses-a-rewrite",
+        "older-page-crosses-a-rewrite",
+    ),
+    ("newest-page-of-hidden-work", "newest-page-of-hidden-work"),
+    ("call-id-used-again", "call-id-used-again"),
 ];
 
 fn sample_sets() -> PathBuf {
@@ -95,15 +111,15 @@ impl Served {
     }
 
     /// Add one line to the event list: when, on which stream, and what.
-    fn event(&mut self, stream: usize, what: &str, body: Value) {
-        let at = self.began.elapsed().as_millis() as u64;
+    fn event(&mut self, at: Duration, stream: usize, what: &str, body: Value) {
+        let at = at.as_millis() as u64;
         let line = json!({"at": at, "stream": stream, what: body});
         self.events.push_str(&line.to_string());
         self.events.push('\n');
     }
 
     /// Add a frame the app received to the event list.
-    fn received(&mut self, frame: &Frame) {
+    fn received(&mut self, at: Duration, frame: &Frame) {
         let stream = self.streams[&frame.header.corr];
         let what = match frame.header.ty {
             FrameType::Response => "reply",
@@ -117,7 +133,7 @@ impl Served {
         } else {
             decoded(&super::claude_code_samples::fixed_clock(frame.body.clone()))
         };
-        self.event(stream, what, body);
+        self.event(at, stream, what, body);
     }
 
     /// Serve the requests that follow through `app`, keeping the files kept so
@@ -142,7 +158,7 @@ impl Served {
     pub(crate) async fn send_with(&mut self, corr: u64, request: &Value, payload: Option<Vec<u8>>) {
         self.sent += 1;
         self.streams.insert(corr, self.sent);
-        self.event(self.sent, "request", request.clone());
+        self.event(self.began.elapsed(), self.sent, "request", request.clone());
         let frame = Frame::build(
             FrameType::Request,
             Flags::new(false, Priority::Interactive, false),
@@ -171,7 +187,7 @@ impl Served {
         tokio::time::timeout(wait, async {
             loop {
                 let frame = self.rx.recv().await.unwrap();
-                self.received(&frame);
+                self.received(self.began.elapsed(), &frame);
                 if frame.header.corr == corr {
                     return (frame.header.ty, frame.body);
                 }
@@ -187,16 +203,25 @@ impl Served {
     pub(crate) async fn drain(&mut self, quiet: Duration) -> Vec<(u64, FrameType, Vec<u8>)> {
         let mut frames = Vec::new();
         while let Ok(Some(frame)) = tokio::time::timeout(quiet, self.rx.recv()).await {
-            self.received(&frame);
-            frames.push((frame.header.corr, frame.header.ty, frame.body));
+            frames.push((self.began.elapsed(), frame));
+        }
+        // Two watches told of one thing at once are told by tasks of their
+        // own, in either order; a list keeps the order of their requests.
+        let mut listed: Vec<_> = frames.iter().collect();
+        listed.sort_by_key(|(at, frame)| (at.as_millis(), self.streams[&frame.header.corr]));
+        for (at, frame) in listed {
+            self.received(*at, frame);
         }
         frames
+            .into_iter()
+            .map(|(_, frame)| (frame.header.corr, frame.header.ty, frame.body))
+            .collect()
     }
 
     /// The app's Cancel for request `corr`.
     pub(super) fn cancel(&mut self, corr: u64) {
         let stream = self.streams[&corr];
-        self.event(stream, "cancel", Value::Null);
+        self.event(self.began.elapsed(), stream, "cancel", Value::Null);
         self.connection.cancel((1, 1, corr));
     }
 
@@ -263,7 +288,7 @@ impl Served {
 
     /// Compare the event list with the committed one, or write it, when this
     /// set has one.
-    fn check_events(&self) {
+    pub(super) fn check_events(&self) {
         let Some((_, case)) = EVENTS.iter().find(|(set, _)| *set == self.set) else {
             return;
         };

@@ -25,6 +25,8 @@ Each line has `at`, `stream` and exactly one of the others.
   with a clock of its own, which waits half a minute after some steps to be
   sure that nothing more comes; only their order and rough distance mean
   anything.
+- **Two watches told of one thing at once** have the same `at`. Either may
+  come first in reality; the lists put the one asked for first.
 - **The person's own actions** (scrolling, another level of detail) aren't
   events here, except where they send a request.
 - A list may begin with a watch, for a chat whose rows don't matter to it.
@@ -38,6 +40,19 @@ Each line has `at`, `stream` and exactly one of the others.
 | `history-rewritten-during-a-claim.jsonl` | An app asks whether what it holds is still right while the chat is busy, once while its history is rewritten. As `phone-reader-claim-retry-v3` |
 | `messages-wait-for-the-runner.jsonl` | Messages sent while the runner is away: held, listed as waiting, delivered, given up. As `phone-reader-send-held-v1` |
 
-The tests that write those sets write these lists too, from the same run, so
-the two can't differ (`served_samples.rs`). `SHA256SUMS` lists every file but
+These have no other sample set (`event_cases.rs` writes them):
+
+| List | What happens |
+| --- | --- |
+| `late-piece-of-an-old-watch.jsonl` | An app opens a new live watch while words of the old one are on their way. They arrive after the new request, and the new watch's first notice holds them, too |
+| `chat-left-and-opened-again.jsonl` | The person leaves in the middle of a reply and comes back while it runs. The new watch's first notice holds everything so far and replaces the part the app kept |
+| `runner-restarts-during-a-reply.jsonl` | Both watches end, a page fails, a message sent meanwhile is held. Then the runner is back: the unfinished words were never stored, the reply starts over under a new id, and the held message is delivered |
+| `fonso-switches-its-harness.jsonl` | The Fonso moves to another harness on the same computer while its chat is open. A message is refused with `session_moving`, both watches end, the old session answers `session_unknown`. Under the new session: the same messages with the same ids and numbers, another version, and the same message sent again under its own `clientMessageId` |
+| `older-page-during-a-reply.jsonl` | The person scrolls up during a reply: the older page arrives between live words |
+| `older-page-crosses-a-rewrite.jsonl` | An older page is asked for, then the history is rewritten. The watch brings the new rows first; the older page then fails with `observation_unstable`. The rows on screen stay |
+| `newest-page-of-hidden-work.jsonl` | The newest pages hold only tool calls, which the simplest level hides. The app goes on to older pages until a message shows, and new rows that arrive meanwhile don't end that search |
+| `call-id-used-again.jsonl` | Two replies with a call `call_0` each, as Gemini numbers them. Only the message and the call together name a call; each has a `callKey` of its own |
+
+The tests that write the sets of the first table write its lists too, from the
+same run, so the two can't differ (`served_samples.rs`). `SHA256SUMS` lists every file but
 this README. All names, ids and texts are invented.
