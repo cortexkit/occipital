@@ -2333,6 +2333,7 @@ mod around_message_samples;
 mod basal_tool_views_samples;
 mod basal_tool_views_v11_samples;
 mod bounded_reads;
+mod broca_call_outcomes;
 mod broca_reply_method_samples;
 mod cache_write_split_1113;
 mod call_pins;
