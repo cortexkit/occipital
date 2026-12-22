@@ -1198,23 +1198,39 @@ async fn a_slow_prepare_does_not_block_status_or_other_agents() {
     same.await.unwrap();
 }
 
-/// A door read refused by the hub path's codes (Engram's session writer
-/// contract): only a stream the receiver hasn't imported yet is retried, as
-/// the door being down is; a cut nobody published, a takeover that closed for
-/// good, or a range this computer no longer holds ends the import.
+/// A door read refused by Engram's recorded codes (`engram-session-door-v1.2`):
+/// a cut the door doesn't know yet, or whose stream the receiver hasn't
+/// imported, is retried, as the door being down is; one that was aborted or
+/// released, or a range this computer no longer holds, ends the import.
 #[test]
 fn a_refused_door_read_is_retried_only_while_the_cut_may_still_arrive() {
+    let recorded = |name: &str| {
+        let sample = std::fs::read(format!(
+            "{}/tests/data/engram-session-door-v1.2/{name}.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let sample: Value = serde_json::from_slice(&sample).unwrap();
+        assert_eq!(sample["request"]["method"], "session.read", "{name}");
+        sample["reply"]["code"].as_str().unwrap().to_owned()
+    };
     for (code, expected) in [
-        ("unavailable", "cut_not_ready"),
-        ("cut_import_pending", "cut_not_ready"),
-        ("cut_not_published", "participant_failed"),
-        ("cut_takeover_closed", "participant_failed"),
-        ("cut_range_not_local", "participant_failed"),
-        ("not_found", "participant_failed"),
-        ("busy", "unavailable"),
-        ("restore_recovery_pending", "participant_failed"),
+        ("unavailable".to_owned(), "cut_not_ready"),
+        (recorded("read-cut-not-published"), "cut_not_ready"),
+        (recorded("read-cut-import-pending"), "cut_not_ready"),
+        (recorded("read-cut-takeover-closed"), "participant_failed"),
+        (recorded("read-cut-closed-released"), "participant_failed"),
+        (recorded("read-cut-closed-aborted"), "participant_failed"),
+        (
+            recorded("read-cut-closed-source-aborted"),
+            "participant_failed",
+        ),
+        (recorded("read-cut-range-not-local"), "participant_failed"),
+        ("not_found".to_owned(), "participant_failed"),
+        ("busy".to_owned(), "unavailable"),
+        ("restore_recovery_pending".to_owned(), "participant_failed"),
     ] {
-        let refused = super::read_refused(failure(code));
+        let refused = super::read_refused(failure(&code));
         assert_eq!(refused.code, expected, "{code}");
         if expected == "participant_failed" {
             assert_eq!(refused.detail, Some(json!({"reason": code})), "{code}");

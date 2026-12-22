@@ -1228,16 +1228,18 @@ fn invalid_state(step: Step) -> Refusal {
 
 /// What a refused door read makes of this import (Engram's session writer
 /// contract, `session.read`). A cut the door can't serve yet is retried within
-/// the step: the door is down (`unavailable`), or on a move through the hub this
-/// computer hasn't imported the stream yet (`cut_import_pending`). A refusal
-/// with no code is a call that failed on the way, retried as unavailable. Any
-/// other code is final, among them a cut nobody published, a hub move whose
-/// receiving computer gave up taking the agent over before importing the
-/// stream, and a range this computer no longer holds; its
-/// `detail.reason` names the door's code for the move's log.
+/// the step, which bounds the retries: the door is down (`unavailable`), the
+/// cut isn't known or sealed there yet (`cut_not_published`), or on a move
+/// through the hub this computer hasn't imported the stream yet
+/// (`cut_import_pending`). A refusal with no code is a call that failed on the
+/// way, retried as unavailable. Any other code is final, among them a cut that
+/// was aborted or released (`cut_takeover_closed`) and a range this computer no
+/// longer holds; its `detail.reason` names the door's code for the move's log.
 fn read_refused(error: CallFailure) -> Refusal {
     match error.code.as_deref() {
-        Some("unavailable" | "cut_import_pending") => refuse("cut_not_ready", error.message),
+        Some("unavailable" | "cut_not_published" | "cut_import_pending") => {
+            refuse("cut_not_ready", error.message)
+        }
         // The door is busy recovering a restore and answers again shortly.
         None | Some("busy") => unavailable(error),
         Some(code) => Refusal {
