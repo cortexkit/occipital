@@ -105,7 +105,10 @@ else:
             self.assemble(dry, dry_run=True)
         with patch.dict(os.environ, {"OCCIPITAL_REQUIRES_CORE": "1.2.3"}):
             self.assemble(release)
-        manifest = {"binaries": {"ck-occipital": {"reports": REVISION}}}
+        stores = json.loads(assets.STORES.read_text())
+        self.assertEqual(sorted(stores), ["display-details.db", "display.db", "notices.db", "store.db"])
+        self.assertTrue(all(type(number) is int and number > 0 for number in stores.values()), stores)
+        manifest = {"binaries": {"ck-occipital": {"reports": REVISION}}, "stores": stores}
         self.assertEqual(json.loads((dry / "release-manifest.json").read_text()), manifest)
         self.assertEqual(json.loads((release / "release-manifest.json").read_text()),
                          {**manifest, "requires_core": "1.2.3"})

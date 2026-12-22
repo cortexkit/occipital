@@ -2,7 +2,7 @@
 
 Each target's file is a ZIP holding only the binary and the license texts of
 everything in it (`THIRD-PARTY-NOTICES.md`), with a `.zip.sha256` sidecar. `ck setup` installs from them and reads `release-manifest.json` for
-the core floor and the revision each binary reports. The release also carries
+the core floor, the databases and the revision each binary reports. The release also carries
 the module's documentation page, `module-occipital.md`, with its own
 `.sha256` sidecar: the documentation site takes each module's page from its
 newest release.
@@ -28,6 +28,8 @@ NOTICES = "THIRD-PARTY-NOTICES.md"
 MODULE_ID = "occipital"
 TARGETS = ("darwin-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
 TRIPLET = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+# Each database and its format number, which a module test ties to the migrations.
+STORES = Path(__file__).resolve().parents[2] / "crates/occipital-module/release-stores.json"
 FLOOR_VARIABLE = "OCCIPITAL_REQUIRES_CORE"
 PAGE = f"module-{MODULE_ID}.md"
 # The oldest glibc a Linux binary may need: core's floor, so CortexKit runs on
@@ -284,7 +286,12 @@ def assemble(args):
     shutil.copyfile(args.page, args.output / PAGE)
     (args.output / f"{PAGE}.sha256").write_bytes(checksum(args.page, PAGE))
 
-    manifest: dict[str, object] = {"binaries": {BINARY: {"reports": args.revision}}}
+    # `ck upgrade` copies a database before an update that moves its number, so
+    # undoing the update puts back data the older program can open.
+    manifest: dict[str, object] = {
+        "binaries": {BINARY: {"reports": args.revision}},
+        "stores": json.loads(STORES.read_text(encoding="utf-8")),
+    }
     if floor is not None:
         manifest["requires_core"] = floor
     (args.output / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

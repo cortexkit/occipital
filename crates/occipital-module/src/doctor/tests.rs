@@ -211,3 +211,32 @@ fn a_canonical_folder_still_opens() {
         .unwrap();
     assert_eq!(version, 7);
 }
+
+/// The format number a release names for `file`, which moves with every
+/// migration this build adds to it: the main store's counts the steps of all
+/// its table groups. `ck upgrade` copies a store whose number moved, so its
+/// undo puts back data the older program can open.
+fn release_format(file: &str) -> i64 {
+    let groups: i64 = if file == STORE_FILE {
+        known_namespaces().iter().map(|(_, version)| version).sum()
+    } else {
+        0
+    };
+    known_version(file) + groups
+}
+
+/// The release manifest names every store with the format this build writes
+/// (`scripts/release/assets.py` puts this file in it).
+#[test]
+fn the_release_names_every_store_and_its_format() {
+    let named: std::collections::BTreeMap<String, i64> =
+        serde_json::from_str(include_str!("../../release-stores.json")).unwrap();
+    let written = FILES
+        .iter()
+        .map(|file| ((*file).to_owned(), release_format(file)))
+        .collect();
+    assert_eq!(
+        named, written,
+        "put the written formats in crates/occipital-module/release-stores.json"
+    );
+}
