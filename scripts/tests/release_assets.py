@@ -26,6 +26,7 @@ class ReleaseAssets(unittest.TestCase):
         self.root = Path(scratch.name)
         self.source = self.root / "source"
         self.source.mkdir()
+        (self.source / "THIRD-PARTY-NOTICES.md").write_text("# Third-party notices\n", encoding="utf-8")
         self.built = self.root / "built"
         self.page = self.root / "occipital.md"
         self.page.write_text("# Chat Views\n", encoding="utf-8")
@@ -86,7 +87,7 @@ else:
             self.pack(target)
             archive = self.built / f"ck-occipital-{target}.zip"
             with ZipFile(archive) as zipped:
-                self.assertEqual(zipped.namelist(), [name])
+                self.assertEqual(zipped.namelist(), [name, "THIRD-PARTY-NOTICES.md"])
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")
 
@@ -277,6 +278,25 @@ Version needs section '.gnu.version_r' contains 2 entries:
         self.pack("linux-x64")
         with self.assertRaisesRegex(ValueError, "must be a regular executable"):
             self.verify("linux-x64")
+
+    def test_an_archive_must_hold_its_notices_and_nothing_else(self):
+        archive = self.built / "ck-occipital-linux-x64.zip"
+        notices = self.source / "THIRD-PARTY-NOTICES.md"
+        notices.write_text("", encoding="utf-8")
+        self.build("linux-x64")
+        with self.assertRaisesRegex(ValueError, "expected only a nonempty ck-occipital and THIRD-PARTY-NOTICES.md"):
+            self.verify("linux-x64")
+        archive.unlink()
+        notices.write_text("# Third-party notices\n", encoding="utf-8")
+        self.pack("linux-x64")
+        with ZipFile(archive, "a") as zipped:
+            zipped.writestr("extra.txt", "extra")
+        with self.assertRaisesRegex(ValueError, "expected only"):
+            self.verify("linux-x64")
+        archive.unlink()
+        notices.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.pack("linux-x64")
 
 
 if __name__ == "__main__":

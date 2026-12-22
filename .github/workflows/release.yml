@@ -97,20 +97,25 @@ jobs:
         include:
           - target: darwin-arm64
             runner: macos-latest
+            notices_target: aarch64-apple-darwin
           - target: linux-x64
             runner: ubuntu-latest
+            notices_target: x86_64-unknown-linux-gnu.2.28
             rust_target: x86_64-unknown-linux-gnu
             zig_sha256: 02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239
             zigbuild_sha256: c636e4f72b6f40a40ddf0414c8c6056f78b87eea3be0edf01f08d65fa028a373
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+            notices_target: aarch64-unknown-linux-gnu.2.28
             rust_target: aarch64-unknown-linux-gnu
             zig_sha256: 958ed7d1e00d0ea76590d27666efbf7a932281b3d7ba0c6b01b0ff26498f667f
             zigbuild_sha256: 5917d5416884cba0f23c2653016f7f2df2ec04e74eb6b259598fecc066f8c429
           - target: windows-x64
             runner: windows-latest
+            notices_target: x86_64-pc-windows-msvc
           - target: windows-arm64
             runner: windows-11-arm
+            notices_target: aarch64-pc-windows-msvc
     env:
       RELEASE_TARGET: ${{ matrix.target }}
       RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
@@ -177,6 +182,19 @@ jobs:
         if: runner.os == 'Windows'
         run: python scripts/release/assets.py check-windows "$RELEASE_DIR/ck-occipital.exe"
 
+      # Every download carries the license texts of what's in it. The step finds
+      # the Rust crates and library, the C code they compile, and what Zig or the
+      # static Windows runtime adds; `licenses/components.json` names anything
+      # else. The packing step puts the file beside the binary.
+      - name: Generate third-party notices
+        uses: cortexkit/commons/.github/actions/third-party-notices@f2b7e501a87a7f6d119086b331c7743406807ded
+        with:
+          manifest-paths: crates/occipital-module/Cargo.toml
+          target: ${{ matrix.notices_target }}
+          linker: ${{ matrix.rust_target && 'zig' || '' }}
+          program-name: Chat Views
+          output: ${{ env.RELEASE_DIR }}/THIRD-PARTY-NOTICES.md
+
       - name: Import Developer ID certificate
         if: runner.os == 'macOS'
         env:
@@ -224,6 +242,16 @@ jobs:
       - name: Package the Linux or Windows archive
         if: runner.os != 'macOS'
         run: python scripts/release/assets.py pack "$RELEASE_DIR" target/release-assets "$RELEASE_TARGET"
+
+      - name: Check third-party notices in the ZIP
+        uses: cortexkit/commons/.github/actions/third-party-notices@f2b7e501a87a7f6d119086b331c7743406807ded
+        with:
+          mode: check
+          manifest-paths: crates/occipital-module/Cargo.toml
+          target: ${{ matrix.notices_target }}
+          linker: ${{ matrix.rust_target && 'zig' || '' }}
+          program-name: Chat Views
+          archive: target/release-assets/ck-occipital-${{ matrix.target }}.zip
 
       - name: Verify the packaged binary and checksum its ZIP
         run: python scripts/release/assets.py verify-target target/release-assets "$RELEASE_TARGET" "$RELEASE_VERSION" "$RELEASE_REVISION"

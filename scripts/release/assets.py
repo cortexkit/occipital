@@ -1,7 +1,7 @@
 """Packs and verifies ck-occipital's release files on the release runners.
 
-Each target's file is a ZIP holding only the binary, with a `.zip.sha256`
-sidecar. `ck setup` installs from them and reads `release-manifest.json` for
+Each target's file is a ZIP holding only the binary and the license texts of
+everything in it (`THIRD-PARTY-NOTICES.md`), with a `.zip.sha256` sidecar. `ck setup` installs from them and reads `release-manifest.json` for
 the core floor and the revision each binary reports. The release also carries
 the module's documentation page, `module-occipital.md`, with its own
 `.sha256` sidecar: the documentation site takes each module's page from its
@@ -22,6 +22,9 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 
 BINARY = "ck-occipital"
+# The license texts of everything in the binary, written by the shared
+# third-party-notices step of the release workflow before packing.
+NOTICES = "THIRD-PARTY-NOTICES.md"
 MODULE_ID = "occipital"
 TARGETS = ("darwin-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
 TRIPLET = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
@@ -60,6 +63,7 @@ def pack(args):
     args.directory.mkdir(parents=True, exist_ok=True)
     with ZipFile(archive_path(args.directory, args.target), "x", ZIP_DEFLATED) as archive:
         archive.write(args.source / name, arcname=name)
+        archive.write(args.source / NOTICES, arcname=NOTICES)
 
 
 def checksum(path, name=None):
@@ -74,8 +78,8 @@ def checksum(path, name=None):
 def archive_member(archive, target):
     expected = member_name(target)
     entries = archive.infolist()
-    if len(entries) != 1 or entries[0].filename != expected or not entries[0].file_size:
-        raise ValueError(f"{archive.filename}: expected only a nonempty {expected} at the ZIP root")
+    if [entry.filename for entry in entries] != [expected, NOTICES] or not all(entry.file_size for entry in entries):
+        raise ValueError(f"{archive.filename}: expected only a nonempty {expected} and {NOTICES} at the ZIP root")
     if not target.startswith("windows-"):
         mode = entries[0].external_attr >> 16
         if not stat.S_ISREG(mode) or not mode & stat.S_IXUSR:
