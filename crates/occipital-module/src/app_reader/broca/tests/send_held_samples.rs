@@ -94,7 +94,7 @@ fn listed(reply: &[u8]) -> Vec<(Value, Value, Value, Value)> {
         .collect()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_send_held_samples_are_what_the_reader_serves() {
     let dir = tempfile::tempdir().unwrap();
     let receipts =

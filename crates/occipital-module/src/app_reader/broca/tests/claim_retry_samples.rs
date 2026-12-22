@@ -8,7 +8,7 @@
 use super::served_samples::{decoded, Served};
 use super::*;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_claim_error_samples_are_what_the_reader_serves() {
     let route = FakeRoute::new();
     let (_, app) = serving(route.clone());

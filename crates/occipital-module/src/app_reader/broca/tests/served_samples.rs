@@ -8,10 +8,37 @@
 //! writes the set into `<folder>/<set name>/` instead. A published set never
 //! changes: a reader change that alters its bytes needs a new set under a new
 //! name.
+//!
+//! The sets named in [`EVENTS`] are also written as event lists, one line for
+//! each request the app sends and each frame it receives, in order, into the
+//! set `phone-reader-events-v1`. The apps' shared chat rules replay those.
 
 use super::*;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use subc_protocol::{BindIdentity, Flags, Frame, FrameType, Principal, Priority};
+
+/// The set of event lists, and the sample sets it is written from: each one's
+/// name and the name of its list. Its README says what a line holds.
+const EVENTS_SET: &str = "phone-reader-events-v1";
+const EVENTS: [(&str, &str); 6] = [
+    (
+        "phone-reader-say-pending-v1",
+        "message-before-its-tools-end",
+    ),
+    ("phone-reader-call-outcomes-v1", "each-tool-ends-by-itself"),
+    ("phone-reader-live-ids-v3", "pi-renames-a-live-step"),
+    ("phone-reader-live-reattach-v2", "live-feed-reopened"),
+    (
+        "phone-reader-claim-retry-v3",
+        "history-rewritten-during-a-claim",
+    ),
+    ("phone-reader-send-held-v1", "messages-wait-for-the-runner"),
+];
+
+fn sample_sets() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../occipital-app-reader/test-vectors")
+}
 
 /// A phone's route, as Callosum binds it.
 fn phone() -> super::super::super::RouteBinding {
@@ -42,6 +69,12 @@ pub(crate) struct Served {
     tx: mpsc::Sender<Frame>,
     rx: mpsc::Receiver<Frame>,
     files: Vec<(String, Vec<u8>)>,
+    /// The event list so far, when it began, and which stream each request
+    /// id names now.
+    events: String,
+    began: tokio::time::Instant,
+    streams: HashMap<u64, usize>,
+    sent: usize,
 }
 
 impl Served {
@@ -54,7 +87,37 @@ impl Served {
             tx,
             rx,
             files: Vec::new(),
+            events: String::new(),
+            began: tokio::time::Instant::now(),
+            streams: HashMap::new(),
+            sent: 0,
         }
+    }
+
+    /// Add one line to the event list: when, on which stream, and what.
+    fn event(&mut self, stream: usize, what: &str, body: Value) {
+        let at = self.began.elapsed().as_millis() as u64;
+        let line = json!({"at": at, "stream": stream, what: body});
+        self.events.push_str(&line.to_string());
+        self.events.push('\n');
+    }
+
+    /// Add a frame the app received to the event list.
+    fn received(&mut self, frame: &Frame) {
+        let stream = self.streams[&frame.header.corr];
+        let what = match frame.header.ty {
+            FrameType::Response => "reply",
+            FrameType::StreamData => "notice",
+            FrameType::StreamEnd => "end",
+            FrameType::Error => "error",
+            other => panic!("the app got a frame of type {other:?}"),
+        };
+        let body = if frame.body.is_empty() {
+            Value::Null
+        } else {
+            decoded(&super::claude_code_samples::fixed_clock(frame.body.clone()))
+        };
+        self.event(stream, what, body);
     }
 
     /// Serve the requests that follow through `app`, keeping the files kept so
@@ -77,6 +140,9 @@ impl Served {
     /// Send `request` with `payload` after it, as an upload's piece travels
     /// beside its request.
     pub(crate) async fn send_with(&mut self, corr: u64, request: &Value, payload: Option<Vec<u8>>) {
+        self.sent += 1;
+        self.streams.insert(corr, self.sent);
+        self.event(self.sent, "request", request.clone());
         let frame = Frame::build(
             FrameType::Request,
             Flags::new(false, Priority::Interactive, false),
@@ -102,10 +168,10 @@ impl Served {
     /// The next frame for request `corr`, as the app receives it, or `None` if
     /// none comes within `wait`.
     pub(crate) async fn next(&mut self, corr: u64, wait: Duration) -> Option<(FrameType, Vec<u8>)> {
-        let rx = &mut self.rx;
         tokio::time::timeout(wait, async {
             loop {
-                let frame = rx.recv().await.unwrap();
+                let frame = self.rx.recv().await.unwrap();
+                self.received(&frame);
                 if frame.header.corr == corr {
                     return (frame.header.ty, frame.body);
                 }
@@ -121,6 +187,7 @@ impl Served {
     pub(crate) async fn drain(&mut self, quiet: Duration) -> Vec<(u64, FrameType, Vec<u8>)> {
         let mut frames = Vec::new();
         while let Ok(Some(frame)) = tokio::time::timeout(quiet, self.rx.recv()).await {
+            self.received(&frame);
             frames.push((frame.header.corr, frame.header.ty, frame.body));
         }
         frames
@@ -128,6 +195,8 @@ impl Served {
 
     /// The app's Cancel for request `corr`.
     pub(super) fn cancel(&mut self, corr: u64) {
+        let stream = self.streams[&corr];
+        self.event(stream, "cancel", Value::Null);
         self.connection.cancel((1, 1, corr));
     }
 
@@ -162,6 +231,7 @@ impl Served {
     /// Compare every kept file and the checksums with the committed set, or
     /// write the set when `OCCIPITAL_WRITE_SAMPLES` names a folder.
     pub(crate) fn check(mut self) {
+        self.check_events();
         self.files.sort();
         let sums: String = self
             .files
@@ -177,9 +247,7 @@ impl Served {
             std::fs::write(folder.join("SHA256SUMS"), &sums).unwrap();
             return;
         }
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../occipital-app-reader/test-vectors")
-            .join(self.set);
+        let root = sample_sets().join(self.set);
         for (name, bytes) in &self.files {
             assert_eq!(
                 &std::fs::read(root.join(name)).unwrap(),
@@ -192,4 +260,46 @@ impl Served {
             sums
         );
     }
+
+    /// Compare the event list with the committed one, or write it, when this
+    /// set has one.
+    fn check_events(&self) {
+        let Some((_, case)) = EVENTS.iter().find(|(set, _)| *set == self.set) else {
+            return;
+        };
+        let name = format!("{case}.jsonl");
+        if let Some(folder) = std::env::var_os("OCCIPITAL_WRITE_SAMPLES") {
+            let folder = PathBuf::from(folder).join(EVENTS_SET);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(name), &self.events).unwrap();
+            return;
+        }
+        assert_eq!(
+            std::fs::read_to_string(sample_sets().join(EVENTS_SET).join(&name)).unwrap(),
+            self.events,
+            "{name} is no longer what the app sends and receives"
+        );
+    }
+}
+
+/// Every event list belongs to a set, and the checksums cover each of them.
+#[test]
+fn the_event_lists_keep_their_checksums() {
+    let root = sample_sets().join(EVENTS_SET);
+    let mut names: Vec<String> = EVENTS
+        .iter()
+        .map(|(_, case)| format!("{case}.jsonl"))
+        .collect();
+    names.sort();
+    let sums: String = names
+        .iter()
+        .map(|name| {
+            let bytes = std::fs::read(root.join(name)).unwrap();
+            format!("{:x}  {name}\n", Sha256::digest(bytes))
+        })
+        .collect();
+    assert_eq!(
+        std::fs::read_to_string(root.join("SHA256SUMS")).unwrap(),
+        sums
+    );
 }
