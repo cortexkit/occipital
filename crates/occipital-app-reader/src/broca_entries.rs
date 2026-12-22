@@ -35,6 +35,11 @@
 //! row's `origin` names the module, so the apps don't draw the message as the
 //! person's own.
 //!
+//! A chat that switched harness serves its older messages in Broca's shape too,
+//! whichever harness wrote them. So Broca's decoding also handles what only
+//! other harnesses store: a tool's result inside its call's own message, a
+//! `user` message holding only tool results, and the wrapper below.
+//!
 //! A message the person sends while a Claude Code turn runs is stored by
 //! Claude Code inside two fixed sentences of its own, as a `system` message
 //! (llm-runner §9.7.1.1). The read names the wrapper in a `host_frame` fact,
@@ -365,8 +370,35 @@ pub fn rows_with_pruned_reasoning(
                 entry.keep_valid_orders(entry.message.content.len());
                 let header = relay_header(raw, &entry.message.content);
                 entry.origin = header.as_ref().map(|fact| fact.module.clone());
+                let frames = read_frames(raw, raw.get("attribution").is_some());
                 let mut parts = Vec::new();
                 for (stored, mut value) in entry.message.content.iter().cloned().enumerate() {
+                    if let Some((frame, [head, words, tail])) = split_frame(&frames, stored, &value)
+                    {
+                        let key = stored.to_string();
+                        let edge = |text: &str| Part::Host {
+                            text: text.to_owned(),
+                            code: Some(frame.code.clone()),
+                        };
+                        for (key, part) in [
+                            (format!("{key}#host_frame:head"), edge(head)),
+                            (key.clone(), text_part(words.to_owned())),
+                            (format!("{key}#host_frame:tail"), edge(tail)),
+                        ] {
+                            parts.push(Decoded {
+                                stored,
+                                key,
+                                call_id: None,
+                                part,
+                                folded: false,
+                            });
+                        }
+                        entry.host_frames.push(FramedWords {
+                            part: key,
+                            code: frame.code.clone(),
+                        });
+                        continue;
+                    }
                     // Match stored positions before filtering, so later parts retain their keys.
                     if pruned(&entry, stored, pruned_reasoning) {
                         continue;
@@ -409,6 +441,21 @@ pub fn rows_with_pruned_reasoning(
                             folded: false,
                         });
                     }
+                }
+                fold_inline_results(&mut parts);
+                // The words a host wrapped are the person's, whatever role the
+                // host stored them under.
+                if !entry.host_frames.is_empty() {
+                    entry.message.role = "user".into();
+                } else if entry.message.role == "user"
+                    && !parts.is_empty()
+                    && parts
+                        .iter()
+                        .all(|decoded| matches!(decoded.part, Part::Result { .. }))
+                {
+                    // Nobody typed it: a Claude Code `user` message carries a
+                    // tool's answer, which is a `tool` row on every runner.
+                    entry.message.role = "tool".into();
                 }
                 // Broca writes an assistant message only after its step completes.
                 parsed.push(Some(Parsed {
@@ -800,18 +847,7 @@ pub fn display_rows(
                 folded: false,
             });
         }
-        let calls: Vec<String> = parts
-            .iter()
-            .filter(|decoded| matches!(decoded.part, Part::Call { .. }))
-            .filter_map(|decoded| decoded.call_id.clone())
-            .collect();
-        for decoded in &mut parts {
-            decoded.folded = matches!(decoded.part, Part::Result { .. })
-                && decoded
-                    .call_id
-                    .as_ref()
-                    .is_some_and(|id| calls.contains(id));
-        }
+        fold_inline_results(&mut parts);
         parsed.push(Some(Parsed {
             entry: Entry {
                 host_frames: framed,
@@ -824,6 +860,46 @@ pub fn display_rows(
     why.log(profile.name());
     not_shown.log(profile.name());
     Ok(assemble(parsed, failures, full))
+}
+
+/// Fold each tool result into its call when one message stores both, as
+/// OpenCode 2's do: the call's part shows the answer, so the result has no part
+/// of its own.
+fn fold_inline_results(parts: &mut [Decoded]) {
+    let calls: Vec<String> = parts
+        .iter()
+        .filter(|decoded| matches!(decoded.part, Part::Call { .. }))
+        .filter_map(|decoded| decoded.call_id.clone())
+        .collect();
+    for decoded in parts {
+        decoded.folded = matches!(decoded.part, Part::Result { .. })
+            && decoded
+                .call_id
+                .as_ref()
+                .is_some_and(|id| calls.contains(id));
+    }
+}
+
+/// The wrapper `frames` names around the text block at `stored`, with the
+/// block's text as the wrapper's head, the person's words and its tail. `None`
+/// when no frame names the block or its text doesn't carry the wrapper exactly.
+fn split_frame<'a>(
+    frames: &'a [HostFrame],
+    stored: usize,
+    block: &'a Value,
+) -> Option<(&'a HostFrame, [&'a str; 3])> {
+    let frame = frames.iter().find(|frame| frame.part as usize == stored)?;
+    if block["type"] != "text" {
+        return None;
+    }
+    let text = block["text"].as_str()?;
+    if !attribution::verify_host_frame(frame, text) {
+        return None;
+    }
+    let (head, rest) = text.split_at_checked(frame.head_bytes as usize)?;
+    let words = rest.len().checked_sub(frame.tail_bytes as usize)?;
+    let (words, tail) = rest.split_at_checked(words)?;
+    Some((frame, [head, words, tail]))
 }
 
 /// A display part as the app part it becomes, with its key and, for tool calls
@@ -1724,6 +1800,156 @@ fn truncate(value: &str, cap: usize) -> &str {
 mod tests {
     use super::*;
 
+    /// A message from before a chat switched harness is served in Broca's
+    /// shape. Its row is the one its own harness's shape gives, for what only
+    /// other harnesses store: a result inside its call's message, a call id
+    /// used twice in one message, a `user` message that is only a tool's
+    /// answer, one with words beside the answer, and a message the host
+    /// wrapped.
+    #[test]
+    fn a_message_in_brocas_shape_reads_as_in_its_own_harnesss_shape() {
+        let frame = {
+            let head = attribution::host_frames::CLAUDE_CODE_MID_TURN_HEAD;
+            let tail = attribution::host_frames::CLAUDE_CODE_MID_TURN_TAIL;
+            (
+                format!("{head}please hurry{tail}"),
+                json!([{"part": 0, "code": "claude_code_mid_turn",
+                    "head_bytes": head.len(), "tail_bytes": tail.len()}]),
+            )
+        };
+        let entry = |ordinal: u64, facts: Value, message: Value| {
+            let mut entry = json!({"mid": format!("m{ordinal}"), "ordinal": ordinal,
+                "written_at": 1_000 + ordinal, "created_at": 1_000 + ordinal,
+                "completed_at": 2_000 + ordinal, "message": message});
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(facts.as_object().unwrap().clone());
+            entry
+        };
+        let call = |id: &str, input: &str| {
+            json!({"type": "tool_call", "tool_call_id": id, "tool_name": "read",
+                "input": {"path": input}})
+        };
+        let answer = |id: &str, text: &str| {
+            json!({"type": "tool_result", "tool_call_id": id,
+                "output": {"kind": "text", "text": text}})
+        };
+        let claude = (
+            DisplayProfile::ClaudeCode,
+            vec![
+                entry(
+                    1,
+                    json!({}),
+                    json!({"role": "assistant", "content": [
+                        {"type": "text", "text": "Reading both."},
+                        {"type": "tool_use", "id": "c1", "name": "read", "input": {"path": "a"}},
+                        {"type": "tool_use", "id": "c2", "name": "read", "input": {"path": "b"}}]}),
+                ),
+                entry(
+                    2,
+                    json!({}),
+                    json!({"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": "c1", "content": "first"}]}),
+                ),
+                entry(
+                    3,
+                    json!({}),
+                    json!({"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": "c2", "content": "second"},
+                        {"type": "text", "text": "and one more thing"}]}),
+                ),
+                entry(
+                    4,
+                    json!({"host_frames": frame.1}),
+                    json!({"role": "system", "content": [{"type": "text", "text": frame.0}]}),
+                ),
+            ],
+            vec![
+                entry(
+                    1,
+                    json!({}),
+                    json!({"role": "assistant", "content": [
+                        {"type": "text", "text": "Reading both."},
+                        call("c1", "a"), call("c2", "b")]}),
+                ),
+                entry(
+                    2,
+                    json!({}),
+                    json!({"role": "user", "content": [answer("c1", "first")]}),
+                ),
+                entry(
+                    3,
+                    json!({}),
+                    json!({"role": "user", "content": [answer("c2", "second"),
+                        {"type": "text", "text": "and one more thing"}]}),
+                ),
+                entry(
+                    4,
+                    json!({"host_frames": frame.1}),
+                    json!({"role": "system", "content": [{"type": "text", "text": frame.0}]}),
+                ),
+            ],
+        );
+        let (profile, native, closed) = claude;
+        {
+            for full in [false, true] {
+                let native = display_rows(&native, full, profile, &[]).unwrap();
+                let closed = rows(&closed, full).unwrap();
+                assert_eq!(native.len(), closed.len());
+                for (native, closed) in native.iter().zip(&closed) {
+                    assert_eq!(
+                        (&native.mid, native.ordinal, native.written_at),
+                        (&closed.mid, closed.ordinal, closed.written_at)
+                    );
+                    assert_eq!(native.display, closed.display, "{} full={full}", native.mid);
+                }
+            }
+        }
+        // OpenCode 2 stores a call and its result under one key, so the parts
+        // after the first call have other keys and positions here.
+        let inline = |full| {
+            rows(
+                &[entry(
+                    5,
+                    json!({}),
+                    json!({"role": "assistant", "content": [
+                        call("same", "a"), answer("same", "one"),
+                        call("same", "b"), answer("same", "three"),
+                        {"type": "text", "text": "Done."}]}),
+                )],
+                full,
+            )
+            .unwrap()
+            .remove(0)
+            .display
+        };
+        let shown = |display: &Value| -> Vec<(String, u64, u64)> {
+            display["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|part| {
+                    (
+                        part["type"].as_str().unwrap().to_owned(),
+                        part["partIndex"].as_u64().unwrap(),
+                        part["outputBytes"].as_u64().unwrap_or_default(),
+                    )
+                })
+                .collect()
+        };
+        let expected = vec![
+            ("tool".to_owned(), 0, 3),
+            ("tool".to_owned(), 2, 5),
+            ("text".to_owned(), 4, 0),
+        ];
+        assert_eq!(shown(&inline(false)), expected);
+        let full = inline(true);
+        assert_eq!(shown(&full), expected);
+        assert_eq!(full["parts"][0]["content"], "one");
+        assert_eq!(full["parts"][1]["content"], "three");
+    }
+
     /// A reply stored from an ordered message gives each part the order
     /// announced for its block live, found by the runner's part key, with the
     /// hole a dropped block left. Other roles, and a malformed fact, carry none.
@@ -2189,10 +2415,6 @@ mod tests {
             .collect()
     }
 
-    /// Encrypted reasoning and a turn end are stored but never shown, and a page read
-    /// folds a tool result into its call (a full read shows it as its own part), so
-    /// shown parts sit earlier in the row than in the stored message. The
-    /// identities follow the stored message.
     /// An exact read of a call that ended before its result was stored says
     /// it ended, and that its content isn't there yet. The call summary the
     /// row keeps beside its parts counts the same bytes.
@@ -2221,6 +2443,10 @@ mod tests {
         }
     }
 
+    /// Encrypted reasoning and a turn end are stored but never shown, and a
+    /// tool result in its call's own message folds into the call, so shown
+    /// parts sit earlier in the row than in the stored message. The identities
+    /// follow the stored message.
     #[test]
     fn part_identity_names_the_stored_block_not_the_row_position() {
         let content = json!([
@@ -2258,7 +2484,8 @@ mod tests {
             json!([{"partIndex":8, "mime":"image/png", "filename":"proof.png"}])
         );
 
-        // The full read shows the result as its own part, which lands on its call.
+        // The exact read leaves out the last block, a file, and gives the call
+        // its answer's content.
         let full = rows(&[entry(content)], true).unwrap();
         assert_eq!(
             identities(&full[0].display),
@@ -2266,11 +2493,11 @@ mod tests {
                 (0, json!("1"), json!(1), null.clone()),
                 (1, json!("2"), json!(2), null.clone()),
                 (2, json!("3"), json!(3), json!("call_a")),
-                (3, json!("4"), json!(4), json!("call_a")),
-                (4, json!("6"), json!(6), null.clone()),
-                (5, json!("7"), json!(7), null.clone()),
+                (3, json!("6"), json!(6), null.clone()),
+                (4, json!("7"), json!(7), null.clone()),
             ]
         );
+        assert_eq!(full[0].display["parts"][2]["content"], "2026\n");
     }
 
     #[test]
