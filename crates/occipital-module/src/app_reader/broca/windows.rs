@@ -40,7 +40,7 @@ pub(super) enum Start {
     Later,
     /// After the part, when that is still at or before this message.
     Before(u64),
-    /// Nowhere else.
+    /// Only at the message asked for, so the read is refused.
     Exact,
 }
 
