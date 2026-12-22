@@ -21,9 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The oldest public core that accepts Occipital's registration. A tag can't
-  # publish until it's set; a rehearsal runs without it.
-  OCCIPITAL_REQUIRES_CORE: ''
+  # The oldest public core a release supports. A tag can't publish without it.
+  OCCIPITAL_REQUIRES_CORE: '0.25.12'
 
 jobs:
   verify:
