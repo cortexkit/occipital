@@ -3625,9 +3625,10 @@ fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta,
     Ok(meta)
 }
 
-/// `head` without the facts that don't decode: the last run's `awaits`, such
-/// as an `attempt` of 0 or an overlong message, its spend limit, such as one
-/// naming a scope or period this build doesn't know, and a fallback round the
+/// `head` without the facts that can't be read: the last run's `awaits` when it
+/// doesn't decode, such as an `attempt` of 0 or an overlong message, its spend
+/// limit when it doesn't decode or names a scope or period the apps aren't
+/// told of, and a fallback round the
 /// contract's check refuses, such as an `idle` round without its deadline or
 /// one naming the same model twice.
 /// The contract reads an absent wait as no information, an absent spend limit
@@ -3642,7 +3643,13 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
     let limit = &head["last_run_spend_limit"];
     let limit_reads = limit.is_null()
         || serde_json::from_value::<cortexkit_role_budget::SpendLimitReached>(limit.clone())
-            .is_ok();
+            .is_ok_and(|reached| {
+                use cortexkit_role_budget::{Period, Scope};
+                matches!(
+                    reached.limit.scope,
+                    Scope::Alfonso | Scope::Project | Scope::Overall | Scope::SignIn
+                ) && matches!(reached.limit.period, Period::Day | Period::Month)
+            });
     let fallback = &head["fallback"];
     let fallback_reads = fallback.is_null()
         || serde_json::from_value::<cortexkit_role_llm_runner::read::HeadFallback>(

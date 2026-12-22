@@ -106,29 +106,31 @@ async fn a_run_paused_at_a_spend_limit_names_the_limit_to_the_apps() {
     );
 }
 
-/// A spend limit this build can't read, such as one naming a scope a later
-/// budget contract adds, costs only itself: the head still reads, and the
+/// A spend limit naming a scope or period the apps aren't told of, as a later
+/// budget contract may add, costs only itself: the head still reads, and the
 /// pause shows without its limit.
 #[tokio::test]
 async fn a_spend_limit_this_build_cant_read_leaves_a_plain_pause() {
-    let mut recorded = head("with-card.head.json");
-    recorded["last_run_spend_limit"]["limit"]["scope"] = json!("workspace");
-    let meta = super::super::head_meta(&recorded).unwrap();
-    assert!(meta.last_run_spend_limit.is_none());
-    assert_eq!(
-        meta.last_run_state.unwrap().reason.as_deref(),
-        Some("spend_limit")
-    );
-    let route = FakeRoute::new();
-    *route.run_state.lock().unwrap() = recorded["last_run_state"].clone();
-    route.head_extra.lock().unwrap().insert(
-        "last_run_spend_limit".into(),
-        recorded["last_run_spend_limit"].clone(),
-    );
-    let app = super::session_facts::read_only(&route);
-    let details = super::session_facts::details(&app).await;
-    assert_eq!(details["lastRun"]["reason"], "spend_limit");
-    assert!(details["lastRun"].get("spendLimit").is_none(), "{details}");
+    for (member, later) in [("scope", "workspace"), ("period", "week")] {
+        let mut recorded = head("with-card.head.json");
+        recorded["last_run_spend_limit"]["limit"][member] = json!(later);
+        let meta = super::super::head_meta(&recorded).unwrap();
+        assert!(meta.last_run_spend_limit.is_none(), "{member}");
+        assert_eq!(
+            meta.last_run_state.unwrap().reason.as_deref(),
+            Some("spend_limit")
+        );
+        let route = FakeRoute::new();
+        *route.run_state.lock().unwrap() = recorded["last_run_state"].clone();
+        route.head_extra.lock().unwrap().insert(
+            "last_run_spend_limit".into(),
+            recorded["last_run_spend_limit"].clone(),
+        );
+        let app = super::session_facts::read_only(&route);
+        let details = super::session_facts::details(&app).await;
+        assert_eq!(details["lastRun"]["reason"], "spend_limit");
+        assert!(details["lastRun"].get("spendLimit").is_none(), "{details}");
+    }
 }
 
 /// Thalamus's paused head (`tests/data/thalamus-spend-pause-readers-v1/`,
