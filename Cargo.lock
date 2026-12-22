@@ -647,9 +647,9 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-role-budget"
-version = "0.1.0"
+version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aba5ea732a2271dd98e9b345a3796c2ef3750538b7f15cfdda3f177f908d2642"
+checksum = "48da1a6622dce4d287004e820507935beedcf7e6125e480b9787a489a74b319b"
 dependencies = [
  "serde",
  "serde_json",
@@ -657,9 +657,9 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-role-llm-runner"
-version = "0.10.54"
+version = "0.10.57"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56f533b7b400210d6a24fe46e94f9cdb590bcda99c4bf202b5da1a24aff803ba"
+checksum = "d457ded575c893295020b43ebdcb89356178ea031b3d545be3eb8bab89634e56"
 dependencies = [
  "base64",
  "cortexkit-rich-ui-syntax",

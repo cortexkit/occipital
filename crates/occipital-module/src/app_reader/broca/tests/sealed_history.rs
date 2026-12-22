@@ -45,6 +45,15 @@ fn entry(ordinal: u64) -> Value {
     entry
 }
 
+/// The runner's refusal of a reader that doesn't ask for closed rows.
+fn not_requested() -> ReadError {
+    result(
+        json!({"code":"sealed_history_not_requested", "message":"ask for closed rows",
+        "detail":{"through":{"ordinal":THROUGH, "mid":"m20", "tag_checkpoint":9}}}),
+    )
+    .unwrap_err()
+}
+
 #[async_trait]
 impl BrocaRoute for SealedChat {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
@@ -52,16 +61,32 @@ impl BrocaRoute for SealedChat {
             ReadOp::Head => Ok(json!({"first_ordinal":1, "last_ordinal":COUNT,
                 "history_version":7, "incarnation":"inc-a", "updated_at":1_780_001_350_000_u64,
                 "last_run_state":{"run_id":"run-1", "state":"finished"}})),
-            ReadOp::Describe => Ok(describe_with(&["host_history", "read_display_facts"])),
+            ReadOp::Describe => {
+                let mut describe =
+                    describe_with(&["host_history", "read_display_facts", "sealed_history"]);
+                describe["sealed_history"] =
+                    json!({"store":"thalamus-harness", "reads":["thalamus-harness", "broca"]});
+                Ok(describe)
+            }
             ReadOp::History => {
                 let mid = params["from_mid"].as_str().unwrap();
                 let ordinal: u64 = mid[1..].parse().unwrap();
-                Ok(json!({"messages":[entry(ordinal)], "incarnation":"inc-a",
-                    "history_version":7}))
+                let mut page = json!({"messages":[entry(ordinal)], "incarnation":"inc-a",
+                    "history_version":7});
+                if ordinal <= THROUGH {
+                    if params["include_sealed"] != true {
+                        return Err(not_requested());
+                    }
+                    page["row_shape"] = json!("broca");
+                }
+                Ok(page)
             }
             ReadOp::Read => {
                 let from = params["from_ordinal"].as_u64().unwrap();
                 let sealed = from <= THROUGH;
+                if sealed && params["include_sealed"] != true {
+                    return Err(not_requested());
+                }
                 let refused = *self.unreadable.lock().unwrap();
                 if let (true, Some(reason)) = (sealed, refused) {
                     return result(json!({"code":"sealed_part_unreadable",
@@ -236,6 +261,42 @@ async fn a_chat_opens_after_a_sealed_part_that_cant_be_read() {
     // Both of the person's messages, and the answer that ended the first turn.
     assert_eq!(ordinals(&page), [1, 10, 11], "{page}");
     assert!(page["nextBeforeOrdinal"].is_null(), "{page}");
+}
+
+/// The contract's own sample `name` of a page with sealed history.
+fn contract(name: &str) -> Value {
+    let (_, body) = cortexkit_role_llm_runner::vectors::sealed_history::FILES
+        .iter()
+        .find(|(file, _)| *file == name)
+        .unwrap();
+    serde_json::from_str(body).unwrap()
+}
+
+/// The contract's closed pages read in Broca's shape in an OpenCode 2 chat, with
+/// the facts only a closed row carries.
+#[test]
+fn the_contracts_closed_pages_read() {
+    let mut resolved = resolved();
+    resolved.harness = "opencode2".into();
+    let source = BrocaSource::new(resolved, FakeRoute::new());
+    let rows = |name: &str| {
+        let page = RawPage::read(contract(name)).unwrap();
+        source.rows(&page.messages, false, &[]).unwrap()
+    };
+    let closed = rows("read-closed.json");
+    assert_eq!(closed[0].display["text"], "What colors are available?");
+    let file = rows("read-closed-file.json");
+    assert_eq!(file[0].display["files"][0]["filename"], "colors.pdf");
+    assert_eq!(file[0].display["files"][0]["byteCount"], 3);
+    for name in ["read-at-border.json", "history-closed.json"] {
+        let rows = rows(name);
+        let reply = &rows.last().unwrap().display;
+        assert_eq!(reply["completedAtMs"], 688, "{name}");
+        let call = &reply["parts"][0];
+        assert_eq!(call["tool"], "fixture_colors", "{name}");
+        assert_eq!(call["callKey"], "fixture-call:1", "{name}");
+        assert_eq!(call["providerExecuted"], true, "{name}");
+    }
 }
 
 /// A row shape this build doesn't know is never read as another one.

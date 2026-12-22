@@ -18,6 +18,7 @@ use cortexkit_role_llm_runner::{
     capabilities,
     describe::{check_describe, RoleDescribe},
     display::DisplayPage,
+    errors::{SEALED_PART_UNREADABLE, SESSION_LEFT},
     history::{HistoryForm, HistoryRequest},
     plan_view::{PlanView, PlanViewRequest},
     read::{MediaMode, ReadRequest, SenderGrant, ToolMedia},
@@ -766,9 +767,9 @@ fn read_code(code: Option<&str>) -> &'static str {
         // can't tell which chat is meant; nothing the app retries changes it.
         // A session its chat left for another harness answers no read again;
         // the app finds the chat under its agent's current session.
-        Some(
-            "session_unknown" | "unknown_session" | "session_left" | SESSION_ADDRESS_AMBIGUOUS,
-        ) => "session_unknown",
+        Some("session_unknown" | "unknown_session" | SESSION_LEFT | SESSION_ADDRESS_AMBIGUOUS) => {
+            "session_unknown"
+        }
         Some("scope_owner_mismatch") => CHAT_NOT_READABLE,
         _ => "provider_unavailable",
     }
@@ -826,7 +827,7 @@ fn with_cause(error: ReadError, cause: Option<String>) -> ReadError {
 /// (llm-runner §9.31.6), with the part's last message and the runner's reason.
 /// The messages after that part can be read.
 fn sealed_unreadable(code: &str, detail: Option<&Value>) -> Option<ReadError> {
-    let detail = detail.filter(|_| code == "sealed_part_unreadable")?;
+    let detail = detail.filter(|_| code == SEALED_PART_UNREADABLE)?;
     let through = detail["through"]["ordinal"].as_u64()?;
     let reason = detail["reason"].as_str().unwrap_or("unknown");
     Some(
@@ -2600,6 +2601,17 @@ impl BrocaSource {
         }
     }
 
+    /// The runner's history for message `mid` alone, sealed or not.
+    async fn one_message(&self, mid: &str) -> HistoryRequest {
+        let sealed = self
+            .describe()
+            .await
+            .is_some_and(|describe| describe.declares(capabilities::SEALED_HISTORY));
+        HistoryRequest::from_mid(mid)
+            .with_limit(1)
+            .with_include_sealed(sealed)
+    }
+
     async fn history_page(&self, request: HistoryRequest) -> Result<RawPage, ReadError> {
         let value = self
             .remote_read(
@@ -2643,9 +2655,7 @@ impl BrocaSource {
             }
             _ => return Ok(None),
         };
-        let page = self
-            .history_page(HistoryRequest::from_mid(&mid).with_limit(1))
-            .await?;
+        let page = self.history_page(self.one_message(&mid).await).await?;
         if !page.agrees_with(head) {
             return Err(unstable());
         }
@@ -3370,9 +3380,7 @@ impl TranscriptSource for BrocaSource {
         Ok(Some(row))
     }
     async fn numbered_claim_anchor(&self, mid: &str) -> bool {
-        let request = HistoryRequest::from_mid(mid)
-            .with_limit(1)
-            .with_form(HistoryForm::Raw);
+        let request = self.one_message(mid).await.with_form(HistoryForm::Raw);
         let Ok(request) = json_of(&request) else {
             return false;
         };

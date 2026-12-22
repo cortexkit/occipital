@@ -8,7 +8,9 @@ use super::*;
 /// entry's client message id and its calls' times. Any other runner refuses
 /// those fields, so each is asked for only where declared. One declaring
 /// `media_refs` serves each stored photo or file as a reference instead of a
-/// text marker, when asked.
+/// text marker, when asked. One declaring `sealed_history` may keep the chat's
+/// older messages as closed rows, and refuses a page of them unless asked for
+/// that form.
 pub(super) fn range_request(describe: Option<&RoleDescribe>, next: u64, limit: u64) -> ReadRequest {
     let declares = |group: &str| describe.is_some_and(|describe| describe.declares(group));
     let request = ReadRequest::range(next)
@@ -16,7 +18,8 @@ pub(super) fn range_request(describe: Option<&RoleDescribe>, next: u64, limit: u
         .with_max_bytes(2_097_152)
         .with_include_rich_ui(declares("rich_ui_stamp"))
         .with_include_reply_method(declares(capabilities::REPLY_METHOD))
-        .with_include_display_facts(declares("read_display_facts"));
+        .with_include_display_facts(declares("read_display_facts"))
+        .with_include_sealed(declares(capabilities::SEALED_HISTORY));
     let (media, tool_media) = stored_media(describe);
     let request = match media {
         Some(media) => request.with_media(media),
