@@ -1269,11 +1269,9 @@ impl BrocaSources {
         let recorded = !resolved.is_unrecorded();
         let route = self.routes.open(&resolved).await?;
         let sendable = self.routes.sender(&resolved).is_some();
-        let (lease, describe, message_tool) =
-            metadata::Metadata::acquire(&self.metadata, reference);
-        let source = BrocaSource::with_send_path(resolved, route, sendable, describe);
+        let (lease, kept) = metadata::Metadata::acquire(&self.metadata, reference);
+        let source = BrocaSource::with_send_path(resolved, route, sendable, kept);
         let _ = source.metadata.set(lease);
-        *source.message_tool.guard() = message_tool;
         source.recorded.store(recorded, Ordering::Release);
         *source.resolver.guard() = Some(self.resolver.clone());
         *source.call_pins.guard() = self.call_pins.clone();
@@ -1548,8 +1546,9 @@ pub struct BrocaSource {
     held_input: Mutex<Option<InputCapability>>,
     /// Which messages this source has read ended their run, for `turnEnds`.
     turn_ends: Mutex<turn_ends::TurnEnds>,
-    /// Whether each turn read whole sent a `say` message (`turns`).
-    turns_said: Mutex<turns::TurnsSaid>,
+    /// Whether each turn read whole sent a `say` message (`turns`), kept for
+    /// the chat.
+    turns_said: Arc<Mutex<turns::TurnsSaid>>,
 }
 
 mod turn_ends;
@@ -2014,16 +2013,16 @@ impl BrocaSource {
     /// Construct a session-bound source; route implementations must use this resolved
     /// identity rather than accepting a second session in request bodies.
     pub fn new(resolved: Resolved, route: Arc<dyn BrocaRoute>) -> Arc<Self> {
-        Self::with_send_path(resolved, route, true, DescribeSlot::default())
+        Self::with_send_path(resolved, route, true, metadata::Kept::default())
     }
 
     /// [`BrocaSource::new`], stating whether this module can send to the session, and
-    /// where its runner's `role.describe` answer is kept.
+    /// where what outlives the source is kept.
     fn with_send_path(
         resolved: Resolved,
         route: Arc<dyn BrocaRoute>,
         sendable: bool,
-        describe: DescribeSlot,
+        kept: metadata::Kept,
     ) -> Arc<Self> {
         Arc::new(Self {
             resolved: Mutex::new(resolved),
@@ -2043,15 +2042,15 @@ impl BrocaSource {
             feed_ordered: AtomicBool::new(false),
             sendable,
             recorded: AtomicBool::new(true),
-            describe,
+            describe: kept.describe,
             metadata: Default::default(),
             call_pins: Mutex::new(CallPinSlot::default()),
             notices: Mutex::new(NoticeSlot::default()),
             sizes: Mutex::default(),
-            message_tool: Mutex::default(),
+            message_tool: Mutex::new(kept.tool),
             held_input: Mutex::default(),
             turn_ends: Mutex::default(),
-            turns_said: Mutex::default(),
+            turns_said: kept.turns,
         })
     }
 

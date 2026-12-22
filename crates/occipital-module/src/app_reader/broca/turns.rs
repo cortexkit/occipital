@@ -7,8 +7,9 @@
 //! [`turns::READ_BACK`] messages: first the [`FIRST_STEP`] messages before
 //! the read, since most turns start close by, then a window at a time. What
 //! a whole turn decided is kept per run (per ending row for history with no
-//! run ids), so a chat reads each turn back once. Turns written once runners
-//! record methods need none of it.
+//! run ids), and so is how far back a turn longer than the bound was read, so
+//! a chat reads each turn back once. Turns written once runners record methods
+//! need none of it.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -18,12 +19,12 @@ use serde_json::Map;
 use super::windows::range_request;
 use super::*;
 
-/// How many turns' answers a source keeps.
+/// How many turns' answers are kept for a chat.
 const KEPT: usize = 4_096;
 /// The messages the first read back covers.
 const FIRST_STEP: u64 = 100;
 
-/// What a source learned of its turns: whether each sent a `say` message,
+/// What a chat's reads learned of its turns: whether each sent a `say` message,
 /// by turn, and by the row that ends it for the rows `turnSaid` names.
 #[derive(Debug, Default)]
 pub(super) struct TurnsSaid {
@@ -31,6 +32,9 @@ pub(super) struct TurnsSaid {
     history: Option<(u64, String)>,
     said: HashMap<String, bool>,
     order: VecDeque<String>,
+    /// The oldest ordinal a turn was read back to without finding its start.
+    /// Reading back no further than that can't decide it either.
+    unfound: HashMap<String, u64>,
     rows: HashMap<String, bool>,
     rows_order: VecDeque<String>,
 }
@@ -43,6 +47,7 @@ impl TurnsSaid {
         if self.history != now || now.is_none() {
             self.said.clear();
             self.order.clear();
+            self.unfound.clear();
             self.rows.clear();
             self.rows_order.clear();
             self.history = now;
@@ -70,6 +75,23 @@ impl TurnsSaid {
 
     fn get(&self, end: &turns::End) -> Option<bool> {
         self.said.get(&key(end)).copied()
+    }
+
+    /// Whether the turn was read back at least to `ordinal` in vain.
+    fn unfound_at(&self, end: &turns::End, ordinal: u64) -> bool {
+        self.unfound
+            .get(&key(end))
+            .is_some_and(|reached| *reached <= ordinal)
+    }
+
+    /// Keep that reading the turn back to `ordinal` didn't find its start.
+    fn keep_unfound(&mut self, end: &turns::End, ordinal: u64) {
+        // Only turns longer than the bound are kept, so this stays small; a
+        // chat with this many starts over rather than keeping an order.
+        if self.unfound.len() >= KEPT {
+            self.unfound.clear();
+        }
+        self.unfound.insert(key(end), ordinal);
     }
 
     fn keep(&mut self, end: &turns::End, said: bool) {
@@ -167,16 +189,22 @@ impl BrocaSource {
             })
             .map(|row| row.mid.clone())
             .collect();
-        let undecided = |scan: &turns::Scan| {
-            scan.ends.iter().any(|end| {
-                end.said.is_none() && ours.contains(&end.mid) && unknown.contains(&end.mid)
-            })
-        };
-        self.fill_kept(&mut scan);
         let mut first = entries
             .first()
             .and_then(|entry| entry["ordinal"].as_u64())
             .unwrap_or(FIRST_ORDINAL);
+        // As far back as this read may go for a turn's start.
+        let bound = first.saturating_sub(turns::READ_BACK).max(FIRST_ORDINAL);
+        let undecided = |scan: &turns::Scan| {
+            let kept = self.turns_said.guard();
+            scan.ends.iter().any(|end| {
+                end.said.is_none()
+                    && ours.contains(&end.mid)
+                    && unknown.contains(&end.mid)
+                    && !kept.unfound_at(end, bound)
+            })
+        };
+        self.fill_kept(&mut scan);
         let mut read = 0;
         let mut at_start = at_start;
         while scan.open_at_start && undecided(&scan) && !at_start && read < turns::READ_BACK {
@@ -194,10 +222,13 @@ impl BrocaSource {
             scan = turns::scan(&messages, at_start, settled_end);
             self.fill_kept(&mut scan);
         }
+        let out_of_reach = scan.open_at_start && !at_start && first <= bound;
         let mut kept = self.turns_said.guard();
         for end in &scan.ends {
-            if let Some(said) = end.said {
-                kept.keep(end, said);
+            match end.said {
+                Some(said) => kept.keep(end, said),
+                None if out_of_reach => kept.keep_unfound(end, first),
+                None => {}
             }
             if let Some(row) = rows.iter_mut().find(|row| row.mid == end.mid) {
                 if let Some(said) = turns::mark(&mut row.display, end.said) {
@@ -296,5 +327,23 @@ mod tests {
         }
         assert_eq!(kept.said.len(), KEPT);
         assert!(!kept.said.contains_key("row\u{1f}m0"));
+    }
+
+    #[test]
+    fn a_turn_read_back_in_vain_is_read_again_only_when_that_could_reach_further() {
+        let mut kept = TurnsSaid::default();
+        kept.history(Some(7), Some("inc-a"));
+        let end = turns::End {
+            mid: "m9".into(),
+            run: Some("run_1".into()),
+            said: None,
+        };
+        assert!(!kept.unfound_at(&end, 500));
+        kept.keep_unfound(&end, 500);
+        assert!(kept.unfound_at(&end, 500));
+        assert!(kept.unfound_at(&end, 540));
+        assert!(!kept.unfound_at(&end, 460));
+        kept.history(Some(8), Some("inc-a"));
+        assert!(!kept.unfound_at(&end, 500));
     }
 }

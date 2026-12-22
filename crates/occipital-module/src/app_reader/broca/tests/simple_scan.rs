@@ -5,10 +5,12 @@
 
 use super::*;
 
-/// A chat of `count` messages, the person's every 1,000th and the agent's
-/// text otherwise, served as a runner that takes up to 500 messages a read.
+/// A chat of `count` messages, the person's every `person_every`th and the
+/// agent's text otherwise, served as a runner that takes up to 500 messages a
+/// read.
 struct BusyChat {
     count: u64,
+    person_every: u64,
     calls: Mutex<Vec<(String, Value)>>,
 }
 
@@ -42,7 +44,7 @@ impl BrocaRoute for BusyChat {
                 let end = (from + limit).min(self.count + 1);
                 let messages: Vec<Value> = (from..end)
                     .map(|ordinal| {
-                        let message = if ordinal % 1_000 == 0 {
+                        let message = if ordinal % self.person_every == 0 {
                             json!({"role":"user", "content":[{"type":"text", "text":"Where are we?"}]})
                         } else {
                             json!({"role":"assistant", "content":[{"type":"text", "text":"Working."}]})
@@ -88,6 +90,7 @@ impl BrocaRoutes for BusyRoutes {
 async fn a_cold_simple_page_reads_one_window_in_one_runner_read() {
     let chat = Arc::new(BusyChat {
         count: 5_000,
+        person_every: 1_000,
         calls: Mutex::new(Vec::new()),
     });
     let sources = Arc::new(BrocaSources::new(
@@ -137,4 +140,36 @@ async fn a_cold_simple_page_reads_one_window_in_one_runner_read() {
         heads + 2,
         "one head after each window besides the page's own"
     );
+}
+
+/// A turn longer than the read-back bound stays undecided, and the runner is
+/// asked for it once: the next read of the same page is one runner read.
+#[tokio::test]
+async fn a_turn_too_long_to_read_back_costs_its_page_one_read_after_the_first() {
+    let chat = Arc::new(BusyChat {
+        count: 6_050,
+        person_every: 3_000,
+        calls: Mutex::new(Vec::new()),
+    });
+    let sources = Arc::new(BrocaSources::new(
+        Arc::new(Resolver::new(Arc::new(Lookup))),
+        Arc::new(BusyRoutes(chat.clone())),
+    ));
+    let app = Arc::new(crate::app_reader::AppReader::new(sources));
+    // The page holds 5,951 to 6,050, and the turn from 3,000 ends in it.
+    let request = json!({"session":"alfonso:s1", "harness":"broca", "limit":100,
+        "acceptTurnSaid":true});
+    let mut pages = Vec::new();
+    for reads in [6, 1] {
+        chat.calls.lock().unwrap().clear();
+        let page = app
+            .read(crate::app_reader::TRANSCRIPT_PAGE, request.clone())
+            .await
+            .unwrap();
+        assert!(page["turnSaid"].get("m5999").is_none(), "{page}");
+        let calls = chat.calls("session.read");
+        assert_eq!(calls.len(), reads, "{calls:?}");
+        pages.push(page);
+    }
+    assert_eq!(pages[0], pages[1]);
 }

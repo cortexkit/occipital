@@ -140,10 +140,20 @@ impl ActivityTokens {
         Some(before.captured_token.clone())
     }
 
+    /// Read a page and the token that stands for it.
+    ///
+    /// `stands_alone` says a page's runner versions its history and that
+    /// version held across the read. Such a page is answered as read, however
+    /// much happened in the chat meanwhile: the token is the one captured
+    /// before the read, which later activity has already replaced, so it can
+    /// never answer that activity `unchanged`. Any other page is trusted only
+    /// when nothing happened during its read, so it's read a second time, and
+    /// after that carries no token.
     pub async fn read_newest_transcript_page_stably<T, E, Read, ReadFuture>(
         &self,
         session_id: &str,
         mut read_page: Read,
+        stands_alone: impl Fn(&T) -> bool,
     ) -> Result<StableTranscriptPage<T>, E>
     where
         Read: FnMut() -> ReadFuture,
@@ -159,6 +169,13 @@ impl ActivityTokens {
                 return Ok(StableTranscriptPage {
                     page,
                     activity_token: Some(activity_token),
+                    provider_calls,
+                });
+            }
+            if stands_alone(&page) {
+                return Ok(StableTranscriptPage {
+                    page,
+                    activity_token: Some(before.captured_token),
                     provider_calls,
                 });
             }
@@ -304,10 +321,14 @@ mod tests {
         let tokens = ActivityTokens::new(7);
         let mut calls = 0;
         let stable = tokens
-            .read_newest_transcript_page_stably("quiet", || {
-                calls += 1;
-                std::future::ready(Ok::<_, ()>(calls))
-            })
+            .read_newest_transcript_page_stably(
+                "quiet",
+                || {
+                    calls += 1;
+                    std::future::ready(Ok::<_, ()>(calls))
+                },
+                |_| false,
+            )
             .await
             .unwrap();
         assert_eq!(stable.page, 1);
@@ -319,13 +340,17 @@ mod tests {
         assert!(stable.activity_token.is_some());
         let mut calls = 0;
         let retried = tokens
-            .read_newest_transcript_page_stably("moving", || {
-                calls += 1;
-                if calls == 1 {
-                    tokens.note_transcript_activity("moving");
-                }
-                std::future::ready(Ok::<_, ()>(calls))
-            })
+            .read_newest_transcript_page_stably(
+                "moving",
+                || {
+                    calls += 1;
+                    if calls == 1 {
+                        tokens.note_transcript_activity("moving");
+                    }
+                    std::future::ready(Ok::<_, ()>(calls))
+                },
+                |_| false,
+            )
             .await
             .unwrap();
         assert_eq!(retried.page, 2);
@@ -334,10 +359,14 @@ mod tests {
         let mut calls = 0;
         assert_eq!(
             tokens
-                .read_newest_transcript_page_stably("error", || {
-                    calls += 1;
-                    std::future::ready(Err::<(), _>("provider error"))
-                })
+                .read_newest_transcript_page_stably(
+                    "error",
+                    || {
+                        calls += 1;
+                        std::future::ready(Err::<(), _>("provider error"))
+                    },
+                    |_| false
+                )
                 .await
                 .unwrap_err(),
             "provider error"
@@ -346,14 +375,43 @@ mod tests {
         assert_eq!(tokens.current_transcript_activity_token("error"), None);
     }
     #[tokio::test]
+    async fn a_page_that_stands_alone_is_read_once_and_its_token_never_matches_later_activity() {
+        let tokens = ActivityTokens::new(7);
+        for quiet_before in [true, false] {
+            let session = if quiet_before { "quiet" } else { "busy" };
+            if !quiet_before {
+                tokens.note_transcript_activity(session);
+            }
+            let mut calls = 0;
+            let read = tokens
+                .read_newest_transcript_page_stably(
+                    session,
+                    || {
+                        calls += 1;
+                        tokens.note_transcript_activity(session);
+                        std::future::ready(Ok::<_, ()>(calls))
+                    },
+                    |_| true,
+                )
+                .await
+                .unwrap();
+            assert_eq!((read.page, read.provider_calls), (1, 1));
+            let token = read.activity_token.unwrap();
+            assert!(!tokens.transcript_activity_token_matches(session, &token));
+        }
+    }
+
+    #[tokio::test]
     async fn transcript_page_captured_token_stays_older_after_the_stable_fence() {
         let runtime = ActivityTokens::new(1);
         let session_id = "ses_captured_older";
         runtime.note_transcript_activity(session_id);
         let captured = runtime
-            .read_newest_transcript_page_stably(session_id, || {
-                std::future::ready(Ok::<_, ()>(json!({ "messages": ["stable-page"] })))
-            })
+            .read_newest_transcript_page_stably(
+                session_id,
+                || std::future::ready(Ok::<_, ()>(json!({ "messages": ["stable-page"] }))),
+                |_| false,
+            )
             .await
             .unwrap();
         let captured_token = captured.activity_token.clone().unwrap();
@@ -399,11 +457,15 @@ mod tests {
 
         let mut unstable_calls = 0;
         let unstable = runtime
-            .read_newest_transcript_page_stably(session_id, || {
-                unstable_calls += 1;
-                runtime.note_transcript_activity(session_id);
-                std::future::ready(Ok::<_, ()>(format!("replacement-{unstable_calls}")))
-            })
+            .read_newest_transcript_page_stably(
+                session_id,
+                || {
+                    unstable_calls += 1;
+                    runtime.note_transcript_activity(session_id);
+                    std::future::ready(Ok::<_, ()>(format!("replacement-{unstable_calls}")))
+                },
+                |_| false,
+            )
             .await
             .unwrap();
         let mut unstable_reply = json!({ "messages": [unstable.page] });
@@ -424,10 +486,14 @@ mod tests {
         );
         let mut full_path_calls = 0;
         runtime
-            .read_newest_transcript_page_stably(session_id, || {
-                full_path_calls += 1;
-                std::future::ready(Ok::<_, ()>("full-path-after-discard"))
-            })
+            .read_newest_transcript_page_stably(
+                session_id,
+                || {
+                    full_path_calls += 1;
+                    std::future::ready(Ok::<_, ()>("full-path-after-discard"))
+                },
+                |_| false,
+            )
             .await
             .unwrap();
         assert_eq!(full_path_calls, 1);
@@ -449,10 +515,14 @@ mod tests {
         );
         let mut provider_calls = 0;
         let control = restarted
-            .read_newest_transcript_page_stably(session_id, || {
-                provider_calls += 1;
-                std::future::ready(Ok::<_, ()>("control-page-after-restart"))
-            })
+            .read_newest_transcript_page_stably(
+                session_id,
+                || {
+                    provider_calls += 1;
+                    std::future::ready(Ok::<_, ()>("control-page-after-restart"))
+                },
+                |_| false,
+            )
             .await
             .unwrap();
         assert_eq!(provider_calls, 1);
@@ -473,12 +543,16 @@ mod tests {
         let mut provider_calls = 0;
 
         let observed = runtime
-            .read_newest_transcript_page_stably(session_id, || {
-                provider_calls += 1;
-                let page = format!("useful-page-{provider_calls}");
-                runtime.note_transcript_activity(session_id);
-                std::future::ready(Ok::<_, ()>(page))
-            })
+            .read_newest_transcript_page_stably(
+                session_id,
+                || {
+                    provider_calls += 1;
+                    let page = format!("useful-page-{provider_calls}");
+                    runtime.note_transcript_activity(session_id);
+                    std::future::ready(Ok::<_, ()>(page))
+                },
+                |_| false,
+            )
             .await
             .unwrap();
 
@@ -522,10 +596,14 @@ mod tests {
         );
         let mut subsequent_provider_calls = 0;
         let subsequent = runtime
-            .read_newest_transcript_page_stably(session_id, || {
-                subsequent_provider_calls += 1;
-                std::future::ready(Ok::<_, ()>("subsequent-full-page"))
-            })
+            .read_newest_transcript_page_stably(
+                session_id,
+                || {
+                    subsequent_provider_calls += 1;
+                    std::future::ready(Ok::<_, ()>("subsequent-full-page"))
+                },
+                |_| false,
+            )
             .await
             .unwrap();
         assert_eq!(

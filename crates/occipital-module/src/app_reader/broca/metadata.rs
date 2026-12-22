@@ -1,6 +1,7 @@
 //! Kept answers shared across one-shot reads. Live sources pin their answers;
 //! among closed chats keep only the 128 most recently opened.
 
+use super::turns::TurnsSaid;
 use super::{DescribeSlot, Mutex, SessionRef};
 use crate::app_reader::message_tool::MessageToolSlot;
 use crate::app_reader::Guard as _;
@@ -9,10 +10,19 @@ use std::{collections::VecDeque, sync::Arc};
 #[derive(Default)]
 pub(super) struct Metadata(VecDeque<Entry>);
 
+/// What a chat's next source takes over from its last. A source lives only
+/// while a watch or a read holds it, and an app may read pages with no watch.
+#[derive(Clone, Default)]
+pub(super) struct Kept {
+    pub describe: DescribeSlot,
+    pub tool: MessageToolSlot,
+    /// The turns read back, which cost up to 2,000 messages each.
+    pub turns: Arc<Mutex<TurnsSaid>>,
+}
+
 struct Entry {
     key: SessionRef,
-    describe: DescribeSlot,
-    tool: MessageToolSlot,
+    kept: Kept,
     sources: usize,
 }
 
@@ -27,10 +37,7 @@ impl Metadata {
         }
     }
 
-    pub(super) fn acquire(
-        cache: &Arc<Mutex<Self>>,
-        key: &SessionRef,
-    ) -> (Lease, DescribeSlot, MessageToolSlot) {
+    pub(super) fn acquire(cache: &Arc<Mutex<Self>>, key: &SessionRef) -> (Lease, Kept) {
         let mut state = cache.guard();
         let mut entry = state
             .0
@@ -39,16 +46,11 @@ impl Metadata {
             .and_then(|index| state.0.remove(index))
             .unwrap_or_else(|| Entry {
                 key: key.clone(),
-                describe: Default::default(),
-                tool: Default::default(),
+                kept: Kept::default(),
                 sources: 0,
             });
         entry.sources += 1;
-        let result = (
-            Lease(cache.clone(), key.clone()),
-            entry.describe.clone(),
-            entry.tool.clone(),
-        );
+        let result = (Lease(cache.clone(), key.clone()), entry.kept.clone());
         state.0.push_back(entry);
         result
     }

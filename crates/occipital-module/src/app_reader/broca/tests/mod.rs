@@ -41,6 +41,9 @@ struct FakeRoute {
     /// run keeps changing it between any two reads while its stored history
     /// holds still.
     churning: AtomicBool,
+    /// Rewrite the history between every two heads, as a host does that edits
+    /// a stored message.
+    rewriting: AtomicBool,
     updated_at: AtomicU64,
     run_state: Mutex<Value>,
     /// Members merged into every `session.head` answer, such as `model` or `incarnation`.
@@ -251,6 +254,7 @@ impl FakeRoute {
             refusal: Mutex::new(None),
             stuck: AtomicBool::new(false),
             churning: AtomicBool::new(false),
+            rewriting: AtomicBool::new(false),
             updated_at: AtomicU64::new(730),
             run_state: Mutex::new(json!({"run_id":"r1", "state":"active"})),
             head_extra: Mutex::new(serde_json::Map::new()),
@@ -364,6 +368,9 @@ impl BrocaRoute for FakeRoute {
             "session.head" => {
                 if self.churning.load(Ordering::Relaxed) {
                     self.updated_at.fetch_add(1, Ordering::Relaxed);
+                }
+                if self.rewriting.load(Ordering::Relaxed) {
+                    self.history.fetch_add(1, Ordering::Relaxed);
                 }
                 let (first, last) = {
                     let entries = self.entries.lock().unwrap();

@@ -567,6 +567,20 @@ struct HistoryCursor {
     version: Option<String>,
 }
 
+/// One page as it was read, before it's shaped for the reply.
+struct ReadPage {
+    /// The head the page was read under.
+    head: Head,
+    page: HistoryPage,
+    boundary: Option<Anchor>,
+    numbered_anchor: bool,
+    /// Where a Simple read stopped, for a Simple page.
+    simple_next: Option<Option<u64>>,
+    /// Whether the runner versions its history and that version held across
+    /// the read, so nothing the page shows was rewritten meanwhile.
+    stands_alone: bool,
+}
+
 /// Shared by page reads, claim evaluation and the watch's oversize fallback.
 #[derive(Debug, Default)]
 pub struct TranscriptReader {
@@ -750,111 +764,133 @@ impl TranscriptReader {
             decorate(&mut reply, &head, source);
             return Ok(reply);
         }
-        let stable = self
-            .activity
-            .read_newest_transcript_page_stably(&request.session_id, || async {
-                let revision = *events.borrow();
-                let head = source.head().await?;
-                // A Simple page is found by reading the full history back and
-                // keeping what the view shows; where that read stopped is the
-                // page's own cursor, apart from its rows.
-                let mut simple_next = None;
-                let mut page = if request.simple {
-                    let found = self.simple_page(source, &request, &head).await?;
-                    simple_next = Some(found.next_before);
-                    HistoryPage {
-                        rows: found.rows,
-                        older: None,
-                        empty_before: None,
-                        newer: None,
-                        history_version: head.history_version,
-                        incarnation: head.incarnation.clone(),
-                        head_after: None,
-                    }
-                } else if let Some(cursor) = request.before_cursor.as_deref() {
-                    let cursor: HistoryCursor = serde_json::from_str(cursor).map_err(|_| {
-                        ReadError::new("cursor_expired", "the history cursor is not recognized")
-                    })?;
-                    if cursor.version != head.claim_version() {
-                        return Err(ReadError::new(
-                            "cursor_expired",
-                            "the history cursor names rewritten history",
-                        ));
-                    }
-                    source
-                        .older_from(&head, &cursor.anchor, request.limit as u32)
+        let read_page = || async {
+            let revision = *events.borrow();
+            let head = source.head().await?;
+            // A Simple page is found by reading the full history back and
+            // keeping what the view shows; where that read stopped is the
+            // page's own cursor, apart from its rows.
+            let mut simple_next = None;
+            let mut page = if request.simple {
+                let found = self.simple_page(source, &request, &head).await?;
+                simple_next = Some(found.next_before);
+                HistoryPage {
+                    rows: found.rows,
+                    older: None,
+                    empty_before: None,
+                    newer: None,
+                    history_version: head.history_version,
+                    incarnation: head.incarnation.clone(),
+                    head_after: None,
+                }
+            } else if let Some(cursor) = request.before_cursor.as_deref() {
+                let cursor: HistoryCursor = serde_json::from_str(cursor).map_err(|_| {
+                    ReadError::new("cursor_expired", "the history cursor is not recognized")
+                })?;
+                if cursor.version != head.claim_version() {
+                    return Err(ReadError::new(
+                        "cursor_expired",
+                        "the history cursor names rewritten history",
+                    ));
+                }
+                source
+                    .older_from(&head, &cursor.anchor, request.limit as u32)
+                    .await?
+            } else if let Some(ordinal) = request.before_ordinal {
+                source
+                    .older_from(
+                        &head,
+                        &Anchor::Ordinal(ordinal as u64),
+                        request.limit as u32,
+                    )
+                    .await?
+            } else {
+                source.newest_from(&head, request.limit as u32).await?
+            };
+            let head_after = page.head_after.take();
+            let boundary = if request.before_cursor.is_none()
+                && page.rows.iter().any(|row| row.ordinal.is_none())
+            {
+                if let Some(ordinal) = request.before_ordinal {
+                    let row = source
+                        .exact(&Anchor::Ordinal(ordinal as u64))
                         .await?
-                } else if let Some(ordinal) = request.before_ordinal {
-                    source
-                        .older_from(
-                            &head,
-                            &Anchor::Ordinal(ordinal as u64),
-                            request.limit as u32,
-                        )
-                        .await?
-                } else {
-                    source.newest_from(&head, request.limit as u32).await?
-                };
-                let head_after = page.head_after.take();
-                let boundary = if request.before_cursor.is_none()
-                    && page.rows.iter().any(|row| row.ordinal.is_none())
-                {
-                    if let Some(ordinal) = request.before_ordinal {
-                        let row = source
-                            .exact(&Anchor::Ordinal(ordinal as u64))
-                            .await?
-                            .ok_or_else(|| {
-                                ReadError::new(
-                                    "unknown_ordinal",
-                                    "the history boundary ordinal is not assigned",
-                                )
-                            })?;
-                        Some(Anchor::Mid(row.mid))
-                    } else {
-                        None
-                    }
+                        .ok_or_else(|| {
+                            ReadError::new(
+                                "unknown_ordinal",
+                                "the history boundary ordinal is not assigned",
+                            )
+                        })?;
+                    Some(Anchor::Mid(row.mid))
                 } else {
                     None
-                };
-                // A Simple claim holds a Simple version.
-                let page_version = head.claim_version().map(|version| {
-                    if request.simple {
-                        crate::simple::version(&version)
-                    } else {
-                        version
-                    }
-                });
-                let anchor_lookup = request.claim.as_ref().filter(|held| {
-                    page_version.as_deref() == Some(held.held_version.as_str())
-                        && !page
-                            .rows
-                            .iter()
-                            .any(|row| row.mid == held.since_message_id && row.ordinal.is_some())
-                });
-                let numbered_anchor = match anchor_lookup {
-                    Some(held) => source.numbered_claim_anchor(&held.since_message_id).await,
-                    None => false,
-                };
-                // A boundary or claim lookup above reads the runner again, so the
-                // source's head after the page stands for this read only when
-                // neither ran.
-                let after =
-                    match head_after.filter(|_| boundary.is_none() && anchor_lookup.is_none()) {
-                        Some(after) => after,
-                        None => source.head().await?,
-                    };
-                self.sync_revision(&request.session_id, *events.borrow());
-                if revision != *events.borrow()
-                    || !page.agrees_with(&head)
-                    || head.claim_version() != after.claim_version()
-                    || head.activity_token != after.activity_token
-                {
-                    self.activity.note_transcript_activity(&request.session_id);
                 }
-                Ok::<_, ReadError>((head, page, boundary, numbered_anchor, simple_next))
+            } else {
+                None
+            };
+            // A Simple claim holds a Simple version.
+            let page_version = head.claim_version().map(|version| {
+                if request.simple {
+                    crate::simple::version(&version)
+                } else {
+                    version
+                }
+            });
+            let anchor_lookup = request.claim.as_ref().filter(|held| {
+                page_version.as_deref() == Some(held.held_version.as_str())
+                    && !page
+                        .rows
+                        .iter()
+                        .any(|row| row.mid == held.since_message_id && row.ordinal.is_some())
+            });
+            let numbered_anchor = match anchor_lookup {
+                Some(held) => source.numbered_claim_anchor(&held.since_message_id).await,
+                None => false,
+            };
+            // A boundary or claim lookup above reads the runner again, so the
+            // source's head after the page stands for this read only when
+            // neither ran.
+            let after = match head_after.filter(|_| boundary.is_none() && anchor_lookup.is_none()) {
+                Some(after) => after,
+                None => source.head().await?,
+            };
+            self.sync_revision(&request.session_id, *events.borrow());
+            let same_history =
+                page.agrees_with(&head) && head.claim_version() == after.claim_version();
+            if revision != *events.borrow()
+                || !same_history
+                || head.activity_token != after.activity_token
+            {
+                self.activity.note_transcript_activity(&request.session_id);
+            }
+            Ok::<_, ReadError>(ReadPage {
+                // A runner that versions its history moves the version when
+                // it changes a stored message, so an unchanged version
+                // vouches for the page though the chat went on meanwhile.
+                // What was added is news for the next read: the token below
+                // is older than it, and a watch still has its event.
+                stands_alone: same_history && head.claim_version().is_some(),
+                head,
+                page,
+                boundary,
+                numbered_anchor,
+                simple_next,
+            })
+        };
+        let stable = self
+            .activity
+            .read_newest_transcript_page_stably(&request.session_id, read_page, |read| {
+                read.stands_alone
             })
             .await?;
-        let (head, history, boundary, numbered_anchor, simple_next) = stable.page;
+        let ReadPage {
+            head,
+            page: history,
+            boundary,
+            numbered_anchor,
+            simple_next,
+            ..
+        } = stable.page;
         let mut mapped = match simple_next {
             Some(next_before) => map_simple_page(history, next_before)?,
             None => map_page(history, &head, request.before_cursor.is_some(), boundary)?,
