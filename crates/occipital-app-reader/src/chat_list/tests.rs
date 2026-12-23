@@ -1,0 +1,220 @@
+//! The runners' own recordings, played event by event into a list and from it
+//! into apps that open at every moment.
+
+use std::path::PathBuf;
+
+use occipital_chat_list::{Held, Taken};
+use serde_json::json;
+
+use super::live::Next;
+use super::*;
+use crate::broca_entries::{display_rows, rows, DisplayProfile};
+
+fn recorded(name: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../occipital-module/tests/data")
+        .join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// One chat as its runner recorded it: the live events, and the history after
+/// the last one.
+struct Recording {
+    name: String,
+    events: Vec<Value>,
+    history: Vec<Value>,
+    profile: Option<DisplayProfile>,
+}
+
+impl Recording {
+    fn thalamus(name: &str, profile: DisplayProfile) -> Self {
+        let value: Value =
+            serde_json::from_str(&recorded(&format!("thalamus-block-order-v1.4/{name}.json")))
+                .unwrap();
+        Self {
+            name: name.to_owned(),
+            events: value["live"].as_array().unwrap().clone(),
+            history: value["read"]["messages"].as_array().unwrap().clone(),
+            profile: Some(profile),
+        }
+    }
+
+    fn broca(name: &str) -> Self {
+        let folder = "broca-block-order-v1.3";
+        let events = recorded(&format!("{folder}/{name}.subscribe.block_order.jsonl"));
+        let page: Value = serde_json::from_str(&recorded(&format!(
+            "{folder}/{name}.session_read.display_facts.json"
+        )))
+        .unwrap();
+        Self {
+            name: name.to_owned(),
+            events: events
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect(),
+            history: page["messages"].as_array().unwrap().clone(),
+            profile: None,
+        }
+    }
+
+    fn all() -> Vec<Self> {
+        vec![
+            Self::thalamus("opencode2", DisplayProfile::OpenCode2),
+            Self::thalamus("claude-code", DisplayProfile::ClaudeCode),
+            Self::thalamus("pi", DisplayProfile::Pi),
+            Self::broca("anthropic"),
+            Self::broca("gemini"),
+            Self::broca("openai_chat"),
+            Self::broca("openai_responses"),
+            Self::broca("openai_responses_no_summary"),
+        ]
+    }
+
+    /// The stored messages an app's reader finds once the events up to `at`
+    /// went out.
+    fn stored(&self, at: usize) -> Vec<Message> {
+        let finished = |mid: &Value| {
+            self.events[..at].iter().any(|event| {
+                event["event"]["type"] == "message_finished" && event["event"]["mid"] == *mid
+            })
+        };
+        let entries: Vec<Value> = self
+            .history
+            .iter()
+            .filter(|entry| finished(&entry["mid"]))
+            .cloned()
+            .collect();
+        let rows = match self.profile {
+            Some(profile) => display_rows(&entries, false, profile, &[]),
+            None => rows(&entries, false),
+        };
+        let turn_of = |mid: &str| {
+            let entry = entries.iter().find(|entry| entry["mid"] == mid)?;
+            entry["run"]["run_id"].as_str().map(str::to_owned)
+        };
+        rows.unwrap()
+            .into_iter()
+            .map(|row| Message {
+                facts: Facts {
+                    turn: turn_of(&row.mid),
+                    ..Facts::default()
+                },
+                row,
+            })
+            .collect()
+    }
+
+    /// The number of the message before the recorded ones. Some recordings
+    /// leave the person's message out.
+    fn before(&self) -> u64 {
+        self.history[0]["ordinal"].as_u64().unwrap() - 1
+    }
+}
+
+/// What an app draws: each entry's name, place, version and content.
+fn screen(held: &Held) -> Vec<Entry> {
+    let runs = held.runs(View::Full);
+    assert_eq!(runs.len(), 1, "an app at the chat's end holds one stretch");
+    runs[0]
+        .entries
+        .iter()
+        .map(|entry| (*entry).clone())
+        .collect()
+}
+
+fn opened(list: &ChatList) -> Held {
+    let mut held = Held::new();
+    let answer = list.opened(View::Full, None, ENTRIES);
+    // Over the wire, as an app gets it.
+    let answer = serde_json::from_slice(&serde_json::to_vec(&answer).unwrap()).unwrap();
+    assert_eq!(held.opened(&answer), Taken::Done);
+    held
+}
+
+fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
+    let mut list = ChatList::new("log".into(), 100);
+    list.last(recording.before());
+    list.read(1, None, recording.stored(joined), true);
+    list.change();
+    let mut apps = vec![opened(&list)];
+    let mut screens = Vec::new();
+    for at in joined..recording.events.len() {
+        let next = list.live.take(&recording.events[at], list.newest());
+        if matches!(next, Next::Read | Next::Follow) {
+            list.read(1, None, recording.stored(at + 1), true);
+        }
+        if let Some(change) = list.change() {
+            let notice = change.notice(list.log(), View::Full);
+            for app in &mut apps {
+                assert_eq!(app.noticed(&notice), Taken::Done);
+            }
+        }
+        apps.push(opened(&list));
+        let shown = screen(&apps[0]);
+        for (index, app) in apps.iter().enumerate() {
+            assert_eq!(
+                screen(app),
+                shown,
+                "{}: event {at}, app {index}",
+                recording.name
+            );
+        }
+        screens.push(shown);
+    }
+    (list, screens)
+}
+
+/// Whenever an app opens the chat, it sees the same list; what stands on the
+/// screen keeps its name and place; and what was live is what is stored.
+#[test]
+fn every_recording_gives_every_app_the_same_list() {
+    for recording in Recording::all() {
+        let (_, screens) = play(&recording, 0);
+        let last = screens.last().unwrap();
+        let mut places: HashMap<&str, &str> = HashMap::new();
+        for entry in screens.iter().flatten() {
+            let place = places.entry(&entry.id).or_insert(&entry.place);
+            assert_eq!(*place, entry.place, "{}: {}", recording.name, entry.id);
+            assert!(
+                last.iter()
+                    .any(|stands| stands.id == entry.id && stands.kind == entry.kind),
+                "{}: {} was shown and is gone",
+                recording.name,
+                entry.id
+            );
+        }
+
+        // Read from the store alone, the chat is the same but for the name of
+        // a message that had another one while it was written.
+        let mut fresh = ChatList::new("log".into(), 100);
+        fresh.read(1, None, recording.stored(recording.events.len()), true);
+        fresh.change();
+        let look = |entries: &[Entry]| -> Vec<Value> {
+            entries
+                .iter()
+                .filter(|entry| entry.kind != Kind::Chat)
+                .map(|entry| {
+                    json!([
+                        entry.place,
+                        entry.turn,
+                        entry.kind,
+                        entry.state,
+                        entry.text()
+                    ])
+                })
+                .collect()
+        };
+        assert_eq!(
+            look(last),
+            look(&screen(&opened(&fresh))),
+            "{}",
+            recording.name
+        );
+        if std::env::var_os("LOUD").is_some() {
+            println!("== {}", recording.name);
+            for entry in last {
+                println!("{}", serde_json::to_string(entry).unwrap());
+            }
+        }
+    }
+}

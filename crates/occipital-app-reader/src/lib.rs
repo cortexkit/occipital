@@ -3,6 +3,7 @@
 
 pub mod activity;
 pub mod broca_entries;
+pub mod chat_list;
 pub mod claim;
 pub mod details;
 pub mod display;

@@ -1,0 +1,272 @@
+//! A stored message as entries.
+//!
+//! Each part a person sees becomes an entry of its own. Its content keeps the
+//! members of today's row and part, so an app's decoders for them stay.
+
+use occipital_chat_list::{Entry, Kind, State};
+use occipital_lang::chat::who::{self, Speaker};
+use serde_json::{json, Map, Value};
+
+use crate::source::Row;
+
+/// What Chat Views knows of a message beside its row.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Facts {
+    /// The turn it belongs to.
+    pub turn: Option<String>,
+    /// It is a wake whose record holds the person's answer to an ask.
+    pub answers_ask: bool,
+    /// The record of its wake or notice, by the member an app reads it under.
+    pub record: Map<String, Value>,
+}
+
+/// The place of a message's block: the message's number, then the block's.
+pub fn place(ordinal: u64, slot: u32) -> String {
+    format!("{ordinal:010}.{slot:05}")
+}
+
+/// The first place of the message `ordinal`, before all its blocks.
+pub fn first_place(ordinal: u64) -> String {
+    format!("{ordinal:010}")
+}
+
+/// The number of the message that stands at `place`.
+pub fn ordinal(place: &str) -> Option<u64> {
+    place.get(..10)?.parse().ok()
+}
+
+/// The name of a block: its message's name and its order. Where the runner
+/// doesn't order blocks, a call has its id instead and anything else its part's
+/// key, which are what the live words and the stored part both carry. A letter
+/// keeps the three apart.
+pub fn block_id(message: &str, order: Option<u32>, call: Option<&str>, part: &str) -> String {
+    match (order, call) {
+        (Some(order), _) => format!("{message}#{order}"),
+        (None, Some(call)) => format!("{message}#c{call}"),
+        (None, None) => format!("{message}#k{part}"),
+    }
+}
+
+/// The members of a row that say who wrote it and when, which an entry has
+/// members of its own for, and those only a page needed.
+const ROW_ONLY: [&str; 9] = [
+    "messageId",
+    "ordinal",
+    "createdAtMs",
+    "role",
+    "parts",
+    "text",
+    "blockSummaries",
+    "toolCalls",
+    "clientMessageId",
+];
+
+/// The members of a part an entry has members of its own for.
+const PART_ONLY: [&str; 4] = ["type", "partKey", "partIndex", "order"];
+
+/// The members of an agent's row that belong to its step.
+const STEP: [&str; 7] = [
+    "completedAtMs",
+    "completion",
+    "model",
+    "modelFallback",
+    "runnerEntry",
+    "replyMethod",
+    "error",
+];
+
+fn without(from: &Value, members: &[&str]) -> Map<String, Value> {
+    let mut map = from.as_object().cloned().unwrap_or_default();
+    map.retain(|name, _| !members.contains(&name.as_str()) && !name.starts_with('_'));
+    map
+}
+
+/// The entries of one stored message, without versions.
+pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
+    let Some(ordinal) = row.ordinal else {
+        return Vec::new();
+    };
+    let display = &row.display;
+    let base = |id: String, kind: Kind, slot: u32| {
+        let mut entry = Entry::new(id, kind);
+        entry.place = place(ordinal, slot);
+        entry.turn = facts.turn.clone();
+        entry.message = Some(row.mid.clone());
+        entry.ordinal = Some(ordinal);
+        entry.at_ms = row.written_at;
+        entry
+    };
+    if display["unreadable"] == true {
+        let mut entry = base(row.mid.clone(), Kind::Unreadable, 0);
+        entry.simple = true;
+        entry.content = without(display, &ROW_ONLY);
+        return vec![entry];
+    }
+    let kind = match who::speaker(display, facts.answers_ask) {
+        Speaker::Agent => return step(display, &base),
+        Speaker::Person => Kind::Person,
+        Speaker::HandOff => Kind::HandOff,
+        Speaker::AskAnswer => Kind::AskAnswer,
+        Speaker::Other if display["role"] == "user" && arrives(display) => Kind::Arrival,
+        Speaker::Other => return Vec::new(),
+    };
+    let sent = |id: String, slot: u32, parts: Vec<Value>| {
+        let mut entry = base(id, kind, slot);
+        entry.simple = kind != Kind::Arrival;
+        entry.content = without(display, &ROW_ONLY);
+        entry.content.extend(facts.record.clone());
+        entry.content.insert("text".into(), json!(words(&parts)));
+        entry.content.insert("parts".into(), json!(parts));
+        entry
+    };
+    let parts = display["parts"].as_array().cloned().unwrap_or_default();
+    let client = display["clientMessageId"].as_str();
+    let frames = display["hostFrames"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    if kind == Kind::Person && frames.len() > 1 {
+        // A host stored several messages in one, each inside its own words.
+        return frames
+            .iter()
+            .enumerate()
+            .filter_map(|(index, frame)| {
+                let key = frame["partKey"].as_str()?;
+                let own = parts.iter().find(|part| part["partKey"] == key)?;
+                let id = match frame["clientMessageId"].as_str() {
+                    Some(client) => client.to_owned(),
+                    None => block_id(&row.mid, None, None, key),
+                };
+                let slot = own["partIndex"]
+                    .as_u64()
+                    .map_or(index as u32, |at| at as u32);
+                Some(sent(id, slot, vec![own.clone()]))
+            })
+            .collect();
+    }
+    let parts = match kind {
+        // The host's own words around the person's aren't theirs.
+        Kind::Person => parts.into_iter().filter(who::persons_own).collect(),
+        _ => parts,
+    };
+    vec![sent(client.unwrap_or(&row.mid).to_owned(), 0, parts)]
+}
+
+fn words(parts: &[Value]) -> String {
+    let texts: Vec<&str> = parts
+        .iter()
+        .filter(|part| matches!(part["type"].as_str(), Some("text" | "injected")))
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    texts.join("\n")
+}
+
+/// Whether a row that isn't the person's holds what arrived from someone else.
+fn arrives(row: &Value) -> bool {
+    row.get("notice").is_some()
+        || ["speaksFor", "sentBy", "origin"]
+            .iter()
+            .any(|mark| row.get(*mark).is_some())
+}
+
+/// The entries of a reply.
+fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
+    let mut facts = display.as_object().cloned().unwrap_or_default();
+    facts.retain(|name, _| STEP.contains(&name.as_str()));
+    let message = base(String::new(), Kind::Other, 0)
+        .message
+        .unwrap_or_default();
+    let speaks = speaks_in_text(display);
+    let parts = display["parts"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut entries = Vec::new();
+    let mut closed = false;
+    for (index, part) in parts.iter().enumerate() {
+        let order = part["order"].as_u64().map(|order| order as u32);
+        let key = part["partKey"].as_str().unwrap_or_default();
+        let id = block_id(&message, order, part["callId"].as_str(), key);
+        let slot = order.unwrap_or(index as u32);
+        let mut content = without(part, &PART_ONLY);
+        let kind = match part["type"].as_str() {
+            Some("reasoning") => Kind::Thinking,
+            Some("message") => Kind::Say,
+            Some("tool") => Kind::Call,
+            Some("unreadable") => Kind::Unreadable,
+            Some("file") => Kind::File,
+            Some("text") if part["text"].as_str().is_some_and(blank) => {
+                // Only the line that closed the turn stood here.
+                closed |= part["closingRemoved"] == true;
+                continue;
+            }
+            Some("text") => Kind::Passage,
+            _ => continue,
+        };
+        let mut entry = base(id, kind, slot);
+        entry.part = Some(key.to_owned());
+        match kind {
+            Kind::Call => {
+                entry.state = call_state(part);
+                if who::said_to_person(part) {
+                    content.insert("ask".into(), json!(true));
+                    entry.simple = true;
+                }
+            }
+            Kind::Say => {
+                entry.simple = true;
+                if content.remove("pending").is_some() {
+                    entry.state = State::Running;
+                }
+            }
+            Kind::Passage => {
+                for member in ["richUi", "network"] {
+                    if let Some(value) = display.get(member) {
+                        content.insert(member.into(), value.clone());
+                    }
+                }
+                if speaks {
+                    content.insert("final".into(), json!(true));
+                    entry.simple = true;
+                }
+            }
+            _ => {}
+        }
+        if !facts.is_empty() {
+            content.insert("step".into(), facts.clone().into());
+        }
+        entry.content = content;
+        entries.push(entry);
+    }
+    if entries.is_empty() && !closed {
+        let mut entry = base(message, Kind::Empty, 0);
+        if !facts.is_empty() {
+            entry.content.insert("step".into(), facts.into());
+        }
+        entries.push(entry);
+    }
+    entries
+}
+
+fn blank(text: &str) -> bool {
+    text.trim().is_empty()
+}
+
+/// Whether a reply's plain text speaks to the person: by its recorded method,
+/// or, with none recorded, when it ends a turn that sent no `say` message.
+fn speaks_in_text(display: &Value) -> bool {
+    match display.get("replyMethod").and_then(Value::as_str) {
+        Some(method) => method == "text",
+        None => display[crate::turns::TURN_FINAL] == true && display[crate::turns::SAID] == false,
+    }
+}
+
+/// How far a call is, by what its part says.
+pub(super) fn call_state(part: &Value) -> State {
+    let is = |member: &str| part.get(member).is_some_and(|value| !value.is_null());
+    if part["isError"] == true {
+        State::Failed
+    } else if is("unanswered") {
+        State::Unanswered
+    } else if is("finishedAtMs") || is("outputBytes") || part["providerExecuted"] == true {
+        State::Settled
+    } else {
+        State::Running
+    }
+}

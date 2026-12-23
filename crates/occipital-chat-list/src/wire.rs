@@ -95,6 +95,8 @@ pub enum Kind {
     Thinking,
     /// A tool call. `content.ask` says that it filed an ask.
     Call,
+    /// A file that a reply holds.
+    File,
     /// A step that ended without anything to show. `content` says why.
     Empty,
     /// A message or part that can't be read.

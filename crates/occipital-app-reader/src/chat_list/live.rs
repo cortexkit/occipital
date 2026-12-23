@@ -1,0 +1,486 @@
+//! What a runner's live events say, as entries: the step being written, and
+//! the calls that run.
+//!
+//! A live block has the name and the place its stored part will have, so the
+//! stored one takes over in place. The entries are worked out anew from what
+//! was received each time, which leaves nothing to keep in step.
+
+use std::collections::{BTreeMap, HashMap};
+
+use occipital_chat_list::{Entry, Kind, State};
+use occipital_lang::chat::who;
+use serde_json::{json, Map, Value};
+
+use super::stored::{block_id, call_state, place};
+use crate::say_text::SayText;
+use crate::turn_end::{form, Form};
+
+/// What an event asks of the list beyond drawing it again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// Nothing shown changed.
+    Nothing,
+    Draw,
+    /// Words of the step being written came in. They can wait a moment for the
+    /// next ones.
+    Words,
+    /// A message was stored: read what the history holds now.
+    Read,
+    /// The chat's state changed: read the head.
+    Head,
+    /// Events were lost: read the newest page and follow from there.
+    Follow,
+}
+
+/// The live side of one chat.
+#[derive(Debug, Default)]
+pub struct Live {
+    steps: Vec<Step>,
+    /// What is known of each call from its events, by its message's first name
+    /// and its id.
+    calls: HashMap<(String, String), Map<String, Value>>,
+    /// The first name of each message that got another when it was stored.
+    first_names: HashMap<String, String>,
+    turn: Option<String>,
+    stamps: Map<String, Value>,
+    /// The tool the Fonso talks to the person through.
+    pub message_tool: Option<String>,
+    /// The word its plan has it end a turn with.
+    pub closing_word: Option<String>,
+}
+
+#[derive(Debug)]
+struct Step {
+    /// The name it was first heard under.
+    name: String,
+    /// The number its message is going to have.
+    ordinal: u64,
+    turn: Option<String>,
+    stamps: Map<String, Value>,
+    blocks: BTreeMap<u32, Block>,
+    /// The runner announces this step's blocks, so none is missing before one
+    /// that is announced.
+    ordered: bool,
+}
+
+#[derive(Debug, Default)]
+struct Block {
+    kind: String,
+    /// The key of the stored part.
+    part: String,
+    text: String,
+    call: Option<String>,
+    tool: Option<String>,
+    say: Option<SayText>,
+}
+
+impl Live {
+    /// Takes one event. `newest` is the number of the newest stored message.
+    pub fn take(&mut self, envelope: &Value, newest: u64) -> Next {
+        let event = &envelope["event"];
+        let text = |name: &str| {
+            let value = event.get(name).and_then(Value::as_str);
+            value.filter(|value| !value.is_empty())
+        };
+        let message = text("mid").or_else(|| text("live_id"));
+        match (envelope["kind"].as_str(), event["type"].as_str()) {
+            (Some("display"), Some("block_started")) => {
+                let (Some(message), Some(order)) = (message, event["order"].as_u64()) else {
+                    return Next::Nothing;
+                };
+                let step = self.step(message, newest);
+                step.ordered = true;
+                let block = step.blocks.entry(order as u32).or_default();
+                block.kind = text("kind").unwrap_or("other").to_owned();
+                block.call = text("tool_call_id")
+                    .map(str::to_owned)
+                    .or(block.call.take());
+                block.tool = text("name").map(str::to_owned).or(block.tool.take());
+                Next::Draw
+            }
+            (Some("display"), Some(kind @ ("text_delta" | "reasoning_delta"))) => {
+                let (Some(message), Some(delta)) = (message, text("delta")) else {
+                    return Next::Nothing;
+                };
+                let (kind, unordered) = match kind {
+                    "text_delta" => ("text", 1),
+                    _ => ("reasoning", 0),
+                };
+                let part = text("part").unwrap_or_default();
+                let step = self.step(message, newest);
+                let order = event["order"].as_u64().map(|order| order as u32);
+                let block = step.blocks.entry(order.unwrap_or(unordered)).or_default();
+                block.kind = kind.to_owned();
+                block.part = part.to_owned();
+                block.text.push_str(delta);
+                Next::Words
+            }
+            (Some("display"), Some("tool_input_delta")) => {
+                let (Some(message), Some(call)) = (message, text("tool_call_id")) else {
+                    return Next::Nothing;
+                };
+                let (part, tool) = (text("part"), text("tool_name"));
+                let order = event["order"].as_u64().map(|order| order as u32);
+                let talks = tool.is_some() && tool == self.message_tool.as_deref();
+                let step = self.step(message, newest);
+                let block = step.call(call, order);
+                if let Some(part) = part {
+                    block.part = part.to_owned();
+                }
+                if let Some(tool) = tool {
+                    // The arguments begin, or begin again.
+                    block.tool = Some(tool.to_owned());
+                    block.text.clear();
+                    block.say = talks.then(SayText::new);
+                }
+                match &mut block.say {
+                    Some(say) => {
+                        let words = say.feed(text("delta").unwrap_or_default());
+                        block.text.push_str(&words);
+                        Next::Words
+                    }
+                    None => Next::Nothing,
+                }
+            }
+            (Some("display"), Some("run_status")) => Next::Head,
+            (Some("display"), Some("display_gap")) => Next::Follow,
+            (Some("control"), Some("message_started")) => {
+                if let (Some(mid), Some(live)) = (text("mid"), text("live_id")) {
+                    self.first_names.insert(mid.to_owned(), live.to_owned());
+                }
+                Next::Read
+            }
+            (Some("control"), Some("message_finished")) => Next::Read,
+            (Some("control"), Some("tool_started")) => {
+                let (Some(message), Some(call)) = (text("mid"), text("tool_call_id")) else {
+                    return Next::Nothing;
+                };
+                let mut known = Map::new();
+                known.insert("callId".into(), json!(call));
+                for (from, to) in [
+                    ("name", "tool"),
+                    ("call_key", "callKey"),
+                    ("schema_pin", "schemaPin"),
+                ] {
+                    if let Some(value) = text(from) {
+                        known.insert(to.into(), json!(value));
+                    }
+                }
+                if let Some(at) = event["started_at"].as_u64().filter(|at| *at > 0) {
+                    known.insert("startedAtMs".into(), json!(at));
+                }
+                if event["arguments_truncated"] == true {
+                    known.insert("argumentsTruncated".into(), json!(true));
+                } else if let Some(input) = text("arguments")
+                    .and_then(|arguments| serde_json::from_str::<Value>(arguments).ok())
+                {
+                    known.insert("input".into(), input);
+                }
+                let order = event["order"].as_u64().map(|order| order as u32);
+                self.calls.insert(self.call_key(message, call), known);
+                if let Some(step) = self.known_step(message) {
+                    let tool = text("name").map(str::to_owned);
+                    let block = step.call(call, order);
+                    block.tool = tool.or(block.tool.take());
+                }
+                Next::Draw
+            }
+            (Some("control"), Some("tool_finished")) => {
+                let (Some(message), Some(call)) = (text("mid"), text("tool_call_id")) else {
+                    return Next::Nothing;
+                };
+                let known = self.calls.entry(self.call_key(message, call)).or_default();
+                if let Some(at) = event["finished_at"].as_u64().filter(|at| *at > 0) {
+                    known.insert("finishedAtMs".into(), json!(at));
+                }
+                if let Some(bytes) = event["output_bytes"].as_u64() {
+                    known.insert("outputBytes".into(), json!(bytes));
+                }
+                match text("outcome") {
+                    None | Some("ok") => {}
+                    Some("error") => {
+                        known.insert("isError".into(), json!(true));
+                    }
+                    Some(reason) => {
+                        known.insert("unanswered".into(), json!(reason));
+                    }
+                }
+                Next::Draw
+            }
+            (Some("control"), Some("run_started")) => {
+                self.turn = text("run_id").map(str::to_owned);
+                self.stamps.clear();
+                self.stamp(event);
+                Next::Head
+            }
+            (Some("control"), Some("rich_ui_changed" | "reply_method_changed")) => {
+                self.stamp(event);
+                Next::Nothing
+            }
+            (Some("control"), Some("run_finished" | "run_paused")) => {
+                if self.turn.as_deref() == text("run_id") {
+                    self.turn = None;
+                }
+                Next::Read
+            }
+            (Some("control"), Some("tool_changed" | "session_refresh_failed")) => Next::Nothing,
+            // A runner's own hint, which says nothing about the chat.
+            _ if envelope.get("event").is_none() => Next::Nothing,
+            // `display_reset`, and an event this version doesn't know, which
+            // the runner contract makes a reader take for one.
+            _ => {
+                self.steps.clear();
+                Next::Draw
+            }
+        }
+    }
+
+    fn stamp(&mut self, event: &Value) {
+        if let Some(rich) = event.get("rich_ui") {
+            self.stamps.remove("richUi");
+            if let Some(rich) = crate::broca_entries::rich_ui(rich) {
+                self.stamps.insert("richUi".into(), rich);
+            }
+        }
+        if let Some(method) = event.get("reply_method") {
+            self.stamps.remove("replyMethod");
+            if let Some(method) = crate::reply_method::method(method) {
+                self.stamps.insert("replyMethod".into(), json!(method));
+            }
+        }
+    }
+
+    fn known_step(&mut self, message: &str) -> Option<&mut Step> {
+        let name = self
+            .first_names
+            .get(message)
+            .map_or(message, String::as_str);
+        self.steps.iter_mut().find(|step| step.name == name)
+    }
+
+    fn step(&mut self, message: &str, newest: u64) -> &mut Step {
+        let name = self
+            .first_names
+            .get(message)
+            .map_or(message, String::as_str)
+            .to_owned();
+        let at = self.steps.iter().position(|step| step.name == name);
+        let at = at.unwrap_or_else(|| {
+            let last = self.steps.last().map_or(newest, |step| step.ordinal);
+            self.steps.push(Step {
+                name,
+                ordinal: last.max(newest) + 1,
+                turn: self.turn.clone(),
+                stamps: self.stamps.clone(),
+                blocks: BTreeMap::new(),
+                ordered: false,
+            });
+            self.steps.len() - 1
+        });
+        &mut self.steps[at]
+    }
+
+    /// The runner seeds a reader that joins a running turn from its head.
+    pub fn join(&mut self, turn: Option<String>, rich_ui: Option<Value>, method: Option<&str>) {
+        self.turn = turn;
+        self.stamps.clear();
+        if let Some(rich) = rich_ui {
+            self.stamps.insert("richUi".into(), rich);
+        }
+        if let Some(method) = method {
+            self.stamps.insert("replyMethod".into(), json!(method));
+        }
+    }
+
+    /// The first name of the stored message `mid`.
+    pub fn first_name<'a>(&'a self, mid: &'a str) -> &'a str {
+        self.first_names.get(mid).map_or(mid, String::as_str)
+    }
+
+    pub fn turn(&self) -> Option<&str> {
+        self.turn.as_deref()
+    }
+
+    /// The message `mid` can be read now, so its stored row says what it is.
+    pub fn stored(&mut self, mid: &str) {
+        let name = self.first_name(mid).to_owned();
+        self.steps.retain(|step| step.name != name);
+    }
+
+    /// Everything is read anew: what was live comes again.
+    pub fn forget(&mut self) {
+        self.steps.clear();
+        self.calls.clear();
+    }
+
+    /// A stored call's facts are all in its row now.
+    pub fn settled(&mut self, mid: &str, call: &str) {
+        self.calls.remove(&self.call_key(mid, call));
+    }
+
+    fn call_key(&self, message: &str, call: &str) -> (String, String) {
+        (self.first_name(message).to_owned(), call.to_owned())
+    }
+
+    /// Adds to the part of a stored call what its events said since the row
+    /// was read. What the row itself says stands.
+    pub fn complete(&self, mid: &str, part: &mut Value) {
+        let Some(call) = part["callId"].as_str() else {
+            return;
+        };
+        let Some(known) = self.calls.get(&self.call_key(mid, call)) else {
+            return;
+        };
+        for (member, value) in known {
+            if part.get(member).is_none_or(Value::is_null) {
+                part[member] = value.clone();
+            }
+        }
+    }
+
+    /// The step being written, as entries.
+    pub fn entries(&self) -> Vec<Entry> {
+        self.steps
+            .iter()
+            .flat_map(|step| self.step_entries(step))
+            .collect()
+    }
+
+    fn step_entries(&self, step: &Step) -> Vec<Entry> {
+        let mut out = Vec::new();
+        let last = step
+            .blocks
+            .iter()
+            .rev()
+            .find(|(_, block)| block.kind != "reasoning")
+            .map(|(order, _)| *order);
+        let speaks = step.stamps.get("replyMethod").and_then(Value::as_str) == Some("text");
+        let mut next = 0;
+        for (order, block) in &step.blocks {
+            // What stands behind a block that isn't known yet waits for it.
+            if step.ordered && *order != next {
+                break;
+            }
+            next = order + 1;
+            let mut content = Map::new();
+            let known;
+            let (kind, state) = match block.kind.as_str() {
+                "reasoning" => (Kind::Thinking, State::Writing),
+                "text" => (Kind::Passage, State::Writing),
+                "tool_call" => {
+                    let Some(tool) = &block.tool else { break };
+                    let call = block.call.clone().unwrap_or_default();
+                    known = self.calls.get(&(step.name.clone(), call.clone()));
+                    content.insert("callId".into(), json!(call));
+                    content.insert("tool".into(), json!(tool));
+                    content.extend(known.cloned().unwrap_or_default());
+                    if Some(tool.as_str()) == self.message_tool.as_deref() {
+                        (Kind::Say, State::Writing)
+                    } else {
+                        let part = Value::Object(content.clone());
+                        match known {
+                            Some(_) => (Kind::Call, call_state(&part)),
+                            None => (Kind::Call, State::Writing),
+                        }
+                    }
+                }
+                _ => continue,
+            };
+            let mut text = block.text.as_str();
+            if kind == Kind::Passage && last == Some(*order) {
+                if let Some(word) = &self.closing_word {
+                    text = &text[..closing_from(text, word)];
+                }
+            }
+            if kind != Kind::Call {
+                // A block without words yet is nothing to see.
+                if text.trim().is_empty() {
+                    continue;
+                }
+                content.remove("input");
+                content.insert("text".into(), json!(text));
+            }
+            let id = block_id(
+                &step.name,
+                step.ordered.then_some(*order),
+                block.call.as_deref(),
+                &block.part,
+            );
+            let mut entry = Entry::new(id, kind);
+            entry.state = state;
+            entry.place = place(step.ordinal, *order);
+            entry.turn = step.turn.clone();
+            entry.message = Some(step.name.clone());
+            if !block.part.is_empty() {
+                entry.part = Some(block.part.clone());
+            }
+            match kind {
+                Kind::Passage => {
+                    if let Some(rich) = step.stamps.get("richUi") {
+                        content.insert("richUi".into(), rich.clone());
+                    }
+                    if speaks {
+                        content.insert("final".into(), json!(true));
+                        entry.simple = true;
+                    }
+                }
+                Kind::Say => entry.simple = true,
+                Kind::Call => {
+                    let mut part = Value::Object(content.clone());
+                    part["type"] = json!("tool");
+                    if part.get("input").is_some() && who::said_to_person(&part) {
+                        content.insert("ask".into(), json!(true));
+                        entry.simple = true;
+                    }
+                }
+                _ => {}
+            }
+            if let Some(method) = step.stamps.get("replyMethod") {
+                content.insert("step".into(), json!({"replyMethod": method}));
+            }
+            entry.content = content;
+            out.push(entry);
+        }
+        out
+    }
+}
+
+impl Step {
+    /// The block of `call`: at `order` where the runner names it, else behind
+    /// the thinking, the text and the calls before it.
+    fn call(&mut self, call: &str, order: Option<u32>) -> &mut Block {
+        let held = self
+            .blocks
+            .iter()
+            .find(|(_, block)| block.call.as_deref() == Some(call))
+            .map(|(order, _)| *order);
+        let next = self
+            .blocks
+            .keys()
+            .last()
+            .map_or(2, |last| (last + 1).max(2));
+        let block = self
+            .blocks
+            .entry(order.or(held).unwrap_or(next))
+            .or_default();
+        block.kind = "tool_call".into();
+        block.call = Some(call.to_owned());
+        block
+    }
+}
+
+/// Where the line begins that could still become the one that only closes the
+/// turn; the text's end when its last line can't.
+fn closing_from(text: &str, word: &str) -> usize {
+    let content = text.trim_end();
+    let line = content.rfind('\n').map_or(0, |at| at + 1);
+    let ended = text[content.len()..].contains('\n');
+    let could = match ended {
+        true => form(&content[line..], word) == Form::Full,
+        false => form(&text[line..], word) != Form::No,
+    };
+    match could && !content.is_empty() {
+        true => line,
+        false => text.len(),
+    }
+}
