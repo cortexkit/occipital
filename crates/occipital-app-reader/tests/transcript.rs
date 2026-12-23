@@ -1236,11 +1236,8 @@ async fn a_delta_above_the_transport_limit_still_resyncs_within_the_notice_bound
     let mut running = Running::start_accepting(source.clone(), reader.clone(), claim_for(&page));
     assert_eq!(running.next().await["claim"], "matched");
     source.append(100, 64 * 1024);
-    let polling = reader
-        .read(Some(&*source), json!({"session":"s"}))
-        .await
-        .unwrap_err();
-    assert_eq!(polling.code, "reply_too_large");
+    let polled = read(&reader, &source, json!({"session":"s"})).await;
+    assert_eq!(message_ids(&polled).len(), 50, "half of what was asked for");
     let trimmed = running.next().await;
     assert_eq!(trimmed["claim"], "outside_window");
     assert!(serde_json::to_vec(&trimmed).unwrap().len() <= NOTICE_BOUND);
@@ -1546,4 +1543,66 @@ async fn a_record_sensitive_token_rechecks_joined_message_parts_even_after_resta
         "{fresh}"
     );
     assert_ne!(&fresh["activityToken"], token);
+}
+
+/// A page that would be too large to send comes with fewer messages, whichever
+/// way it was asked for, and names where the rest goes on. Paging back from it
+/// reaches every message once.
+#[tokio::test]
+async fn a_page_too_large_to_send_comes_with_fewer_messages() {
+    // Ten of these are over the bound, five are not.
+    let source = FakeSource::new("broca", 20, 600_000, true);
+    let reader = TranscriptReader::default();
+    let newest = read(&reader, &source, json!({"session":"s", "limit":10})).await;
+    assert_eq!(
+        message_ids(&newest),
+        ["m15", "m16", "m17", "m18", "m19"],
+        "the newest messages stay"
+    );
+    assert!(newest.get("reachedStart").is_none());
+
+    let mut seen = message_ids(&newest);
+    let mut page = newest.clone();
+    while let Some(before) = page.get("nextBeforeOrdinal").cloned() {
+        page = read(
+            &reader,
+            &source,
+            json!({"session":"s", "limit":10, "beforeOrdinal":before}),
+        )
+        .await;
+        seen.splice(0..0, message_ids(&page));
+    }
+    assert_eq!(page["reachedStart"], true);
+    assert_eq!(seen, (0..20).map(|at| format!("m{at}")).collect::<Vec<_>>());
+
+    // A claim that has missed more than one answer can carry is told so, with
+    // the newest messages that fit.
+    let claim = claim_for(&newest);
+    source.append(10, 600_000);
+    let answer = read(
+        &reader,
+        &source,
+        json!({"session":"s", "limit":20, "claim":claim}),
+    )
+    .await;
+    assert_eq!(answer["claim"], "cursor_expired");
+    assert_eq!(
+        message_ids(&answer["resync"]),
+        ["m25", "m26", "m27", "m28", "m29"]
+    );
+}
+
+/// A message too large by itself can't come with fewer messages: the read is
+/// refused, however many it asked for.
+#[tokio::test]
+async fn a_message_too_large_by_itself_is_refused() {
+    let source = FakeSource::new("broca", 1, 5_000_000, true);
+    let reader = TranscriptReader::default();
+    for params in [
+        json!({"session":"s"}),
+        json!({"session":"s", "messageOrdinal":0}),
+    ] {
+        let refused = reader.read(Some(source.as_ref()), params).await;
+        assert_eq!(refused.unwrap_err().code, "reply_too_large");
+    }
 }

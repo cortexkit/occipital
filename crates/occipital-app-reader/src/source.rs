@@ -615,12 +615,25 @@ impl TranscriptReader {
 
     /// The page handler's bounded reply. `None` is a session the resolver does
     /// not know, not an offline provider.
+    ///
+    /// A page over the bound is read again with half the messages, so it still
+    /// says itself where its neighbours go on. Only a single message that is
+    /// too large by itself is refused.
     pub async fn read(
         &self,
         source: Option<&dyn TranscriptSource>,
-        params: Value,
+        mut params: Value,
     ) -> Result<Value, ReadError> {
-        bounded(self.read_for_watch(source, params).await?)
+        loop {
+            let refusal = match bounded(self.read_for_watch(source, params.clone()).await?) {
+                Ok(reply) => return Ok(reply),
+                Err(refusal) => refusal,
+            };
+            match PageRequest::parse(&params) {
+                Ok(request) if request.limit > 1 => params["limit"] = json!(request.limit / 2),
+                _ => return Err(refusal),
+            }
+        }
     }
 
     /// The kept Simple rows, for the module that learns when a `say` record
