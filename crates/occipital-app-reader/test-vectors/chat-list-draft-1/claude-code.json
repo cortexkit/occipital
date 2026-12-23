@@ -1,0 +1,243 @@
+{
+  "notices": [
+    {
+      "after": 101,
+      "asOf": 102,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1797261199024,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Write a short reply and call the echo tool.",
+                "type": "text"
+              }
+            ],
+            "text": "Write a short reply and call the echo tool."
+          },
+          "id": "e4e89f7e265c835543a690c8ea35fab550a562771e4213d59e137cb57bd1e085",
+          "kind": "person",
+          "message": "e4e89f7e265c835543a690c8ea35fab550a562771e4213d59e137cb57bd1e085",
+          "ordinal": 1,
+          "place": "0000000001.00000",
+          "rev": 102,
+          "simple": true,
+          "turn": "run_6da8a5416d22da02952f63ca"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 102,
+      "asOf": 103,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Ordered reply"
+          },
+          "id": "msg_conformance_5#1",
+          "kind": "passage",
+          "message": "msg_conformance_5",
+          "part": "1",
+          "place": "0000000002.00001",
+          "rev": 103,
+          "state": "writing",
+          "turn": "run_6da8a5416d22da02952f63ca"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 103,
+      "asOf": 104,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "callId": "call_ordered",
+            "tool": "conformance_echo"
+          },
+          "id": "msg_conformance_5#2",
+          "kind": "call",
+          "message": "msg_conformance_5",
+          "place": "0000000002.00002",
+          "rev": 104,
+          "state": "writing",
+          "turn": "run_6da8a5416d22da02952f63ca"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 104,
+      "asOf": 105,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "callId": "call_ordered",
+            "tool": "conformance_echo"
+          },
+          "id": "msg_conformance_5#2",
+          "kind": "call",
+          "message": "msg_conformance_5",
+          "part": "2",
+          "place": "0000000002.00002",
+          "rev": 105,
+          "state": "writing",
+          "turn": "run_6da8a5416d22da02952f63ca"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 105,
+      "asOf": 107,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1797261199133,
+          "content": {
+            "step": {
+              "completedAtMs": 1797261199133
+            },
+            "text": "Ordered reply"
+          },
+          "id": "msg_conformance_5#1",
+          "kind": "passage",
+          "message": "msg_conformance_5",
+          "ordinal": 2,
+          "part": "1",
+          "place": "0000000002.00001",
+          "rev": 106,
+          "turn": "run_6da8a5416d22da02952f63ca"
+        },
+        {
+          "atMs": 1797261199133,
+          "content": {
+            "arguments": "{\"marker\":\"ordered-tool-block_order_storage\"}",
+            "argumentsTruncated": false,
+            "callId": "call_ordered",
+            "callKey": "msg_conformance_5/call_ordered",
+            "input": {
+              "marker": "ordered-tool-block_order_storage"
+            },
+            "inputTruncatedFields": [],
+            "schemaPin": "tp1:conformance_echo:634bdb1fe768fce0974f9c89e6f15f889470a8288277c6433e4711ab6a5b9335:1",
+            "startedAtMs": 1797261199878,
+            "step": {
+              "completedAtMs": 1797261199133
+            },
+            "tool": "conformance_echo"
+          },
+          "id": "msg_conformance_5#2",
+          "kind": "call",
+          "message": "msg_conformance_5",
+          "ordinal": 2,
+          "part": "2",
+          "place": "0000000002.00002",
+          "rev": 107,
+          "state": "running",
+          "turn": "run_6da8a5416d22da02952f63ca"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    }
+  ],
+  "opened": {
+    "asOf": 101,
+    "atMs": 0,
+    "entries": [
+      {
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 101,
+        "simple": true
+      }
+    ],
+    "log": "log",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  },
+  "screen": [
+    {
+      "atMs": 1797261199024,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Write a short reply and call the echo tool.",
+            "type": "text"
+          }
+        ],
+        "text": "Write a short reply and call the echo tool."
+      },
+      "id": "e4e89f7e265c835543a690c8ea35fab550a562771e4213d59e137cb57bd1e085",
+      "kind": "person",
+      "message": "e4e89f7e265c835543a690c8ea35fab550a562771e4213d59e137cb57bd1e085",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 102,
+      "simple": true,
+      "turn": "run_6da8a5416d22da02952f63ca"
+    },
+    {
+      "atMs": 1797261199133,
+      "content": {
+        "step": {
+          "completedAtMs": 1797261199133
+        },
+        "text": "Ordered reply"
+      },
+      "id": "msg_conformance_5#1",
+      "kind": "passage",
+      "message": "msg_conformance_5",
+      "ordinal": 2,
+      "part": "1",
+      "place": "0000000002.00001",
+      "rev": 106,
+      "turn": "run_6da8a5416d22da02952f63ca"
+    },
+    {
+      "atMs": 1797261199133,
+      "content": {
+        "arguments": "{\"marker\":\"ordered-tool-block_order_storage\"}",
+        "argumentsTruncated": false,
+        "callId": "call_ordered",
+        "callKey": "msg_conformance_5/call_ordered",
+        "input": {
+          "marker": "ordered-tool-block_order_storage"
+        },
+        "inputTruncatedFields": [],
+        "schemaPin": "tp1:conformance_echo:634bdb1fe768fce0974f9c89e6f15f889470a8288277c6433e4711ab6a5b9335:1",
+        "startedAtMs": 1797261199878,
+        "step": {
+          "completedAtMs": 1797261199133
+        },
+        "tool": "conformance_echo"
+      },
+      "id": "msg_conformance_5#2",
+      "kind": "call",
+      "message": "msg_conformance_5",
+      "ordinal": 2,
+      "part": "2",
+      "place": "0000000002.00002",
+      "rev": 107,
+      "state": "running",
+      "turn": "run_6da8a5416d22da02952f63ca"
+    }
+  ]
+}

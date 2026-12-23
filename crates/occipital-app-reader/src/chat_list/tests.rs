@@ -218,3 +218,39 @@ fn every_recording_gives_every_app_the_same_list() {
         }
     }
 }
+
+/// The answers an app gets for each recording, for the apps' own tests: the
+/// first one, each notice, and what stands on the screen in the end.
+#[test]
+fn the_apps_samples_are_what_the_list_says() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test-vectors/chat-list-draft-1");
+    for recording in Recording::all() {
+        let mut list = ChatList::new("log".into(), 100);
+        list.last(recording.before());
+        list.read(1, None, Vec::new(), true);
+        list.change();
+        let first = list.opened(View::Full, None, ENTRIES);
+        let mut held = opened(&list);
+        let mut notices = Vec::new();
+        for (at, event) in recording.events.iter().enumerate() {
+            if list.live.take(event, list.newest()) == Next::Read {
+                list.read(1, None, recording.stored(at + 1), true);
+            }
+            if let Some(change) = list.change() {
+                let notice = change.notice(list.log(), View::Full);
+                held.noticed(&notice);
+                notices.push(notice);
+            }
+        }
+        let sample = json!({"opened": first, "notices": notices, "screen": screen(&held)});
+        let text = serde_json::to_string_pretty(&sample).unwrap() + "\n";
+        let path = folder.join(format!("{}.json", recording.name.replace('_', "-")));
+        if std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some() {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(&path, text).unwrap();
+        } else {
+            let kept = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(kept, text, "{}", path.display());
+        }
+    }
+}
