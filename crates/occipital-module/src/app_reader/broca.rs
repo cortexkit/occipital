@@ -3168,6 +3168,9 @@ impl TranscriptSource for BrocaSource {
             _ => "broca",
         }
     }
+    fn runner(&self) -> Option<String> {
+        Some(self.resolved.guard().reference.runner.clone())
+    }
     async fn head(&self) -> Result<Head, ReadError> {
         self.refresh_binding().await?;
         self.read_head().await

@@ -711,6 +711,15 @@ struct DisplayProjectionState {
     /// events name the `mid`; their frames carry the `live_id` instead, and an
     /// app gets the whole step under the one key it showed the words under.
     shown_as: HashMap<String, String>,
+    /// Each message whose live words or blocks were shown under a `live_id`,
+    /// as (`live_id`, `mid`), oldest first, kept past the run's end so a page
+    /// can say which live message a stored row replaces. Such a message has at
+    /// least one frame of its own in the rings, so half their capacity covers
+    /// every one a reader can still be shown: a reader further behind gets a
+    /// baseline, which drops its live words. A runner never reuses a
+    /// `live_id`, so a kept rename can never name a newer message.
+    renames: VecDeque<(String, String)>,
+    renames_kept: usize,
     /// The word the chat's plan ends a turn with (`crate::turn_end`), as the
     /// module last read it, and the reply words held back because they could
     /// still be its closing line.
@@ -833,6 +842,8 @@ impl DisplayProjection {
                 run_id: None,
                 live: None,
                 shown_as: HashMap::new(),
+                renames: VecDeque::new(),
+                renames_kept: ring_entries.get() / 2,
                 closing_word: None,
                 closing: closing::Holds::default(),
             }),
@@ -1225,14 +1236,17 @@ impl DisplayProjection {
         Some(running)
     }
 
-    /// Of `mids`, the messages this chat streamed under a `live_id` that the
-    /// ordered feed renamed, as (`live_id`, `mid`), oldest first.
+    /// Of `mids`, the messages this chat showed live under a `live_id`, as
+    /// (`live_id`, `mid`), oldest first.
     pub fn live_ids(&self, mids: &std::collections::HashSet<&str>) -> Vec<(String, String)> {
         self.state
             .lock()
             .expect("display projection poisoned")
-            .ordered
-            .renames_of(mids)
+            .renames
+            .iter()
+            .filter(|(_, mid)| mids.contains(mid.as_str()))
+            .cloned()
+            .collect()
     }
 
     /// The runner stored the message it streamed under `live_id` as `mid`. When
@@ -1255,6 +1269,14 @@ impl DisplayProjection {
                 }
                 None => false,
             };
+        if rekeyed || renamed {
+            state
+                .renames
+                .push_back((live_id.to_owned(), mid.to_owned()));
+            if state.renames.len() > state.renames_kept {
+                state.renames.pop_front();
+            }
+        }
         drop(state);
         if rekeyed {
             self.signal_display_changed();

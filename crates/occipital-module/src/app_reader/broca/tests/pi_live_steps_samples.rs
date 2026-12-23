@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-live-ids-v3`: a Pi agent's steps with tool
+//! The sample set `phone-reader-live-ids-v4`: a Pi agent's steps with tool
 //! calls, as an app's display watch and page reads see them. Its README says
 //! what each file shows. Its stored entries carry the display facts a live Pi
 //! runner serves (each call's key, tool version and times), which v2 lacked.
@@ -8,7 +8,8 @@
 //! their events name the `mid`. A frame about a `mid` whose words were shown
 //! under a `live_id` in this run carries that `live_id`, so the step's words
 //! and calls reach an app under one key until the stored copy replaces them.
-//! A step with no words shown (a call alone) keeps its `mid`.
+//! A step with no words shown (a call alone) keeps its `mid`. Each page names,
+//! in `liveIDs`, the `live_id` its stored steps were shown under.
 //! The `served_samples` module beside this one says how the set is checked
 //! and rewritten.
 
@@ -18,7 +19,7 @@ use super::*;
 use subc_protocol::FrameType;
 
 const SESSION: &str = "ses_head";
-const SET: &str = "phone-reader-live-ids-v3";
+const SET: &str = "phone-reader-live-ids-v4";
 const PIN: &str = "tp1:read:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1";
 
 /// Routes to the test session, which must be the Pi one.

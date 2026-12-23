@@ -1,4 +1,4 @@
-//! Event lists of `phone-reader-events-v1` with no sample set of their own:
+//! Event lists of `phone-reader-events-v2` with no sample set of their own:
 //! moments in which an app's two streams, its sends and its chat's place all
 //! change at once. The README of that set says what each list shows, and
 //! `served_samples` how a list is written and checked.

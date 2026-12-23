@@ -1072,7 +1072,6 @@ impl AppReader {
             return self.reader.read(None, params).await;
         };
         let session = request.session_id.clone();
-        let ordered = (params[ORDERED_OPT_IN] == true).then(|| params.clone());
         // The claim a reply for `turnEnds` or `turnSaid` answers, if any.
         let turn_ends = (params[TURN_ENDS_OPT_IN] == true).then(|| params["claim"].clone());
         let turn_said = (params[TURN_SAID_OPT_IN] == true).then(|| params["claim"].clone());
@@ -1082,9 +1081,7 @@ impl AppReader {
         // verdict: a queued send changes nothing stored, so an `unchanged` claim is the
         // only reply a polling phone gets while one waits.
         self.sends.attach_queued(&mut reply, &session).await;
-        if let Some(params) = ordered {
-            self.attach_live_ids(&mut reply, &params).await;
-        }
+        self.attach_live_ids(&mut reply, source.as_deref(), &session);
         if let Some(claim) = turn_ends {
             attach_turn_ends(&mut reply, source.as_deref(), &claim);
         }
@@ -1094,16 +1091,19 @@ impl AppReader {
         Ok(reply)
     }
 
-    /// Add `liveIDs` to a transcript reply for an app on the ordered feed: for
-    /// each row in the reply that the chat streamed under a `live_id`, that
-    /// `live_id` with the row's `mid`, so the app joins the stored row to its
-    /// live blocks whichever reaches it first. It sits outside the rows, so the
+    /// Add `liveIDs` to a transcript reply: for each row in the reply that the
+    /// chat showed live under a `live_id`, that `live_id` with the row's `mid`,
+    /// so the app puts the stored row in place of the live one. On the ordered
+    /// feed a `rekey` frame says the same, and whichever reaches the app first
+    /// joins them; on the other feeds nothing else does. It sits outside the rows, so the
     /// page's version and the rows a claim compares don't change, and it is
     /// absent when empty.
-    async fn attach_live_ids(&self, reply: &mut Value, params: &Value) {
-        let Some(session) = params["session"].as_str() else {
-            return;
-        };
+    fn attach_live_ids(
+        &self,
+        reply: &mut Value,
+        source: Option<&dyn TranscriptSource>,
+        session: &str,
+    ) {
         let rows = [
             &reply["messages"],
             &reply["newTurns"],
@@ -1116,17 +1116,12 @@ impl AppReader {
             .flatten()
             .filter_map(|row| row["messageId"].as_str())
             .collect();
-        let mut renames = Vec::new();
-        if !mids.is_empty() {
-            let harness = occipital_app_reader::page::optional_transcript_harness(params)
-                .ok()
-                .flatten();
-            if let Ok(runner) = self.resolver.display_runner(session, harness).await {
-                if let Some(projection) = self.display.runner(&runner).projection(session) {
-                    renames = projection.live_ids(&mids);
-                }
-            }
-        }
+        let renames = source
+            .filter(|_| !mids.is_empty())
+            .and_then(TranscriptSource::runner)
+            .and_then(|runner| self.display.runner(&runner).projection(session))
+            .map(|projection| projection.live_ids(&mids))
+            .unwrap_or_default();
         let Some(object) = reply.as_object_mut() else {
             return;
         };
@@ -1141,9 +1136,6 @@ impl AppReader {
     }
 }
 
-/// The opt-in an app sends for the ordered feed, on its display and transcript
-/// reads.
-const ORDERED_OPT_IN: &str = "acceptOrderedFrames";
 /// The opt-in an app sends on its transcript reads for `turnEnds`.
 const TURN_ENDS_OPT_IN: &str = "acceptTurnEnds";
 /// A transcript reply's list of the messages it covers that ended their run.

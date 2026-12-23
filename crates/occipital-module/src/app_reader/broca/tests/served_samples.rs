@@ -11,7 +11,7 @@
 //!
 //! The sets named in [`EVENTS`] are also written as event lists, one line for
 //! each request the app sends and each frame it receives, in order, into the
-//! set `phone-reader-events-v1`. The apps' shared chat rules replay those.
+//! set `phone-reader-events-v2`. The apps' shared chat rules replay those.
 
 use super::*;
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ use subc_protocol::{BindIdentity, Flags, Frame, FrameType, Principal, Priority};
 /// name and the name of its list. Those from the first pair of equal names on have no sample set; the
 /// `event_cases` tests write only their lists. Its README says what a line
 /// holds.
-const EVENTS_SET: &str = "phone-reader-events-v1";
+const EVENTS_SET: &str = "phone-reader-events-v2";
 const EVENTS: [(&str, &str); 16] = [
     (
         "phone-reader-say-pending-v1",

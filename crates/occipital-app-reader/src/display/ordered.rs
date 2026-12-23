@@ -9,7 +9,7 @@
 //! order sends nothing live here until it is stored, when its stored row shows
 //! it: nothing known places its blocks before then.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -148,15 +148,6 @@ pub(super) struct Ordered {
     /// message carry the `mid` from then on, calls included, whose events the
     /// projection keys by the `live_id`.
     renamed: HashMap<String, String>,
-    /// Each `rekey` this ring sent, as (`live_id`, `mid`), oldest first, kept
-    /// past the run's end so a page can name a stored row's live blocks when
-    /// it reaches an app before the `rekey` does. A `rekey` follows at least
-    /// one block frame of its message, so half the ring's capacity covers every
-    /// `rekey` still in the ring: a reader further behind gets a baseline,
-    /// which drops its live blocks. A runner never reuses a `live_id`, so a
-    /// kept rename can never name a newer message's blocks.
-    renames: VecDeque<(String, String)>,
-    renames_kept: usize,
 }
 
 impl Ordered {
@@ -170,18 +161,7 @@ impl Ordered {
             held: Vec::new(),
             shown: HashMap::new(),
             renamed: HashMap::new(),
-            renames: VecDeque::new(),
-            renames_kept: capacity / 2,
         }
-    }
-
-    /// The kept rename of each of `mids`, as (`live_id`, `mid`).
-    pub(super) fn renames_of(&self, mids: &HashSet<&str>) -> Vec<(String, String)> {
-        self.renames
-            .iter()
-            .filter(|(_, mid)| mids.contains(mid.as_str()))
-            .cloned()
-            .collect()
     }
 
     /// The name this ring's frames give the message keyed `key`.
@@ -516,10 +496,6 @@ impl Ordered {
             live_id: live_id.to_owned(),
             message_id: mid.to_owned(),
         }));
-        self.renames.push_back((live_id.to_owned(), mid.to_owned()));
-        if self.renames.len() > self.renames_kept {
-            self.renames.pop_front();
-        }
         true
     }
 

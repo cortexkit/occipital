@@ -112,13 +112,16 @@ hold fewer rows than asked; the apps page back while the screen isn't full.
 The sample sets `phone-reader-simple-v8` and
 `phone-reader-simple-hand-off-v8` show every case.
 
+A transcript page, claim answer or watch notice names in `liveIDs` the
+`live_id` that each of its rows was shown live under (Pi), so an app puts the
+stored row in place of the live one; `phone-reader-live-ids-v4` shows it.
+
 `session.display_watch` and `session.display_read` take `acceptOrderedFrames:
 true`, with `acceptToolFrames` and `acceptMessageFrames`, for the ordered feed:
 each block of a reply the runner orders (`block_order`) is placed by a `block`
 frame the moment it is announced, and its content carries its `order`; a
 reply streamed under a `live_id` is renamed to its stored `mid` by a `rekey`
-frame, and transcript pages and watches that take `acceptOrderedFrames` too name
-the `live_id` of each such row in `liveIDs`; ordered notices and reads carry `ring`,
+frame; ordered notices and reads carry `ring`,
 which a cursored `session.display_read` sends back as `sinceRing`, and `mode`:
 `ordered`, or `plain` on a chat whose runner doesn't order its blocks (a host
 that can't, such as Antigravity), whose notices carry the tool and message

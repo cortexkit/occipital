@@ -162,13 +162,13 @@ fn every_display_history_page_decodes() {
     }
 }
 
-/// A page read by an app on the ordered feed names the `live_id` of each row
-/// the chat streamed under one, from Pi's recorded reply
-/// (`tests/data/thalamus-block-order-v1.4/`), so the app can join a stored row
-/// that reaches it before the `rekey` frame. Other readers' pages, and pages
-/// without such a row, are as before.
+/// A page names the `live_id` of each row the chat showed live under one, from
+/// Pi's recorded reply (`tests/data/thalamus-block-order-v1.4/`), whichever
+/// feed the app reads: on the ordered one a row can reach the app before its
+/// `rekey` frame, and on the others nothing else names it. A page without such
+/// a row carries no list.
 #[tokio::test]
-async fn an_ordered_page_names_each_stored_live_id() {
+async fn a_page_names_each_stored_live_id() {
     let (app, route) = recorded_chat();
     // The stored reply, as Model Runner's recording holds it, under the `mid`
     // Pi stored it as.
@@ -201,16 +201,13 @@ async fn an_ordered_page_names_each_stored_live_id() {
         .read(super::super::super::TRANSCRIPT_PAGE, page(true))
         .await
         .unwrap();
-    assert_eq!(
-        ordered["liveIDs"],
-        json!([{"liveID": live_id.unwrap(), "messageID": PI_STORED}]),
-        "{ordered}"
-    );
+    let named = json!([{"liveID": live_id.unwrap(), "messageID": PI_STORED}]);
+    assert_eq!(ordered["liveIDs"], named, "{ordered}");
     let plain = app
         .read(super::super::super::TRANSCRIPT_PAGE, page(false))
         .await
         .unwrap();
-    assert!(plain.get("liveIDs").is_none(), "{plain}");
+    assert_eq!(plain["liveIDs"], named, "without the opt-in: {plain}");
     stored[0]["mid"] = json!("another");
     *route.entries.lock().unwrap() = stored;
     route.history.fetch_add(1, Ordering::Relaxed);

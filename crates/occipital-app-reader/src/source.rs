@@ -469,6 +469,11 @@ impl HistoryPage {
 #[async_trait]
 pub trait TranscriptSource: Send + Sync {
     fn harness(&self) -> &'static str;
+    /// The module id of the runner this session is read from, whose live view
+    /// shows the chat; `None` when the source has none.
+    fn runner(&self) -> Option<String> {
+        None
+    }
     async fn head(&self) -> Result<Head, ReadError>;
     async fn newest(&self, limit: u32) -> Result<HistoryPage, ReadError>;
     /// Mid and ordinal anchors are exclusive upper bounds. Newest includes
