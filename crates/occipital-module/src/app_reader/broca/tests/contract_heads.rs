@@ -110,8 +110,10 @@ async fn an_inconsistent_head_is_refused() {
         .await
         .unwrap_err();
     assert_eq!(error.code, "invalid_provider_reply");
-    assert_eq!(
-        error.message,
-        "Broca session.head has an inconsistent snapshot"
+    // The log then says which member the runner got wrong.
+    assert!(
+        error.message.contains("first_ordinal Some(5)"),
+        "{}",
+        error.message
     );
 }
