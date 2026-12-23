@@ -631,6 +631,19 @@ impl Notices {
         params: &Value,
         serves: Option<notice_records::ServesView>,
     ) -> Result<Value, ReadError> {
+        self.of_calls(runner, session, params, serves, false).await
+    }
+
+    /// As [`Self::read`]. With `named`, each notice also carries `sendId`,
+    /// which with its sender names it in the chat list.
+    pub(crate) async fn of_calls(
+        &self,
+        runner: &str,
+        session: &str,
+        params: &Value,
+        serves: Option<notice_records::ServesView>,
+        named: bool,
+    ) -> Result<Value, ReadError> {
         let call_keys = crate::display::app::ids(params, "callKeys", MAX_CALLS)?;
         let serves = serves.filter(|_| notice_records::asked(params));
         let (store, runner, session) = (self.store.clone(), runner.to_owned(), session.to_owned());
@@ -665,6 +678,9 @@ impl Notices {
                         "text": kept.text,
                         "deliveredAs": kept.delivered_as,
                     });
+                    if named {
+                        notice["sendId"] = json!(kept.send_id);
+                    }
                     if let Some(agent) = kept.speaks_for {
                         notice["speaksFor"] = json!({ "agentId": agent });
                     }

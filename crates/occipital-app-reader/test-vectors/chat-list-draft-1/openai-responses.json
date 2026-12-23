@@ -7,13 +7,13 @@
       "entries": [
         {
           "content": {
-            "callId": "call_sample",
-            "tool": "work"
+            "text": "Weighing the order."
           },
-          "id": "g@GENERATION@.6#2",
-          "kind": "call",
+          "id": "g@GENERATION@.6#0",
+          "kind": "thinking",
           "message": "g@GENERATION@.6",
-          "place": "0000000002.00002",
+          "part": "0",
+          "place": "0000000002.00000",
           "rev": 102,
           "state": "writing",
           "turn": "@RUN_ID@"
@@ -24,28 +24,6 @@
     },
     {
       "after": 102,
-      "asOf": 103,
-      "atMs": 0,
-      "entries": [
-        {
-          "content": {
-            "text": "Weighing the order."
-          },
-          "id": "g@GENERATION@.6#0",
-          "kind": "thinking",
-          "message": "g@GENERATION@.6",
-          "part": "0",
-          "place": "0000000002.00000",
-          "rev": 103,
-          "state": "writing",
-          "turn": "@RUN_ID@"
-        }
-      ],
-      "log": "log",
-      "view": "full"
-    },
-    {
-      "after": 103,
       "asOf": 105,
       "atMs": 0,
       "entries": [
@@ -58,7 +36,7 @@
           "message": "g@GENERATION@.6",
           "part": "0",
           "place": "0000000002.00000",
-          "rev": 104,
+          "rev": 103,
           "turn": "@RUN_ID@"
         },
         {
@@ -70,6 +48,19 @@
           "message": "g@GENERATION@.6",
           "part": "1",
           "place": "0000000002.00001",
+          "rev": 104,
+          "state": "writing",
+          "turn": "@RUN_ID@"
+        },
+        {
+          "content": {
+            "callId": "call_sample",
+            "tool": "work"
+          },
+          "id": "g@GENERATION@.6#2",
+          "kind": "call",
+          "message": "g@GENERATION@.6",
+          "place": "0000000002.00002",
           "rev": 105,
           "state": "writing",
           "turn": "@RUN_ID@"

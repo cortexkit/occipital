@@ -317,7 +317,8 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
     runs.0 = false;
     drop(runs);
     if !refused {
-        // Nobody knows any more whether it works.
+        // Nobody follows the chat now, so whether its Fonso is working is
+        // unknown.
         chat.publish(|list| list.chat(Map::new()));
     }
 }
@@ -754,7 +755,10 @@ async fn call_facts(app: &AppReader, (runner, session): &Key, calls: &[String]) 
         if let Some(notices) = app.notices.get() {
             params["acceptNoticeRecords"] = json!(true);
             let views = app.notice_views();
-            if let Ok(reply) = notices.read(runner, session, &params, views).await {
+            if let Ok(reply) = notices
+                .of_calls(runner, session, &params, views, true)
+                .await
+            {
                 for (key, facts) in reply["calls"].as_object().into_iter().flatten() {
                     let of = kept.entry(key.clone()).or_default();
                     of.insert("notices".into(), facts.clone());

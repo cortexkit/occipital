@@ -46,6 +46,7 @@ pub(crate) fn clear_ask_marks(display: &mut Value) {
     if let Some(parts) = display.get_mut("parts").and_then(Value::as_array_mut) {
         for part in parts.iter_mut().filter_map(Value::as_object_mut) {
             part.remove(FILES_ASK);
+            part.remove(crate::say::BEGAN);
         }
     }
     if let Some(row) = display.as_object_mut() {

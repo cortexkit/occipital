@@ -262,10 +262,7 @@ impl ChatList {
             .flat_map(|message| self.message_entries(message))
             .collect();
         let stored: HashSet<String> = entries.iter().map(|entry| entry.id.clone()).collect();
-        entries.extend(self.live.entries().into_iter().map(|mut entry| {
-            self.add_kept(&mut entry.content);
-            entry
-        }));
+        entries.extend(self.with_kept(self.live.entries()));
         entries.extend(
             self.waiting
                 .iter()
@@ -308,10 +305,7 @@ impl ChatList {
                 self.live.complete(mid, part);
             }
         }
-        let mut entries = stored::entries(&row, &message.facts);
-        for entry in &mut entries {
-            self.add_kept(&mut entry.content);
-        }
+        let mut entries = self.with_kept(stored::entries(&row, &message.facts));
         if name != mid {
             for entry in &mut entries {
                 if let Some(rest) = entry.id.strip_prefix(mid.as_str()) {
@@ -322,11 +316,17 @@ impl ChatList {
         entries
     }
 
-    fn add_kept(&self, content: &mut Map<String, Value>) {
-        let kept = content.get("callKey").and_then(Value::as_str);
-        if let Some(kept) = kept.and_then(|key| self.calls.get(key)) {
-            content.extend(kept.clone());
+    /// Adds what is kept beside each call, and an entry for each notice that
+    /// rode one's result.
+    fn with_kept(&self, mut entries: Vec<Entry>) -> Vec<Entry> {
+        for entry in &mut entries {
+            let kept = entry.content.get("callKey").and_then(Value::as_str);
+            if let Some(kept) = kept.and_then(|key| self.calls.get(key)) {
+                entry.content.extend(kept.clone());
+            }
         }
+        stored::riders(&mut entries);
+        entries
     }
 
     /// Works the list out anew and says what changed, if anything did.

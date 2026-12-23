@@ -1,0 +1,222 @@
+{
+  "asOf": 10,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Which files are there?",
+            "type": "text"
+          }
+        ],
+        "text": "Which files are there?"
+      },
+      "id": "m1",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 2000,
+      "content": {
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 2000
+        },
+        "text": "Let me look."
+      },
+      "id": "m2#k0",
+      "kind": "passage",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00001",
+      "rev": 2,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 2000,
+      "content": {
+        "arguments": "{\"command\":\"ls\"}",
+        "argumentsTruncated": false,
+        "callId": "call_run",
+        "callKey": "ck_run",
+        "finishedAtMs": 2400,
+        "input": {
+          "command": "ls"
+        },
+        "inputTruncatedFields": [],
+        "outputBytes": 9,
+        "rode": 1,
+        "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
+        "startedAtMs": 2100,
+        "step": {
+          "completedAtMs": 2000
+        },
+        "tool": "bash"
+      },
+      "id": "m2#ccall_run",
+      "kind": "call",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "1",
+      "place": "0000000002.00002",
+      "rev": 3,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 2400,
+      "content": {
+        "notice": {
+          "deliveredAs": "tool_result",
+          "sender": "aft"
+        },
+        "rode": "m2#ccall_run",
+        "text": "The background command finished."
+      },
+      "id": "rode/aft/bash-1",
+      "kind": "arrival",
+      "message": "m2",
+      "ordinal": 2,
+      "place": "0000000002.00002.0000000002400.00002.000",
+      "rev": 4,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 4000,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 4000
+        },
+        "text": "Only README.md."
+      },
+      "id": "m4#k0",
+      "kind": "passage",
+      "message": "m4",
+      "ordinal": 4,
+      "part": "0",
+      "place": "0000000004.00001",
+      "rev": 5,
+      "simple": true,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 5000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "What does it say?",
+            "type": "text"
+          }
+        ],
+        "text": "What does it say?"
+      },
+      "id": "m5",
+      "kind": "person",
+      "message": "m5",
+      "ordinal": 5,
+      "place": "0000000005.00000",
+      "rev": 6,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "text"
+        },
+        "text": "I'm reading it."
+      },
+      "id": "m6#k0",
+      "kind": "passage",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "0",
+      "place": "0000000006.00001",
+      "rev": 7,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "arguments": "{\"path\":\"README.md\"}",
+        "argumentsTruncated": false,
+        "callId": "call_read",
+        "outputBytes": 7,
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "text"
+        },
+        "tool": "read"
+      },
+      "id": "m6#ccall_read",
+      "kind": "call",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "1",
+      "place": "0000000006.00002",
+      "rev": 8,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 8000,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 8000,
+          "replyMethod": "text"
+        },
+        "text": "It has one section."
+      },
+      "id": "m8#k0",
+      "kind": "passage",
+      "message": "m8",
+      "ordinal": 8,
+      "part": "0",
+      "place": "0000000008.00001",
+      "rev": 9,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "content": {
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a"
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 10,
+      "simple": true
+    }
+  ],
+  "log": "inc-a",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}

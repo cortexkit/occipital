@@ -224,6 +224,22 @@ fn messages(
     Ok(rows.difference(held).cloned().collect())
 }
 
+/// The chats' messages whose words were kept at or before `cutoff`.
+fn words(
+    conn: &rusqlite::Connection,
+    sessions: &str,
+    cutoff: i64,
+) -> rusqlite::Result<BTreeSet<Message>> {
+    conn.prepare(&format!(
+        "SELECT session, client_message_id FROM harness_app_send_words
+         WHERE {IN_SESSIONS} AND sent_at <= ?2"
+    ))?
+    .query_map(params![sessions, cutoff], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?
+    .collect()
+}
+
 /// The chats' waiting-list rows kept at or before `cutoff`, with their state.
 fn queued(
     conn: &rusqlite::Connection,
@@ -356,6 +372,16 @@ pub(crate) fn delete_send_records(
                     .execute(params_from_iter(key))?;
                 }
                 deleted += 1;
+            }
+            // A refused message has words but no receipt, so the words go by
+            // chat and time, and stay only where their message does.
+            let mut stay = held;
+            stay.extend(changed.iter().cloned());
+            for message in words(tx, &json, cutoff)?.difference(&stay) {
+                tx.prepare_cached(
+                    "DELETE FROM harness_app_send_words WHERE session = ?1 AND client_message_id = ?2",
+                )?
+                .execute([&message.0, &message.1])?;
             }
             Ok((deleted, changed.len() as u64))
         })

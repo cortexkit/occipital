@@ -414,10 +414,10 @@ async fn a_move_carries_the_moved_sessions_rows_and_holds_their_sends() {
     assert!(
         !left
             .iter()
-            .any(|t| t == "queued_sends" || t == "send_waits"),
+            .any(|t| ["queued_sends", "send_waits", "send_words"].contains(&t.as_str())),
         "{left:?}"
     );
-    assert_eq!(left.len(), super::rows::TABLES.len() - 2);
+    assert_eq!(left.len(), super::rows::TABLES.len() - 3);
     assert_eq!(
         exported(&source.files(), "stays").len(),
         super::rows::TABLES.len()
@@ -815,7 +815,7 @@ impl Computer {
     }
 }
 
-/// The participant's samples, `test-vectors/agent-data-v4/`: one move of an
+/// The participant's samples, `test-vectors/agent-data-v5/`: one move of an
 /// agent with display rows, as Entorhinal's driver sees it on each computer,
 /// an archive of it and its restore on another computer, carried imports of
 /// its rows (late, and inside a later move), plus the refusals a driver must
@@ -1069,7 +1069,7 @@ async fn the_participant_samples_are_what_it_serves() {
     files.push(("carried-refusals.json", refusals));
 
     let folder =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test-vectors/agent-data-v4");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test-vectors/agent-data-v5");
     let bless = std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some();
     let mut sums = String::new();
     for (name, cases) in &files {

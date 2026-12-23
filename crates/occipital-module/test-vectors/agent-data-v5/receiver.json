@@ -1,0 +1,106 @@
+[
+  {
+    "op": "agent_data.diverged",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "refs": [
+          {
+            "state": "at_cut"
+          }
+        ]
+      }
+    },
+    "request": {
+      "method": "agent_data.diverged",
+      "params": {
+        "cutId": "00000000000000000000000000000009",
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "op": "agent_data.import",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "items": [
+          {
+            "digest": "ffaf6ebb507d83f40ec625409efde6d0e5dd4081dbe792f09ad6b148065e8888",
+            "endOffset": 1454,
+            "sessionRef": "f7b4342b7a75b621b0ecb589aef60838"
+          }
+        ]
+      }
+    },
+    "request": {
+      "method": "agent_data.import",
+      "params": {
+        "cutId": "00000000000000000000000000000009",
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "op": "agent_data.activate",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {}
+    },
+    "request": {
+      "method": "agent_data.activate",
+      "params": {
+        "cutId": "00000000000000000000000000000009",
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "op": "agent_data.status",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "step": "activated"
+      }
+    },
+    "request": {
+      "method": "agent_data.status",
+      "params": {
+        "cutId": "00000000000000000000000000000009",
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  }
+]

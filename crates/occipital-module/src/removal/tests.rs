@@ -155,6 +155,15 @@ impl Chats {
         );
     }
 
+    /// What the person wrote in a message to `session`, kept at `at`.
+    pub(super) fn words(&self, session: &str, id: &str, at: i64) {
+        self.write(
+            &self.opened.shared,
+            "INSERT INTO harness_app_send_words (session, client_message_id, text, parts, sent_at) VALUES (?1, ?2, 'Hello.', '[]', ?3)",
+            vec![Sql::Text(session.into()), Sql::Text(id.into()), Sql::Integer(at)],
+        );
+    }
+
     /// A delivered message's receipt for `session`, kept at `at`.
     pub(super) fn receipt_row(&self, session: &str, id: &str, at: i64) {
         self.write(
@@ -242,11 +251,15 @@ async fn a_preview_refuses_a_bad_list_and_an_unknown_computer() {
 async fn a_removal_deletes_only_what_was_reviewed_of_the_deleted_chats() {
     let c = chats();
     c.held("ses-a", "msg-held");
+    c.words("ses-a", "msg-held", 6);
+    // Refused at once, so it has no receipt.
+    c.words("ses-a", "msg-refused", 6);
     let digest = c.preview(&["ses-a", "ses-b"]).await["reviewDigest"]
         .as_str()
         .unwrap()
         .to_owned();
     assert_eq!(c.status("rm-1").await["state"], "no_receipt");
+    c.words("ses-a", "msg-late", 20);
     // A call of ses-a seen after the review.
     at(20);
     c.write(
@@ -310,6 +323,18 @@ async fn a_removal_deletes_only_what_was_reviewed_of_the_deleted_chats() {
         ),
         1
     );
+    // The words go too, except those of a message still being resent, of one
+    // sent after the review, and of the chat that stays.
+    let kept: Vec<String> = c
+        .opened
+        .shared
+        .with_conn(|conn| {
+            conn.prepare("SELECT client_message_id FROM harness_app_send_words ORDER BY 1")?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(kept, ["msg-held", "msg-late", "ses-b-msg"]);
     // A finished removal isn't asked about again.
     let asked = c.fake.asked.lock().unwrap().len();
     c.removal.pass().await.unwrap();

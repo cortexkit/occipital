@@ -191,6 +191,14 @@ pub(crate) const TABLES: &[Table] = &[
         key: &["session", "client_message_id"],
         belongs: Belongs::Session,
     },
+    Table {
+        name: "send_words",
+        file: File::Store,
+        sql_name: "harness_app_send_words",
+        columns: &["session", "client_message_id", "text", "parts", "sent_at"],
+        key: &["session", "client_message_id"],
+        belongs: Belongs::Session,
+    },
 ];
 
 pub(crate) fn table(name: &str) -> Option<&'static Table> {

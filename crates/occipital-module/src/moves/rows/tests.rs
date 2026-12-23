@@ -103,6 +103,11 @@ pub(crate) fn seed(files: &Files<'_>, session: &str, runner: &str, call: &str) {
         "INSERT INTO harness_app_send_wait (session, client_message_id, runner_code, retry_after_ms, cause) VALUES (?1, ?2, ?3, ?4, ?5)",
         vec![text(session), text(&format!("{session}-msg")), text("host_refused"), Sql::Null, text("attachment_unreadable")],
     );
+    write(
+        files.store,
+        "INSERT INTO harness_app_send_words (session, client_message_id, text, parts, sent_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        vec![text(session), text(&format!("{session}-msg")), text("Is it ready?"), text("[]"), Sql::Integer(6)],
+    );
 }
 
 pub(crate) fn sessions(names: &[&str]) -> BTreeSet<String> {
@@ -198,7 +203,7 @@ fn a_session_s_rows_export_and_import_whole() {
     );
 
     // Only the moved session's waiting sends leave; its display rows stay.
-    assert_eq!(files.delete_waiting_sends(&carried).unwrap(), 2);
+    assert_eq!(files.delete_waiting_sends(&carried).unwrap(), 3);
     let left: Vec<String> = exported(&files, "moved")
         .into_iter()
         .map(|(table, _)| table)

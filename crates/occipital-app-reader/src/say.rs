@@ -42,6 +42,10 @@ const LEVELS: [&str; 4] = ["chat", "info", "attention", "urgent"];
 /// updates it); a longer one is left out of the message.
 const KEY_BYTES: usize = 64;
 
+/// The mark on a `message` part for when its call began, which only the chat
+/// list needs. [`crate::simple::clear_ask_marks`] removes it from other pages.
+pub(crate) const BEGAN: &str = "_beganAtMs";
+
 /// Mark the tool part `part` of a call named `name` with `input`, when it's a
 /// `say` with a string `text`.
 pub fn mark(part: &mut Value, name: &str, input: &Value) {
@@ -154,6 +158,9 @@ pub fn resolve(display: &mut Value) {
             }
         }
         message.insert("text".into(), json!(text));
+        if let Some(at) = fields.get("startedAtMs") {
+            message.insert(BEGAN.into(), at.clone());
+        }
         if !answered {
             message.insert(PENDING.into(), json!(true));
         } else {

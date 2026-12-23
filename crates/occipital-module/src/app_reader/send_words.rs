@@ -2,8 +2,9 @@
 //! that every app can show it while it waits: the text and the file parts as
 //! the app sent them. The runner's stored message takes its place.
 //!
-//! It is its own namespace, so a build without it still opens the store after
-//! a rollback.
+//! The table has a migration chain of its own (`NAMESPACE`). A build only
+//! refuses a store that is ahead on a chain it knows, so one from before this
+//! table still opens the store after a rollback.
 
 use cortexkit_store::Migration;
 use rusqlite::params;

@@ -180,6 +180,7 @@
         "callId": "call_say",
         "callKey": "ck_say",
         "level": "chat",
+        "startedAtMs": 6100,
         "step": {
           "completedAtMs": 6000,
           "replyMethod": "say"

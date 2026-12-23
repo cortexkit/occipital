@@ -183,6 +183,78 @@ fn arrives(row: &Value) -> bool {
             .any(|mark| row.get(*mark).is_some())
 }
 
+/// Makes an entry of each notice that rode a call's result, and leaves its
+/// call with their number, `rode`.
+///
+/// It stands behind the last call of the step that had begun when its own call
+/// ended. That is the lowest call on screen at that moment, so nothing shown
+/// moves down for it, and the calls' stored times name the same place later. A
+/// call that hasn't ended yet keeps its notices back.
+pub(super) fn riders(entries: &mut Vec<Entry>) {
+    let time = |entry: &Entry, member: &str| entry.content.get(member).and_then(Value::as_u64);
+    let step = |place: &str| place.get(..10).map(str::to_owned);
+    let mut arrivals = Vec::new();
+    for at in 0..entries.len() {
+        let Some(Value::Array(notices)) = entries[at].content.remove("notices") else {
+            continue;
+        };
+        let call = &entries[at];
+        if matches!(call.state, State::Writing | State::Running) {
+            continue;
+        }
+        let ended = time(call, "finishedAtMs");
+        let began = |entry: &&Entry| {
+            step(&entry.place) == step(&call.place)
+                && matches!((time(entry, "startedAtMs"), ended), (Some(from), Some(to)) if from <= to)
+        };
+        let behind = entries.iter().filter(began).map(|entry| &entry.place);
+        let behind = behind.max().unwrap_or(&call.place).max(&call.place);
+        let own = call.place.get(11..).unwrap_or_default();
+        for (index, notice) in notices.iter().enumerate() {
+            let word = |member: &str| notice[member].as_str().unwrap_or_default();
+            let items = notice["wake"]["items"].as_array();
+            let answers =
+                items.is_some_and(|items| items.iter().any(|item| item["kind"] == "ask_answer"));
+            let kind = match answers {
+                true => Kind::AskAnswer,
+                false => Kind::Arrival,
+            };
+            let id = format!("rode/{}/{}", word("sender"), word("sendId"));
+            let mut entry = Entry::new(id, kind);
+            // Later ends come below earlier ones.
+            let ended = ended.unwrap_or(0);
+            entry.place = format!("{behind}.{ended:013}.{own}.{index:03}");
+            entry.simple = answers;
+            entry.turn.clone_from(&call.turn);
+            entry.message.clone_from(&call.message);
+            entry.ordinal = call.ordinal;
+            entry.at_ms = ended_at(ended).or(call.at_ms);
+            let mut content = Map::new();
+            content.insert("text".into(), notice["text"].clone());
+            content.insert("rode".into(), json!(call.id));
+            content.insert(
+                "notice".into(),
+                json!({"sender": notice["sender"], "deliveredAs": notice["deliveredAs"]}),
+            );
+            for member in ["speaksFor", "wake", "noticeRecord"] {
+                if let Some(value) = notice.get(member) {
+                    content.insert(member.into(), value.clone());
+                }
+            }
+            entry.content = content;
+            arrivals.push(entry);
+        }
+        entries[at]
+            .content
+            .insert("rode".into(), json!(notices.len()));
+    }
+    entries.extend(arrivals);
+}
+
+fn ended_at(ended: u64) -> Option<i64> {
+    i64::try_from(ended).ok().filter(|at| *at > 0)
+}
+
 /// The entries of a reply.
 fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
     let mut facts = display.as_object().cloned().unwrap_or_default();
@@ -228,11 +300,17 @@ fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entr
             }
             Kind::Say => {
                 entry.simple = true;
+                if let Some(at) = part.get(crate::say::BEGAN) {
+                    content.insert("startedAtMs".into(), at.clone());
+                }
                 if content.remove("pending").is_some() {
                     entry.state = State::Running;
                 }
             }
             Kind::Passage => {
+                if let Some(text) = part["text"].as_str() {
+                    content.insert("text".into(), json!(opening(text)));
+                }
                 for member in ["richUi", "network"] {
                     if let Some(value) = display.get(member) {
                         content.insert(member.into(), value.clone());
@@ -259,6 +337,13 @@ fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entr
         entries.push(entry);
     }
     entries
+}
+
+/// A passage from its first line with words on. Some hosts begin a reply after
+/// a call with empty lines while it is written and store it without them, so
+/// both forms leave them out.
+pub(super) fn opening(text: &str) -> &str {
+    text.trim_start_matches(['\n', '\r'])
 }
 
 fn blank(text: &str) -> bool {

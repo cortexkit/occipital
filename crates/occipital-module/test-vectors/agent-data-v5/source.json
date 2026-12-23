@@ -1,0 +1,156 @@
+[
+  {
+    "op": "agent_data.describe",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "archive": true,
+        "external": false,
+        "features": [
+          "carried_import"
+        ],
+        "formats": {
+          "reads": [
+            "occipital-chat-display/v1"
+          ],
+          "writes": {
+            "agent": "occipital-chat-display/v1"
+          }
+        },
+        "optional": true,
+        "ref_kinds": [
+          "agent"
+        ],
+        "stores": [
+          {
+            "name": "occipital-chat-display/v1",
+            "sync_class": "agent"
+          }
+        ]
+      }
+    },
+    "request": {
+      "method": "agent_data.describe",
+      "params": {}
+    }
+  },
+  {
+    "op": "agent_data.busy",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "refs": [
+          {
+            "state": "idle"
+          }
+        ]
+      }
+    },
+    "request": {
+      "method": "agent_data.busy",
+      "params": {
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "op": "agent_data.prepare",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "external": [],
+        "items": [
+          {
+            "digest": "ffaf6ebb507d83f40ec625409efde6d0e5dd4081dbe792f09ad6b148065e8888",
+            "endOffset": 1454,
+            "format": "occipital-chat-display/v1",
+            "frozen": false,
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent",
+            "sessionRef": "f7b4342b7a75b621b0ecb589aef60838",
+            "stream": "reserved:occipital"
+          }
+        ]
+      }
+    },
+    "request": {
+      "method": "agent_data.prepare",
+      "params": {
+        "cutId": "00000000000000000000000000000009",
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "op": "agent_data.export",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "items": [
+          {
+            "endOffset": 1454,
+            "sessionRef": "f7b4342b7a75b621b0ecb589aef60838"
+          }
+        ]
+      }
+    },
+    "request": {
+      "method": "agent_data.export",
+      "params": {
+        "cutId": "00000000000000000000000000000009",
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "op": "agent_data.status",
+    "principal": {
+      "kind": "reserved",
+      "module_id": "entorhinal"
+    },
+    "reply": {
+      "result": {
+        "step": "exported"
+      }
+    },
+    "request": {
+      "method": "agent_data.status",
+      "params": {
+        "cutId": "00000000000000000000000000000009",
+        "refs": [
+          {
+            "ref": "agent_0000000000000101",
+            "ref_kind": "agent"
+          }
+        ]
+      }
+    }
+  }
+]

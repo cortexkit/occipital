@@ -189,6 +189,39 @@ fn every_recording_gives_every_app_the_same_list() {
         let (_, screens) = play(&recording, 0);
         let last = screens.last().unwrap();
         let mut places: HashMap<&str, &str> = HashMap::new();
+        for pair in screens.windows(2) {
+            let below = |entry: &&Entry| !entry.place.starts_with('~');
+            let lowest = pair[0].iter().rfind(below);
+            for new in pair[1].iter().filter(below) {
+                let stood = pair[0].iter().any(|entry| entry.id == new.id);
+                assert!(
+                    stood || lowest.is_none_or(|lowest| new.place > lowest.place),
+                    "{}: {} ({:?}) came in above {}",
+                    recording.name,
+                    new.id,
+                    new.kind,
+                    lowest.unwrap().id
+                );
+            }
+        }
+        for entry in screens
+            .iter()
+            .flatten()
+            .filter(|entry| entry.kind != Kind::Call)
+        {
+            let (Some(text), Some(end)) = (
+                entry.text(),
+                last.iter().find(|stands| stands.id == entry.id),
+            ) else {
+                continue;
+            };
+            assert!(
+                end.text().is_some_and(|end| end.starts_with(text)),
+                "{}: {} showed {text:?}",
+                recording.name,
+                entry.id
+            );
+        }
         for entry in screens.iter().flatten() {
             let place = places.entry(&entry.id).or_insert(&entry.place);
             assert_eq!(*place, entry.place, "{}: {}", recording.name, entry.id);
@@ -294,4 +327,83 @@ fn very_long_words_come_in_parts() {
         text.push_str(&more);
     }
     assert_eq!(text, whole);
+}
+
+/// Two calls run side by side. The first one to end brings a notice, which
+/// stands below both; a call that begins later stands below the notice.
+#[test]
+fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
+    let call = |id: &str, tool: &str| {
+        json!({"type": "tool_call", "tool_call_id": id, "tool_name": tool,
+            "input": {"text": "Hello."}})
+    };
+    let time = |id: &str, from: u64, to: Option<u64>| {
+        let mut time = json!({"tool_call_id": id, "call_key": id, "started_at": from});
+        if let Some(to) = to {
+            time["finished_at"] = json!(to);
+            time["outcome"] = json!("ok");
+            time["output_bytes"] = json!(2);
+        }
+        time
+    };
+    let message = |times: Value| {
+        let entry = json!({"mid": "m1", "ordinal": 1, "written_at": 1, "reply_method": "say",
+            "tool_times": times,
+            "message": {"role": "assistant",
+                "content": [call("a", "bash"), call("b", "say"), call("c", "bash")]}});
+        let row = rows(&[entry], false).unwrap().remove(0);
+        let mut row = row;
+        crate::say::resolve(&mut row.display);
+        vec![Message {
+            row,
+            facts: Facts::default(),
+        }]
+    };
+    let notice = |send: &str| {
+        let mut facts = Map::new();
+        let notice = json!({"sender": "aft", "sendId": send, "text": "Done.",
+            "deliveredAs": "tool_result"});
+        facts.insert("notices".into(), json!([notice]));
+        facts
+    };
+    let ids = |held: &Held| -> Vec<String> {
+        let shown = screen(held).into_iter();
+        shown
+            .map(|entry| entry.id)
+            .filter(|id| id != "chat")
+            .collect()
+    };
+    let mut list = ChatList::new("log".into(), 1);
+    // Known before the call's end is: not shown yet.
+    list.call("a".into(), notice("n1"));
+    list.read(
+        1,
+        message(json!([time("a", 10, None), time("b", 11, None)])),
+        true,
+    );
+    list.change();
+    let before = ids(&opened(&list));
+    assert!(
+        before.iter().all(|id| !id.starts_with("rode/")),
+        "{before:?}"
+    );
+
+    let ended = json!([
+        time("a", 10, Some(20)),
+        time("b", 11, Some(40)),
+        time("c", 30, Some(50))
+    ]);
+    list.call("c".into(), notice("n2"));
+    list.read(1, message(ended), true);
+    list.change();
+    let [a, b, c] = [&before[0], &before[1], &before[2]].map(String::as_str);
+    let after = opened(&list);
+    let expected = [a, b, "rode/aft/n1", c, "rode/aft/n2"];
+    assert_eq!(ids(&after), expected);
+    let shown = screen(&after);
+    assert_eq!(shown[0].content["rode"], 1);
+    assert!(shown[0].content.get("notices").is_none());
+    assert_eq!(shown[2].kind, Kind::Arrival);
+    assert_eq!(shown[2].content["rode"], a);
+    assert_eq!(shown[2].content["notice"]["sender"], "aft");
 }

@@ -1,4 +1,4 @@
-//! `chat-list-draft-2`: one chat with every kind of entry, as
+//! `chat-list-draft-3`: one chat with every kind of entry, as
 //! `session.chat_read` answers it in both views, and the chat's own state in
 //! each case an app draws. Synthetic throughout.
 
@@ -17,7 +17,7 @@ use subc_protocol::Principal;
 /// Compares with the kept file, or writes it when asked to.
 fn keep(name: &str, value: &Value) {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../occipital-app-reader/test-vectors/chat-list-draft-2");
+        .join("../occipital-app-reader/test-vectors/chat-list-draft-3");
     let path = folder.join(format!("{name}.json"));
     let text = serde_json::to_string_pretty(value).unwrap() + "\n";
     if std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some() {
@@ -300,4 +300,83 @@ async fn a_message_that_waits() {
         "waiting",
         &steady(json!({"asOf": waits["rev"], "entries": [waits]})),
     );
+}
+
+/// A Fonso without `say`: the first turn has no recorded method, so only its
+/// closing words speak to the person; the second recorded that its text does.
+/// A finished command's notice rode the first turn's call.
+#[tokio::test]
+async fn a_chat_in_plain_text() {
+    let mut works = reply(
+        2,
+        json!([
+            text("Let me look."),
+            call("call_run", "bash", json!({"command": "ls"}))
+        ]),
+    );
+    works["tool_times"] = json!([{"tool_call_id": "call_run", "started_at": 2_100,
+        "finished_at": 2_400, "call_key": "ck_run", "schema_pin": pin("bash", 'b')}]);
+    let mut output = result(3, "call_run", "README.md");
+    output["notices"] = json!([{"part": 0, "call_key": "ck_run", "send_id": "bash-1",
+        "sender": "aft", "text": "The background command finished.",
+        "delivered_as": "tool_result"}]);
+    let mut stamped = [
+        reply(
+            6,
+            json!([
+                text("I'm reading it."),
+                call("call_read", "read", json!({"path": "README.md"}))
+            ]),
+        ),
+        reply(8, json!([text("It has one section.")])),
+    ];
+    for reply in &mut stamped {
+        reply["reply_method"] = json!("text");
+    }
+    let [reads, says] = stamped;
+    let mut entries = vec![
+        person(1, "Which files are there?"),
+        works,
+        output,
+        reply(4, json!([text("Only README.md.")])),
+        person(5, "What does it say?"),
+        reads,
+        result(7, "call_read", "# Hello"),
+        says,
+    ];
+    for (at, entry) in entries.iter_mut().enumerate() {
+        let run = if at < 4 { "run_1" } else { "run_2" };
+        entry["run"] = json!({"run_id": run, "episode": "1", "final": at == 3 || at == 7});
+    }
+    let c = chat(false, entries).await;
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
+    chat_list::read(&c.app, &ask).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let full = chat_list::read(&c.app, &ask).await.unwrap();
+    let answer: Answer = serde_json::from_value(full.clone()).unwrap();
+    let shown: Vec<(Kind, bool, &str)> = answer
+        .entries
+        .iter()
+        .filter(|entry| entry.kind != Kind::Chat)
+        .map(|entry| {
+            let speaks = entry.content.get("final") == Some(&json!(true));
+            assert_eq!(speaks, entry.kind == Kind::Passage && entry.simple);
+            (entry.kind, speaks, entry.text().unwrap_or_default())
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (Kind::Person, false, "Which files are there?"),
+            (Kind::Passage, false, "Let me look."),
+            (Kind::Call, false, ""),
+            (Kind::Arrival, false, "The background command finished."),
+            (Kind::Passage, true, "Only README.md."),
+            (Kind::Person, false, "What does it say?"),
+            (Kind::Passage, true, "I'm reading it."),
+            (Kind::Call, false, ""),
+            (Kind::Passage, true, "It has one section."),
+        ]
+    );
+    keep("plain-text", &steady(full));
 }

@@ -11,7 +11,7 @@ use occipital_chat_list::{Entry, Kind, State};
 use occipital_lang::chat::who;
 use serde_json::{json, Map, Value};
 
-use super::stored::{block_id, call_state, place, slot};
+use super::stored::{block_id, call_state, opening, place, slot};
 use crate::say_text::SayText;
 use crate::turn_end::{form, Form};
 
@@ -384,9 +384,16 @@ impl Live {
                 break;
             }
             next = order + 1;
+            // Whether nothing behind it was begun: words may still come here,
+            // and whatever stood below would be pushed down by them.
+            let open = writes.map_or(!passed, |writes| *order >= writes);
+            // A file is drawn once its message is stored.
+            if block.kind == "file" {
+                break;
+            }
             let mut content = Map::new();
             let known;
-            let words = match writes.is_some_and(|writes| *order >= writes) {
+            let words = match open {
                 true => State::Writing,
                 false => State::Settled,
             };
@@ -412,7 +419,10 @@ impl Live {
                 }
                 _ => continue,
             };
-            let mut text = block.text.as_str();
+            let mut text = match kind {
+                Kind::Passage => opening(&block.text),
+                _ => block.text.as_str(),
+            };
             if kind == Kind::Passage && last == Some(*order) {
                 if let Some(word) = &self.closing_word {
                     text = &text[..closing_from(text, word)];
@@ -421,6 +431,9 @@ impl Live {
             if kind != Kind::Call {
                 // A block without words yet is nothing to see.
                 if text.trim().is_empty() {
+                    if open {
+                        break;
+                    }
                     continue;
                 }
                 content.remove("input");
@@ -466,6 +479,9 @@ impl Live {
             }
             entry.content = content;
             out.push(entry);
+            if open && !block.begun {
+                break;
+            }
         }
         out
     }
