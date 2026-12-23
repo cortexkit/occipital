@@ -112,7 +112,20 @@ pub fn operations() -> Vec<ManagementOperation> {
             }),
         )
         .chain(uploads::operations())
+        .map(|operation| ManagementOperation {
+            description: described(&operation.name),
+            ..operation
+        })
         .collect()
+}
+
+/// What the operation does for the person, from [`crate::operation_words`].
+fn described(name: &str) -> Option<String> {
+    crate::operation_words::GROUPS
+        .iter()
+        .flat_map(|group| group.operations)
+        .find(|(operation, ..)| *operation == name)
+        .map(|(_, _, description)| (*description).to_owned())
 }
 
 pub fn operation_delivery() -> BTreeMap<String, OperationDelivery> {

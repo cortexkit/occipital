@@ -53,6 +53,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `bus.rs`: the durable this module reads on the local message bus, and what each event wakes.
 - `catalog_generation.rs`: when to read the daemon's `catalog.list` again: it follows the daemon's `catalog.watch` push, for runner builds, command modules and view providers. `catalog_drains.rs`: a module restarting, as those readers take it: its last `running` entry.
 - `store.rs`, `backup.rs`: `store.db` and the Engram backup catalog.
+- `operation_words.rs`: what each app operation is called, and its group, on the page where a person decides what a phone or paired computer may do.
 - `settings.rs`: the empty settings schema the module declares to the daemon, since it has no settings.
 - `system_text.rs`: the reply teaching. `show_ui.rs` and `native.rs` exist only with the `show-ui` feature.
 
@@ -75,7 +76,7 @@ licenses/                components.json, the parts of a release binary whose li
 
 ## Where to add new code
 
-- **An app operation:** its name in one of `app_reader.rs`'s method lists, which `operations()` publishes as a query or a mutation and `admit` checks, its handler in the feature's own module, a sample set, and a line in the module guide's operation table. The phone needs a Callosum grant for it.
+- **An app operation:** its name in one of `app_reader.rs`'s method lists, which `operations()` publishes as a query or a mutation and `admit` checks, its title, description and group in `operation_words.rs`, its handler in the feature's own module, a sample set, and a line in the module guide's operation table. The phone needs a Callosum grant for it.
 - **A new runner or harness:** the runner's hosted harnesses in `app_reader/resolve.rs`, the row shape in `broca_entries.rs` (through the runner contract's display projection when one exists), and tests on the runner's own recorded pages.
 - **A new field on app rows or session facts:** `broca_entries.rs` or `source.rs`, and a new tagged sample set.
 - **A store table or column:** a new migration on that store's chain. Then an older build refuses the store, so rolling back needs the store files copied aside before the new build first starts; the request to place the build must say so. Raise the database's number in `crates/occipital-module/release-stores.json`; a test names the right one.

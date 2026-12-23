@@ -7,7 +7,8 @@ use serde_json::{json, Value};
 use subc_protocol::manifest::ExecutionMode;
 use subc_protocol::manifest::{
     build_provenance_from_source, BuildGitShaSource, CapabilityDeclarations, Concurrency,
-    GitTreeState, InternalTransport, ManifestProvenance, ModuleManifest, ProviderRole, Tool,
+    GitTreeState, InternalTransport, ManifestProvenance, ModuleManifest, OperationGroup,
+    ProviderRole, Tool,
 };
 use subc_protocol::PROTOCOL_VERSION;
 
@@ -100,6 +101,9 @@ pub const MODULE_NAME: &str = "Occipital";
 /// phone find a carrier by that capability and then read its targets from the
 /// `ui.registry` operation, which this build does not serve, so declaring it
 /// would advertise routes that cannot work.
+///
+/// Each operation has the title, description and group a person reads on the
+/// pages where they decide what a device may do ([`crate::operation_words`]).
 pub fn manifest() -> Result<ModuleManifest, String> {
     let tools: Vec<Tool> = vec![
         #[cfg(feature = "show-ui")]
@@ -112,121 +116,137 @@ pub fn manifest() -> Result<ModuleManifest, String> {
             schema: show_ui_schema(),
         },
     ];
-    Ok(
-        ModuleManifest::builder(MODULE_ID, env!("CARGO_PKG_VERSION"))
-            .display_name(Some(DISPLAY_NAME.into()))
-            .map_err(|error| format!("display name: {error}"))?
-            .module_name(Some(MODULE_NAME.into()))
-            .map_err(|error| format!("module name: {error}"))?
-            .protocol_ver(PROTOCOL_VERSION)
-            .provides(vec![
-                ProviderRole::ManagementSurface {
-                    operations: crate::app_reader::operations(),
-                    config_schema: serde_json::json!({"type": "object", "additionalProperties": false}),
-                    observability: vec![],
-                    // Admission reads only the route's attested principal and the
-                    // device label Callosum stamps; the session comes from each
-                    // request and is resolved through Entorhinal, never from the
-                    // bind identity's project or session.
-                    identity_scope: vec![],
-                    concurrency: Concurrency::ModuleManaged,
-                },
-                ProviderRole::ToolProvider {
-                    tools,
-                    // `show_ui` is specified to take a record's owner from the route's
-                    // scope stamp, never from the bind identity's project or session,
-                    // so no identity key partitions what the tool does.
-                    identity_scope: vec![],
-                    concurrency: Concurrency::ModuleManaged,
-                    emits_push: false,
-                    sub_supervises: false,
-                },
-                // The route Entorhinal opens to move an agent's chat display
-                // data (`crate::moves`). The daemon refuses a route to a
-                // service the manifest doesn't declare, so this role is what
-                // makes it openable; `agent-data/v1` below is how Entorhinal
-                // finds it.
-                ProviderRole::InternalService {
-                    service_id: cortexkit_role_agent_data::SERVICE_ID.into(),
-                    transport: InternalTransport::Bulk,
-                    agent_facing: false,
-                    operations: cortexkit_role_agent_data::REQUIRED_OPS
-                        .iter()
-                        .map(|op| op.to_string())
-                        .collect(),
-                },
-            ])
-            .operation_delivery(crate::app_reader::operation_delivery())
-            // Only `upload.chunk` takes a raw payload.
-            .operation_payload(crate::app_reader::uploads::operation_payload())
-            .capabilities(Some(CapabilityDeclarations {
-                // `system-text-default/v1` promises that a `system_text` item
-                // without a preset gets Occipital's default text, the reply
-                // teaching. Occipital serves no system-text presets, so a
-                // plan composer can only ask for the text when this is
-                // declared.
-                //
-                // `bind-no-project/v1` tells the daemon that no route here
-                // reads a project from its bind identity: `show_ui` takes its
-                // owner from the scope stamp, and the app reader finds each
-                // session's folder through Entorhinal.
-                //
-                // `app-server/v1`: see [`APP_SERVER_CAPABILITY`].
-                //
-                // `operator-app/v1` asks the daemon to stamp a route opened by
-                // an operator app it recognised, such as the desktop app, which
-                // the app reader admits to its reads.
-                //
-                // `tool-display/v1` makes this the display server: tool
-                // providers find it by this capability and send it their calls'
-                // records, details and completions (`display.write`), and it
-                // fetches their views (see `crate::display`).
-                //
-                // `wake-record-display/v1` tells a module that wakes agents,
-                // such as prefrontal, that it may write each wake's record here
-                // (`display.write` with `kind: "wake"`, see
-                // `crate::notices::wakes`).
-                //
-                // `notice-record-display/v1` tells a module that sends agents
-                // notices that it may write each notice's record here, for its
-                // notice view to draw (`display.write` with `kind: "notice"`,
-                // see `crate::notices::notice_records`).
-                //
-                // `agent-data/v1` makes this a participant in agent moves, so a
-                // moved agent's chats keep their display data on the new
-                // computer. It describes itself optional: a computer without
-                // Occipital still takes the agent.
-                //
-                // `doctor/v1` says `ck-occipital doctor` checks this module's
-                // data for `ck doctor` (`crate::doctor`).
-                provides: vec![
-                    cortexkit_role_tool_provider::PROVIDES.into(),
-                    cortexkit_role_tool_provider::SYSTEM_TEXT_DEFAULT.into(),
-                    subc_protocol::scope::BIND_NO_PROJECT_CAPABILITY.into(),
-                    APP_SERVER_CAPABILITY.into(),
-                    subc_protocol::peer::OPERATOR_APP_CAPABILITY.into(),
-                    cortexkit_role_tool_display::TOOL_DISPLAY_CAPABILITY.into(),
-                    cortexkit_role_tool_display::WAKE_RECORD_DISPLAY_CAPABILITY.into(),
-                    cortexkit_role_tool_display::NOTICE_RECORD_DISPLAY_CAPABILITY.into(),
-                    cortexkit_role_agent_data::PROVIDES.into(),
-                    DOCTOR_CAPABILITY.into(),
-                ],
-                requires: vec![],
-                must_never_reach: vec![],
-            }))
-            .provenance(Some(build_provenance()?))
-            // The SDK's serve path adopts the daemon's inherited registration
-            // channel when one is handed over, and its consumer connections are
-            // then bound to this module by a claim. A daemon that launches
-            // modules only through the channel needs this declared.
-            .registration_channel(true)
-            // Occipital loads no plugin, script or other code at run time. The
-            // one piece of C it carries, the video frame decoder, runs only in a
-            // separate short-lived process (`media::video`), never in this one.
-            .hosts_third_party_code(false)
-            .provider_declarations(Some(provider_declarations()))
-            .build(),
-    )
+    let mut builder = ModuleManifest::builder(MODULE_ID, env!("CARGO_PKG_VERSION"))
+        .display_name(Some(DISPLAY_NAME.into()))
+        .map_err(|error| format!("display name: {error}"))?
+        .module_name(Some(MODULE_NAME.into()))
+        .map_err(|error| format!("module name: {error}"))?
+        .protocol_ver(PROTOCOL_VERSION)
+        .provides(vec![
+            ProviderRole::ManagementSurface {
+                operations: crate::app_reader::operations(),
+                config_schema: serde_json::json!({"type": "object", "additionalProperties": false}),
+                observability: vec![],
+                // Admission reads only the route's attested principal and the
+                // device label Callosum stamps; the session comes from each
+                // request and is resolved through Entorhinal, never from the
+                // bind identity's project or session.
+                identity_scope: vec![],
+                concurrency: Concurrency::ModuleManaged,
+            },
+            ProviderRole::ToolProvider {
+                tools,
+                // `show_ui` is specified to take a record's owner from the route's
+                // scope stamp, never from the bind identity's project or session,
+                // so no identity key partitions what the tool does.
+                identity_scope: vec![],
+                concurrency: Concurrency::ModuleManaged,
+                emits_push: false,
+                sub_supervises: false,
+            },
+            // The route Entorhinal opens to move an agent's chat display
+            // data (`crate::moves`). The daemon refuses a route to a
+            // service the manifest doesn't declare, so this role is what
+            // makes it openable; `agent-data/v1` below is how Entorhinal
+            // finds it.
+            ProviderRole::InternalService {
+                service_id: cortexkit_role_agent_data::SERVICE_ID.into(),
+                transport: InternalTransport::Bulk,
+                agent_facing: false,
+                operations: cortexkit_role_agent_data::REQUIRED_OPS
+                    .iter()
+                    .map(|op| op.to_string())
+                    .collect(),
+            },
+        ])
+        .operation_delivery(crate::app_reader::operation_delivery())
+        // Only `upload.chunk` takes a raw payload.
+        .operation_payload(crate::app_reader::uploads::operation_payload())
+        .capabilities(Some(CapabilityDeclarations {
+            // `system-text-default/v1` promises that a `system_text` item
+            // without a preset gets Occipital's default text, the reply
+            // teaching. Occipital serves no system-text presets, so a
+            // plan composer can only ask for the text when this is
+            // declared.
+            //
+            // `bind-no-project/v1` tells the daemon that no route here
+            // reads a project from its bind identity: `show_ui` takes its
+            // owner from the scope stamp, and the app reader finds each
+            // session's folder through Entorhinal.
+            //
+            // `app-server/v1`: see [`APP_SERVER_CAPABILITY`].
+            //
+            // `operator-app/v1` asks the daemon to stamp a route opened by
+            // an operator app it recognised, such as the desktop app, which
+            // the app reader admits to its reads.
+            //
+            // `tool-display/v1` makes this the display server: tool
+            // providers find it by this capability and send it their calls'
+            // records, details and completions (`display.write`), and it
+            // fetches their views (see `crate::display`).
+            //
+            // `wake-record-display/v1` tells a module that wakes agents,
+            // such as prefrontal, that it may write each wake's record here
+            // (`display.write` with `kind: "wake"`, see
+            // `crate::notices::wakes`).
+            //
+            // `notice-record-display/v1` tells a module that sends agents
+            // notices that it may write each notice's record here, for its
+            // notice view to draw (`display.write` with `kind: "notice"`,
+            // see `crate::notices::notice_records`).
+            //
+            // `agent-data/v1` makes this a participant in agent moves, so a
+            // moved agent's chats keep their display data on the new
+            // computer. It describes itself optional: a computer without
+            // Occipital still takes the agent.
+            //
+            // `doctor/v1` says `ck-occipital doctor` checks this module's
+            // data for `ck doctor` (`crate::doctor`).
+            provides: vec![
+                cortexkit_role_tool_provider::PROVIDES.into(),
+                cortexkit_role_tool_provider::SYSTEM_TEXT_DEFAULT.into(),
+                subc_protocol::scope::BIND_NO_PROJECT_CAPABILITY.into(),
+                APP_SERVER_CAPABILITY.into(),
+                subc_protocol::peer::OPERATOR_APP_CAPABILITY.into(),
+                cortexkit_role_tool_display::TOOL_DISPLAY_CAPABILITY.into(),
+                cortexkit_role_tool_display::WAKE_RECORD_DISPLAY_CAPABILITY.into(),
+                cortexkit_role_tool_display::NOTICE_RECORD_DISPLAY_CAPABILITY.into(),
+                cortexkit_role_agent_data::PROVIDES.into(),
+                DOCTOR_CAPABILITY.into(),
+            ],
+            requires: vec![],
+            must_never_reach: vec![],
+        }))
+        .provenance(Some(build_provenance()?))
+        // The SDK's serve path adopts the daemon's inherited registration
+        // channel when one is handed over, and its consumer connections are
+        // then bound to this module by a claim. A daemon that launches
+        // modules only through the channel needs this declared.
+        .registration_channel(true)
+        // Occipital loads no plugin, script or other code at run time. The
+        // one piece of C it carries, the video frame decoder, runs only in a
+        // separate short-lived process (`media::video`), never in this one.
+        .hosts_third_party_code(false)
+        .provider_declarations(Some(provider_declarations()));
+    for group in crate::operation_words::GROUPS {
+        for (name, title, _) in group.operations {
+            builder = builder
+                .operation_title(*name, *title)
+                .map_err(|error| format!("title of {name}: {error}"))?;
+        }
+        let names = group.operations.iter().map(|(name, ..)| (*name).to_owned());
+        builder = builder
+            .operation_group(
+                group.id,
+                OperationGroup::new(
+                    group.title,
+                    Some(group.description.to_owned()),
+                    names.collect(),
+                ),
+            )
+            .map_err(|error| format!("operation group {}: {error}", group.id))?;
+    }
+    Ok(builder.build())
 }
 
 /// The provider whose declaration [`provider_declarations`] carries: Callosum,
@@ -335,6 +355,38 @@ mod tests {
     /// The declaration matches the file Callosum's maintainers wrote for this
     /// module (kept byte for byte in the test data), and the daemon's HELLO
     /// check accepts it.
+    #[test]
+    fn a_person_can_read_what_each_operation_does() {
+        let value = manifest_value();
+        let operations = role(&value, "management_surface")["operations"]
+            .as_array()
+            .unwrap()
+            .clone();
+        let groups = value["operation_groups"].as_object().unwrap();
+        let mut grouped: Vec<&str> = groups
+            .values()
+            .flat_map(|group| group["operations"].as_array().unwrap())
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        grouped.sort_unstable();
+        let mut served = Vec::new();
+        let mut titles = std::collections::BTreeSet::new();
+        for operation in &operations {
+            let name = operation["name"].as_str().unwrap();
+            served.push(name);
+            let title = value["operation_titles"][name]
+                .as_str()
+                .unwrap_or_else(|| panic!("{name} has no title"));
+            assert!(titles.insert(title), "{title} names two operations");
+            let description = operation["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{name} has no description"));
+            assert!(description.ends_with('.'), "{name}: {description}");
+        }
+        served.sort_unstable();
+        assert_eq!(grouped, served, "each operation is in exactly one group");
+    }
+
     #[test]
     fn the_manifest_declares_the_app_operations_to_callosum() {
         let value = manifest_value();
