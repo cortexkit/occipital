@@ -92,7 +92,7 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | `display.views`, `display.template`, `session.tool_records`, `session.tool_detail`, `session.view_read` | read |
 | `session.notices`, `session.wake_records`, `session.request_context` | read |
 | `session.chat_watch` | watch |
-| `session.chat_read` | query |
+| `session.chat_read` | read |
 | `session.transcript_watch`, `session.display_watch`, `session.tool_records_watch`, `session.notices_watch` | watch |
 | `session.enqueue_user_message`, `session.stop`, `session.stop_all`, `session.promote_send` | send |
 | `upload.begin`, `upload.chunk`, `upload.status`, `upload.finish`, `upload.abort`, `upload.place` | upload |
