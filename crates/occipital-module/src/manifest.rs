@@ -392,7 +392,7 @@ mod tests {
         let value = manifest_value();
         assert_eq!(value["hosts_third_party_code"], json!(false));
         let file: Value = serde_json::from_str(include_str!(
-            "../tests/data/callosum-phone-declarations-1218/occipital.json"
+            "../tests/data/callosum-phone-declarations-1223/occipital.json"
         ))
         .unwrap();
         assert_eq!(
@@ -415,7 +415,7 @@ mod tests {
         );
     }
 
-    /// The apps address these names, and the four watches must be declared as
+    /// The apps address these names, and the watches must be declared as
     /// watches or the daemon delivers them as unary calls.
     #[test]
     fn the_management_surface_serves_the_app_operations() {
@@ -439,6 +439,8 @@ mod tests {
                 ("display.model_names", "query"),
                 ("display.template", "query"),
                 ("display.views", "query"),
+                ("session.chat_read", "query"),
+                ("session.chat_watch", "query"),
                 ("session.details", "query"),
                 ("session.display_read", "query"),
                 ("session.display_watch", "query"),
@@ -471,6 +473,7 @@ mod tests {
         assert_eq!(
             watches,
             [
+                "session.chat_watch",
                 "session.display_watch",
                 "session.notices_watch",
                 "session.tool_records_watch",

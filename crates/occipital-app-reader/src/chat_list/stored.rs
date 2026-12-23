@@ -172,9 +172,12 @@ fn words(parts: &[Value]) -> String {
     texts.join("\n")
 }
 
-/// Whether a row that isn't the person's holds what arrived from someone else.
+/// Whether a row that isn't the person's holds what arrived from someone else,
+/// or a note the host program wrote there itself.
 fn arrives(row: &Value) -> bool {
-    row.get("notice").is_some()
+    let mut parts = row["parts"].as_array().into_iter().flatten();
+    parts.any(|part| part["host"] == true)
+        || row.get("notice").is_some()
         || ["speaksFor", "sentBy", "origin"]
             .iter()
             .any(|mark| row.get(*mark).is_some())

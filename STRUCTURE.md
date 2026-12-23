@@ -12,6 +12,7 @@ crates/
   occipital-ffi/         the C interface apps embed, with its round-trip vectors
   occipital-registry/    the tool template contract and the occipital-check command (cortexkit-occipital-registry)
   occipital-refs/        issue, pull request and @agent mentions for links and chips, no dependencies (cortexkit-occipital-refs)
+  occipital-chat-list/   a chat as one list: its form on the wire and the rule an app keeps it by (cortexkit-occipital-chat-list)
   occipital-files/       no-replace move, file identity and free space, for placing uploads
   occipital-video/       a video's header facts and its first key frame, decoded (VideoToolbox on macOS, OpenH264 elsewhere)
 ports/swift/             OccipitalCore.xcframework (built, committed) and the OccipitalKit sources
@@ -38,6 +39,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `app_reader/resolve.rs`: Entorhinal lookups and which harnesses each runner hosts.
 - `app_reader/route.rs`: each app request's path back to the app (the `Exchange`), and reads and watches run over it.
 - `app_reader/observe.rs`: read deadlines, request logging and the slow-request warning.
+- `app_reader/chat_list.rs`: the chat list's one reader per chat, and its two calls. `app_reader/broca/list.rs` is what it takes from the session's source; `send_words.rs` keeps the words of messages that wait.
 - `app_reader/display_hub.rs`: one live subscription per open chat, shared by its watches.
 - `app_reader/send.rs`, `send/`: sends, Stop and Stop everything. `send_store.rs` keeps the receipts that answer a repeated send; `send_queue.rs` the sends a runner accepted but hasn't stored, or didn't deliver; `send_retry.rs` the sends kept for a runner that couldn't take them, which `send/resend.rs` sends again.
 - `app_reader/uploads.rs`, `uploads/`: uploads, their store, and placing files in a project.
@@ -61,6 +63,7 @@ licenses/                components.json, the parts of a release binary whose li
 
 - `broca_entries.rs`: stored messages to app rows, for every harness. `tool_input.rs` and `tool_times.rs` shape tool parts.
 - `say.rs`, `say_text.rs`, `reply_method.rs`, `turns.rs`, `turn_end.rs`: `say` calls as messages, their text while it streams, each reply's recorded reply method, where turns end and whether they sent a `say` message, and replies' closing lines.
+- `chat_list.rs`, `chat_list/`: a chat as one list: stored messages (`stored.rs`) and live events (`live.rs`) as entries, and what changed between two states.
 - `simple.rs`, `simple/`: the Simple view's rule and the rows it keeps between reads.
 - `page.rs`, `claim.rs`, `source.rs`, `details.rs`: pages, claims and session facts.
 - `display.rs`, `display_events.rs`, `display_watch.rs`: the live-text ring and its frames, including tool frames.

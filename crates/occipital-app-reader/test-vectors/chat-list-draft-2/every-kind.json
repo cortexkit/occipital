@@ -1,0 +1,452 @@
+{
+  "asOf": 17,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Is the page ready?",
+            "type": "text"
+          }
+        ],
+        "text": "Is the page ready?"
+      },
+      "id": "m1",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 2000,
+      "content": {
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 2000,
+          "replyMethod": "say"
+        },
+        "text": "Working on it."
+      },
+      "id": "m2#k0",
+      "kind": "passage",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00001",
+      "rev": 2,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 3000,
+      "content": {
+        "network": "unknown",
+        "notice": {
+          "deliveredAs": "idle_start",
+          "sender": "prefrontal"
+        },
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "<system-reminder>\nInbox: 1 notice.\n</system-reminder>",
+            "type": "injected"
+          }
+        ],
+        "text": "<system-reminder>\nInbox: 1 notice.\n</system-reminder>"
+      },
+      "id": "m3",
+      "kind": "arrival",
+      "message": "m3",
+      "ordinal": 3,
+      "place": "0000000003.00000",
+      "rev": 3,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 4000,
+      "content": {
+        "files": [
+          {
+            "byteCount": 3592,
+            "height": 160,
+            "mime": "image/png",
+            "partIndex": 1,
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "width": 640
+          }
+        ],
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "What is wrong here?",
+            "type": "text"
+          },
+          {
+            "byteCount": 3592,
+            "height": 160,
+            "mime": "image/png",
+            "partIndex": 1,
+            "partKey": "1",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "file",
+            "width": 640
+          }
+        ],
+        "text": "What is wrong here?"
+      },
+      "id": "c-photo",
+      "kind": "person",
+      "message": "m4",
+      "ordinal": 4,
+      "place": "0000000004.00000",
+      "rev": 4,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 5000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "host": true,
+            "hostCode": "interrupted",
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "[Request interrupted by user]",
+            "type": "injected"
+          }
+        ],
+        "text": "[Request interrupted by user]"
+      },
+      "id": "m5",
+      "kind": "arrival",
+      "message": "m5",
+      "ordinal": 5,
+      "place": "0000000005.00000",
+      "rev": 5,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "say"
+        },
+        "text": "The banner is cut off."
+      },
+      "id": "m6#k0",
+      "kind": "thinking",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "0",
+      "place": "0000000006.00000",
+      "rev": 6,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "say"
+        },
+        "text": "Checking the picture."
+      },
+      "id": "m6#k1",
+      "kind": "passage",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "1",
+      "place": "0000000006.00001",
+      "rev": 7,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "callId": "call_say",
+        "callKey": "ck_say",
+        "level": "chat",
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "say"
+        },
+        "text": "The banner is too wide for a phone."
+      },
+      "id": "m6#ccall_say",
+      "kind": "say",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "2",
+      "place": "0000000006.00002",
+      "rev": 8,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "arguments": "{\"options\":[\"Make it narrower\",\"Leave it\"],\"question\":\"Make the banner narrower?\"}",
+        "argumentsTruncated": false,
+        "ask": true,
+        "callId": "call_ask",
+        "callKey": "ck_ask",
+        "finishedAtMs": 6300,
+        "input": {
+          "options": [
+            "Make it narrower",
+            "Leave it"
+          ],
+          "question": "Make the banner narrower?"
+        },
+        "inputTruncatedFields": [],
+        "outputBytes": 28,
+        "schemaPin": "tp1:ask:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+        "startedAtMs": 6100,
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "say"
+        },
+        "tool": "ask"
+      },
+      "id": "m6#ccall_ask",
+      "kind": "call",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "3",
+      "place": "0000000006.00003",
+      "rev": 9,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "arguments": "{\"command\":\"false\"}",
+        "argumentsTruncated": false,
+        "callId": "call_fail",
+        "callKey": "ck_fail",
+        "finishedAtMs": 6400,
+        "input": {
+          "command": "false"
+        },
+        "inputTruncatedFields": [],
+        "isError": true,
+        "outputBytes": 6,
+        "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
+        "startedAtMs": 6100,
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "say"
+        },
+        "tool": "bash"
+      },
+      "id": "m6#ccall_fail",
+      "kind": "call",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "4",
+      "place": "0000000006.00004",
+      "rev": 10,
+      "state": "failed",
+      "turn": "run_2"
+    },
+    {
+      "atMs": 8000,
+      "content": {
+        "network": "unknown",
+        "notice": {
+          "deliveredAs": "idle_start",
+          "sender": "prefrontal"
+        },
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "<system-reminder>\nInbox: 1 notice.\n</system-reminder>",
+            "type": "injected"
+          }
+        ],
+        "text": "<system-reminder>\nInbox: 1 notice.\n</system-reminder>",
+        "wake": {
+          "items": [
+            {
+              "at": 1700000001000,
+              "excerpt": "The default applied: Skip the optional review.",
+              "kind": "ask_answer",
+              "refs": {
+                "answer": {
+                  "option": "Skip the optional review"
+                },
+                "ask": "ask_review",
+                "by": "default",
+                "question": "Should the optional review run?"
+              }
+            }
+          ]
+        }
+      },
+      "id": "m8",
+      "kind": "askAnswer",
+      "message": "m8",
+      "ordinal": 8,
+      "place": "0000000008.00000",
+      "rev": 11,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 9000,
+      "content": {
+        "handOff": true,
+        "network": "unknown",
+        "noticeRecord": {
+          "data": {
+            "said": "Is the release ready to tag?"
+          },
+          "sender": "colliculus",
+          "view": "nv1:colliculus:hand_off:1"
+        },
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "The person said on the call:\nIs the release ready to tag?\nAnswer with say, replying to this message.",
+            "type": "text"
+          }
+        ],
+        "sentBy": {
+          "module": "colliculus"
+        },
+        "text": "The person said on the call:\nIs the release ready to tag?\nAnswer with say, replying to this message."
+      },
+      "id": "m9",
+      "kind": "handOff",
+      "message": "m9",
+      "ordinal": 9,
+      "place": "0000000009.00000",
+      "rev": 12,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 10000,
+      "content": {
+        "step": {
+          "completedAtMs": 10000,
+          "replyMethod": "say",
+          "runnerEntry": {
+            "code": "host_stored_no_reply"
+          }
+        }
+      },
+      "id": "m10",
+      "kind": "empty",
+      "message": "m10",
+      "ordinal": 10,
+      "place": "0000000010.00000",
+      "rev": 13,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 11000,
+      "content": {
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 11000,
+          "modelFallback": {
+            "answered": "claude-opus-4-8",
+            "by": "client",
+            "category": "cyber",
+            "cause": "refused_here",
+            "requested": "claude-opus-5-5"
+          },
+          "replyMethod": "say"
+        },
+        "text": "Answered by another model."
+      },
+      "id": "m11#k0",
+      "kind": "passage",
+      "message": "m11",
+      "ordinal": 11,
+      "part": "0",
+      "place": "0000000011.00001",
+      "rev": 14,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 12000,
+      "content": {
+        "network": "unknown",
+        "unreadable": true
+      },
+      "id": "m12",
+      "kind": "unreadable",
+      "message": "m12",
+      "ordinal": 12,
+      "place": "0000000012.00000",
+      "rev": 15,
+      "simple": true,
+      "turn": "run_2"
+    },
+    {
+      "atMs": 14000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Flow run finished.",
+            "type": "text"
+          }
+        ],
+        "sentBy": {
+          "module": "basal"
+        },
+        "text": "Flow run finished."
+      },
+      "id": "m14",
+      "kind": "arrival",
+      "message": "m14",
+      "ordinal": 14,
+      "place": "0000000014.00000",
+      "rev": 16,
+      "turn": "run_2"
+    },
+    {
+      "content": {
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "messageTool": "say"
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 17,
+      "simple": true
+    }
+  ],
+  "log": "inc-a",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}

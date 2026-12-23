@@ -1,0 +1,119 @@
+{
+  "done": {
+    "activity": {
+      "atMs": 730,
+      "state": "idle"
+    },
+    "attachments": {
+      "maxFiles": 4,
+      "maxImages": 4
+    },
+    "harness": "broca",
+    "incarnation": "inc-a",
+    "lastRun": {
+      "runId": "r1",
+      "state": "completed"
+    },
+    "messageTool": "say"
+  },
+  "host-unknown": {
+    "activity": {
+      "atMs": 730,
+      "state": "busy"
+    },
+    "attachments": {
+      "maxFiles": 4,
+      "maxImages": 4
+    },
+    "harness": "broca",
+    "host": "unknown",
+    "incarnation": "inc-a",
+    "lastRun": {
+      "runId": "r1",
+      "state": "active"
+    },
+    "messageTool": "say"
+  },
+  "stopped-by-an-error": {
+    "activity": {
+      "atMs": 730,
+      "state": "idle"
+    },
+    "attachments": {
+      "maxFiles": 4,
+      "maxImages": 4
+    },
+    "harness": "broca",
+    "incarnation": "inc-a",
+    "lastRun": {
+      "error": {
+        "class": "transient",
+        "limitWindow": "five_hour",
+        "providerCode": "account_limit_exhausted",
+        "retryAfterSecs": 600.0
+      },
+      "reason": "error",
+      "runId": "r1",
+      "state": "error"
+    },
+    "messageTool": "say"
+  },
+  "takes-in-its-history": {
+    "activity": {
+      "atMs": 730,
+      "state": "idle"
+    },
+    "attachments": {
+      "maxFiles": 4,
+      "maxImages": 4
+    },
+    "harness": "broca",
+    "historyIntake": "running",
+    "incarnation": "inc-a",
+    "lastRun": {
+      "runId": "r1",
+      "state": "completed"
+    },
+    "messageTool": "say"
+  },
+  "waits": {
+    "activity": {
+      "atMs": 730,
+      "state": "busy"
+    },
+    "attachments": {
+      "maxFiles": 4,
+      "maxImages": 4
+    },
+    "harness": "broca",
+    "incarnation": "inc-a",
+    "lastRun": {
+      "awaits": {
+        "attempt": 2,
+        "party": "provider",
+        "reason": "provider_retry",
+        "sinceMs": 1797940700000
+      },
+      "runId": "r1",
+      "state": "active"
+    },
+    "messageTool": "say"
+  },
+  "working": {
+    "activity": {
+      "atMs": 730,
+      "state": "busy"
+    },
+    "attachments": {
+      "maxFiles": 4,
+      "maxImages": 4
+    },
+    "harness": "broca",
+    "incarnation": "inc-a",
+    "lastRun": {
+      "runId": "r1",
+      "state": "active"
+    },
+    "messageTool": "say"
+  }
+}

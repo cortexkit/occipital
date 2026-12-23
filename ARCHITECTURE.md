@@ -58,6 +58,17 @@ Each open chat has one subscription to its runner's live events, shared by every
 
 Watches run in a long-held pool of handler slots, so open chats never hold up reads and sends. A route may hold at most 24 watches, which leaves room for its reads and sends; the 25th is refused `watch_capacity`. The module holds at most 128 across every app and device, a limit far above what the apps take, so one client can't take every watch from the others.
 
+## The chat list
+
+`session.chat_watch` and `session.chat_read` serve a chat as one list of entries, each a thing on screen: a passage, a thought, a call, a message, an arrival, or the chat's own state. They will replace the transcript, display, tool record, notice and wake reads above, which stay until every app has changed over. The point is that live and stored are joined here, once, and no app compares or matches anything.
+
+- **An entry** has an `id` that never changes (the message's first name and its block, or the app's own `clientMessageId`), a `place` that sorts, given once, and a `rev` that rises with each change across the whole chat. The app keeps the highest `rev` of each, drops what an answer's stretch covers and doesn't bring, and sorts by place. That rule is the crate `cortexkit-occipital-chat-list`, the same one in every app.
+- **One reader per chat** (`app_reader/chat_list.rs`), however many apps watch. It subscribes to the live events first and then reads the newest page, so a step that ends in between is in one of the two. It works the list out anew after each event and compares it with the last one (`occipital-app-reader/src/chat_list.rs`), so nothing has to be kept in step. What changed is told to all watches under the same lock, so no answer names a number its watch wasn't told.
+- **A live block has the name and place its stored part will have.** A runner that orders its blocks names them; for another, each kind of block has its slot, live and stored alike.
+- **Waiting messages** stand below everything (`~` and the time they were accepted) with their words, which `store.db` keeps until they are stored or no longer listed.
+- **A restart** of this module moves nothing on a screen: ids and places come from stored data, and versions begin above any given before, by the clock.
+- **While the runner can't be reached,** the watch stays open, the list stands, and the entry `chat` says so with `trouble`.
+
 ## Sending
 
 `session.enqueue_user_message` forwards the person's message to the runner's `session.send`. Its send id comes from the app's message id, the chat and the runner, so a retry reaches the runner under the same key and is answered with the existing send, never delivered twice. A receipt answers a repeated send for 48 hours. Modes are queue (the default), steer and interrupt, as the session's plan lets Occipital send them (see How the apps reach Occipital). Occipital never sends anything the person didn't send.
@@ -156,7 +167,7 @@ All stores sit in Occipital's data folder, normally `<data home>/cortexkit/occip
 
 | File | Holds | Backed up |
 |---|---|---|
-| `store.db` | native `show_ui` records, send receipts, held sends, sends kept for a runner that couldn't take them, the state of uploads in progress, project removals' reviews and outcomes | yes |
+| `store.db` | native `show_ui` records, send receipts, held sends, the words of messages that wait, sends kept for a runner that couldn't take them, the state of uploads in progress, project removals' reviews and outcomes | yes |
 | `display.db` | tool records, completions, views, call pins | yes |
 | `display-details.db` | tool details (large, may hold file contents), kept 14 days with 4 GiB as a safety limit | no |
 | `notices.db` | riding notices, wake and notice records, the send each read message came from | yes |

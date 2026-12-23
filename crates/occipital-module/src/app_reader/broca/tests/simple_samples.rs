@@ -74,30 +74,30 @@ fn plan(message_tool: bool) -> Value {
         "system": {"text": "Be brief."}, "tools": tools, "as_planned": true})
 }
 
-fn entry(ordinal: u64, message: Value) -> Value {
+pub(super) fn entry(ordinal: u64, message: Value) -> Value {
     json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,
         "message": message})
 }
 
-fn person(ordinal: u64, text: &str) -> Value {
+pub(super) fn person(ordinal: u64, text: &str) -> Value {
     entry(
         ordinal,
         json!({"role": "user", "content": [{"type": "text", "text": text}]}),
     )
 }
 
-fn prose(ordinal: u64) -> Value {
+pub(super) fn prose(ordinal: u64) -> Value {
     entry(
         ordinal,
         json!({"role": "assistant", "content": [{"type": "text", "text": "Working on it."}]}),
     )
 }
 
-fn call(id: &str, tool: &str, input: Value) -> Value {
+pub(super) fn call(id: &str, tool: &str, input: Value) -> Value {
     json!({"type": "tool_call", "tool_call_id": id, "tool_name": tool, "input": input})
 }
 
-fn result(ordinal: u64, id: &str, text: &str) -> Value {
+pub(super) fn result(ordinal: u64, id: &str, text: &str) -> Value {
     entry(
         ordinal,
         json!({"role": "tool", "content": [{"type": "tool_result", "tool_call_id": id,
@@ -106,7 +106,7 @@ fn result(ordinal: u64, id: &str, text: &str) -> Value {
 }
 
 /// A wake prefrontal sent, with its send id.
-fn wake(ordinal: u64, send: &str) -> Value {
+pub(super) fn wake(ordinal: u64, send: &str) -> Value {
     let mut wake = entry(
         ordinal,
         json!({"role": "user", "content": [{"type": "text",
@@ -212,17 +212,17 @@ fn answer() -> Value {
 }
 
 /// A reader of the chat on `route`, with its notices and display store.
-struct Chat {
-    app: Arc<super::super::super::AppReader>,
-    route: Arc<FakeRoute>,
-    store: Arc<DisplayStore>,
-    notices: Arc<crate::notices::Notices>,
+pub(super) struct Chat {
+    pub(super) app: Arc<super::super::super::AppReader>,
+    pub(super) route: Arc<FakeRoute>,
+    pub(super) store: Arc<DisplayStore>,
+    pub(super) notices: Arc<crate::notices::Notices>,
     hints: tokio::sync::broadcast::Sender<crate::display::app::Hint>,
     _dir: ScratchDir,
     _tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
-async fn chat(message_tool: bool, entries: Vec<Value>) -> Chat {
+pub(super) async fn chat(message_tool: bool, entries: Vec<Value>) -> Chat {
     let dir = ScratchDir::new("occipital-simple-samples");
     let descriptor = crate::store::tests::descriptor(&dir);
     let main = crate::store::open(&descriptor).unwrap();
@@ -838,10 +838,10 @@ async fn answered_say_crossing_a_page_boundary_is_kept_in_either_view() {
 }
 
 /// The voice front in the hand-off samples, as the daemon's catalog lists it.
-const VOICE: &str = "colliculus";
+pub(super) const VOICE: &str = "colliculus";
 
 /// A message the voice front sent the agent from a call, with its send id.
-fn hand_off(ordinal: u64, send: &str, said: &str) -> Value {
+pub(super) fn hand_off(ordinal: u64, send: &str, said: &str) -> Value {
     let mut entry = person(
         ordinal,
         &format!(
@@ -856,7 +856,7 @@ fn hand_off(ordinal: u64, send: &str, said: &str) -> Value {
 
 /// The voice front's notice view for a hand-off's record: the person's words
 /// from the call, as `said`.
-fn hand_off_view() -> cortexkit_role_tool_provider::views::NoticeView {
+pub(super) fn hand_off_view() -> cortexkit_role_tool_provider::views::NoticeView {
     use cortexkit_role_tool_provider::views::{
         NoticeView, NoticeViewDefinition, NoticeViewTemplates,
     };
