@@ -378,6 +378,17 @@ impl Sender {
         }
     }
 
+    /// Whether this computer took the app's message `id` for the session. It
+    /// also says so when it can't tell, so nobody sends a message twice for it.
+    pub async fn accepted(&self, session: &str, id: &str) -> bool {
+        let Some(receipts) = self.receipts.clone() else {
+            return true;
+        };
+        let (session, id, now) = (session.to_owned(), id.to_owned(), (self.clock)());
+        let read = tokio::task::spawn_blocking(move || receipts.get(&session, &id, now));
+        !matches!(read.await, Ok(Ok(None)))
+    }
+
     /// Put the session's queued and unsent sends on an app reply (`queuedSends`).
     pub async fn attach_queued(&self, reply: &mut Value, session: &str) {
         let list = self.queued(session).await;

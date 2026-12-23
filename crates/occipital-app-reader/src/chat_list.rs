@@ -25,8 +25,8 @@ pub const ENTRIES: usize = 30;
 pub const MOST_BYTES: usize = 256 * 1024;
 
 /// How many stored messages are held, and to how many they are cut back.
-const HELD: usize = 600;
-const CUT_TO: usize = 400;
+const HELD: usize = 1_500;
+const CUT_TO: usize = 1_000;
 /// How many changes a watch can be behind and still go on.
 const WITHDRAWN: usize = 4_096;
 
@@ -47,11 +47,16 @@ pub struct ChatList {
     /// The first number a watch can go on from.
     since: u64,
     messages: BTreeMap<u64, Message>,
-    /// The number of the runner's newest message, shown or not.
+    /// The number the messages held here begin at, and that of the runner's
+    /// newest one. Either can be a message no app shows.
+    first: u64,
     last: u64,
     /// Nothing stands before the messages held here.
     from_start: bool,
     pub live: Live,
+    /// What is kept beside the chat for each call, by its key: its record, its
+    /// notices.
+    calls: HashMap<String, Map<String, Value>>,
     waiting: Vec<Entry>,
     chat: Map<String, Value>,
     /// The list as it was last told, by name.
@@ -64,7 +69,6 @@ pub struct ChatList {
 /// What changed at one moment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
-    after: u64,
     as_of: u64,
     entries: Vec<Entry>,
     growth: Vec<Growth>,
@@ -81,9 +85,11 @@ impl ChatList {
             n: first,
             since: first,
             messages: BTreeMap::new(),
+            first: 0,
             last: 0,
             from_start: false,
             live: Live::default(),
+            calls: HashMap::new(),
             waiting: Vec::new(),
             chat: Map::new(),
             told: HashMap::new(),
@@ -111,9 +117,9 @@ impl ChatList {
         self.last = ordinal;
     }
 
-    /// The number of the oldest message held here.
+    /// The number the messages held here begin at.
     pub fn oldest(&self) -> Option<u64> {
-        self.messages.keys().next().copied()
+        (self.first > 0).then_some(self.first)
     }
 
     pub fn from_start(&self) -> bool {
@@ -132,15 +138,29 @@ impl ChatList {
             .or_else(|| self.messages.keys().next_back().copied())
     }
 
-    /// Takes stored messages, read from `from` on without a gap up to
-    /// `before`, or up to the history's end.
-    pub fn read(&mut self, from: u64, before: Option<u64>, messages: Vec<Message>, start: bool) {
-        self.messages.retain(|ordinal, _| {
-            *ordinal < from || before.is_some_and(|before| *ordinal >= before)
-        });
-        if start {
-            self.from_start = true;
+    /// Whether these messages have other numbers than the ones held here, so
+    /// that the places given so far say nothing any more.
+    pub fn renumbered(&self, messages: &[Message]) -> bool {
+        let new: HashMap<&str, Option<u64>> = messages
+            .iter()
+            .map(|message| (message.row.mid.as_str(), message.row.ordinal))
+            .collect();
+        self.messages.values().any(|held| {
+            new.get(held.row.mid.as_str())
+                .is_some_and(|ordinal| *ordinal != held.row.ordinal)
+        })
+    }
+
+    /// Takes the newest stored messages, read from `from` on without a gap.
+    /// `start` says that nothing stands before them.
+    pub fn read(&mut self, from: u64, messages: Vec<Message>, start: bool) {
+        // Messages before a gap can't stay: what stands between isn't known.
+        let gap = self.last > 0 && from > self.last + 1;
+        self.messages.retain(|ordinal, _| *ordinal < from && !gap);
+        if self.first == 0 || gap || from < self.first {
+            self.first = from;
         }
+        self.from_start = start || (self.from_start && !gap);
         for message in messages {
             let Some(ordinal) = message.row.ordinal else {
                 continue;
@@ -153,8 +173,53 @@ impl ChatList {
             while self.messages.len() > CUT_TO {
                 self.messages.pop_first();
             }
+            self.first = self.messages.keys().next().copied().unwrap_or(from);
             self.from_start = false;
         }
+    }
+
+    /// Takes the messages from `from` up to the oldest one held here. No watch
+    /// is told: an app gets them when it asks.
+    pub fn extend(&mut self, from: u64, messages: Vec<Message>, start: bool) {
+        self.from_start |= start;
+        self.first = from;
+        for message in messages {
+            let Some(ordinal) = message.row.ordinal else {
+                continue;
+            };
+            for mut entry in self.message_entries(&message) {
+                self.keep_place(&mut entry);
+                entry.rev = self.n;
+                self.told.entry(entry.id.clone()).or_insert(entry);
+            }
+            self.messages.entry(ordinal).or_insert(message);
+        }
+    }
+
+    /// Takes what is kept beside the chat for the call `key`.
+    pub fn call(&mut self, key: String, facts: Map<String, Value>) {
+        self.calls.insert(key, facts);
+    }
+
+    /// The keys of the calls in the list that `asks` picks by their content.
+    pub fn calls(&self, asks: impl Fn(&Map<String, Value>) -> bool) -> Vec<String> {
+        self.told
+            .values()
+            .filter(|entry| asks(&entry.content))
+            .filter_map(|entry| entry.content.get("callKey")?.as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// Counts on from above `n`, which an app was given before this list was
+    /// made: the clock it began from was set back.
+    pub fn raise(&mut self, n: u64) {
+        if n <= self.n {
+            return;
+        }
+        self.n = n;
+        self.since = n;
+        self.told.clear();
+        self.withdrawn.clear();
     }
 
     /// Whether the message is held here.
@@ -175,8 +240,14 @@ impl ChatList {
         self.waiting = waiting;
     }
 
+    /// The chat's own state. It ends what [`Self::trouble`] said.
     pub fn chat(&mut self, chat: Map<String, Value>) {
         self.chat = chat;
+    }
+
+    /// Says why the chat can't be followed at the moment.
+    pub fn trouble(&mut self, code: &str) {
+        self.chat.insert("trouble".into(), code.into());
     }
 
     /// The list as it is now, without versions.
@@ -187,7 +258,10 @@ impl ChatList {
             .flat_map(|message| self.message_entries(message))
             .collect();
         let stored: HashSet<String> = entries.iter().map(|entry| entry.id.clone()).collect();
-        entries.extend(self.live.entries());
+        entries.extend(self.live.entries().into_iter().map(|mut entry| {
+            self.add_kept(&mut entry.content);
+            entry
+        }));
         entries.extend(
             self.waiting
                 .iter()
@@ -214,6 +288,9 @@ impl ChatList {
             }
         }
         let mut entries = stored::entries(&row, &message.facts);
+        for entry in &mut entries {
+            self.add_kept(&mut entry.content);
+        }
         if name != mid {
             for entry in &mut entries {
                 if let Some(rest) = entry.id.strip_prefix(mid.as_str()) {
@@ -222,6 +299,13 @@ impl ChatList {
             }
         }
         entries
+    }
+
+    fn add_kept(&self, content: &mut Map<String, Value>) {
+        let kept = content.get("callKey").and_then(Value::as_str);
+        if let Some(kept) = kept.and_then(|key| self.calls.get(key)) {
+            content.extend(kept.clone());
+        }
     }
 
     /// Works the list out anew and says what changed, if anything did.
@@ -293,7 +377,6 @@ impl ChatList {
             }
         }
         (self.n > after).then_some(Change {
-            after,
             as_of: self.n,
             entries,
             growth,
@@ -370,28 +453,47 @@ impl ChatList {
         cut(self.answer(view), entries, start, before, count)
     }
 
-    /// As [`Self::page`], of messages that aren't held here.
-    pub fn page_of(
+    /// About `count` entries around the entry or message `name`, or `None` when
+    /// it isn't held here.
+    pub fn around(&self, view: View, name: &str, count: usize) -> Option<Answer> {
+        let mut entries: Vec<&Entry> = self
+            .told
+            .values()
+            .filter(|entry| view == View::Full || entry.simple || entry.id == name)
+            .filter(|entry| !entry.place.starts_with('~'))
+            .collect();
+        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+        let at = entries
+            .iter()
+            .position(|entry| entry.id == name || entry.message.as_deref() == Some(name))?;
+        let half = count.clamp(2, MOST_ENTRIES) / 2;
+        let end = (at + half + 1).min(entries.len());
+        let before = entries.get(end).map(|entry| entry.place.clone());
+        Some(self.page(view, before.as_deref(), count).0)
+    }
+
+    /// A stretch of messages apart from those held here, numbered `from` to
+    /// `to`.
+    pub fn island(
         &self,
         messages: &[Message],
         from: u64,
+        to: u64,
         start: bool,
         view: View,
-        before: Option<&str>,
-        count: usize,
-    ) -> (Answer, bool) {
+    ) -> Answer {
         let mut entries: Vec<Entry> = messages
             .iter()
             .flat_map(|message| self.message_entries(message))
-            .filter(|entry| before.is_none_or(|before| entry.place.as_str() < before))
             .collect();
         for entry in &mut entries {
             entry.rev = self.n;
         }
         entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
         let start = (!start).then(|| first_place(from));
+        let before = first_place(to + 1);
         let held = entries.iter().collect();
-        cut(self.answer(view), held, start, before, count)
+        cut(self.answer(view), held, start, Some(&before), MOST_ENTRIES).0
     }
 
     /// The entries an app asks for by name: those held here, and those that
@@ -419,12 +521,18 @@ impl ChatList {
 }
 
 impl Change {
-    /// The change as a notice of a watch.
-    pub fn notice(&self, log: &str, view: View) -> Answer {
+    /// Up to which number this says what changed.
+    pub fn as_of(&self) -> u64 {
+        self.as_of
+    }
+
+    /// The change as a notice of a watch that was told everything up to
+    /// `after`.
+    pub fn notice(&self, log: &str, view: View, after: u64) -> Answer {
         let shows = |id: &str| view == View::Full || self.simple.contains(id);
         let mut answer = Answer::default();
         answer.log = log.to_owned();
-        answer.after = Some(self.after);
+        answer.after = Some(after);
         answer.as_of = self.as_of;
         answer.view = view;
         answer.entries = self

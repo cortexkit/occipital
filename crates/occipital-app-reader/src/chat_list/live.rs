@@ -69,6 +69,9 @@ struct Block {
     /// The key of the stored part.
     part: String,
     text: String,
+    /// Something of it came, beyond its announcement. A runner may announce a
+    /// step's blocks all at once and write them one after the other.
+    begun: bool,
     call: Option<String>,
     tool: Option<String>,
     say: Option<SayText>,
@@ -111,6 +114,7 @@ impl Live {
                 let order = event["order"].as_u64().map(|order| order as u32);
                 let block = step.blocks.entry(order.unwrap_or(unordered)).or_default();
                 block.kind = kind.to_owned();
+                block.begun = true;
                 block.part = part.to_owned();
                 block.text.push_str(delta);
                 Next::Words
@@ -145,10 +149,11 @@ impl Live {
             (Some("display"), Some("run_status")) => Next::Head,
             (Some("display"), Some("display_gap")) => Next::Follow,
             (Some("control"), Some("message_started")) => {
+                // Its end follows once it can be read.
                 if let (Some(mid), Some(live)) = (text("mid"), text("live_id")) {
                     self.first_names.insert(mid.to_owned(), live.to_owned());
                 }
-                Next::Read
+                Next::Nothing
             }
             (Some("control"), Some("message_finished")) => Next::Read,
             (Some("control"), Some("tool_started")) => {
@@ -342,12 +347,28 @@ impl Live {
     pub fn entries(&self) -> Vec<Entry> {
         self.steps
             .iter()
-            .flat_map(|step| self.step_entries(step))
+            .enumerate()
+            .flat_map(|(at, step)| {
+                let later = self.steps[at + 1..].iter();
+                let passed = later
+                    .flat_map(|step| step.blocks.values())
+                    .any(|block| block.begun);
+                self.step_entries(step, passed)
+            })
             .collect()
     }
 
-    fn step_entries(&self, step: &Step) -> Vec<Entry> {
+    /// The step's entries. `passed` says that a later step is being written.
+    fn step_entries(&self, step: &Step, passed: bool) -> Vec<Entry> {
         let mut out = Vec::new();
+        // A block is finished once the one behind it is being written.
+        let writes = step
+            .blocks
+            .iter()
+            .rev()
+            .find(|(_, block)| block.begun)
+            .map(|(order, _)| *order)
+            .filter(|_| !passed);
         let last = step
             .blocks
             .iter()
@@ -364,9 +385,13 @@ impl Live {
             next = order + 1;
             let mut content = Map::new();
             let known;
+            let words = match writes.is_some_and(|writes| *order >= writes) {
+                true => State::Writing,
+                false => State::Settled,
+            };
             let (kind, state) = match block.kind.as_str() {
-                "reasoning" => (Kind::Thinking, State::Writing),
-                "text" => (Kind::Passage, State::Writing),
+                "reasoning" => (Kind::Thinking, words),
+                "text" => (Kind::Passage, words),
                 "tool_call" => {
                     let Some(tool) = &block.tool else { break };
                     let call = block.call.clone().unwrap_or_default();
@@ -375,7 +400,7 @@ impl Live {
                     content.insert("tool".into(), json!(tool));
                     content.extend(known.cloned().unwrap_or_default());
                     if Some(tool.as_str()) == self.message_tool.as_deref() {
-                        (Kind::Say, State::Writing)
+                        (Kind::Say, words)
                     } else {
                         let part = Value::Object(content.clone());
                         match known {
@@ -464,6 +489,7 @@ impl Step {
             .entry(order.or(held).unwrap_or(next))
             .or_default();
         block.kind = "tool_call".into();
+        block.begun = true;
         block.call = Some(call.to_owned());
         block
     }

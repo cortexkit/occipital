@@ -47,6 +47,19 @@ pub struct Entry {
     pub content: Map<String, Value>,
 }
 
+impl Answer {
+    /// A watch's sign that everything up to `as_of` was told.
+    pub fn told(log: &str, view: View, after: u64, as_of: u64) -> Self {
+        Self {
+            log: log.to_owned(),
+            as_of,
+            after: Some(after),
+            view,
+            ..Self::default()
+        }
+    }
+}
+
 impl Entry {
     pub fn new(id: impl Into<String>, kind: Kind) -> Self {
         Self {

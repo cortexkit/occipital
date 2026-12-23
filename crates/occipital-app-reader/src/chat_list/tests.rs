@@ -134,17 +134,18 @@ fn opened(list: &ChatList) -> Held {
 fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
     let mut list = ChatList::new("log".into(), 100);
     list.last(recording.before());
-    list.read(1, None, recording.stored(joined), true);
+    list.read(1, recording.stored(joined), true);
     list.change();
     let mut apps = vec![opened(&list)];
     let mut screens = Vec::new();
     for at in joined..recording.events.len() {
         let next = list.live.take(&recording.events[at], list.newest());
         if matches!(next, Next::Read | Next::Follow) {
-            list.read(1, None, recording.stored(at + 1), true);
+            list.read(1, recording.stored(at + 1), true);
         }
         if let Some(change) = list.change() {
-            let notice = change.notice(list.log(), View::Full);
+            let after = apps[0].resume(View::Full).unwrap().1;
+            let notice = change.notice(list.log(), View::Full, after);
             for app in &mut apps {
                 assert_eq!(app.noticed(&notice), Taken::Done);
             }
@@ -187,7 +188,7 @@ fn every_recording_gives_every_app_the_same_list() {
         // Read from the store alone, the chat is the same but for the name of
         // a message that had another one while it was written.
         let mut fresh = ChatList::new("log".into(), 100);
-        fresh.read(1, None, recording.stored(recording.events.len()), true);
+        fresh.read(1, recording.stored(recording.events.len()), true);
         fresh.change();
         let look = |entries: &[Entry]| -> Vec<Value> {
             entries
@@ -227,17 +228,18 @@ fn the_apps_samples_are_what_the_list_says() {
     for recording in Recording::all() {
         let mut list = ChatList::new("log".into(), 100);
         list.last(recording.before());
-        list.read(1, None, Vec::new(), true);
+        list.read(1, Vec::new(), true);
         list.change();
         let first = list.opened(View::Full, None, ENTRIES);
         let mut held = opened(&list);
         let mut notices = Vec::new();
         for (at, event) in recording.events.iter().enumerate() {
             if list.live.take(event, list.newest()) == Next::Read {
-                list.read(1, None, recording.stored(at + 1), true);
+                list.read(1, recording.stored(at + 1), true);
             }
             if let Some(change) = list.change() {
-                let notice = change.notice(list.log(), View::Full);
+                let after = held.resume(View::Full).unwrap().1;
+                let notice = change.notice(list.log(), View::Full, after);
                 held.noticed(&notice);
                 notices.push(notice);
             }

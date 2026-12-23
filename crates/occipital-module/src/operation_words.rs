@@ -27,6 +27,16 @@ pub const GROUPS: &[Group] = &[
                 "Loads a chat's messages, the newest first.",
             ),
             (
+                "session.chat_watch",
+                "Follow a chat as one list",
+                "Shows a chat's messages, replies and tools as they come and change.",
+            ),
+            (
+                "session.chat_read",
+                "Read more of a chat's list",
+                "Shows older messages of a chat, or those around one of them.",
+            ),
+            (
                 "session.transcript_watch",
                 "Follow a chat",
                 "Shows new messages while the chat is open.",

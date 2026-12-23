@@ -54,6 +54,19 @@ pub async fn read(
         .map(|(reply, _)| reply)
 }
 
+/// What `head` says about the session, as a details reply says it.
+pub fn described(head: &Head) -> Value {
+    let mut reply = json!({});
+    if let Some(usage) = &head.usage {
+        reply["usage"] = usage.clone();
+    }
+    if let Some(incarnation) = &head.incarnation {
+        reply["incarnation"] = json!(incarnation);
+    }
+    head.describe_session(&mut reply, false);
+    reply
+}
+
 /// [`read`], with the head the reply was built from, for a caller that adds
 /// facts of its own from the same head.
 pub async fn read_with_head(

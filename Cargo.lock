@@ -1687,6 +1687,7 @@ dependencies = [
  "cortexkit-doctor-conformance",
  "cortexkit-log",
  "cortexkit-log-manifest",
+ "cortexkit-occipital-chat-list",
  "cortexkit-occipital-lang",
  "cortexkit-occipital-registry",
  "cortexkit-project-identity",

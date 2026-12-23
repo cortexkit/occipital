@@ -25,6 +25,8 @@ pub(super) struct TurnEnds {
     history: Option<(u64, String)>,
     by_ordinal: BTreeMap<u64, (String, Option<bool>)>,
     ordinals: HashMap<String, u64>,
+    /// The run each message belongs to, where the runner says so.
+    runs: HashMap<String, String>,
 }
 
 impl TurnEnds {
@@ -38,6 +40,7 @@ impl TurnEnds {
         if !same {
             self.by_ordinal.clear();
             self.ordinals.clear();
+            self.runs.clear();
             self.history = Some((version, incarnation.to_owned()));
         }
     }
@@ -57,12 +60,22 @@ impl TurnEnds {
                 }
             }
             self.ordinals.insert(mid.to_owned(), ordinal);
+            match entry["run"]["run_id"].as_str() {
+                Some(run) => self.runs.insert(mid.to_owned(), run.to_owned()),
+                None => self.runs.remove(mid),
+            };
         }
         while self.by_ordinal.len() > KEPT {
             if let Some((_, (mid, _))) = self.by_ordinal.pop_first() {
                 self.ordinals.remove(&mid);
+                self.runs.remove(&mid);
             }
         }
+    }
+
+    /// The run the message `mid` belongs to.
+    pub(super) fn run_of(&self, mid: &str) -> Option<String> {
+        self.runs.get(mid).cloned()
     }
 
     /// The ends among `rows` and every message from `from` on, oldest first.

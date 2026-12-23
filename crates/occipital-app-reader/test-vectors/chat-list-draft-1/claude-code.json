@@ -77,9 +77,21 @@
     },
     {
       "after": 104,
-      "asOf": 105,
+      "asOf": 106,
       "atMs": 0,
       "entries": [
+        {
+          "content": {
+            "text": "Ordered reply"
+          },
+          "id": "msg_conformance_5#1",
+          "kind": "passage",
+          "message": "msg_conformance_5",
+          "part": "1",
+          "place": "0000000002.00001",
+          "rev": 105,
+          "turn": "run_6da8a5416d22da02952f63ca"
+        },
         {
           "content": {
             "callId": "call_ordered",
@@ -90,7 +102,7 @@
           "message": "msg_conformance_5",
           "part": "2",
           "place": "0000000002.00002",
-          "rev": 105,
+          "rev": 106,
           "state": "writing",
           "turn": "run_6da8a5416d22da02952f63ca"
         }
@@ -99,8 +111,8 @@
       "view": "full"
     },
     {
-      "after": 105,
-      "asOf": 107,
+      "after": 106,
+      "asOf": 108,
       "atMs": 0,
       "entries": [
         {
@@ -117,7 +129,7 @@
           "ordinal": 2,
           "part": "1",
           "place": "0000000002.00001",
-          "rev": 106,
+          "rev": 107,
           "turn": "run_6da8a5416d22da02952f63ca"
         },
         {
@@ -144,7 +156,7 @@
           "ordinal": 2,
           "part": "2",
           "place": "0000000002.00002",
-          "rev": 107,
+          "rev": 108,
           "state": "running",
           "turn": "run_6da8a5416d22da02952f63ca"
         }
@@ -208,7 +220,7 @@
       "ordinal": 2,
       "part": "1",
       "place": "0000000002.00001",
-      "rev": 106,
+      "rev": 107,
       "turn": "run_6da8a5416d22da02952f63ca"
     },
     {
@@ -235,7 +247,7 @@
       "ordinal": 2,
       "part": "2",
       "place": "0000000002.00002",
-      "rev": 107,
+      "rev": 108,
       "state": "running",
       "turn": "run_6da8a5416d22da02952f63ca"
     }

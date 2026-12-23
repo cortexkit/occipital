@@ -60,11 +60,13 @@ pub(super) async fn serve_read(
             // Boxed: the read dispatch's future is as large as its largest
             // operation's, and this one would otherwise carry it inline through
             // the request's observation and deadline wrappers.
-            let result = super::observe::step(
-                "reader",
-                Box::pin(app.read_as(Some(&caller), &method, params)),
-            )
-            .await;
+            let read = async {
+                if method == super::chat_list::READ {
+                    return super::chat_list::read(&app, &params).await;
+                }
+                app.read_as(Some(&caller), &method, params).await
+            };
+            let result = super::observe::step("reader", Box::pin(read)).await;
             if let (Some(read), Ok(reply)) = (&page_read, &result) {
                 super::observe::answer(page_answer(read, reply));
             }

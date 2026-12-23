@@ -1,6 +1,7 @@
 //! App-facing reads share the page logic, but authorize from daemon route stamps.
 
 pub mod broca;
+pub mod chat_list;
 pub mod display_hub;
 mod message_tool;
 mod observe;
@@ -97,6 +98,7 @@ pub fn operations() -> Vec<ManagementOperation> {
         .into_iter()
         .chain(DISPLAY_METHODS)
         .chain(NOTICE_METHODS)
+        .chain(chat_list::METHODS)
         .chain([crate::commands::LIST, crate::commands::PREVIEW])
         .chain(crate::removal::METHODS)
         .map(|name| ManagementOperation {
@@ -134,6 +136,7 @@ pub fn operation_delivery() -> BTreeMap<String, OperationDelivery> {
         DISPLAY_WATCH,
         crate::display::app::RECORDS_WATCH,
         crate::notices::WATCH,
+        chat_list::WATCH,
     ]
     .into_iter()
     .map(|name| (name.into(), OperationDelivery::WATCH))
@@ -214,6 +217,7 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
         && (METHODS.contains(&method)
             || DISPLAY_METHODS.contains(&method)
             || NOTICE_METHODS.contains(&method)
+            || chat_list::METHODS.contains(&method)
             || crate::commands::METHODS.contains(&method)
             || crate::removal::METHODS.contains(&method))
     {
@@ -513,6 +517,19 @@ pub trait SourceResolver: Send + Sync {
         })
     }
 
+    /// The session's source for the chat list, which follows its live events by
+    /// itself (`chat_list`).
+    async fn list_source(
+        &self,
+        _session: &str,
+        _harness: Option<&str>,
+    ) -> Result<Arc<broca::BrocaSource>, ReadError> {
+        Err(ReadError::new(
+            "provider_unavailable",
+            "no runner connection is configured for chat lists",
+        ))
+    }
+
     /// The runner hosting the app's session, and the session as that runner
     /// keys it, resolved as a read resolves it. Tool display reads key calls
     /// this way.
@@ -567,6 +584,7 @@ pub struct AppReader {
     resolver: Arc<dyn SourceResolver>,
     reader: TranscriptReader,
     pub display: Arc<display_hub::DisplayHub>,
+    chats: chat_list::Chats,
     pub watches: Arc<WatchRegistry>,
     pub sends: Arc<send::Sender>,
     /// Absent when the module's store could not be opened: uploads are then refused.
@@ -621,6 +639,7 @@ impl AppReader {
             resolver,
             reader: TranscriptReader::default(),
             display: Arc::default(),
+            chats: chat_list::Chats::default(),
             watches: Arc::default(),
             sends,
             uploads: None,
@@ -1247,6 +1266,7 @@ fn served(method: &str) -> bool {
     METHODS.contains(&method)
         || DISPLAY_METHODS.contains(&method)
         || NOTICE_METHODS.contains(&method)
+        || chat_list::METHODS.contains(&method)
         || method == SEND
         || method == STOP
         || method == STOP_ALL
@@ -1289,6 +1309,7 @@ pub fn is_watch(body: &[u8]) -> bool {
                     | DISPLAY_WATCH
                     | crate::display::app::RECORDS_WATCH
                     | crate::notices::WATCH
+                    | chat_list::WATCH
             )
         })
 }
@@ -1482,7 +1503,10 @@ impl AppReader {
         let notices_watch = method == crate::notices::WATCH;
         if !records_watch
             && !notices_watch
-            && !matches!(method.as_str(), TRANSCRIPT_WATCH | DISPLAY_WATCH)
+            && !matches!(
+                method.as_str(),
+                TRANSCRIPT_WATCH | DISPLAY_WATCH | chat_list::WATCH
+            )
         {
             return Box::pin(route::serve_read(
                 self.clone(),
@@ -1512,6 +1536,17 @@ impl AppReader {
                 return refusal(code, message);
             }
         };
+        if method == chat_list::WATCH {
+            return Box::pin(chat_list::serve_watch(
+                self.clone(),
+                watch_caller(binding.as_ref()),
+                params,
+                exchange,
+                correlation,
+                slot,
+            ))
+            .await;
+        }
         if records_watch {
             return Box::pin(route::serve_records_watch(
                 self.clone(),

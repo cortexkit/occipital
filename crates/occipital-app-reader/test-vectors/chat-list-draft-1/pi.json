@@ -77,9 +77,21 @@
     },
     {
       "after": 104,
-      "asOf": 105,
+      "asOf": 106,
       "atMs": 0,
       "entries": [
+        {
+          "content": {
+            "text": "Ordered reply"
+          },
+          "id": "live-35c6718e-6cd3-493d-a916-c9e645d33fa5#1",
+          "kind": "passage",
+          "message": "live-35c6718e-6cd3-493d-a916-c9e645d33fa5",
+          "part": "1",
+          "place": "0000000003.00001",
+          "rev": 105,
+          "turn": "run_8e8ef57931f11d281aa9ddeb"
+        },
         {
           "content": {
             "callId": "call_ordered",
@@ -90,7 +102,7 @@
           "message": "live-35c6718e-6cd3-493d-a916-c9e645d33fa5",
           "part": "2",
           "place": "0000000003.00002",
-          "rev": 105,
+          "rev": 106,
           "state": "writing",
           "turn": "run_8e8ef57931f11d281aa9ddeb"
         }
@@ -99,8 +111,8 @@
       "view": "full"
     },
     {
-      "after": 105,
-      "asOf": 107,
+      "after": 106,
+      "asOf": 108,
       "atMs": 0,
       "entries": [
         {
@@ -117,7 +129,7 @@
           "ordinal": 3,
           "part": "1",
           "place": "0000000003.00001",
-          "rev": 106,
+          "rev": 107,
           "turn": "run_8e8ef57931f11d281aa9ddeb"
         },
         {
@@ -145,7 +157,7 @@
           "ordinal": 3,
           "part": "2",
           "place": "0000000003.00002",
-          "rev": 107,
+          "rev": 108,
           "turn": "run_8e8ef57931f11d281aa9ddeb"
         }
       ],
@@ -208,7 +220,7 @@
       "ordinal": 3,
       "part": "1",
       "place": "0000000003.00001",
-      "rev": 106,
+      "rev": 107,
       "turn": "run_8e8ef57931f11d281aa9ddeb"
     },
     {
@@ -236,7 +248,7 @@
       "ordinal": 3,
       "part": "2",
       "place": "0000000003.00002",
-      "rev": 107,
+      "rev": 108,
       "turn": "run_8e8ef57931f11d281aa9ddeb"
     }
   ]

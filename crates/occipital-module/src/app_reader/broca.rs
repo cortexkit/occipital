@@ -297,6 +297,15 @@ impl SourceResolver for LazyBrocaSources {
         self.connected().await?.watch(session, harness, hub).await
     }
 
+    async fn list_source(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+    ) -> Result<Arc<BrocaSource>, ReadError> {
+        let sources = self.connected().await?;
+        SourceResolver::list_source(sources.as_ref(), session, harness).await
+    }
+
     async fn reference(
         &self,
         session: &str,
@@ -1505,6 +1514,15 @@ impl SourceResolver for BrocaSources {
         })
     }
 
+    async fn list_source(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+    ) -> Result<Arc<BrocaSource>, ReadError> {
+        let reference = BrocaSources::reference(self, session, harness).await?;
+        self.source(&reference).await
+    }
+
     async fn reference(
         &self,
         session: &str,
@@ -1573,6 +1591,7 @@ pub struct BrocaSource {
     turns_said: Arc<Mutex<turns::TurnsSaid>>,
 }
 
+pub(crate) mod list;
 mod turn_ends;
 mod turns;
 mod windows;

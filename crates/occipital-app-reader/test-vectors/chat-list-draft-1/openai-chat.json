@@ -24,7 +24,41 @@
     },
     {
       "after": 102,
-      "asOf": 103,
+      "asOf": 104,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Weighing the order."
+          },
+          "id": "g@GENERATION@.6#k0",
+          "kind": "thinking",
+          "message": "g@GENERATION@.6",
+          "part": "0",
+          "place": "0000000002.00000",
+          "rev": 103,
+          "turn": "@RUN_ID@"
+        },
+        {
+          "content": {
+            "text": "Checking the order."
+          },
+          "id": "g@GENERATION@.6#k1",
+          "kind": "passage",
+          "message": "g@GENERATION@.6",
+          "part": "1",
+          "place": "0000000002.00001",
+          "rev": 104,
+          "state": "writing",
+          "turn": "@RUN_ID@"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 104,
+      "asOf": 106,
       "atMs": 0,
       "entries": [
         {
@@ -36,19 +70,9 @@
           "message": "g@GENERATION@.6",
           "part": "1",
           "place": "0000000002.00001",
-          "rev": 103,
-          "state": "writing",
+          "rev": 105,
           "turn": "@RUN_ID@"
-        }
-      ],
-      "log": "log",
-      "view": "full"
-    },
-    {
-      "after": 103,
-      "asOf": 104,
-      "atMs": 0,
-      "entries": [
+        },
         {
           "content": {
             "callId": "call_sample",
@@ -59,7 +83,7 @@
           "message": "g@GENERATION@.6",
           "part": "2",
           "place": "0000000002.00002",
-          "rev": 104,
+          "rev": 106,
           "state": "writing",
           "turn": "@RUN_ID@"
         }
@@ -68,8 +92,8 @@
       "view": "full"
     },
     {
-      "after": 104,
-      "asOf": 107,
+      "after": 106,
+      "asOf": 109,
       "atMs": 0,
       "entries": [
         {
@@ -86,7 +110,7 @@
           "ordinal": 2,
           "part": "0",
           "place": "0000000002.00000",
-          "rev": 105,
+          "rev": 107,
           "turn": "@RUN_ID@"
         },
         {
@@ -103,7 +127,7 @@
           "ordinal": 2,
           "part": "1",
           "place": "0000000002.00001",
-          "rev": 106,
+          "rev": 108,
           "turn": "@RUN_ID@"
         },
         {
@@ -126,7 +150,7 @@
           "ordinal": 2,
           "part": "2",
           "place": "0000000002.00002",
-          "rev": 107,
+          "rev": 109,
           "turn": "@RUN_ID@"
         }
       ],
@@ -134,8 +158,8 @@
       "view": "full"
     },
     {
-      "after": 107,
-      "asOf": 108,
+      "after": 109,
+      "asOf": 110,
       "atMs": 0,
       "entries": [
         {
@@ -159,7 +183,7 @@
           "ordinal": 2,
           "part": "2",
           "place": "0000000002.00002",
-          "rev": 108,
+          "rev": 110,
           "turn": "@RUN_ID@"
         }
       ],
@@ -167,8 +191,8 @@
       "view": "full"
     },
     {
-      "after": 108,
-      "asOf": 109,
+      "after": 110,
+      "asOf": 111,
       "atMs": 0,
       "entries": [
         {
@@ -193,7 +217,7 @@
           "ordinal": 2,
           "part": "2",
           "place": "0000000002.00002",
-          "rev": 109,
+          "rev": 111,
           "turn": "@RUN_ID@"
         }
       ],
@@ -234,7 +258,7 @@
       "ordinal": 2,
       "part": "0",
       "place": "0000000002.00000",
-      "rev": 105,
+      "rev": 107,
       "turn": "@RUN_ID@"
     },
     {
@@ -251,7 +275,7 @@
       "ordinal": 2,
       "part": "1",
       "place": "0000000002.00001",
-      "rev": 106,
+      "rev": 108,
       "turn": "@RUN_ID@"
     },
     {
@@ -276,7 +300,7 @@
       "ordinal": 2,
       "part": "2",
       "place": "0000000002.00002",
-      "rev": 109,
+      "rev": 111,
       "turn": "@RUN_ID@"
     }
   ]

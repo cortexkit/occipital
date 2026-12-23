@@ -10,27 +10,27 @@ use crate::app_reader::send_store::Receipts;
 use std::sync::atomic::{AtomicBool, Ordering};
 use subc_protocol::FrameType;
 
-const NOW: i64 = 1_797_940_800_000;
+pub(super) const NOW: i64 = 1_797_940_800_000;
 /// The chat's session on Model Runner, and the one it gets on OpenCode 2.
-const HERE: &str = "alfonso:head";
+pub(super) const HERE: &str = "alfonso:head";
 const THERE: &str = "ses_after_switch";
 
-fn control(event: Value) -> Value {
+pub(super) fn control(event: Value) -> Value {
     json!({"kind": "control", "event": event})
 }
 
-fn words(mid: &str, text: &str) -> Value {
+pub(super) fn words(mid: &str, text: &str) -> Value {
     json!({"kind": "display", "event": {"type": "text_delta", "mid": mid, "message_id": "",
         "part": "0", "delta": text}})
 }
 
 /// A stored message of one text, in Model Runner's shape.
-fn message(ordinal: u64, role: &str, text: &str) -> Value {
+pub(super) fn message(ordinal: u64, role: &str, text: &str) -> Value {
     json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,
         "message": {"role": role, "content": [{"type": "text", "text": text}]}})
 }
 
-fn before() -> Vec<Value> {
+pub(super) fn before() -> Vec<Value> {
     vec![
         message(1, "user", "Are the logs clean?"),
         message(2, "assistant", "I'll look."),
@@ -40,14 +40,14 @@ fn before() -> Vec<Value> {
 
 /// The chat's places: Model Runner's session until the switch, and OpenCode 2's
 /// after it.
-struct Places {
-    here: Arc<Place>,
+pub(super) struct Places {
+    pub(super) here: Arc<Place>,
     there: Arc<Place>,
 }
 
-struct Place {
+pub(super) struct Place {
     reference: SessionRef,
-    route: Arc<FakeRoute>,
+    pub(super) route: Arc<FakeRoute>,
     /// The runner is restarting: no call reaches it.
     down: AtomicBool,
     /// The refusal every send gets now, as during a switch.
@@ -58,7 +58,7 @@ struct Place {
 }
 
 impl Place {
-    fn new(runner: &str, session: &str) -> Arc<Self> {
+    pub(super) fn new(runner: &str, session: &str) -> Arc<Self> {
         let route = FakeRoute::new();
         *route.entries.lock().unwrap() = before();
         *route.run_state.lock().unwrap() = json!({"run_id": "r0", "state": "completed"});
@@ -81,7 +81,7 @@ impl Place {
     }
 
     /// The runner goes away or comes back, for reads and sends alike.
-    fn away(&self, away: bool) {
+    pub(super) fn away(&self, away: bool) {
         self.down.store(away, Ordering::SeqCst);
         self.route.unavailable.store(away, Ordering::Relaxed);
     }
@@ -130,7 +130,7 @@ impl SendTargets for Places {
 }
 
 impl Places {
-    fn at(&self, session: &str) -> &Arc<Place> {
+    pub(super) fn at(&self, session: &str) -> &Arc<Place> {
         if session == THERE {
             &self.there
         } else {
@@ -203,10 +203,10 @@ impl Entorhinal for Records {
 }
 
 /// An app with the chat open.
-struct App {
-    places: Arc<Places>,
-    sender: Arc<Sender>,
-    served: Served,
+pub(super) struct App {
+    pub(super) places: Arc<Places>,
+    pub(super) sender: Arc<Sender>,
+    pub(super) served: Served,
     /// The last request id; each request gets a new one.
     corr: u64,
     session: &'static str,
@@ -215,7 +215,7 @@ struct App {
 }
 
 impl App {
-    fn new(case: &'static str) -> Self {
+    pub(super) fn new(case: &'static str) -> Self {
         let store = tempfile::tempdir().unwrap();
         let receipts =
             Receipts::open(crate::store::tests::shared(&store.path().join("store.db"))).unwrap();
@@ -246,7 +246,7 @@ impl App {
         }
     }
 
-    fn request(&self, method: &str, extra: Value) -> Value {
+    pub(super) fn request(&self, method: &str, extra: Value) -> Value {
         let mut params = json!({"session": self.session, "harness": self.harness});
         for (name, value) in extra.as_object().unwrap() {
             params[name] = value.clone();
@@ -254,14 +254,14 @@ impl App {
         json!({"method": method, "params": params})
     }
 
-    async fn send(&mut self, request: Value) -> u64 {
+    pub(super) async fn send(&mut self, request: Value) -> u64 {
         self.corr += 1;
         self.served.send(self.corr, &request).await;
         self.corr
     }
 
     /// Send `request` and wait for its one answer, a reply or an error.
-    async fn ask(&mut self, request: Value) -> (FrameType, Value) {
+    pub(super) async fn ask(&mut self, request: Value) -> (FrameType, Value) {
         let corr = self.send(request).await;
         let (ty, body) = self
             .served
@@ -272,12 +272,12 @@ impl App {
     }
 
     /// The newest page.
-    async fn page(&mut self) -> (FrameType, Value) {
+    pub(super) async fn page(&mut self) -> (FrameType, Value) {
         let page = self.page_request(json!({}));
         self.ask(page).await
     }
 
-    fn page_request(&self, extra: Value) -> Value {
+    pub(super) fn page_request(&self, extra: Value) -> Value {
         let mut request = self.request(
             super::super::super::TRANSCRIPT_PAGE,
             json!({"limit": 20, "acceptHeldCopy": true, "acceptTurnEnds": true}),
@@ -289,7 +289,7 @@ impl App {
     }
 
     /// Watch the chat's rows from the copy that `page` served.
-    async fn watch_rows(&mut self, page: &Value) -> u64 {
+    pub(super) async fn watch_rows(&mut self, page: &Value) -> u64 {
         let held = &page["result"];
         let rows = held["messages"].as_array().unwrap();
         let claim = json!({"heldVersion": held["version"], "heldCopy": held["heldCopy"],
@@ -302,7 +302,7 @@ impl App {
         self.send(watch).await
     }
 
-    async fn watch_words(&mut self) -> u64 {
+    pub(super) async fn watch_words(&mut self) -> u64 {
         let watch = self.request(
             super::super::super::DISPLAY_WATCH,
             json!({"acceptToolFrames": true, "acceptMessageFrames": true}),
@@ -310,7 +310,7 @@ impl App {
         self.send(watch).await
     }
 
-    async fn write(&mut self, id: &str, text: &str) -> (FrameType, Value) {
+    pub(super) async fn write(&mut self, id: &str, text: &str) -> (FrameType, Value) {
         let send = self.request(
             super::super::super::SEND,
             json!({"clientMessageId": id, "text": text, "mode": "queue"}),
@@ -320,17 +320,17 @@ impl App {
 
     /// Everything that arrives until it has been quiet for a second, longer
     /// than live words wait to be sent together.
-    async fn settle(&mut self) -> Vec<(u64, FrameType, Value)> {
+    pub(super) async fn settle(&mut self) -> Vec<(u64, FrameType, Value)> {
         self.quiet(Duration::from_secs(1)).await
     }
 
     /// As [`App::settle`], past the slowest check of a chat's rows.
-    async fn settle_rows(&mut self) -> Vec<(u64, FrameType, Value)> {
+    pub(super) async fn settle_rows(&mut self) -> Vec<(u64, FrameType, Value)> {
         let sweep = occipital_app_reader::transcript_watch::TRANSCRIPT_SWEEP;
         self.quiet(sweep + Duration::from_secs(1)).await
     }
 
-    async fn quiet(&mut self, quiet: Duration) -> Vec<(u64, FrameType, Value)> {
+    pub(super) async fn quiet(&mut self, quiet: Duration) -> Vec<(u64, FrameType, Value)> {
         self.served
             .drain(quiet)
             .await

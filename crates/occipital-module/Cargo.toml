@@ -30,6 +30,7 @@ harness = false
 # behaviour) were taken from these releases.
 [dependencies]
 occipital-app-reader = { path = "../occipital-app-reader" }
+occipital-chat-list = { package = "cortexkit-occipital-chat-list", path = "../occipital-chat-list" }
 occipital-files = { path = "../occipital-files" }
 occipital-video = { path = "../occipital-video" }
 occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }
