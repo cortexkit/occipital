@@ -36,11 +36,12 @@ of an app's other crates.
 ## Rules, version 4
 
 `RULES_VERSION` is 4. Test vectors pinning these rules are in
-`vectors/text-references-v4/`. Version 4 adds the ids of asks, artifacts and
+`vectors/text-references-v4.1/`. Version 4 adds the ids of asks, artifacts and
 work items. Version 3 counted link labels in characters, not bytes, ignored
 brackets in code spans when pairing a label, and ignored link definitions
 inside code spans. The version 1, 2 and 3 sets remain under
-`vectors/text-references-v1/`, `-v2/` and `-v3/`.
+`vectors/text-references-v1/`, `-v2/` and `-v3/`, and `-v4/` holds the cases of
+`-v4.1/` with another made-up address in one of them.
 
 ### The project
 
@@ -95,7 +96,7 @@ over the whole id.
   post number.
 - **`@NAME`** starts at an `@` that comes at the start of the text or after a
   character that is not a letter, digit or `_` (any script), so neither
-  `ufuk@example.com` nor `_@AFT_` (Markdown's underscore emphasis) is one;
+  `ada@example.com` nor `_@AFT_` (Markdown's underscore emphasis) is one;
   `*@AFT*` is. The name is the longest run after it of
   letters, digits (any script), `_` and `-`; an `@` with none after it is not
   a mention. So `@CKDESK.`, `@CKDESK,` and `@CKDESK's` name `CKDESK`, while
