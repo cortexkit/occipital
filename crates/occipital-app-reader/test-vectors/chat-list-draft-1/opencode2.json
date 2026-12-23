@@ -77,7 +77,7 @@
     },
     {
       "after": 104,
-      "asOf": 106,
+      "asOf": 107,
       "atMs": 0,
       "entries": [
         {
@@ -110,14 +110,34 @@
           "rev": 106,
           "state": "running",
           "turn": "run_73e1dce70a2e1dcde3a8e97c"
+        },
+        {
+          "content": {
+            "running": {
+              "callId": "call_ordered",
+              "callKey": "msg_2750daf71001XuxhuLEGBEo8wf/call_ordered",
+              "id": "msg_2750daf71001XuxhuLEGBEo8wf#2",
+              "input": {
+                "marker": "ordered-tool-block_order_storage"
+              },
+              "schemaPin": "tp1:conformance_echo:634bdb1fe768fce0974f9c89e6f15f889470a8288277c6433e4711ab6a5b9335:1",
+              "startedAtMs": 1797260160954,
+              "tool": "conformance_echo"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 107,
+          "simple": true
         }
       ],
       "log": "log",
       "view": "full"
     },
     {
-      "after": 106,
-      "asOf": 107,
+      "after": 107,
+      "asOf": 109,
       "atMs": 0,
       "entries": [
         {
@@ -137,16 +157,23 @@
           "kind": "call",
           "message": "msg_2750daf71001XuxhuLEGBEo8wf",
           "place": "0000000002.00002",
-          "rev": 107,
+          "rev": 108,
           "turn": "run_73e1dce70a2e1dcde3a8e97c"
+        },
+        {
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 109,
+          "simple": true
         }
       ],
       "log": "log",
       "view": "full"
     },
     {
-      "after": 107,
-      "asOf": 108,
+      "after": 109,
+      "asOf": 110,
       "atMs": 0,
       "entries": [
         {
@@ -158,7 +185,7 @@
           "message": "msg_2750db203001Yu6Bg5MiFotK88",
           "part": "0",
           "place": "0000000003.00000",
-          "rev": 108,
+          "rev": 110,
           "state": "writing",
           "turn": "run_73e1dce70a2e1dcde3a8e97c"
         }
@@ -167,8 +194,8 @@
       "view": "full"
     },
     {
-      "after": 108,
-      "asOf": 110,
+      "after": 110,
+      "asOf": 112,
       "atMs": 0,
       "entries": [
         {
@@ -185,7 +212,7 @@
           "ordinal": 2,
           "part": "1",
           "place": "0000000002.00001",
-          "rev": 109,
+          "rev": 111,
           "turn": "run_73e1dce70a2e1dcde3a8e97c"
         },
         {
@@ -214,7 +241,7 @@
           "ordinal": 2,
           "part": "2",
           "place": "0000000002.00002",
-          "rev": 110,
+          "rev": 112,
           "turn": "run_73e1dce70a2e1dcde3a8e97c"
         }
       ],
@@ -222,8 +249,8 @@
       "view": "full"
     },
     {
-      "after": 110,
-      "asOf": 111,
+      "after": 112,
+      "asOf": 113,
       "atMs": 0,
       "entries": [
         {
@@ -240,7 +267,7 @@
           "ordinal": 3,
           "part": "0",
           "place": "0000000003.00000",
-          "rev": 111,
+          "rev": 113,
           "turn": "run_73e1dce70a2e1dcde3a8e97c"
         }
       ],
@@ -303,7 +330,7 @@
       "ordinal": 2,
       "part": "1",
       "place": "0000000002.00001",
-      "rev": 109,
+      "rev": 111,
       "turn": "run_73e1dce70a2e1dcde3a8e97c"
     },
     {
@@ -332,7 +359,7 @@
       "ordinal": 2,
       "part": "2",
       "place": "0000000002.00002",
-      "rev": 110,
+      "rev": 112,
       "turn": "run_73e1dce70a2e1dcde3a8e97c"
     },
     {
@@ -349,7 +376,7 @@
       "ordinal": 3,
       "part": "0",
       "place": "0000000003.00000",
-      "rev": 111,
+      "rev": 113,
       "turn": "run_73e1dce70a2e1dcde3a8e97c"
     }
   ]

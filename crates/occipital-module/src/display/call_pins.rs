@@ -40,10 +40,10 @@ const QUEUE: usize = 256;
 const REMEMBERED: usize = 100_000;
 
 /// The calls one built page carries: its session, and each call's minting
-/// runner, key and pin.
+/// runner, key and pin, if the page names one.
 struct Sighting {
     session: String,
-    calls: Vec<(String, String, String)>,
+    calls: Vec<(String, String, Option<String>)>,
 }
 
 /// Where page building reports calls, once the display store is open.
@@ -58,6 +58,15 @@ pub struct CallPins {
     kept: Arc<Mutex<HashMap<KeyDigest, KeyDigest>>>,
 }
 
+/// What a call is remembered as. One seen without its pin is another entry
+/// than the same call with it, which still has to be kept.
+fn memory((minted_by, call_key, pin): &(String, String, Option<String>)) -> KeyDigest {
+    match pin {
+        Some(_) => key_digest(&[minted_by, call_key]),
+        None => key_digest(&[minted_by, call_key, ""]),
+    }
+}
+
 impl CallPins {
     /// Report the calls a page of `runner`'s `session` carries. Calls already
     /// kept in that session are skipped; never waits.
@@ -66,15 +75,13 @@ impl CallPins {
             return;
         };
         let owner = key_digest(&[session]);
-        let fresh: Vec<(String, String, String)> = calls
+        let fresh: Vec<(String, String, Option<String>)> = calls
             .into_iter()
             .map(|call| {
                 let minted_by = call.carrier.unwrap_or_else(|| runner.to_owned());
                 (minted_by, call.call_key, call.schema_pin)
             })
-            .filter(|(minted_by, call_key, _)| {
-                kept.get(&key_digest(&[minted_by, call_key])) != Some(&owner)
-            })
+            .filter(|call| kept.get(&memory(call)) != Some(&owner))
             .collect();
         if fresh.is_empty() {
             return;
@@ -83,10 +90,7 @@ impl CallPins {
             kept.clear();
         }
         // Remembered only once queued, so a dropped sighting is reported again.
-        let remembered: Vec<_> = fresh
-            .iter()
-            .map(|(minted_by, call_key, _)| (key_digest(&[minted_by, call_key]), owner))
-            .collect();
+        let remembered: Vec<_> = fresh.iter().map(|call| (memory(call), owner)).collect();
         let sighting = Sighting {
             session: session.to_owned(),
             calls: fresh,
@@ -140,19 +144,18 @@ pub fn start(
             while let Ok(next) = sightings.try_recv() {
                 batch.push(next);
             }
-            let rows: Vec<(String, String, String, String)> = batch
-                .iter()
-                .flat_map(|sighting| {
-                    sighting.calls.iter().map(|(minted_by, call_key, pin)| {
-                        (
-                            minted_by.clone(),
-                            call_key.clone(),
-                            sighting.session.clone(),
-                            pin.clone(),
-                        )
-                    })
-                })
-                .collect();
+            let mut rows: Vec<(String, String, String, String)> = Vec::new();
+            let mut moved: Vec<(String, String, String)> = Vec::new();
+            for sighting in &batch {
+                for (minted_by, call_key, pin) in &sighting.calls {
+                    let (runner, call) = (minted_by.clone(), call_key.clone());
+                    let session = sighting.session.clone();
+                    match pin {
+                        Some(pin) => rows.push((runner, call, session, pin.clone())),
+                        None => moved.push((runner, call, session)),
+                    }
+                }
+            }
             if let Some(views) = &views {
                 for (_, _, _, pin) in &rows {
                     if wanted.len() >= REMEMBERED {
@@ -164,7 +167,10 @@ pub fn start(
                 }
             }
             let store = store.clone();
-            let kept = tokio::task::spawn_blocking(move || store.keep_call_pins(&rows, now_ms()));
+            let kept = tokio::task::spawn_blocking(move || {
+                store.keep_call_pins(&rows, now_ms())?;
+                store.follow_calls(&moved)
+            });
             match kept.await {
                 Ok(Ok(())) => continue,
                 Ok(Err(error)) => tracing::warn!(%error, "cannot keep call pins"),
@@ -172,8 +178,8 @@ pub fn start(
             }
             if let Ok(mut remembered) = remembered.lock() {
                 for sighting in batch {
-                    for (runner, call, _) in sighting.calls {
-                        remembered.remove(&key_digest(&[&runner, &call]));
+                    for call in &sighting.calls {
+                        remembered.remove(&memory(call));
                     }
                 }
             }
@@ -197,7 +203,7 @@ mod tests {
     fn call(key: &str, pin: &str) -> CallIdentity {
         CallIdentity {
             call_key: key.to_owned(),
-            schema_pin: pin.to_owned(),
+            schema_pin: Some(pin.to_owned()),
             carrier: None,
         }
     }
@@ -248,6 +254,38 @@ mod tests {
                 super::super::views::Want::Pin("tp1:read:00:1".into())
             ]
         );
+    }
+
+    /// A chat's sealed messages can name an old call's key without its pin. The
+    /// call was kept with its pin before, and follows the chat all the same; one
+    /// never kept isn't until a page names its pin.
+    #[tokio::test]
+    async fn a_known_call_follows_its_chat_without_its_pin() {
+        let dir = ScratchDir::new("occipital-call-pins-follow");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
+        let (pins, _task) = start(store.clone(), None);
+        let unpinned = |key: &str| CallIdentity {
+            schema_pin: None,
+            ..call(key, "")
+        };
+        let runner = "thalamus-harness";
+        pins.seen(runner, "before", vec![call("ck_1", "tp1:ask:00:1")]);
+        pins.seen(runner, "after", vec![unpinned("ck_1"), unpinned("ck_2")]);
+        pins.seen(runner, "after", vec![call("ck_2", "tp1:ask:00:1")]);
+        for _ in 0..1_000 {
+            if store.call_pin(runner, "ck_2").unwrap().is_some() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        for key in ["ck_1", "ck_2"] {
+            assert_eq!(
+                store.call_pin(runner, key).unwrap(),
+                Some(("after".into(), "tp1:ask:00:1".into())),
+                "{key}"
+            );
+        }
     }
 
     /// A `say` call's message record is read from the records file alone, so

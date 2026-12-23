@@ -9,7 +9,7 @@ use super::simple_samples::{
 };
 use super::tool_display_samples::pin;
 use super::*;
-use crate::app_reader::chat_list;
+use crate::app_reader::{chat_list, AppReader};
 use occipital_chat_list::{Answer, Kind};
 use std::path::PathBuf;
 use subc_protocol::Principal;
@@ -50,6 +50,21 @@ fn steady(mut answer: Value) -> Value {
     }
     answer["atMs"] = json!(1_797_940_800_000_u64);
     answer
+}
+
+/// The chat once what is kept beside its page has been written, which a first
+/// read starts: an entry of `kind` has `member`.
+async fn with_kept(app: &Arc<AppReader>, ask: &Value, kind: Kind, member: &str) -> Value {
+    for _ in 0..1_000 {
+        let answer = chat_list::read(app, ask).await.unwrap();
+        let read: Answer = serde_json::from_value(answer.clone()).unwrap();
+        let mut entries = read.entries.iter();
+        if entries.any(|entry| entry.kind == kind && entry.content.contains_key(member)) {
+            return answer;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no {kind:?} with its {member}");
 }
 
 fn text(text: &str) -> Value {
@@ -165,10 +180,7 @@ async fn a_chat_with_every_kind_of_entry() {
         .unwrap();
 
     let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
-    // The senders of the page's messages are kept beside it in a moment.
-    chat_list::read(&c.app, &ask).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let full = chat_list::read(&c.app, &ask).await.unwrap();
+    let full = with_kept(&c.app, &ask, Kind::HandOff, "noticeRecord").await;
     let answer: Answer = serde_json::from_value(full.clone()).unwrap();
     let kinds: Vec<(Kind, bool)> = answer
         .entries
@@ -258,7 +270,17 @@ async fn the_chat_s_own_state() {
     ];
     let mut states = serde_json::Map::new();
     for (name, run, extra) in runs {
-        let c = chat(true, vec![person(1, "Hello.")]).await;
+        let mut said = vec![person(1, "Hello.")];
+        if name == "working" {
+            let mut works = reply(
+                2,
+                json!([call("call_run", "bash", json!({"command": "ls"}))]),
+            );
+            works["tool_times"] = json!([{"tool_call_id": "call_run", "started_at": 2_100,
+                "call_key": "ck_run", "schema_pin": pin("bash", 'b')}]);
+            said.push(works);
+        }
+        let c = chat(true, said).await;
         *c.route.run_state.lock().unwrap() = run;
         *c.route.head_extra.lock().unwrap() = extra.as_object().unwrap().clone();
         let ask = json!({"session": SESSION, "harness": "broca"});
@@ -269,6 +291,8 @@ async fn the_chat_s_own_state() {
             .iter()
             .find(|entry| entry["kind"] == "chat")
             .unwrap();
+        let running = &chat["content"]["running"]["callKey"];
+        assert_eq!(running == "ck_run", name == "working", "{name}: {chat}");
         states.insert(name.into(), chat["content"].clone());
     }
     println!("{:#}", Value::Object(states.clone()));
@@ -350,9 +374,7 @@ async fn a_chat_in_plain_text() {
     }
     let c = chat(false, entries).await;
     let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
-    chat_list::read(&c.app, &ask).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let full = chat_list::read(&c.app, &ask).await.unwrap();
+    let full = with_kept(&c.app, &ask, Kind::Arrival, "notice").await;
     let answer: Answer = serde_json::from_value(full.clone()).unwrap();
     let shown: Vec<(Kind, bool, &str)> = answer
         .entries

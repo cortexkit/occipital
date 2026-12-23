@@ -122,17 +122,18 @@ pub fn provider_executed(items: &[Value], call_id: &str) -> bool {
         .any(|item| item["tool_call_id"] == call_id && item["provider_executed"] == true)
 }
 
-/// A tool call as a page names it: its key, its tool version, and for a call
-/// moved from another runner, the runner that minted the key.
+/// A tool call as a page names it: its key, its tool version where the page
+/// says it, and for a call moved from another runner, the runner that minted
+/// the key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallIdentity {
     pub call_key: String,
-    pub schema_pin: String,
+    pub schema_pin: Option<String>,
     pub carrier: Option<String>,
 }
 
-/// The identity of every tool part in a row's display form that carries both
-/// a key and a pin, in part order.
+/// The identity of every tool part in a row's display form that carries a key,
+/// in part order.
 pub fn call_identities(display: &Value) -> Vec<CallIdentity> {
     display["parts"]
         .as_array()
@@ -142,7 +143,7 @@ pub fn call_identities(display: &Value) -> Vec<CallIdentity> {
         .filter_map(|part| {
             Some(CallIdentity {
                 call_key: part["callKey"].as_str()?.to_owned(),
-                schema_pin: part["schemaPin"].as_str()?.to_owned(),
+                schema_pin: part["schemaPin"].as_str().map(str::to_owned),
                 carrier: part[CALL_CARRIER].as_str().map(str::to_owned),
             })
         })
@@ -168,7 +169,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn call_identities_come_only_from_tool_parts_carrying_both() {
+    fn call_identities_come_only_from_tool_parts_with_a_key() {
         let display = json!({"parts": [
             {"type": "tool", "callKey": "ck_1", "schemaPin": "tp1:a:00:1"},
             {"type": "tool", "callKey": "ck_2"},
@@ -177,13 +178,14 @@ mod tests {
         ]});
         let identity = |key: &str, pin: &str, carrier: Option<&str>| CallIdentity {
             call_key: key.into(),
-            schema_pin: pin.into(),
+            schema_pin: Some(pin.to_owned()).filter(|pin| !pin.is_empty()),
             carrier: carrier.map(str::to_owned),
         };
         assert_eq!(
             call_identities(&display),
             [
                 identity("ck_1", "tp1:a:00:1", None),
+                identity("ck_2", "", None),
                 identity("ck_4", "tp1:c:00:1", None)
             ]
         );

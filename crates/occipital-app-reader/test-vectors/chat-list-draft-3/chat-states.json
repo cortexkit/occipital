@@ -114,6 +114,20 @@
       "runId": "r1",
       "state": "active"
     },
-    "messageTool": "say"
+    "messageTool": "say",
+    "running": {
+      "arguments": "{\"command\":\"ls\"}",
+      "argumentsTruncated": false,
+      "callId": "call_run",
+      "callKey": "ck_run",
+      "id": "m2#ccall_run",
+      "input": {
+        "command": "ls"
+      },
+      "inputTruncatedFields": [],
+      "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
+      "startedAtMs": 2100,
+      "tool": "bash"
+    }
   }
 }

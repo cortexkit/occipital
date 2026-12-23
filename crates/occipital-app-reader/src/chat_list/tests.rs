@@ -10,6 +10,8 @@ use super::live::Next;
 use super::*;
 use crate::broca_entries::{display_rows, rows, DisplayProfile};
 
+mod random;
+
 fn recorded(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../occipital-module/tests/data")
@@ -120,6 +122,14 @@ impl Recording {
             .collect()
     }
 
+    /// Reads into `list` what the history held after `at` events.
+    fn read(&self, list: &mut ChatList, at: usize) {
+        let messages = self.stored(at);
+        let last = messages.iter().filter_map(|message| message.row.ordinal);
+        let last = last.max().unwrap_or(self.before());
+        list.read(1, last, messages, true);
+    }
+
     /// The number of the message before the recorded ones. Some recordings
     /// leave the person's message out.
     fn before(&self) -> u64 {
@@ -150,14 +160,14 @@ fn opened(list: &ChatList) -> Held {
 fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
     let mut list = ChatList::new("log".into(), 100);
     list.last(recording.before());
-    list.read(1, recording.stored(joined), true);
+    recording.read(&mut list, joined);
     list.change();
     let mut apps = vec![opened(&list)];
     let mut screens = Vec::new();
     for at in joined..recording.events.len() {
         let next = list.live.take(&recording.events[at], list.newest());
         if matches!(next, Next::Read | Next::Follow) {
-            list.read(1, recording.stored(at + 1), true);
+            recording.read(&mut list, at + 1);
         }
         if let Some(change) = list.change() {
             let after = apps[0].resume(View::Full).unwrap().1;
@@ -237,7 +247,7 @@ fn every_recording_gives_every_app_the_same_list() {
         // Read from the store alone, the chat is the same but for the name of
         // a message that had another one while it was written.
         let mut fresh = ChatList::new("log".into(), 100);
-        fresh.read(1, recording.stored(recording.events.len()), true);
+        recording.read(&mut fresh, recording.events.len());
         fresh.change();
         let look = |entries: &[Entry]| -> Vec<Value> {
             entries
@@ -277,14 +287,14 @@ fn the_apps_samples_are_what_the_list_says() {
     for recording in Recording::all() {
         let mut list = ChatList::new("log".into(), 100);
         list.last(recording.before());
-        list.read(1, Vec::new(), true);
+        list.read(1, recording.before(), Vec::new(), true);
         list.change();
         let first = list.opened(View::Full, None, ENTRIES);
         let mut held = opened(&list);
         let mut notices = Vec::new();
         for (at, event) in recording.events.iter().enumerate() {
             if list.live.take(event, list.newest()) == Next::Read {
-                list.read(1, recording.stored(at + 1), true);
+                recording.read(&mut list, at + 1);
             }
             if let Some(change) = list.change() {
                 let after = held.resume(View::Full).unwrap().1;
@@ -315,7 +325,7 @@ fn very_long_words_come_in_parts() {
     let row = rows(&[entry], false).unwrap().remove(0);
     let mut list = ChatList::new("log".into(), 1);
     let facts = Facts::default();
-    list.read(1, vec![Message { row, facts }], true);
+    list.read(1, 1, vec![Message { row, facts }], true);
     list.change();
     let held = opened(&list);
     let entry = screen(&held).remove(0);
@@ -378,6 +388,7 @@ fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
     list.call("a".into(), notice("n1"));
     list.read(
         1,
+        1,
         message(json!([time("a", 10, None), time("b", 11, None)])),
         true,
     );
@@ -394,7 +405,7 @@ fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
         time("c", 30, Some(50))
     ]);
     list.call("c".into(), notice("n2"));
-    list.read(1, message(ended), true);
+    list.read(1, 1, message(ended), true);
     list.change();
     let [a, b, c] = [&before[0], &before[1], &before[2]].map(String::as_str);
     let after = opened(&list);

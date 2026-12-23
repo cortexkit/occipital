@@ -155,8 +155,10 @@ impl ChatList {
     }
 
     /// Takes the newest stored messages, read from `from` on without a gap.
-    /// `start` says that nothing stands before them.
-    pub fn read(&mut self, from: u64, messages: Vec<Message>, start: bool) {
+    /// `last` is the
+    /// number of the history's newest one, shown or not. `start` says that
+    /// nothing stands before them.
+    pub fn read(&mut self, from: u64, last: u64, messages: Vec<Message>, start: bool) {
         // Messages before a gap can't stay: what stands between isn't known.
         let gap = self.last > 0 && from > self.last + 1;
         self.messages.retain(|ordinal, _| *ordinal < from && !gap);
@@ -168,10 +170,11 @@ impl ChatList {
             let Some(ordinal) = message.row.ordinal else {
                 continue;
             };
-            self.last = self.last.max(ordinal);
             self.live.stored(&message.row.mid);
             self.messages.insert(ordinal, message);
         }
+        self.last = last;
+        self.live.caught_up(last);
         if self.messages.len() > HELD {
             while self.messages.len() > CUT_TO {
                 self.messages.pop_first();
@@ -273,6 +276,9 @@ impl ChatList {
         chat.place = "~~".into();
         chat.simple = true;
         chat.content = self.chat.clone();
+        if let Some(running) = running(&entries) {
+            chat.content.insert("running".into(), running);
+        }
         entries.push(chat);
         entries.iter_mut().for_each(shorten);
         entries
@@ -614,6 +620,19 @@ impl Change {
             .collect();
         answer
     }
+}
+
+/// What the lowest running call says of itself, for the line that says what a
+/// Fonso is doing where the calls themselves aren't shown.
+fn running(entries: &[Entry]) -> Option<Value> {
+    let call = entries
+        .iter()
+        .filter(|entry| entry.kind == Kind::Call && entry.state == State::Running)
+        .max_by(|a, b| a.place.cmp(&b.place))?;
+    let mut running = call.content.clone();
+    running.retain(|name, _| name != "step");
+    running.insert("id".into(), call.id.clone().into());
+    Some(Value::Object(running))
 }
 
 /// How many bytes of `text` come at once: all of it, or up to a letter's end.

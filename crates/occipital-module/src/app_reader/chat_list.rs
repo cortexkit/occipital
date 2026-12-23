@@ -572,8 +572,7 @@ impl<'a> Reader<'a> {
             for (key, facts) in calls {
                 list.call(key, facts);
             }
-            list.read(from, messages, start);
-            list.last(last);
+            list.read(from, last, messages, start);
             list.chat(state);
             list.waiting(waiting);
         }

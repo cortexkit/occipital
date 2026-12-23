@@ -471,6 +471,24 @@ impl DisplayStore {
         })
     }
 
+    /// Files known calls under the session they are seen in now: `(runner, call
+    /// key, session)`. A call without a kept pin stays unknown.
+    pub fn follow_calls(&self, calls: &[(String, String, String)]) -> Result<(), StoreError> {
+        if calls.is_empty() {
+            return Ok(());
+        }
+        self.records.with_conn_fenced(|tx| {
+            let mut follow = tx.prepare(
+                "UPDATE display_call_pins SET session = ?3
+                 WHERE runner = ?1 AND call_key = ?2 AND session != ?3",
+            )?;
+            for (runner, call_key, session) in calls {
+                follow.execute(rusqlite::params![runner, call_key, session])?;
+            }
+            Ok(())
+        })
+    }
+
     /// The session and pin kept for a call of `runner` (a module id).
     pub fn call_pin(
         &self,

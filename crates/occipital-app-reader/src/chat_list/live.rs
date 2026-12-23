@@ -47,14 +47,19 @@ pub struct Live {
     pub message_tool: Option<String>,
     /// The word its plan has it end a turn with.
     pub closing_word: Option<String>,
+    /// A message was stored that hasn't been read yet. It can be the person's,
+    /// so a step that begins now has no place until the read says what stands
+    /// above it.
+    behind: bool,
 }
 
 #[derive(Debug)]
 struct Step {
     /// The name it was first heard under.
     name: String,
-    /// The number its message is going to have.
-    ordinal: u64,
+    /// The number its message is going to have, once that is known. The step
+    /// isn't shown before.
+    ordinal: Option<u64>,
     turn: Option<String>,
     stamps: Map<String, Value>,
     blocks: BTreeMap<u32, Block>,
@@ -79,7 +84,24 @@ struct Block {
 
 impl Live {
     /// Takes one event. `newest` is the number of the newest stored message.
+    /// After [`Next::Read`] and the read, [`Self::caught_up`] has to follow.
     pub fn take(&mut self, envelope: &Value, newest: u64) -> Next {
+        let next = self.event(envelope, newest);
+        self.behind |= next == Next::Read;
+        next
+    }
+
+    /// Everything stored so far was read, up to the number `newest`.
+    pub fn caught_up(&mut self, newest: u64) {
+        self.behind = false;
+        let mut last = newest;
+        for step in &mut self.steps {
+            last = step.ordinal.unwrap_or(last.max(newest) + 1);
+            step.ordinal = Some(last);
+        }
+    }
+
+    fn event(&mut self, envelope: &Value, newest: u64) -> Next {
         let event = &envelope["event"];
         let text = |name: &str| {
             let value = event.get(name).and_then(Value::as_str);
@@ -272,10 +294,15 @@ impl Live {
             .to_owned();
         let at = self.steps.iter().position(|step| step.name == name);
         let at = at.unwrap_or_else(|| {
-            let last = self.steps.last().map_or(newest, |step| step.ordinal);
+            let last = match self.steps.last() {
+                Some(step) => step.ordinal,
+                None => Some(newest),
+            };
             self.steps.push(Step {
                 name,
-                ordinal: last.max(newest) + 1,
+                ordinal: last
+                    .filter(|_| !self.behind)
+                    .map(|last| last.max(newest) + 1),
                 turn: self.turn.clone(),
                 stamps: self.stamps.clone(),
                 blocks: BTreeMap::new(),
@@ -315,6 +342,7 @@ impl Live {
 
     /// Everything is read anew: what was live comes again.
     pub fn forget(&mut self) {
+        self.behind = true;
         self.steps.clear();
         self.calls.clear();
     }
@@ -362,6 +390,9 @@ impl Live {
     /// The step's entries. `passed` says that a later step is being written.
     fn step_entries(&self, step: &Step, passed: bool) -> Vec<Entry> {
         let mut out = Vec::new();
+        let Some(ordinal) = step.ordinal else {
+            return out;
+        };
         // A block is finished once the one behind it is being written.
         let writes = step
             .blocks
@@ -447,7 +478,7 @@ impl Live {
             );
             let mut entry = Entry::new(id, kind);
             entry.state = state;
-            entry.place = place(step.ordinal, *order);
+            entry.place = place(ordinal, *order);
             entry.turn = step.turn.clone();
             entry.message = Some(step.name.clone());
             if !block.part.is_empty() {

@@ -112,7 +112,7 @@
     },
     {
       "after": 106,
-      "asOf": 108,
+      "asOf": 109,
       "atMs": 0,
       "entries": [
         {
@@ -159,6 +159,29 @@
           "rev": 108,
           "state": "running",
           "turn": "run_6da8a5416d22da02952f63ca"
+        },
+        {
+          "content": {
+            "running": {
+              "arguments": "{\"marker\":\"ordered-tool-block_order_storage\"}",
+              "argumentsTruncated": false,
+              "callId": "call_ordered",
+              "callKey": "msg_conformance_5/call_ordered",
+              "id": "msg_conformance_5#2",
+              "input": {
+                "marker": "ordered-tool-block_order_storage"
+              },
+              "inputTruncatedFields": [],
+              "schemaPin": "tp1:conformance_echo:634bdb1fe768fce0974f9c89e6f15f889470a8288277c6433e4711ab6a5b9335:1",
+              "startedAtMs": 1797261199878,
+              "tool": "conformance_echo"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 109,
+          "simple": true
         }
       ],
       "log": "log",
