@@ -455,3 +455,96 @@ async fn a_message_sent_while_an_antigravity_call_runs_stands_in_its_run() {
     }
     served.check();
 }
+
+/// Two turns followed from before the first prompt, then the chat read
+/// (`thalamus-antigravity-parity-a-v1.1`, agent 1.6.1, copied unchanged).
+const TWO_TURNS: &str = "thalamus-antigravity-parity-a-v1.1";
+
+#[test]
+fn the_antigravity_two_turn_samples_keep_their_checksums() {
+    keeps_checksums(TWO_TURNS, "4171a79024d3ef2f", 7);
+}
+
+/// Every word of both turns reaches a watch, under the message that stores it,
+/// and none of the second turn arrives before the first has ended. A reply
+/// after a call starts live with two line breaks that its stored text lacks.
+#[tokio::test(start_paused = true)]
+async fn a_watch_gets_every_word_of_two_antigravity_turns() {
+    let events: Vec<Value> = serde_json::from_value(recorded_in(
+        TWO_TURNS,
+        "session-subscribe-two-turns.reply.json",
+    ))
+    .unwrap();
+    let (app, route) = plain_chat("antigravity");
+    // Never checked against files: the tagged sets already show these shapes.
+    let mut served = Served::new("two-antigravity-turns", app);
+    let watched = super::ordered_samples::watch_case_on(
+        &mut served,
+        &route,
+        "antigravity",
+        "live",
+        1,
+        &events,
+    )
+    .await;
+    let mut words: Vec<(String, String)> = Vec::new();
+    let mut order: Vec<String> = Vec::new();
+    for body in &watched {
+        let notice = decoded(body);
+        for sequenced in notice["frames"].as_array().into_iter().flatten() {
+            let frame = &sequenced["frame"];
+            let of = |name: &str| frame[name].as_str().unwrap_or("-").to_owned();
+            match frame["kind"].as_str().unwrap() {
+                "display" => {
+                    let message = of("messageID");
+                    match words.last_mut() {
+                        Some((last, text)) if *last == message => text.push_str(&of("chunk")),
+                        _ => {
+                            order.push(message.clone());
+                            words.push((message, of("chunk")));
+                        }
+                    }
+                }
+                "tool" => order.push(format!("{} {}", of("messageID"), of("phase"))),
+                // Each step's words end with one, and so does the turn.
+                "display_end" => {}
+                kind => panic!("{kind}: {frame}"),
+            }
+        }
+    }
+    assert_eq!(
+        order,
+        [
+            "step-1",
+            "step-1 running",
+            "step-3",
+            "step-1 answered",
+            "step-5",
+            "step-5 running",
+            "step-5 answered",
+            "step-7",
+        ]
+    );
+
+    let mut read = recorded_in(TWO_TURNS, "session-read-compact.reply.json");
+    if let Some(result) = read.get("result") {
+        read = result.clone();
+    }
+    store(&route, &read);
+    let page = served
+        .read(
+            2,
+            &json!({"method": super::super::super::TRANSCRIPT_PAGE,
+                "params": {"session": SESSION, "harness": "antigravity", "limit": 20}}),
+        )
+        .await;
+    let page = decoded(&page);
+    let rows = page["result"]["messages"].as_array().unwrap();
+    for (message, text) in &words {
+        let stored = rows
+            .iter()
+            .find(|row| row["messageId"] == message.as_str())
+            .unwrap_or_else(|| panic!("{message}: {page}"));
+        assert_eq!(stored["text"], text.trim_start_matches('\n'), "{message}");
+    }
+}
