@@ -21,7 +21,7 @@ Agent Coordination writes the records for a Fonso's messages to you, and for the
 Chat Views runs as part of the CortexKit stack and needs nothing from you. Open a chat in the phone or desktop app, and the app reads it through Chat Views.
 
 - **Check that it is running:** `ck health occipital` shows its state in one line, and `ck --verbose health occipital` adds its counts.
-- **Use the desktop app on this computer:** the desktop app on this computer can read and send only when the daemon confirms it is the CortexKit desktop app. Today that is possible only on macOS, where a development build must first be trusted with `ck app trust`.
+- **Use the desktop app on this computer:** the desktop app on this computer can read and send only when CortexKit confirms it is the genuine app. Today that is possible only on macOS, where a development build must first be trusted with `ck app trust`.
 - **Use the phone, or a desktop app on another computer:** pair it with this computer through Connected Devices. Its requests reach Chat Views through that pairing.
 
 ## Features
@@ -30,7 +30,7 @@ Chat Views does the same on Windows, Linux and macOS, and on Windows it needs no
 
 ## Security
 
-- **Who it answers:** the paired phone, a paired desktop app on another computer, and the desktop app on this computer once the daemon confirms it is the CortexKit desktop app. A tool or module may write its own records, and the daemon names the writer, so no module can write records in another's name. Only Fonsos and Projects may ask it to move a Fonso's chats.
+- **Who it answers:** the paired phone, a paired desktop app on another computer, and the desktop app on this computer once CortexKit confirms it is the genuine app. A tool or module may write its own records, and CortexKit names the writer, so no module can write records in another's name. Only Fonsos and Projects may ask it to move a Fonso's chats.
 - **What it can reach:** the runners that host your chats, and only the chats whose settings name Chat Views as a reader or a sender. It reads a chat; it never changes what the Fonso stored. It sends nothing you didn't send.
 - **Video frames:** a video's frame is decoded in a separate short-lived copy of Chat Views, which reads one frame and writes one picture. It is stopped after 10 seconds, so a damaged or hostile video can't harm the process that serves your chats.
 - **What it stores:** everything sits in its data folder (`cortexkit/occipital` in your data home):

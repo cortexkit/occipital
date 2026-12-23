@@ -1,9 +1,10 @@
 """Packs and verifies ck-occipital's release files on the release runners.
 
 Each target's file is a ZIP holding only the binary and the license texts of
-everything in it (`THIRD-PARTY-NOTICES.md`), with a `.zip.sha256` sidecar. `ck setup` installs from them and reads `release-manifest.json` for
-the core floor, the databases and the revision each binary reports. The release also carries
-the module's documentation page, `module-occipital.md`, with its own
+everything in it (`THIRD-PARTY-NOTICES.md`), with a `.zip.sha256` sidecar.
+`ck setup` installs from them and reads `release-manifest.json` for the core
+floor, the databases and the revision each binary reports. The release also
+carries the module's documentation page, `module-occipital.md`, with its own
 `.sha256` sidecar: the documentation site takes each module's page from its
 newest release.
 """

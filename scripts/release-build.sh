@@ -36,8 +36,14 @@ case "${1:-}" in
   *) die "unsupported Linux release target: $1" ;;
 esac
 
+# Folder names of the build computer stay out of the program.
+rust_target="${1:-$(rustc -vV | sed -n 's/^host: //p')}"
+mkdir -p target
+python3 scripts/release/build_paths.py config "$rust_target" > target/build-paths.toml
+
 echo "building ck-occipital at $rev"
-CARGO_TARGET_DIR=target cargo "${build[@]}" -p occipital-module --bin ck-occipital
+CARGO_TARGET_DIR=target cargo "${build[@]}" --config target/build-paths.toml \
+  -p occipital-module --bin ck-occipital
 
 [[ "$(git rev-parse HEAD)" == "$rev" && -z "$(git status --porcelain --untracked-files=all)" ]] ||
   die "the checkout changed during the build (expected clean $rev)"
@@ -59,6 +65,8 @@ version="$("$probe" --version)" || die "the --version probe failed"
 [[ "$version" =~ ^ck-occipital\ [^\ ]+\ ([0-9a-f]{40})$ && "${BASH_REMATCH[1]}" == "$rev" ]] ||
   die "ck-occipital does not report revision $rev: ${version:-<no output>}"
 echo "$version"
+
+python3 scripts/release/build_paths.py check "$built"
 
 # A Mach-O debug map names object files on the build machine. Cargo can finish
 # even when stripping failed, so look for it.

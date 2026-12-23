@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from scripts.release import assets
+from scripts.release import assets, build_paths
 
 
 REVISION = "a" * 40
@@ -300,6 +300,28 @@ Version needs section '.gnu.version_r' contains 2 entries:
         notices.unlink()
         with self.assertRaises(FileNotFoundError):
             self.pack("linux-x64")
+
+
+class BuildPaths(unittest.TestCase):
+    def test_the_checkout_and_cargos_folder_are_renamed(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve() / "checkout"
+            # Cargo's folder can lie inside the checkout and may not exist yet.
+            home = root / "cargo-home"
+            renames = build_paths.folders(root, "/toolchain", {"CARGO_HOME": str(home)})
+        header, value = build_paths.config("some-target", renames).splitlines()
+        self.assertEqual(header, "[target.some-target]")
+        flags = json.loads(value.removeprefix("rustflags = "))
+        self.assertIn(f"--remap-path-prefix={root}=/occipital", flags)
+        self.assertTrue(any(flag.endswith("toolchain=/rust") for flag in flags), flags)
+        self.assertEqual(flags[-1], f"--remap-path-prefix={home}=/cargo".replace("\\", "/"))
+
+    def test_a_windows_folder_is_found_with_either_separator(self):
+        renames = {r"C:\Users\builder\.cargo": "/cargo", "C:/Users/builder/.cargo": "/cargo"}
+        for text in (rb"x C:\Users\builder\.cargo\registry", b"x c:/users/builder/.cargo/registry"):
+            with self.subTest(text=text):
+                self.assertEqual(len(build_paths.remaining(text, renames)), 1)
+        self.assertEqual(build_paths.remaining(b"/cargo/registry /occipital/crates", renames), [])
 
 
 if __name__ == "__main__":
