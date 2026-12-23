@@ -185,6 +185,7 @@ fn play(seed: u64) {
         computer.live(&mut dice);
     }
     let mut held = Held::new();
+    let mut screen = Screen::default();
     let mut view = View::Full;
     let mut told = 0;
     let mut watching = false;
@@ -225,7 +226,8 @@ fn play(seed: u64) {
                 watching = false;
             }
             6 => {
-                held = Held::from_kept(&held.keep()).unwrap_or_default();
+                held = Held::from_kept(&held.keep(20, dice.roll(4) as usize * 600))
+                    .unwrap_or_default();
                 on_the_way.clear();
                 watching = false;
             }
@@ -269,6 +271,7 @@ fn play(seed: u64) {
         if !lost {
             settle(&mut held, &computer, view, false);
         }
+        screen.draw(&held, view);
     }
     for (answer, openings) in on_the_way {
         held.read(&answer, openings);
@@ -277,6 +280,52 @@ fn play(seed: u64) {
         held.opened(&computer.open(view, &held, 5));
     }
     settle(&mut held, &computer, view, true);
+    screen.draw(&held, view);
+}
+
+/// A screen that only ever does what a cut says.
+#[derive(Default)]
+struct Screen {
+    drawn: Drawn,
+    rows: Vec<Entry>,
+}
+
+impl Screen {
+    /// Draws, and answers how many rows it had to touch.
+    fn draw(&mut self, held: &Held, view: View) -> usize {
+        let runs = held.runs(view);
+        let mut touched = 0;
+        if let Some(cut) = self.drawn.next(held, &runs) {
+            let rows: Vec<Entry> = cut
+                .rows
+                .iter()
+                .map(|change| match change {
+                    Change::Same(row) => self.rows[*row].clone(),
+                    Change::Words { row, more } => {
+                        touched += 1;
+                        let mut entry = self.rows[*row].clone();
+                        let text = format!("{}{more}", entry.text().unwrap_or_default());
+                        entry.content.insert("text".into(), text.into());
+                        entry
+                    }
+                    Change::Entry(entry) => {
+                        touched += 1;
+                        (*entry).clone()
+                    }
+                })
+                .collect();
+            self.rows.splice(cut.from..cut.from + cut.gone, rows);
+        }
+        let shown = runs.iter().flat_map(|run| &run.entries);
+        assert!(shown.clone().count() == self.rows.len());
+        for (entry, row) in shown.zip(&self.rows) {
+            assert!(entry.same_as(&Entry {
+                rev: entry.rev,
+                ..row.clone()
+            }));
+        }
+        touched
+    }
 }
 
 /// Reads what the app knows to be wanted or old, and then every run says what
@@ -343,4 +392,122 @@ fn whatever_happens_the_screen_says_what_the_computer_has() {
             panic!("seed {seed}");
         }
     }
+}
+
+/// A chat with three passages, the last one being written.
+fn three(rev: u64) -> Answer {
+    let entries = ["b", "c", "d"].map(|id| {
+        let mut entry = Entry::new(id, Kind::Passage);
+        entry.place = id.into();
+        entry.rev = rev;
+        entry.content.insert("text".into(), id.into());
+        entry
+    });
+    let mut answer = Answer {
+        log: "a".into(),
+        as_of: rev,
+        stretches: vec![Stretch::default()],
+        entries: entries.into(),
+        ..Answer::default()
+    };
+    answer.entries[2].state = State::Writing;
+    answer
+}
+
+#[test]
+fn a_restart_of_the_computers_part_touches_no_row() {
+    let (mut held, mut screen) = (Held::new(), Screen::default());
+    held.opened(&three(1));
+    assert_eq!(screen.draw(&held, View::Full), 3);
+    held.opened(&three(1_000));
+    assert_eq!(held.entry("b").unwrap().rev, 1_000);
+    assert_eq!(screen.draw(&held, View::Full), 0);
+}
+
+#[test]
+fn growing_words_come_alone() {
+    let (mut held, mut screen) = (Held::new(), Screen::default());
+    held.opened(&three(1));
+    screen.draw(&held, View::Full);
+    // Two notices before the screen draws again.
+    for (n, words) in [(2, " and é"), (3, " more")] {
+        held.noticed(&Answer {
+            log: "a".into(),
+            as_of: n,
+            after: Some(n - 1),
+            growth: vec![Growth::new("d", n, n - 1, words)],
+            ..Answer::default()
+        });
+    }
+    let runs = held.runs(View::Full);
+    let cut = screen.drawn.clone().next(&held, &runs).unwrap();
+    let more = " and é more";
+    assert_eq!((cut.from, cut.gone), (2, 1));
+    assert_eq!(cut.rows, [Change::Words { row: 2, more }]);
+    assert_eq!(screen.draw(&held, View::Full), 1);
+    // A screen that never drew the entry gets the whole of it.
+    let cut = Drawn::new().next(&held, &runs).unwrap();
+    assert_eq!(cut.rows[2], Change::Entry(held.entry("d").unwrap()));
+}
+
+/// Growth comes after another change of the same entry: the words alone
+/// wouldn't be all that's different.
+#[test]
+fn words_come_with_their_entry_when_more_changed() {
+    let (mut held, mut screen) = (Held::new(), Screen::default());
+    held.opened(&three(1));
+    screen.draw(&held, View::Full);
+    let mut other = three(2).entries.remove(2);
+    other.simple = true;
+    held.noticed(&Answer {
+        log: "a".into(),
+        as_of: 3,
+        after: Some(1),
+        entries: vec![other],
+        growth: vec![Growth::new("d", 3, 2, "!")],
+        ..Answer::default()
+    });
+    let runs = held.runs(View::Full);
+    let cut = screen.drawn.clone().next(&held, &runs).unwrap();
+    assert_eq!(cut.rows, [Change::Entry(held.entry("d").unwrap())]);
+    assert_eq!(held.entry("d").unwrap().text(), Some("d!"));
+}
+
+#[test]
+fn rows_between_two_changes_stay_as_they_are() {
+    let (mut held, mut screen) = (Held::new(), Screen::default());
+    held.opened(&three(1));
+    screen.draw(&held, View::Full);
+    let mut gone = Entry::new("b", Kind::Passage);
+    (gone.rev, gone.state) = (2, State::Withdrawn);
+    held.noticed(&Answer {
+        log: "a".into(),
+        as_of: 2,
+        after: Some(1),
+        entries: vec![gone],
+        growth: vec![Growth::new("d", 2, 1, "!")],
+        ..Answer::default()
+    });
+    let runs = held.runs(View::Full);
+    let cut = screen.drawn.next(&held, &runs).unwrap();
+    assert_eq!((cut.from, cut.gone), (0, 3));
+    let words = Change::Words { row: 2, more: "!" };
+    assert_eq!(cut.rows, [Change::Same(1), words]);
+}
+
+#[test]
+fn a_copy_holds_the_newest_entries_that_fit() {
+    let mut held = Held::new();
+    held.opened(&three(1));
+    let whole = held.keep(3, usize::MAX);
+    assert_eq!(Held::from_kept(&whole).unwrap().runs(View::Full).len(), 1);
+    let one = serde_json::to_vec(held.entry("d").unwrap()).unwrap().len();
+    for (entries, bytes) in [(3, 2 * one), (2, usize::MAX)] {
+        let kept = Held::from_kept(&held.keep(entries, bytes)).unwrap();
+        let runs = kept.runs(View::Full);
+        assert_eq!(runs[0].stretch, Stretch::new(Some("c".into()), None));
+        assert_eq!(runs[0].entries.len(), 2);
+        assert_eq!(kept.resume(View::Full), Some(("a", 1)));
+    }
+    assert!(held.keep(3, one - 1).is_empty());
 }

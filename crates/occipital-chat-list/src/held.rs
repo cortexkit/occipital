@@ -1,8 +1,10 @@
 //! What an app holds of a chat, and the rule by which an answer changes it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::wire::{Answer, Entry, Kind, Stretch, View};
 
@@ -10,14 +12,14 @@ use crate::wire::{Answer, Entry, Kind, Stretch, View};
 ///
 /// An app opens the watch and gives its first answer to [`Held::opened`], each
 /// notice to [`Held::noticed`], and the answer of each read to [`Held::read`].
-/// It draws [`Held::runs`] after each of them.
+/// It draws what [`Drawn::next`](crate::Drawn::next) names after each of them.
 #[derive(Clone, Debug, Default)]
 pub struct Held {
     log: Option<String>,
     as_of: Option<u64>,
     openings: u32,
     /// By name, withdrawn ones included as long as the watch is open.
-    entries: HashMap<String, Entry>,
+    entries: HashMap<String, Own>,
     full: Spans,
     simple: Spans,
     /// Entries this app has only an older version of, with the version it
@@ -26,7 +28,47 @@ pub struct Held {
     /// The version of entries that grew and aren't held at all, in case an
     /// older answer still brings them.
     grown: HashMap<String, u64>,
-    changed: HashSet<String>,
+}
+
+/// An entry with what a screen needs to see whether it changed.
+#[derive(Clone, Debug)]
+struct Own {
+    entry: Entry,
+    /// Another number whenever the entry looks different. A higher `rev`
+    /// alone doesn't change it.
+    look: u64,
+    /// Since this look the entry only got more words.
+    whole: u64,
+}
+
+impl Own {
+    fn new(entry: Entry) -> Self {
+        let look = next_look();
+        let whole = look;
+        Self { entry, look, whole }
+    }
+}
+
+/// A number no other look has, so that a screen can change over from one
+/// [`Held`] to another.
+fn next_look() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+impl std::ops::Deref for Own {
+    type Target = Entry;
+
+    fn deref(&self) -> &Entry {
+        &self.entry
+    }
+}
+
+/// How an entry looks, for a screen that remembers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Look {
+    pub(crate) now: u64,
+    pub(crate) whole: u64,
 }
 
 /// What an app keeps of a chat on its disk. An app writes and reads it as
@@ -56,6 +98,9 @@ pub enum Taken {
     /// It was asked for before the watch was last opened. Nothing changed; ask
     /// again if it's still wanted.
     Late,
+    /// It says more than the watch has told so far. Nothing changed: give it
+    /// again after the next notice.
+    Early,
     /// A notice is missing before this one. Nothing changed: open the watch
     /// again.
     Missed,
@@ -93,12 +138,6 @@ impl Held {
             true => None,
             false => Some((self.log.as_deref()?, self.as_of?)),
         }
-    }
-
-    /// The names of the entries that came, changed or went since the last call.
-    /// It can name one that looks the same as before.
-    pub fn changed(&mut self) -> Vec<String> {
-        self.changed.drain().collect()
     }
 
     /// How often the watch was opened. An app remembers it with each read it
@@ -149,6 +188,9 @@ impl Held {
         if openings != self.openings || self.log.is_none() {
             return Taken::Late;
         }
+        if self.as_of.is_none_or(|as_of| answer.as_of > as_of) {
+            return Taken::Early;
+        }
         self.take(answer);
         Taken::Done
     }
@@ -161,7 +203,16 @@ impl Held {
 
     /// An entry by its name, unless it's withdrawn.
     pub fn entry(&self, id: &str) -> Option<&Entry> {
-        self.entries.get(id).filter(|entry| !entry.is_withdrawn())
+        let own = self.entries.get(id)?;
+        (!own.is_withdrawn()).then_some(&own.entry)
+    }
+
+    pub(crate) fn look(&self, id: &str) -> Look {
+        let own = self.entries.get(id);
+        own.map_or(Look { now: 0, whole: 0 }, |own| Look {
+            now: own.look,
+            whole: own.whole,
+        })
     }
 
     /// The chat's own state.
@@ -176,6 +227,7 @@ impl Held {
         let mut entries: Vec<&Entry> = self
             .entries
             .values()
+            .map(|own| &own.entry)
             .filter(|entry| !entry.is_withdrawn() && entry.kind != Kind::Chat)
             .filter(|entry| view == View::Full || entry.simple)
             .collect();
@@ -197,43 +249,63 @@ impl Held {
 
     /// Lets a stretch go, to save memory.
     pub fn let_go(&mut self, stretch: &Stretch) {
+        // An answer that is on its way may be older than what goes here, and
+        // would bring it back as it was.
+        self.openings += 1;
         self.full.cut(stretch);
         self.simple.cut(stretch);
         self.entries
             .retain(|_, entry| entry.is_withdrawn() || !stretch.covers(&entry.place));
     }
 
-    /// What to keep on disk; empty when there is nothing to keep. Read again, a
+    /// What to keep on disk: the newest entries, at most so many and at most
+    /// about so many bytes. Empty when there is nothing to keep. Read again, a
     /// chat stands at once, and its watch goes on from the same number. The
     /// chat's own state isn't kept: a "working" from last week would be wrong.
-    pub fn keep(&self) -> Vec<u8> {
-        // An old stretch is left out: it would have to be read again anyway.
-        let stretches = |spans: &Spans| -> Vec<Stretch> {
-            let fresh = spans.joined().into_iter().filter(|span| !span.old);
-            fresh.map(|span| span.stretch).collect()
-        };
-        let (full, simple) = (stretches(&self.full), stretches(&self.simple));
-        let mut entries: Vec<Entry> = self
-            .entries
-            .values()
-            .filter(|entry| !entry.is_withdrawn() && entry.kind != Kind::Chat)
-            .filter(|entry| {
-                let covers = |stretch: &Stretch| stretch.covers(&entry.place);
-                full.iter().any(covers) || (entry.simple && simple.iter().any(covers))
-            })
-            .cloned()
-            .collect();
-        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+    pub fn keep(&self, most_entries: usize, most_bytes: usize) -> Vec<u8> {
         let (Some(log), Some(as_of)) = (self.log.clone(), self.as_of) else {
             return Vec::new();
         };
+        let (mut full, mut simple) = (self.full.clone(), self.simple.clone());
+        // An old stretch is left out: it would have to be read again anyway.
+        full.0.retain(|span| !span.old);
+        simple.0.retain(|span| !span.old);
+        let mut entries: Vec<&Entry> = self
+            .entries
+            .values()
+            .map(|own| &own.entry)
+            .filter(|entry| !entry.is_withdrawn() && entry.kind != Kind::Chat)
+            .filter(|entry| full.cover(entry) || (entry.simple && simple.cover(entry)))
+            .collect();
+        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+        let mut left = most_bytes;
+        let newest = entries.iter().rev().take(most_entries);
+        let fits = newest.take_while(|entry| {
+            let size = serde_json::to_vec(entry).map_or(usize::MAX, |bytes| bytes.len());
+            let rest = left.checked_sub(size);
+            left = rest.unwrap_or_default();
+            rest.is_some()
+        });
+        let first = entries.len() - fits.count();
+        if first > 0 {
+            // The copy begins behind the last entry that didn't fit.
+            let gone = &entries[first - 1].place;
+            let Some(from) = entries[first..].iter().find(|entry| entry.place > *gone) else {
+                return Vec::new();
+            };
+            let cut = Stretch::new(None, Some(from.place.clone()));
+            full.cut(&cut);
+            simple.cut(&cut);
+            entries.retain(|entry| !cut.covers(&entry.place));
+        }
+        let stretches = |spans: Spans| spans.joined().into_iter().map(|span| span.stretch);
         let kept = Kept {
             version: KEPT.to_owned(),
             log,
             as_of,
-            full,
-            simple,
-            entries,
+            full: stretches(full).collect(),
+            simple: stretches(simple).collect(),
+            entries: entries.into_iter().cloned().collect(),
             wanted: self.wanted.clone(),
         };
         serde_json::to_vec(&kept).unwrap_or_default()
@@ -248,8 +320,7 @@ impl Held {
         }
         let spans = |stretches: Vec<Stretch>| {
             let mut spans = Spans::default();
-            let as_of = kept.as_of;
-            stretches.into_iter().for_each(|one| spans.put(one, as_of));
+            stretches.into_iter().for_each(|one| spans.put(one));
             spans
         };
         Some(Self {
@@ -258,7 +329,7 @@ impl Held {
             entries: kept
                 .entries
                 .into_iter()
-                .map(|entry| (entry.id.clone(), entry))
+                .map(|entry| (entry.id.clone(), Own::new(entry)))
                 .collect(),
             full: spans(kept.full),
             simple: spans(kept.simple),
@@ -294,14 +365,6 @@ impl Held {
         let mut named: HashSet<&str> = HashSet::new();
         for entry in &answer.entries {
             named.insert(&entry.id);
-            // A notice can come after a page that was read later and doesn't
-            // have the entry any more.
-            let gone = !entry.is_withdrawn()
-                && !self.entries.contains_key(&entry.id)
-                && (self.full.know(entry) || (entry.simple && self.simple.know(entry)));
-            if gone {
-                continue;
-            }
             if let Some(rev) = self.grown.remove(&entry.id) {
                 if rev > entry.rev {
                     self.wanted.insert(entry.id.clone(), rev);
@@ -314,11 +377,12 @@ impl Held {
             {
                 self.wanted.remove(&entry.id);
             }
-            match self.entries.get(&entry.id) {
+            match self.entries.get_mut(&entry.id) {
                 Some(held) if held.rev >= entry.rev => {}
+                Some(held) if held.same_as(entry) => held.entry.rev = entry.rev,
                 _ => {
-                    self.changed.insert(entry.id.clone());
-                    self.entries.insert(entry.id.clone(), entry.clone());
+                    let own = Own::new(entry.clone());
+                    self.entries.insert(entry.id.clone(), own);
                 }
             }
         }
@@ -335,14 +399,21 @@ impl Held {
                 self.wanted.insert(growth.id.clone(), growth.rev);
                 continue;
             }
-            let mut text = held.text().unwrap_or_default().to_owned();
-            text.push_str(&growth.text);
-            held.content.insert("text".into(), text.into());
-            held.rev = growth.rev;
-            self.changed.insert(growth.id.clone());
+            held.entry.rev = growth.rev;
+            if growth.text.is_empty() {
+                continue;
+            }
+            match held.entry.content.get_mut("text") {
+                Some(Value::String(text)) => text.push_str(&growth.text),
+                _ => {
+                    let text = growth.text.as_str().into();
+                    held.entry.content.insert("text".into(), text);
+                }
+            }
+            held.look = next_look();
         }
         for stretch in &answer.stretches {
-            let (changed, wanted) = (&mut self.changed, &mut self.wanted);
+            let wanted = &mut self.wanted;
             self.entries.retain(|id, entry| {
                 let stays = entry.is_withdrawn()
                     || entry.rev > answer.as_of
@@ -350,21 +421,18 @@ impl Held {
                     || !stretch.covers(&entry.place)
                     || (answer.view == View::Simple && !entry.simple);
                 if !stays {
-                    changed.insert(id.clone());
                     wanted.remove(id);
                 }
                 stays
             });
             match answer.view {
-                View::Full => self.full.put(stretch.clone(), answer.as_of),
-                View::Simple => self.simple.put(stretch.clone(), answer.as_of),
+                View::Full => self.full.put(stretch.clone()),
+                View::Simple => self.simple.put(stretch.clone()),
             }
         }
         for id in &answer.never_seen {
             self.wanted.remove(id);
-            if self.entries.remove(id).is_some() {
-                self.changed.insert(id.clone());
-            }
+            self.entries.remove(id);
         }
     }
 }
@@ -376,8 +444,6 @@ struct Spans(Vec<Span>);
 #[derive(Clone, Debug)]
 struct Span {
     stretch: Stretch,
-    /// The number it was read at.
-    as_of: u64,
     old: bool,
 }
 
@@ -393,11 +459,9 @@ impl Spans {
         }
     }
 
-    /// Whether a stretch here was read later than `entry`'s version.
-    fn know(&self, entry: &Entry) -> bool {
-        self.0
-            .iter()
-            .any(|span| span.as_of >= entry.rev && span.stretch.covers(&entry.place))
+    fn cover(&self, entry: &Entry) -> bool {
+        let mut spans = self.0.iter();
+        spans.any(|span| span.stretch.covers(&entry.place))
     }
 
     /// Takes `stretch` out of what is held.
@@ -417,7 +481,6 @@ impl Spans {
                             before: Some(before),
                             ..held.clone()
                         },
-                        as_of: span.as_of,
                         old: span.old,
                     });
                 }
@@ -434,7 +497,6 @@ impl Spans {
                             before: held.before.clone(),
                             above: held.above.clone().filter(|_| whole),
                         },
-                        as_of: span.as_of,
                         old: span.old,
                     });
                 }
@@ -444,11 +506,10 @@ impl Spans {
     }
 
     /// Puts a stretch in that is up to date.
-    fn put(&mut self, stretch: Stretch, as_of: u64) {
+    fn put(&mut self, stretch: Stretch) {
         self.cut(&stretch);
         self.0.push(Span {
             stretch,
-            as_of,
             old: false,
         });
         self.sort();

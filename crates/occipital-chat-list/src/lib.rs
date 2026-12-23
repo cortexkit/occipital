@@ -10,6 +10,9 @@
 //! 2. What a stretch covers and doesn't bring is gone.
 //! 3. Only what lies in a held stretch is drawn, sorted by place.
 //!
+//! [`Drawn`] is what one screen shows of it, and [`Drawn::next`] the rows that
+//! became different.
+//!
 //! So it makes no difference in which order answers arrive or whether one
 //! comes twice. The rule has no clock, compares no texts and matches nothing.
 #![forbid(unsafe_code)]
@@ -19,12 +22,14 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod drawn;
 mod held;
 mod line;
 #[cfg(test)]
 mod tests;
 mod wire;
 
+pub use drawn::{Change, Cut, Drawn};
 pub use held::{Held, Run, Taken};
 pub use line::Line;
 pub use wire::{Above, Answer, Entry, Growth, Kind, State, Stretch, View};
