@@ -1,6 +1,6 @@
 # Chat Views
 
-Chat Views (module id `occipital`) is how your Fonsos' chats reach the CortexKit phone and desktop apps. A Fonso is a long-lived AI partner you work with. It reads each chat from the runner that hosts it, shows the reply as the model writes it, passes on the messages and files you send from the apps, and keeps the cards tools and modules write for what they did, so the apps can draw them.
+Chat Views is how your Fonsos' chats reach the CortexKit phone and desktop apps. A Fonso is a long-lived AI partner you work with. The module id is `occipital`. It reads each chat from the runner that hosts it, shows the reply as the model writes it, passes on the messages and files you send from the apps, and keeps the cards tools and modules write for what they did, so the apps can draw them.
 
 ## What it does
 
