@@ -588,6 +588,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cortexkit-occipital-chat-list"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cortexkit-occipital-lang"
 version = "0.1.30"
 dependencies = [

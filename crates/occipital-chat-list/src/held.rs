@@ -1,0 +1,489 @@
+//! What an app holds of a chat, and the rule by which an answer changes it.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::wire::{Answer, Entry, Kind, Stretch, View};
+
+/// What an app holds of one chat.
+///
+/// An app opens the watch and gives its first answer to [`Held::opened`], each
+/// notice to [`Held::noticed`], and the answer of each read to [`Held::read`].
+/// It draws [`Held::runs`] after each of them.
+#[derive(Clone, Debug, Default)]
+pub struct Held {
+    log: Option<String>,
+    as_of: Option<u64>,
+    openings: u32,
+    /// By name, withdrawn ones included as long as the watch is open.
+    entries: HashMap<String, Entry>,
+    full: Spans,
+    simple: Spans,
+    /// Entries this app has only an older version of, with the version it
+    /// needs.
+    wanted: BTreeMap<String, u64>,
+    /// The version of entries that grew and aren't held at all, in case an
+    /// older answer still brings them.
+    grown: HashMap<String, u64>,
+    changed: HashSet<String>,
+}
+
+/// What an app keeps of a chat on its disk. An app writes and reads it as
+/// bytes: [`Held::keep`] and [`Held::from_kept`].
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Kept {
+    version: String,
+    log: String,
+    as_of: u64,
+    full: Vec<Stretch>,
+    simple: Vec<Stretch>,
+    entries: Vec<Entry>,
+    wanted: BTreeMap<String, u64>,
+}
+
+/// The version that wrote the copy. One of another version reads as nothing:
+/// it may hold entries that version couldn't read.
+const KEPT: &str = env!("CARGO_PKG_VERSION");
+
+/// What an answer did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Taken {
+    /// It is taken in. Draw again.
+    Done,
+    /// It was asked for before the watch was last opened. Nothing changed; ask
+    /// again if it's still wanted.
+    Late,
+    /// A notice is missing before this one. Nothing changed: open the watch
+    /// again.
+    Missed,
+    /// Someone else counts now, so its versions and places can't be compared
+    /// with the held ones. Nothing changed: fill a new [`Held`] with answers
+    /// around what the person sees, and change over to it in one step.
+    OtherLog,
+}
+
+/// Entries next to each other, with nothing missing between them.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Run<'a> {
+    /// Where it begins and ends; between two runs something is missing.
+    pub stretch: Stretch,
+    /// It may have changed since: read it again once the person sees it.
+    pub old: bool,
+    /// What to draw, by place.
+    pub entries: Vec<&'a Entry>,
+}
+
+impl Held {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Who counts and up to which number this app has everything, to name when
+    /// the watch is opened again in `view`. `None` when the app doesn't hold the
+    /// chat's end there: then it opens the watch without a number and gets the
+    /// newest entries.
+    pub fn resume(&self, view: View) -> Option<(&str, u64)> {
+        let spans = self.spans(view);
+        let end = spans.0.last()?;
+        match end.old || end.stretch.before.is_some() {
+            true => None,
+            false => Some((self.log.as_deref()?, self.as_of?)),
+        }
+    }
+
+    /// The names of the entries that came, changed or went since the last call.
+    /// It can name one that looks the same as before.
+    pub fn changed(&mut self) -> Vec<String> {
+        self.changed.drain().collect()
+    }
+
+    /// How often the watch was opened. An app remembers it with each read it
+    /// asks for and gives it back to [`Held::read`].
+    pub fn openings(&self) -> u32 {
+        self.openings
+    }
+
+    /// Takes the first answer of a watch. Reads that were asked for before it
+    /// are late from now on.
+    pub fn opened(&mut self, answer: &Answer) -> Taken {
+        if self.is_other(answer) {
+            return Taken::OtherLog;
+        }
+        self.openings += 1;
+        self.entries.retain(|_, entry| !entry.is_withdrawn());
+        self.grown.clear();
+        if answer.after.is_none() || answer.after != self.as_of {
+            // What changed meanwhile isn't known outside this answer.
+            self.full.all_old();
+            self.simple.all_old();
+        }
+        self.log = Some(answer.log.clone());
+        self.as_of = Some(answer.as_of);
+        self.take(answer);
+        Taken::Done
+    }
+
+    /// Takes a watch's notice.
+    pub fn noticed(&mut self, answer: &Answer) -> Taken {
+        if self.is_other(answer) {
+            return Taken::OtherLog;
+        }
+        if self.as_of.is_none() || answer.after != self.as_of {
+            return Taken::Missed;
+        }
+        self.as_of = Some(answer.as_of);
+        self.take(answer);
+        Taken::Done
+    }
+
+    /// Takes the answer of a read that was asked for after `openings`
+    /// openings.
+    pub fn read(&mut self, answer: &Answer, openings: u32) -> Taken {
+        if self.is_other(answer) {
+            return Taken::OtherLog;
+        }
+        if openings != self.openings || self.log.is_none() {
+            return Taken::Late;
+        }
+        self.take(answer);
+        Taken::Done
+    }
+
+    /// The entries to ask for by name: they grew onto a version this app
+    /// doesn't hold.
+    pub fn wanted(&self) -> impl Iterator<Item = &str> {
+        self.wanted.keys().map(String::as_str)
+    }
+
+    /// An entry by its name, unless it's withdrawn.
+    pub fn entry(&self, id: &str) -> Option<&Entry> {
+        self.entries.get(id).filter(|entry| !entry.is_withdrawn())
+    }
+
+    /// The chat's own state.
+    pub fn chat(&self) -> Option<&Entry> {
+        self.entry("chat")
+    }
+
+    /// What can be drawn in `view`, from the chat's beginning to its end. An
+    /// entry that lies in none of them has something missing around it.
+    pub fn runs(&self, view: View) -> Vec<Run<'_>> {
+        let spans = self.spans(view);
+        let mut entries: Vec<&Entry> = self
+            .entries
+            .values()
+            .filter(|entry| !entry.is_withdrawn() && entry.kind != Kind::Chat)
+            .filter(|entry| view == View::Full || entry.simple)
+            .collect();
+        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+        spans
+            .joined()
+            .into_iter()
+            .map(|span| Run {
+                entries: entries
+                    .iter()
+                    .copied()
+                    .filter(|entry| span.stretch.covers(&entry.place))
+                    .collect(),
+                old: span.old,
+                stretch: span.stretch,
+            })
+            .collect()
+    }
+
+    /// Lets a stretch go, to save memory.
+    pub fn let_go(&mut self, stretch: &Stretch) {
+        self.full.cut(stretch);
+        self.simple.cut(stretch);
+        self.entries
+            .retain(|_, entry| entry.is_withdrawn() || !stretch.covers(&entry.place));
+    }
+
+    /// What to keep on disk; empty when there is nothing to keep. Read again, a
+    /// chat stands at once, and its watch goes on from the same number. The
+    /// chat's own state isn't kept: a "working" from last week would be wrong.
+    pub fn keep(&self) -> Vec<u8> {
+        // An old stretch is left out: it would have to be read again anyway.
+        let stretches = |spans: &Spans| -> Vec<Stretch> {
+            let fresh = spans.joined().into_iter().filter(|span| !span.old);
+            fresh.map(|span| span.stretch).collect()
+        };
+        let (full, simple) = (stretches(&self.full), stretches(&self.simple));
+        let mut entries: Vec<Entry> = self
+            .entries
+            .values()
+            .filter(|entry| !entry.is_withdrawn() && entry.kind != Kind::Chat)
+            .filter(|entry| {
+                let covers = |stretch: &Stretch| stretch.covers(&entry.place);
+                full.iter().any(covers) || (entry.simple && simple.iter().any(covers))
+            })
+            .cloned()
+            .collect();
+        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+        let (Some(log), Some(as_of)) = (self.log.clone(), self.as_of) else {
+            return Vec::new();
+        };
+        let kept = Kept {
+            version: KEPT.to_owned(),
+            log,
+            as_of,
+            full,
+            simple,
+            entries,
+            wanted: self.wanted.clone(),
+        };
+        serde_json::to_vec(&kept).unwrap_or_default()
+    }
+
+    /// What was kept, as an app holds it before the watch is open. `None` when
+    /// the bytes aren't in this version's form.
+    pub fn from_kept(bytes: &[u8]) -> Option<Self> {
+        let kept: Kept = serde_json::from_slice(bytes).ok()?;
+        if kept.version != KEPT {
+            return None;
+        }
+        let spans = |stretches: Vec<Stretch>| {
+            let mut spans = Spans::default();
+            let as_of = kept.as_of;
+            stretches.into_iter().for_each(|one| spans.put(one, as_of));
+            spans
+        };
+        Some(Self {
+            log: Some(kept.log),
+            as_of: Some(kept.as_of),
+            entries: kept
+                .entries
+                .into_iter()
+                .map(|entry| (entry.id.clone(), entry))
+                .collect(),
+            full: spans(kept.full),
+            simple: spans(kept.simple),
+            wanted: kept.wanted,
+            ..Self::default()
+        })
+    }
+
+    /// What is held in `view`. A whole stretch serves both views, a Simple one
+    /// only Simple.
+    fn spans(&self, view: View) -> Spans {
+        if view == View::Full {
+            return self.full.clone();
+        }
+        let mut spans = Spans::default();
+        for old in [false, true] {
+            for held in [&self.full, &self.simple] {
+                held.0
+                    .iter()
+                    .filter(|span| span.old == old)
+                    .for_each(|span| spans.fill(span));
+            }
+        }
+        spans
+    }
+
+    fn is_other(&self, answer: &Answer) -> bool {
+        self.log.as_ref().is_some_and(|log| *log != answer.log)
+    }
+
+    /// The rule itself.
+    fn take(&mut self, answer: &Answer) {
+        let mut named: HashSet<&str> = HashSet::new();
+        for entry in &answer.entries {
+            named.insert(&entry.id);
+            // A notice can come after a page that was read later and doesn't
+            // have the entry any more.
+            let gone = !entry.is_withdrawn()
+                && !self.entries.contains_key(&entry.id)
+                && (self.full.know(entry) || (entry.simple && self.simple.know(entry)));
+            if gone {
+                continue;
+            }
+            if let Some(rev) = self.grown.remove(&entry.id) {
+                if rev > entry.rev {
+                    self.wanted.insert(entry.id.clone(), rev);
+                }
+            }
+            if self
+                .wanted
+                .get(&entry.id)
+                .is_some_and(|rev| *rev <= entry.rev)
+            {
+                self.wanted.remove(&entry.id);
+            }
+            match self.entries.get(&entry.id) {
+                Some(held) if held.rev >= entry.rev => {}
+                _ => {
+                    self.changed.insert(entry.id.clone());
+                    self.entries.insert(entry.id.clone(), entry.clone());
+                }
+            }
+        }
+        for growth in &answer.growth {
+            named.insert(&growth.id);
+            let Some(held) = self.entries.get_mut(&growth.id) else {
+                self.grown.insert(growth.id.clone(), growth.rev);
+                continue;
+            };
+            if held.rev >= growth.rev {
+                continue;
+            }
+            if held.rev != growth.onto {
+                self.wanted.insert(growth.id.clone(), growth.rev);
+                continue;
+            }
+            let mut text = held.text().unwrap_or_default().to_owned();
+            text.push_str(&growth.text);
+            held.content.insert("text".into(), text.into());
+            held.rev = growth.rev;
+            self.changed.insert(growth.id.clone());
+        }
+        for stretch in &answer.stretches {
+            let (changed, wanted) = (&mut self.changed, &mut self.wanted);
+            self.entries.retain(|id, entry| {
+                let stays = entry.is_withdrawn()
+                    || entry.rev > answer.as_of
+                    || named.contains(id.as_str())
+                    || !stretch.covers(&entry.place)
+                    || (answer.view == View::Simple && !entry.simple);
+                if !stays {
+                    changed.insert(id.clone());
+                    wanted.remove(id);
+                }
+                stays
+            });
+            match answer.view {
+                View::Full => self.full.put(stretch.clone(), answer.as_of),
+                View::Simple => self.simple.put(stretch.clone(), answer.as_of),
+            }
+        }
+        for id in &answer.never_seen {
+            self.wanted.remove(id);
+            if self.entries.remove(id).is_some() {
+                self.changed.insert(id.clone());
+            }
+        }
+    }
+}
+
+/// The stretches held in one view: sorted, without overlap.
+#[derive(Clone, Debug, Default)]
+struct Spans(Vec<Span>);
+
+#[derive(Clone, Debug)]
+struct Span {
+    stretch: Stretch,
+    /// The number it was read at.
+    as_of: u64,
+    old: bool,
+}
+
+/// Compares where two stretches begin. Without a place it's the beginning.
+fn starts(stretch: &Stretch) -> &str {
+    stretch.from.as_deref().unwrap_or("")
+}
+
+impl Spans {
+    fn all_old(&mut self) {
+        for span in &mut self.0 {
+            span.old = true;
+        }
+    }
+
+    /// Whether a stretch here was read later than `entry`'s version.
+    fn know(&self, entry: &Entry) -> bool {
+        self.0
+            .iter()
+            .any(|span| span.as_of >= entry.rev && span.stretch.covers(&entry.place))
+    }
+
+    /// Takes `stretch` out of what is held.
+    fn cut(&mut self, stretch: &Stretch) {
+        let mut left = Vec::new();
+        for span in self.0.drain(..) {
+            let held = &span.stretch;
+            // What stands before the cut, and what stands behind it.
+            if let Some(from) = &stretch.from {
+                if starts(held) < from.as_str() {
+                    let before = match &held.before {
+                        Some(before) if before <= from => before.clone(),
+                        _ => from.clone(),
+                    };
+                    left.push(Span {
+                        stretch: Stretch {
+                            before: Some(before),
+                            ..held.clone()
+                        },
+                        as_of: span.as_of,
+                        old: span.old,
+                    });
+                }
+            }
+            if let Some(before) = &stretch.before {
+                if held.before.as_ref().is_none_or(|end| end > before) {
+                    let whole = starts(held) >= before.as_str();
+                    left.push(Span {
+                        stretch: Stretch {
+                            from: match whole {
+                                true => held.from.clone(),
+                                false => Some(before.clone()),
+                            },
+                            before: held.before.clone(),
+                            above: held.above.clone().filter(|_| whole),
+                        },
+                        as_of: span.as_of,
+                        old: span.old,
+                    });
+                }
+            }
+        }
+        self.0 = left;
+    }
+
+    /// Puts a stretch in that is up to date.
+    fn put(&mut self, stretch: Stretch, as_of: u64) {
+        self.cut(&stretch);
+        self.0.push(Span {
+            stretch,
+            as_of,
+            old: false,
+        });
+        self.sort();
+    }
+
+    /// Adds what `span` covers and nothing here does.
+    fn fill(&mut self, span: &Span) {
+        let mut rest = Spans(vec![span.clone()]);
+        for held in &self.0 {
+            rest.cut(&held.stretch);
+        }
+        self.0.append(&mut rest.0);
+        self.sort();
+    }
+
+    fn sort(&mut self) {
+        self.0
+            .sort_by(|a, b| starts(&a.stretch).cmp(starts(&b.stretch)));
+    }
+
+    /// With those that touch each other made one, unless one of them is old.
+    fn joined(&self) -> Vec<Span> {
+        let mut out: Vec<Span> = Vec::new();
+        for span in &self.0 {
+            match out.last_mut() {
+                Some(last)
+                    if last.old == span.old
+                        && last.stretch.before.is_some()
+                        && last.stretch.before == span.stretch.from =>
+                {
+                    last.stretch.before = span.stretch.before.clone();
+                }
+                _ => out.push(span.clone()),
+            }
+        }
+        out
+    }
+}
