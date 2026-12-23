@@ -126,9 +126,11 @@ impl Remote for Fleet {
         let handle = params["sessionRef"].as_str().unwrap_or_default().to_owned();
         let mut streams = self.streams.lock().unwrap();
         match method {
-            "session.offsets" | "session.cover" => {
+            // As Engram answers on a computer without cloud backup, where a
+            // move between two computers of one hub must still go through.
+            "session.offsets" => {
                 let end = streams.get(&handle).map_or(0, |bytes| bytes.len());
-                Ok(json!({"durableOffset": end, "cloudOffset": end}))
+                Ok(json!({"durableOffset": end, "cloudOffset": 0, "cloudBackup": false}))
             }
             "session.admit" => {
                 let stream = streams.entry(handle).or_default();

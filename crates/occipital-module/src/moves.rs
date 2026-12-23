@@ -549,7 +549,7 @@ impl Moves {
             }
             (Some(Side::Source), Step::Prepared) => {
                 if let Some(item) = &cut.item {
-                    self.cover(item).await?;
+                    self.held(item).await?;
                 }
                 cut.step = Step::Exported;
                 cut.at_ms = (self.clock)();
@@ -925,8 +925,12 @@ impl Moves {
         Ok(sessions.into_iter().collect())
     }
 
-    /// Admit the stream through the door, resuming where it already ends, and
-    /// wait until the cloud holds it all.
+    /// Admit the stream through the door, resuming where it already ends. The
+    /// door's `durableOffset` says it is safe on this computer, which is all a
+    /// source needs: the stream leaves for the hub or the cloud only once the
+    /// cut is sealed, after every participant's `prepare`. Waiting for
+    /// `cloudOffset` here would hold a move for ever on a computer without
+    /// cloud backup.
     async fn admit(&self, cut_id: &str, item: &Item) -> Result<(), Refusal> {
         let path = self.cuts.stream_path(cut_id);
         let mut offset = self.door_end(item).await?;
@@ -959,7 +963,7 @@ impl Moves {
                 Err(error) => return Err(write_refused(error)),
             }
         }
-        self.cover(item).await
+        Ok(())
     }
 
     /// Where the door's copy of the stream ends now. A copy longer than the
@@ -983,17 +987,10 @@ impl Moves {
         Ok(end)
     }
 
-    /// Check the door holds the whole stream, durably and in the cloud.
-    async fn cover(&self, item: &Item) -> Result<(), Refusal> {
-        let cover = self
-            .remote
-            .door("session.cover", json!({"sessionRef": item.session_ref}))
-            .await
-            .map_err(write_refused)?;
-        if cover["durableOffset"].as_u64() != Some(item.end_offset)
-            || cover["cloudOffset"].as_u64().unwrap_or(0) < item.end_offset
-        {
-            return Err(unavailable("the stream isn't in the cloud yet"));
+    /// Check the door still holds the whole stream.
+    async fn held(&self, item: &Item) -> Result<(), Refusal> {
+        if self.door_end(item).await? < item.end_offset {
+            return Err(unavailable("the door doesn't hold the whole stream"));
         }
         Ok(())
     }

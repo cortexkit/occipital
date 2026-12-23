@@ -16,8 +16,9 @@ use crate::display::daemon::{CallFailure, DaemonCalls};
 /// Engram's service that carries session streams between computers.
 const DOOR_SERVICE: &str = "session-door";
 
-/// How long a door call may take. `session.cover` uploads whatever the cloud
-/// lacks, which can take minutes for a large stream.
+/// How long a door call may take. On the receiving computer a read may first
+/// fetch the stream from the hub or the cloud, which can take minutes for a
+/// large one.
 pub(crate) const DOOR_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 #[async_trait]
