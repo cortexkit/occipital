@@ -14,6 +14,7 @@ It holds:
 - **The tool template contract** (`crates/occipital-registry`, published as `cortexkit-occipital-registry`). The `occipital.template/1` document with its canonical JSON and digest, the checks a tool provider's view must pass, and the `occipital-check` command providers run in CI. The [template guide](crates/occipital-registry/TEMPLATES.md) explains how to write one.
 - **The `ck-occipital` binary** (`crates/occipital-module`). It runs on the person's computer as the reserved `occipital` module under the CortexKit daemon. It serves the apps' chat operations (transcript pages, live text, sends, Stop and uploads) and the reply teaching, the part of a head's system prompt that teaches the interface tags, which Prefrontal adds for runners that stamp replies. See the [module guide](crates/occipital-module/README.md).
 - **The transcript engine** (`crates/occipital-app-reader`). The pages, claims, live-text ring and watches behind the apps' chat reads, independent of the daemon.
+- **Blocks of text** (`crates/occipital-blocks`, published as `cortexkit-occipital-blocks`). Turns the Markdown of replies and documents into blocks of styled text, also while a reply is being written.
 - **Mentions for links** (`crates/occipital-refs`, published as `cortexkit-occipital-refs`). Finds "Issue N", "PR #N" and `owner/repo#N` in text so the apps can draw them as links, without changing the text.
 - **File placement helpers** (`crates/occipital-files`). A no-replace move, a file's identity and free space, on Windows, Linux and macOS, for placing uploads.
 

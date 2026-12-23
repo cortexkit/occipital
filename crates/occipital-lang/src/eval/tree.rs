@@ -459,7 +459,13 @@ impl<'a> Evaluator<'a> {
         if depth > TREE_DEPTH {
             return Err(Abort::LimitDepth);
         }
-        if self.meter.nodes >= TREE_NODES {
+        // A reply's tree is what stands in its source, which the parser has
+        // already limited. A program can build more than it says.
+        let limit = match self.program.parsed.document.mode {
+            cortexkit_rich_ui_syntax::Mode::Reply => cortexkit_rich_ui_syntax::AST_NODES as u32,
+            _ => TREE_NODES,
+        };
+        if self.meter.nodes >= limit {
             return Err(Abort::LimitNodes);
         }
         if self.meter.text.saturating_add(text) > TREE_TEXT {
