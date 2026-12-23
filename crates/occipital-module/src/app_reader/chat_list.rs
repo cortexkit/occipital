@@ -11,7 +11,9 @@
 //!   notice for each change.
 //! - `session.chat_read {session, harness?, view?, count?}` with one of
 //!   `before` (a place), `around` (an entry's or a message's name) or `ids`;
-//!   with none of them the newest entries.
+//!   with none of them the newest entries. An entry whose `content.length` is
+//!   more than its text has came shortened: `text` (its name) with `from` (a
+//!   byte) answers the rest.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -644,6 +646,10 @@ async fn waiting(app: &AppReader, session: &str) -> Vec<Entry> {
     let Some(Value::Array(list)) = list else {
         return Vec::new();
     };
+    if list.is_empty() {
+        return Vec::new();
+    }
+    let mut words = app.sends.words(session).await;
     list.into_iter()
         .filter_map(|sent| {
             let id = sent["clientMessageId"].as_str()?;
@@ -654,10 +660,14 @@ async fn waiting(app: &AppReader, session: &str) -> Vec<Entry> {
             entry.at_ms = at;
             entry.state = match sent["state"].as_str() {
                 Some("unsent") => State::Refused,
+                Some("unknown") => State::Unknown,
                 _ => State::Waiting,
             };
             entry.content = sent.as_object().cloned().unwrap_or_default();
             entry.content.remove("clientMessageId");
+            if let Some(Value::Object(words)) = words.remove(id) {
+                entry.content.extend(words);
+            }
             Some(entry)
         })
         .collect()
@@ -764,6 +774,14 @@ pub(super) async fn read(app: &Arc<AppReader>, params: &Value) -> Result<Value, 
     let asked = Asked::parse(params)?;
     let user = open(app, &asked).await?;
     let chat = &user.0;
+    if let Some(id) = params["text"].as_str() {
+        let from = params["from"].as_u64().unwrap_or(0) as usize;
+        let words = chat.change_silently(|list| list.words(id, from));
+        let (text, length) = words.ok_or_else(stopped)?.ok_or_else(|| {
+            ReadError::new("message_unknown", "no such words are open in this chat")
+        })?;
+        return Ok(json!({ "id": id, "from": from, "text": text, "length": length }));
+    }
     let answer = if let Some(ids) = params.get("ids").filter(|ids| !ids.is_null()) {
         let ids = crate::display::app::ids(&json!({ "ids": ids }), "ids", 100)?;
         named(app, chat, &ids).await

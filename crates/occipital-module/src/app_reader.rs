@@ -11,6 +11,7 @@ pub mod send;
 pub mod send_queue;
 pub mod send_retry;
 pub mod send_store;
+pub mod send_words;
 pub mod uploads;
 
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};

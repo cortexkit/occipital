@@ -256,3 +256,26 @@ fn the_apps_samples_are_what_the_list_says() {
         }
     }
 }
+
+/// Words too long for one answer come shortened, and the rest on demand.
+#[test]
+fn very_long_words_come_in_parts() {
+    let whole = "wörter ".repeat(40_000);
+    let entry = json!({"mid": "m1", "ordinal": 1, "written_at": 1,
+        "message": {"role": "assistant", "content": [{"type": "text", "text": whole}]}});
+    let row = rows(&[entry], false).unwrap().remove(0);
+    let mut list = ChatList::new("log".into(), 1);
+    let facts = Facts::default();
+    list.read(1, vec![Message { row, facts }], true);
+    list.change();
+    let held = opened(&list);
+    let entry = screen(&held).remove(0);
+    assert_eq!(entry.content["length"], whole.len());
+    let mut text = entry.text().unwrap().to_owned();
+    while text.len() < whole.len() {
+        let (more, length) = list.words(&entry.id, text.len()).unwrap();
+        assert!(!more.is_empty() && more.len() <= MOST_WORDS && length == whole.len());
+        text.push_str(&more);
+    }
+    assert_eq!(text, whole);
+}

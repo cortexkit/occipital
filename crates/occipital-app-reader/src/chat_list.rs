@@ -23,6 +23,9 @@ use stored::{first_place, Facts};
 pub const MOST_ENTRIES: usize = 200;
 pub const ENTRIES: usize = 30;
 pub const MOST_BYTES: usize = 256 * 1024;
+/// The most bytes of an entry's words that come with it. The rest is read when
+/// a person asks for it.
+pub const MOST_WORDS: usize = 128 * 1024;
 
 /// How many stored messages are held, and to how many they are cut back.
 const HELD: usize = 1_500;
@@ -188,6 +191,7 @@ impl ChatList {
                 continue;
             };
             for mut entry in self.message_entries(&message) {
+                shorten(&mut entry);
                 self.keep_place(&mut entry);
                 entry.rev = self.n;
                 self.told.entry(entry.id.clone()).or_insert(entry);
@@ -273,7 +277,24 @@ impl ChatList {
         chat.simple = true;
         chat.content = self.chat.clone();
         entries.push(chat);
+        entries.iter_mut().for_each(shorten);
         entries
+    }
+
+    /// The words of the entry `id` from byte `from` on, at most
+    /// [`MOST_WORDS`], and how many bytes it has.
+    pub fn words(&self, id: &str, from: usize) -> Option<(String, usize)> {
+        let told = self.told.get(id)?;
+        let whole = told
+            .ordinal
+            .and_then(|ordinal| self.messages.get(&ordinal))
+            .map(|message| self.message_entries(message))
+            .unwrap_or_else(|| self.live.entries())
+            .into_iter()
+            .find(|entry| entry.id == id)?;
+        let text = whole.text()?;
+        let rest = text.get(from.min(text.len())..)?;
+        Some((rest[..fits(rest)].to_owned(), text.len()))
     }
 
     /// The entries of a stored message, with what the live side adds: the
@@ -487,6 +508,7 @@ impl ChatList {
             .flat_map(|message| self.message_entries(message))
             .collect();
         for entry in &mut entries {
+            shorten(entry);
             entry.rev = self.n;
         }
         entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
@@ -548,6 +570,37 @@ impl Change {
             .cloned()
             .collect();
         answer
+    }
+}
+
+/// How many bytes of `text` come at once: all of it, or up to a letter's end.
+fn fits(text: &str) -> usize {
+    let mut end = text.len().min(MOST_WORDS);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    end
+}
+
+/// Cuts very long words and says how long they are.
+fn shorten(entry: &mut Entry) {
+    let Some(text) = entry.text().filter(|text| text.len() > MOST_WORDS) else {
+        return;
+    };
+    let (length, short) = (text.len(), text[..fits(text)].to_owned());
+    entry.content.insert("text".into(), short.into());
+    // The same words stand in a message's parts.
+    if let Some(parts) = entry.content.get_mut("parts").and_then(Value::as_array_mut) {
+        for part in parts {
+            if let Some(text) = part["text"].as_str().filter(|text| text.len() > MOST_WORDS) {
+                part["text"] = text[..fits(text)].into();
+            }
+        }
+    }
+    // While it is still being written, its length isn't told: it would change
+    // with each word.
+    if entry.state != State::Writing {
+        entry.content.insert("length".into(), length.into());
     }
 }
 

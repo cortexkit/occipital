@@ -81,6 +81,10 @@ pub struct Followed {
     pub run_id: Option<String>,
 }
 
+/// How long the words of a message are kept: a message waits at most as long as
+/// its receipt stands, and is listed as unsent that long once more.
+const WORDS_KEPT_MS: i64 = 2 * RETENTION_MS;
+
 pub struct Receipts(Arc<SqliteStore>, Arc<super::send_queue::SendQueue>);
 
 impl Receipts {
@@ -93,6 +97,10 @@ impl Receipts {
         if store.migrate(RUN_NAMESPACE, RUN_MIGRATIONS)?.store_ahead() {
             return Err("harness_app_send_run_schema_ahead".into());
         }
+        let words = store.migrate(super::send_words::NAMESPACE, super::send_words::MIGRATIONS)?;
+        if words.store_ahead() {
+            return Err("harness_app_send_words_schema_ahead".into());
+        }
         let queue = super::send_queue::SendQueue::open(store.clone())?;
         Ok(Arc::new(Self(store, queue)))
     }
@@ -100,6 +108,41 @@ impl Receipts {
     /// The sends accepted and not yet delivered, and those that ended unsent.
     pub fn queue(&self) -> &Arc<super::send_queue::SendQueue> {
         &self.1
+    }
+
+    /// Keeps what the person wrote, for the apps to show while it waits
+    /// (`super::send_words`).
+    pub fn keep_words(
+        &self,
+        session: &str,
+        id: &str,
+        content: &Value,
+        now: i64,
+    ) -> Result<(), crate::Error> {
+        Ok(self
+            .0
+            .with_conn(|conn| super::send_words::insert(conn, session, id, content, now))?)
+    }
+
+    /// What the person wrote in the session's newer messages, by their ids.
+    pub fn words(
+        &self,
+        session: &str,
+        now: i64,
+    ) -> Result<serde_json::Map<String, Value>, crate::Error> {
+        let since = now.saturating_sub(WORDS_KEPT_MS);
+        Ok(self
+            .0
+            .with_read(|conn| super::send_words::of(conn, session, since))?)
+    }
+
+    /// Removes at most [`PRUNE_CHUNK`] messages' words that no list shows any
+    /// more.
+    pub fn prune_words(&self, now: i64) -> Result<usize, crate::Error> {
+        let before = now.saturating_sub(WORDS_KEPT_MS);
+        Ok(self
+            .0
+            .with_conn(|conn| super::send_words::prune(conn, before, PRUNE_CHUNK))?)
     }
 
     /// The receipt for this message, unless it is older than [`RETENTION_MS`].

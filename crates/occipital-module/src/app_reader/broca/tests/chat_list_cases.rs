@@ -195,6 +195,8 @@ async fn a_runner_that_goes_away_and_comes_back() {
         "{arrived:?}"
     );
 
+    assert_eq!(waits.text(), Some("And the hour before that?"));
+
     place.away(false);
     screen.take(&app.quiet(Duration::from_secs(8)).await);
     assert!(screen.held.chat().unwrap().content.get("trouble").is_none());

@@ -234,8 +234,8 @@ fn known_version(file: &str) -> i64 {
 
 /// Each table group the main store migrates, and the newest version of it
 /// this build knows.
-fn known_namespaces() -> [(&'static str, i64); 7] {
-    use crate::app_reader::{send_queue, send_retry, send_store, uploads};
+fn known_namespaces() -> [(&'static str, i64); 8] {
+    use crate::app_reader::{send_queue, send_retry, send_store, send_words, uploads};
     let length = |migrations: &[cortexkit_store::Migration]| {
         i64::try_from(migrations.len()).unwrap_or(i64::MAX)
     };
@@ -251,6 +251,7 @@ fn known_namespaces() -> [(&'static str, i64); 7] {
             length(send_queue::WAIT_MIGRATIONS),
         ),
         (send_retry::NAMESPACE, length(send_retry::MIGRATIONS)),
+        (send_words::NAMESPACE, length(send_words::MIGRATIONS)),
         (
             uploads::store::NAMESPACE,
             length(uploads::store::MIGRATIONS),

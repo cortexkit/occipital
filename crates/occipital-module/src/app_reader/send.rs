@@ -389,6 +389,20 @@ impl Sender {
         !matches!(read.await, Ok(Ok(None)))
     }
 
+    /// What the person wrote in the session's newer messages, by their ids:
+    /// `{text, parts}`.
+    pub async fn words(&self, session: &str) -> serde_json::Map<String, Value> {
+        let Some(receipts) = self.receipts.clone() else {
+            return Default::default();
+        };
+        let (session, now) = (session.to_owned(), (self.clock)());
+        let read = tokio::task::spawn_blocking(move || receipts.words(&session, now));
+        match read.await {
+            Ok(Ok(words)) => words,
+            _ => Default::default(),
+        }
+    }
+
     /// Put the session's queued and unsent sends on an app reply (`queuedSends`).
     pub async fn attach_queued(&self, reply: &mut Value, session: &str) {
         let list = self.queued(session).await;
@@ -416,6 +430,7 @@ impl Sender {
                             }
                         }
                     }
+                    let _ = receipts.prune_words(now);
                     for _ in 0..PRUNE_CHUNKS_PER_PASS {
                         match receipts.queue().prune(now, super::send_store::PRUNE_CHUNK) {
                             Ok(removed) if removed == super::send_store::PRUNE_CHUNK => {}
@@ -497,6 +512,17 @@ impl Sender {
                 let mut receipt = stored.receipt;
                 receipt["duplicate"] = json!(true);
                 return Ok(receipt);
+            }
+        }
+        if let (Some(id), Some(receipts)) = (&request.client_message_id, &self.receipts) {
+            let (receipts, now) = (receipts.clone(), (self.clock)());
+            let (session, id, content) = (request.session.clone(), id.clone(), request.content());
+            // Only for showing: a send goes on without it.
+            let kept = tokio::task::spawn_blocking(move || {
+                receipts.keep_words(&session, &id, &content, now)
+            });
+            if !matches!(kept.await, Ok(Ok(()))) {
+                tracing::warn!(target: "app_send", "the words of a waiting message couldn't be kept");
             }
         }
         // A send whose chat is moving to another computer, or has moved, never
