@@ -15,8 +15,20 @@
             "type": "text"
           },
           {
-            "text": "[media not shown: kind=image mime=image/png bytes=69 sha256=b1ff9c8ea3a7 reason=not_requested]",
-            "type": "text"
+            "source": {
+              "data": {
+                "byte_size": 69,
+                "height": 1,
+                "kind": "image",
+                "mime": "image/png",
+                "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+                "type": "media_ref",
+                "width": 1
+              },
+              "media_type": "image/png",
+              "type": "base64"
+            },
+            "type": "image"
           }
         ],
         "role": "user"
@@ -68,6 +80,15 @@
         {
           "call_key": "msg_00000001/toolu_1",
           "indeterminate": false,
+          "tool_call_id": "toolu_1"
+        }
+      ],
+      "tool_times": [
+        {
+          "call_key": "msg_00000001/toolu_1",
+          "finished_at": 1900,
+          "schema_pin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "started_at": 1100,
           "tool_call_id": "toolu_1"
         }
       ],
@@ -231,8 +252,24 @@
           {
             "content": [
               {
-                "text": "fixture photo\n[media not shown: kind=image mime=image/png bytes=69 sha256=b1ff9c8ea3a7 reason=not_requested]",
+                "text": "fixture photo",
                 "type": "text"
+              },
+              {
+                "source": {
+                  "data": {
+                    "byte_size": 69,
+                    "height": 1,
+                    "kind": "image",
+                    "mime": "image/png",
+                    "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+                    "type": "media_ref",
+                    "width": 1
+                  },
+                  "media_type": "image/png",
+                  "type": "base64"
+                },
+                "type": "image"
               }
             ],
             "is_error": false,

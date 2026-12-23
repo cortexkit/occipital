@@ -1,7 +1,7 @@
 //! One chat of each harness read twice, as Third-Party Harnesses recorded it
-//! (`sealed-pairs-v1`): from the harness's own store, and from a sealed file as
+//! (`sealed-pairs-v1.2`): from the harness's own store, and from a sealed file as
 //! after a move to another session. Its `session.read` pages are copied
-//! unchanged into `tests/data/thalamus-sealed-pairs-v1/`, with the lines of
+//! unchanged into `tests/data/thalamus-sealed-pairs-v1.2/`, with the lines of
 //! its `SHA256SUMS` for them.
 //!
 //! The apps must get the same chat from both. These tests build their rows
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 const HARNESSES: [&str; 4] = ["opencode2", "pi", "claude-code", "antigravity"];
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/thalamus-sealed-pairs-v1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/thalamus-sealed-pairs-v1.2")
 }
 
 fn recorded(harness: &str, name: &str) -> Value {
@@ -152,41 +152,22 @@ fn differences(path: &str, live: &Value, sealed: &Value, out: &mut Vec<(String, 
 
 /// Whether the apps may get `sealed` in place of `live` at `path`.
 fn allowed(harness: &str, path: &str, live: &Value, sealed: &Value) -> bool {
-    // The harness's side was recorded without `media_refs`, which Chat Views
-    // always asks for, so OpenCode's and Claude Code's pictures stand there as
-    // text, or are left out of a message read by itself. A sealed picture
-    // carries its size.
-    let shown = live.is_null() || live.to_string().contains("[media not shown");
-    let picture = [
-        ".messages.files",
-        ".messages.files.width",
-        ".messages.files.height",
-        ".messages.parts.media",
-        ".messages.parts.media.width",
-        ".messages.parts.media.height",
-        ".messages.parts.byteCount",
-        ".messages.parts.filename",
-        ".messages.parts.mime",
-        ".messages.parts.sha256",
-        ".messages.parts.width",
-        ".messages.parts.height",
-        ".messages.parts.text",
-        ".messages.parts.content",
-        ".messages.parts",
-        ".messages.text",
-    ];
-    let as_text = harness == "opencode2" || harness == "claude-code";
-    match path {
-        path if picture.contains(&path) => shown,
-        ".messages.parts.type" => live == "text" && sealed == "file",
-        // The text's bytes, without that sentence.
-        ".messages.parts.outputBytes" | ".messages.toolCalls.outputBytes" => {
-            as_text && live == 108 && sealed == 13
-        }
+    match (harness, path) {
         // Claude Code's message has no time of its own, and its row leaves out
         // the calls' keys when it has no time to tell.
-        ".messages.createdAtMs" => harness == "claude-code",
-        ".messages.parts.callKey" => harness == "claude-code" && live.is_null(),
+        ("claude-code", ".messages.createdAtMs") => true,
+        ("claude-code", ".messages.parts.callKey") => live.is_null(),
+        // Antigravity's runner serves no media references. Its own rows carry a
+        // picture's bytes, but a closed row then says in words that there was one.
+        ("antigravity", ".messages.files") => sealed.is_null(),
+        ("antigravity", ".messages.text" | ".messages.parts.text" | ".messages.parts") => {
+            sealed.to_string().contains("[media not shown") || sealed.is_null()
+        }
+        ("antigravity", ".messages.parts.type") => live == "file" && sealed == "text",
+        (
+            "antigravity",
+            ".messages.parts.byteCount" | ".messages.parts.mime" | ".messages.parts.sha256",
+        ) => sealed.is_null(),
         _ => false,
     }
 }
@@ -211,6 +192,17 @@ async fn a_sealed_chat_reads_as_it_did_from_its_harness() {
             assert!(out.is_empty(), "{harness} {extra}: {out:#?}");
         }
         let page = page(harness, "sealed", json!({"limit":50})).await;
-        assert_eq!(page["messages"].as_array().unwrap().len(), count);
+        let rows = page["messages"].as_array().unwrap();
+        assert_eq!(rows.len(), count);
+        // The first call went to its tool: its version draws its card, and its
+        // times say how long it ran.
+        let call = rows
+            .iter()
+            .flat_map(|row| row["parts"].as_array().unwrap())
+            .find(|part| part["type"] == "tool")
+            .unwrap();
+        for member in ["callKey", "schemaPin", "startedAtMs", "finishedAtMs"] {
+            assert!(!call[member].is_null(), "{harness} {member}: {call}");
+        }
     }
 }

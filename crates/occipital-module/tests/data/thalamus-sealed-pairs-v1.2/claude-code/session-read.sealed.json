@@ -3,7 +3,12 @@
   "incarnation": "inc_fixture",
   "messages": [
     {
-      "created_at": 1000,
+      "digest": "7fd4efeab35b5b17277cb73313b9b78afdbd237a41d3f26be9846bc9b308f64b",
+      "host_parts": [
+        {
+          "part": "m0#0"
+        }
+      ],
       "message": {
         "content": [
           {
@@ -15,8 +20,9 @@
             "height": 1,
             "kind": "image",
             "mime": "image/png",
+            "part": "m0#1",
             "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
-            "type": "media",
+            "type": "media_ref",
             "width": 1
           }
         ],
@@ -24,13 +30,21 @@
       },
       "mid": "msg_00000000",
       "ordinal": 1,
+      "part_digests": [
+        {
+          "digest": "06ca7f910f7530f4dd28f2e735128564961077f5a6011402f419408b722b73f0",
+          "part": "m0#0"
+        },
+        {
+          "digest": "8ad626d15d4733f2bd61631fde7abe7a571849d761a9a562b9f22088b460cbe9",
+          "part": "m0#1"
+        }
+      ],
       "role": "user",
       "tool_calls": [],
-      "written_at": 1793836801000
+      "written_at": 1000
     },
     {
-      "completed_at": 1793836801001,
-      "created_at": 1001,
       "message": {
         "content": [
           {
@@ -45,7 +59,7 @@
             "input": {
               "sample": true
             },
-            "tool_call_id": "call_1",
+            "tool_call_id": "toolu_1",
             "tool_name": "echo",
             "type": "tool_call"
           }
@@ -68,22 +82,24 @@
       "tool_calls": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000001/call_1",
+          "call_key": "msg_00000001/toolu_1",
           "indeterminate": false,
-          "tool_call_id": "call_1"
+          "tool_call_id": "toolu_1"
         }
       ],
       "tool_times": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000001/call_1",
-          "tool_call_id": "call_1"
+          "call_key": "msg_00000001/toolu_1",
+          "finished_at": 1900,
+          "schema_pin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "started_at": 1100,
+          "tool_call_id": "toolu_1"
         }
       ],
-      "written_at": 1793836801001
+      "written_at": 1001
     },
     {
-      "created_at": 1002,
       "message": {
         "content": [
           {
@@ -92,7 +108,7 @@
               "kind": "text",
               "text": "fixture output"
             },
-            "tool_call_id": "call_1",
+            "tool_call_id": "toolu_1",
             "type": "tool_result"
           }
         ],
@@ -102,7 +118,7 @@
       "notices": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000001/call_1",
+          "call_key": "msg_00000001/toolu_1",
           "delivered_as": "tool_result",
           "part": 0,
           "send_id": "fixture-ride",
@@ -113,11 +129,9 @@
       "ordinal": 3,
       "role": "tool",
       "tool_calls": [],
-      "written_at": 1793836801002
+      "written_at": 1002
     },
     {
-      "completed_at": 1793836801003,
-      "created_at": 1003,
       "message": {
         "content": [
           {
@@ -132,7 +146,7 @@
             "input": {
               "sample": true
             },
-            "tool_call_id": "call_3",
+            "tool_call_id": "toolu_3",
             "tool_name": "structured",
             "type": "tool_call"
           }
@@ -155,22 +169,21 @@
       "tool_calls": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000003/call_3",
+          "call_key": "msg_00000003/toolu_3",
           "indeterminate": false,
-          "tool_call_id": "call_3"
+          "tool_call_id": "toolu_3"
         }
       ],
       "tool_times": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000003/call_3",
-          "tool_call_id": "call_3"
+          "call_key": "msg_00000003/toolu_3",
+          "tool_call_id": "toolu_3"
         }
       ],
-      "written_at": 1793836801003
+      "written_at": 1003
     },
     {
-      "created_at": 1004,
       "message": {
         "content": [
           {
@@ -179,7 +192,7 @@
               "kind": "text",
               "text": "{\"ok\":true}"
             },
-            "tool_call_id": "call_3",
+            "tool_call_id": "toolu_3",
             "type": "tool_result"
           }
         ],
@@ -189,11 +202,9 @@
       "ordinal": 5,
       "role": "tool",
       "tool_calls": [],
-      "written_at": 1793836801004
+      "written_at": 1004
     },
     {
-      "completed_at": 1793836801005,
-      "created_at": 1005,
       "message": {
         "content": [
           {
@@ -208,7 +219,7 @@
             "input": {
               "sample": true
             },
-            "tool_call_id": "call_5",
+            "tool_call_id": "toolu_5",
             "tool_name": "photo",
             "type": "tool_call"
           }
@@ -231,24 +242,27 @@
       "tool_calls": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000005/call_5",
+          "call_key": "msg_00000005/toolu_5",
           "indeterminate": false,
-          "tool_call_id": "call_5"
+          "tool_call_id": "toolu_5"
         }
       ],
       "tool_times": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000005/call_5",
-          "tool_call_id": "call_5"
+          "call_key": "msg_00000005/toolu_5",
+          "tool_call_id": "toolu_5"
         }
       ],
-      "written_at": 1793836801005
+      "written_at": 1005
     },
     {
-      "created_at": 1006,
       "message": {
         "content": [
+          {
+            "text": "A carrying message with text",
+            "type": "text"
+          },
           {
             "is_error": false,
             "output": {
@@ -271,21 +285,19 @@
                 }
               ]
             },
-            "tool_call_id": "call_5",
+            "tool_call_id": "toolu_5",
             "type": "tool_result"
           }
         ],
-        "role": "tool"
+        "role": "user"
       },
       "mid": "msg_00000006",
       "ordinal": 7,
-      "role": "tool",
+      "role": "user",
       "tool_calls": [],
-      "written_at": 1793836801006
+      "written_at": 1006
     },
     {
-      "completed_at": 1793836801008,
-      "created_at": 1008,
       "message": {
         "content": [
           {
@@ -300,7 +312,7 @@
             "input": {
               "sample": true
             },
-            "tool_call_id": "call_8",
+            "tool_call_id": "toolu_8",
             "tool_name": "failed",
             "type": "tool_call"
           }
@@ -323,22 +335,21 @@
       "tool_calls": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000008/call_8",
+          "call_key": "msg_00000008/toolu_8",
           "indeterminate": false,
-          "tool_call_id": "call_8"
+          "tool_call_id": "toolu_8"
         }
       ],
       "tool_times": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000008/call_8",
-          "tool_call_id": "call_8"
+          "call_key": "msg_00000008/toolu_8",
+          "tool_call_id": "toolu_8"
         }
       ],
-      "written_at": 1793836801008
+      "written_at": 1008
     },
     {
-      "created_at": 1009,
       "message": {
         "content": [
           {
@@ -347,7 +358,7 @@
               "kind": "error",
               "message": "fixture failed"
             },
-            "tool_call_id": "call_8",
+            "tool_call_id": "toolu_8",
             "type": "tool_result"
           }
         ],
@@ -357,11 +368,9 @@
       "ordinal": 9,
       "role": "tool",
       "tool_calls": [],
-      "written_at": 1793836801009
+      "written_at": 1009
     },
     {
-      "completed_at": 1793836801010,
-      "created_at": 1010,
       "message": {
         "content": [
           {
@@ -376,7 +385,7 @@
             "input": {
               "sample": true
             },
-            "tool_call_id": "call_10",
+            "tool_call_id": "toolu_10",
             "tool_name": "denied",
             "type": "tool_call"
           }
@@ -399,22 +408,22 @@
       "tool_calls": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000010/call_10",
+          "call_key": "msg_00000010/toolu_10",
           "indeterminate": false,
-          "tool_call_id": "call_10"
+          "tool_call_id": "toolu_10"
         }
       ],
       "tool_times": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000010/call_10",
-          "tool_call_id": "call_10"
+          "call_key": "msg_00000010/toolu_10",
+          "tool_call_id": "toolu_10",
+          "unanswered": "denied"
         }
       ],
-      "written_at": 1793836801010
+      "written_at": 1010
     },
     {
-      "created_at": 1011,
       "message": {
         "content": [
           {
@@ -423,7 +432,7 @@
               "kind": "error",
               "message": "fixture denied"
             },
-            "tool_call_id": "call_10",
+            "tool_call_id": "toolu_10",
             "type": "tool_result"
           }
         ],
@@ -433,11 +442,9 @@
       "ordinal": 11,
       "role": "tool",
       "tool_calls": [],
-      "written_at": 1793836801011
+      "written_at": 1011
     },
     {
-      "completed_at": 1793836801012,
-      "created_at": 1012,
       "message": {
         "content": [
           {
@@ -452,7 +459,7 @@
             "input": {
               "sample": true
             },
-            "tool_call_id": "call_12",
+            "tool_call_id": "toolu_12",
             "tool_name": "say",
             "type": "tool_call"
           }
@@ -475,22 +482,21 @@
       "tool_calls": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000012/call_12",
+          "call_key": "msg_00000012/toolu_12",
           "indeterminate": false,
-          "tool_call_id": "call_12"
+          "tool_call_id": "toolu_12"
         }
       ],
       "tool_times": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000012/call_12",
-          "tool_call_id": "call_12"
+          "call_key": "msg_00000012/toolu_12",
+          "tool_call_id": "toolu_12"
         }
       ],
-      "written_at": 1793836801012
+      "written_at": 1012
     },
     {
-      "created_at": 1013,
       "message": {
         "content": [
           {
@@ -499,7 +505,7 @@
               "kind": "text",
               "text": "fixture reply shown"
             },
-            "tool_call_id": "call_12",
+            "tool_call_id": "toolu_12",
             "type": "tool_result"
           }
         ],
@@ -509,11 +515,9 @@
       "ordinal": 13,
       "role": "tool",
       "tool_calls": [],
-      "written_at": 1793836801013
+      "written_at": 1013
     },
     {
-      "completed_at": 1793836801014,
-      "created_at": 1014,
       "message": {
         "content": [
           {
@@ -528,7 +532,7 @@
             "input": {
               "sample": true
             },
-            "tool_call_id": "call_14",
+            "tool_call_id": "toolu_14",
             "tool_name": "unanswered",
             "type": "tool_call"
           }
@@ -551,22 +555,21 @@
       "tool_calls": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000014/call_14",
+          "call_key": "msg_00000014/toolu_14",
           "indeterminate": false,
-          "tool_call_id": "call_14"
+          "tool_call_id": "toolu_14"
         }
       ],
       "tool_times": [
         {
           "call_carrier": "thalamus-harness",
-          "call_key": "s1/msg_00000014/call_14",
-          "tool_call_id": "call_14"
+          "call_key": "msg_00000014/toolu_14",
+          "tool_call_id": "toolu_14"
         }
       ],
-      "written_at": 1793836801014
+      "written_at": 1014
     },
     {
-      "created_at": 1767225602000,
       "keep": true,
       "message": {
         "content": [
@@ -588,7 +591,7 @@
         "name": "Example"
       },
       "tool_calls": [],
-      "written_at": 1767225602000
+      "written_at": 1202
     }
   ],
   "next_from_ordinal": 16,

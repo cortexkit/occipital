@@ -13,7 +13,15 @@
               "type": "text"
             },
             {
-              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+              "data": {
+                "byte_size": 69,
+                "height": 1,
+                "kind": "image",
+                "mime": "image/png",
+                "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+                "type": "media_ref",
+                "width": 1
+              },
               "mimeType": "image/png",
               "type": "image"
             }
@@ -91,6 +99,7 @@
       "tool_calls": [
         {
           "call_key": "s1/msg_00000001/call_1",
+          "dispatched_to": "fixture-tools",
           "indeterminate": false,
           "tool_call_id": "call_1"
         }
@@ -98,6 +107,9 @@
       "tool_times": [
         {
           "call_key": "s1/msg_00000001/call_1",
+          "finished_at": 1900,
+          "schema_pin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "started_at": 1100,
           "tool_call_id": "call_1"
         }
       ],
@@ -322,7 +334,15 @@
               "type": "text"
             },
             {
-              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+              "data": {
+                "byte_size": 69,
+                "height": 1,
+                "kind": "image",
+                "mime": "image/png",
+                "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+                "type": "media_ref",
+                "width": 1
+              },
               "mimeType": "image/png",
               "type": "image"
             }

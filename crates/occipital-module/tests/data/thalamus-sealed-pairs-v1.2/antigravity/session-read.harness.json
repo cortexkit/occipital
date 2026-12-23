@@ -95,6 +95,7 @@
       "tool_calls": [
         {
           "call_key": "step-1/ok",
+          "dispatched_to": "fixture-tools",
           "indeterminate": false,
           "tool_call_id": "ok"
         },
@@ -112,7 +113,10 @@
       "tool_times": [
         {
           "call_key": "step-1/ok",
+          "finished_at": 1900,
           "name": "echo",
+          "schema_pin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "started_at": 1100,
           "tool_call_id": "ok"
         },
         {

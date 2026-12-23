@@ -11,13 +11,8 @@
             "type": "text"
           },
           {
-            "byte_size": 69,
-            "height": 1,
-            "kind": "image",
-            "mime": "image/png",
-            "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
-            "type": "media",
-            "width": 1
+            "text": "[media not shown: kind=image mime=image/png bytes=69 sha256=b1ff9c8ea3a7 reason=not_requested]",
+            "type": "text"
           }
         ],
         "role": "user"
@@ -77,6 +72,7 @@
         {
           "call_carrier": "thalamus-harness",
           "call_key": "step-1/ok",
+          "dispatched_to": "fixture-tools",
           "indeterminate": false,
           "tool_call_id": "ok"
         },
@@ -97,7 +93,10 @@
         {
           "call_carrier": "thalamus-harness",
           "call_key": "step-1/ok",
+          "finished_at": 1900,
           "name": "echo",
+          "schema_pin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "started_at": 1100,
           "tool_call_id": "ok"
         },
         {
