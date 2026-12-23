@@ -55,7 +55,7 @@ use cortexkit_role_llm_runner::attribution::{self, Attribution, HostFrame};
 use cortexkit_role_llm_runner::display::{
     self, DisplayPart, DisplayRow, ModelFallback, ProjectionError, ProjectionFacts, RunnerEntry,
 };
-use cortexkit_role_llm_runner::read::HostPart;
+use cortexkit_role_llm_runner::read::{HostPart, ReadMessage};
 use cortexkit_role_llm_runner::serializer_profile;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -303,6 +303,10 @@ struct Message {
 enum Part {
     Text(String),
     Reasoning(String),
+    /// Reasoning the runner serves beside the message (`display_reasoning`),
+    /// because the stored body has no place for it. The apps get a `reasoning`
+    /// part like any other, but with no `partIndex`: it is no stored block.
+    ReasoningBeside(String),
     Injected(String),
     /// Text the host wrote into a user message rather than the sender, with
     /// the runner's code for it when it matched a known marker. The apps get
@@ -492,6 +496,7 @@ fn broca_rows(
                 if closed {
                     fold_inline_results(&mut parts);
                 }
+                add_reasoning_beside(raw, &mut entry, &mut parts);
                 // The words a host wrapped are the person's, whatever role the
                 // host stored them under.
                 if !entry.host_frames.is_empty() {
@@ -900,6 +905,7 @@ pub fn display_rows(
             });
         }
         fold_inline_results(&mut parts);
+        add_reasoning_beside(raw, &mut entry, &mut parts);
         parsed.push(Some(Parsed {
             entry: Entry {
                 host_frames: framed,
@@ -912,6 +918,50 @@ pub fn display_rows(
     why.log(profile.name());
     not_shown.log(profile.name());
     Ok(assemble(parsed, failures, full))
+}
+
+/// Put a reply's `display_reasoning` (llm-runner §4.2) among its parts: thinking
+/// the harness stores outside the message, as Antigravity does, or that a switch
+/// from another harness couldn't store. Each block goes before the first part
+/// shown of the stored block it stood in front of, or of a later one, as the
+/// contract's own projection places it. A fact that breaks the contract reads as
+/// absent.
+///
+/// Such a reply loses its `part_orders`: these blocks have none, and an app
+/// takes a reply's parts either by their orders or as they stand.
+fn add_reasoning_beside(raw: &Value, entry: &mut Entry, parts: &mut Vec<Decoded>) {
+    if raw.get("display_reasoning").is_none() || entry.message.role != "assistant" {
+        return;
+    }
+    let blocks = match serde_json::from_value::<ReadMessage>(raw.clone()) {
+        Ok(read) if read.check_display_reasoning().is_ok() => read.display_reasoning,
+        _ => {
+            tracing::debug!(mid = %entry.mid, "ignoring display reasoning that breaks the contract");
+            return;
+        }
+    };
+    if blocks.is_empty() {
+        return;
+    }
+    entry.part_orders.clear();
+    let mut shown = 0;
+    for block in blocks {
+        let before = block.before as usize;
+        while parts.get(shown).is_some_and(|part| part.stored < before) {
+            shown += 1;
+        }
+        parts.insert(
+            shown,
+            Decoded {
+                stored: before,
+                key: block.part,
+                call_id: None,
+                part: Part::ReasoningBeside(block.text),
+                folded: false,
+            },
+        );
+        shown += 1;
+    }
 }
 
 /// The positions of the stored blocks `part_orders` lists: all of them, but in
@@ -1522,7 +1572,9 @@ fn project(
         let stored = decoded.stored;
         let mut value = match &decoded.part {
             Part::Text(text) => json!({"type":"text", "text":text}),
-            Part::Reasoning(text) => json!({"type":"reasoning", "text":text}),
+            Part::Reasoning(text) | Part::ReasoningBeside(text) => {
+                json!({"type":"reasoning", "text":text})
+            }
             Part::Injected(text) => json!({"type":"injected", "text":text}),
             Part::Host { text, code } => {
                 let mut value = json!({"type":"injected", "text":text, "host":true});
@@ -1636,7 +1688,9 @@ fn project(
         };
         // The stored block's identity, never the part's position in this row.
         value[PART_KEY] = json!(decoded.key);
-        value[PART_INDEX] = json!(stored);
+        if !matches!(decoded.part, Part::ReasoningBeside(_)) {
+            value[PART_INDEX] = json!(stored);
+        }
         if let Some(id) = &decoded.call_id {
             value[CALL_ID] = json!(id);
         }
@@ -2081,6 +2135,97 @@ mod tests {
         assert_eq!(own.display["completedAtMs"], 9);
         reply["completed_at"] = json!(7);
         assert_eq!(closed(&reply)["completedAtMs"], 7);
+    }
+
+    /// Thinking served beside a reply stands where the reply had it, whichever
+    /// shape the reply's row has, and where the contract's own projection puts
+    /// it. It names no stored position, and the reply's orders go with it.
+    #[test]
+    fn a_reply_shows_the_reasoning_served_beside_it() {
+        let beside = json!([
+            {"part": "thought", "before": 0, "text": "First."},
+            {"part": "left_out:0", "before": 1, "text": "Then."},
+            {"part": "left_out:1", "before": 1, "text": "And then."},
+            {"part": "left_out:2", "before": 2, "text": "Last."}]);
+        let reply = json!({"mid": "m1", "ordinal": 1, "role": "assistant",
+            "display_reasoning": beside, "part_keys": ["0", "1"],
+            "part_orders": [{"part": "0", "order": 0}, {"part": "1", "order": 1}],
+            "message": {"role": "assistant", "content": [
+                {"type": "text", "text": "I read it."},
+                {"type": "tool_call", "tool_call_id": "c1", "tool_name": "read", "input": {}}]}});
+        let mut step = reply.clone();
+        step["message"] = json!({"id": "m1", "kind": "model", "role": "model", "status": 1,
+            "createdAt": 1, "finishedAt": 2, "parts": [{"text": "I read it."},
+                {"functionCall": {"id": "c1", "name": "read", "args": {}}}]});
+        let shown = |row: &Row| -> Vec<Value> {
+            row.display["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|part| {
+                    assert!(part.get(ORDER).is_none(), "{part}");
+                    json!([
+                        part["type"],
+                        part["partKey"],
+                        part.get(PART_INDEX),
+                        part["text"]
+                    ])
+                })
+                .collect()
+        };
+        let expected = [
+            json!(["reasoning", "thought", null, "First."]),
+            json!(["text", "0", 0, "I read it."]),
+            json!(["reasoning", "left_out:0", null, "Then."]),
+            json!(["reasoning", "left_out:1", null, "And then."]),
+            json!(["tool", "1", 1, null]),
+            json!(["reasoning", "left_out:2", null, "Last."]),
+        ];
+        for full in [false, true] {
+            let own = rows(std::slice::from_ref(&reply), full).unwrap().remove(0);
+            assert_eq!(shown(&own), expected, "full={full}");
+            assert_eq!(own.display["text"], "I read it.");
+            let gemini = display_rows(
+                std::slice::from_ref(&step),
+                full,
+                DisplayProfile::Antigravity,
+                &[],
+            )
+            .unwrap()
+            .remove(0);
+            assert_eq!(shown(&gemini), expected, "full={full}");
+        }
+        let blocks: Vec<cortexkit_role_llm_runner::read::DisplayReasoning> =
+            serde_json::from_value(beside).unwrap();
+        let contract = display::project_with_facts(
+            serializer_profile::GEMINI_STEPS,
+            &step["message"],
+            None,
+            &ProjectionFacts::default().with_display_reasoning(&blocks),
+        )
+        .unwrap();
+        let keys: Vec<&str> = contract.parts.iter().map(|part| part.part()).collect();
+        let ours: Vec<&str> = expected
+            .iter()
+            .map(|part| part[1].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, ours);
+
+        // A fact that breaks the contract, or stands beside a person's message,
+        // costs only itself.
+        for broken in [
+            json!([{"part": "1", "before": 0, "text": "A stored part's key"}]),
+            json!([{"part": "a", "before": 3, "text": "Past the end"}]),
+            json!([{"part": "a", "before": 0, "text": ""}]),
+            json!("not a list"),
+        ] {
+            let mut reply = reply.clone();
+            reply["display_reasoning"] = broken.clone();
+            let row = rows(&[reply], false).unwrap().remove(0);
+            let parts = row.display["parts"].as_array().unwrap();
+            assert_eq!(parts.len(), 2, "{broken}");
+            assert_eq!(parts[1][ORDER], 1, "{broken}");
+        }
     }
 
     /// A reply stored from an ordered message gives each part the order
