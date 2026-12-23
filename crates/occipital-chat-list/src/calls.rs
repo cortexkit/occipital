@@ -33,6 +33,10 @@ pub fn request(what: &What) -> (&'static str, Map<String, Value>) {
                     set("before", place.as_str().into());
                     set("count", (*entries).into());
                 }
+                Of::From(place) => {
+                    set("after", place.as_str().into());
+                    set("count", (*entries).into());
+                }
                 Of::Around(Target::Entry(name) | Target::Message(name)) => {
                     set("around", name.as_str().into());
                     set("count", (*entries).into());
@@ -115,6 +119,7 @@ mod tests {
             read(Of::Before("p".into())),
             read_with("before", "p".into())
         );
+        assert_eq!(read(Of::From("p".into())), read_with("after", "p".into()));
         for target in [Target::Entry("e".into()), Target::Message("e".into())] {
             assert_eq!(read(Of::Around(target)), read_with("around", "e".into()));
         }
