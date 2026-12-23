@@ -419,6 +419,11 @@ impl ChatList {
         }
     }
 
+    /// An answer with nothing in it.
+    pub fn nothing(&self, view: View) -> Answer {
+        self.answer(view)
+    }
+
     fn answer(&self, view: View) -> Answer {
         let mut answer = Answer::default();
         answer.log.clone_from(&self.log);
@@ -474,6 +479,52 @@ impl ChatList {
         cut(self.answer(view), entries, start, before, count)
     }
 
+    /// The `count` entries from the place `after` on, or `None` when it stands
+    /// above the messages held here.
+    pub fn below(&self, view: View, after: &str, count: usize) -> Option<Answer> {
+        let first = first_place(self.oldest()?);
+        if !self.from_start && after < first.as_str() {
+            return None;
+        }
+        let mut entries: Vec<&Entry> = self
+            .told
+            .values()
+            .filter(|entry| entry.place.as_str() >= after)
+            .collect();
+        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+        Some(cut_below(self.answer(view), entries, after, None, count))
+    }
+
+    /// As [`Self::below`], of messages apart from those held here that end
+    /// before the number `end`.
+    pub fn island_below(
+        &self,
+        messages: &[Message],
+        after: &str,
+        end: u64,
+        view: View,
+        count: usize,
+    ) -> Answer {
+        let entries = self.apart(messages);
+        let below = entries.iter().filter(|entry| entry.place.as_str() >= after);
+        let end = Some(first_place(end));
+        cut_below(self.answer(view), below.collect(), after, end, count)
+    }
+
+    /// The entries of messages apart from those held here, by place.
+    fn apart(&self, messages: &[Message]) -> Vec<Entry> {
+        let mut entries: Vec<Entry> = messages
+            .iter()
+            .flat_map(|message| self.message_entries(message))
+            .collect();
+        for entry in &mut entries {
+            shorten(entry);
+            entry.rev = self.n;
+        }
+        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+        entries
+    }
+
     /// About `count` entries around the entry or message `name`, or `None` when
     /// it isn't held here.
     pub fn around(&self, view: View, name: &str, count: usize) -> Option<Answer> {
@@ -503,15 +554,7 @@ impl ChatList {
         start: bool,
         view: View,
     ) -> Answer {
-        let mut entries: Vec<Entry> = messages
-            .iter()
-            .flat_map(|message| self.message_entries(message))
-            .collect();
-        for entry in &mut entries {
-            shorten(entry);
-            entry.rev = self.n;
-        }
-        entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
+        let entries = self.apart(messages);
         let start = (!start).then(|| first_place(from));
         let before = first_place(to + 1);
         let held = entries.iter().collect();
@@ -619,6 +662,35 @@ fn grown(old: &Entry, new: &Entry) -> Option<String> {
 
 fn size(entry: &Entry) -> usize {
     serde_json::to_vec(entry).map_or(0, |bytes| bytes.len())
+}
+
+/// Cuts sorted entries from the place `after` on to `count` and to the bytes
+/// of one answer. They go up to `end`, or to the chat's end.
+fn cut_below(
+    mut answer: Answer,
+    entries: Vec<&Entry>,
+    after: &str,
+    end: Option<String>,
+    count: usize,
+) -> Answer {
+    let count = count.clamp(1, MOST_ENTRIES);
+    let view = answer.view;
+    let shown = entries
+        .into_iter()
+        .filter(|entry| view == View::Full || entry.simple);
+    let mut bytes = 0;
+    let mut before = end;
+    for (at, entry) in shown.enumerate() {
+        bytes += size(entry);
+        let placed = !entry.place.starts_with('~');
+        if placed && at > 0 && (at >= count || bytes > MOST_BYTES) {
+            before = Some(entry.place.clone());
+            break;
+        }
+        answer.entries.push(entry.clone());
+    }
+    answer.stretches = vec![Stretch::new(Some(after.to_owned()), before)];
+    answer
 }
 
 /// Cuts sorted entries, held from `start` on, to a page that ends at `before`.

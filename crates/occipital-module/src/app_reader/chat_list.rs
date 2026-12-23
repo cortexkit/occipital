@@ -10,8 +10,9 @@
 //!   newest entries, or what came after `after` under the same `log`, then a
 //!   notice for each change.
 //! - `session.chat_read {session, harness?, view?, count?}` with one of
-//!   `before` (a place), `around` (an entry's or a message's name) or `ids`;
-//!   with none of them the newest entries. An entry whose `content.length` is
+//!   `before` or `after` (a place, `after` included), `around` (an entry's or a
+//!   message's name) or `ids`; with none of them the newest entries. A name the
+//!   chat doesn't have is answered in `neverSeen`. An entry whose `content.length` is
 //!   more than its text has came shortened: `text` (its name) with `from` (a
 //!   byte) answers the rest.
 
@@ -787,6 +788,8 @@ pub(super) async fn read(app: &Arc<AppReader>, params: &Value) -> Result<Value, 
         named(app, chat, &ids).await
     } else if let Some(around) = params["around"].as_str() {
         around_name(app, chat, &asked, around).await?
+    } else if let Some(after) = params["after"].as_str() {
+        below(app, chat, &asked, after).await?
     } else {
         page(app, chat, &asked, params["before"].as_str()).await?
     };
@@ -839,6 +842,40 @@ async fn page(
     }
 }
 
+/// The entries from a place on, downwards. Above what this chat holds they are
+/// read from the runner, as a stretch of its own.
+async fn below(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    asked: &Asked,
+    after: &str,
+) -> Result<Answer, ReadError> {
+    let from = occipital_app_reader::chat_list::stored::ordinal(after)
+        .ok_or_else(|| malformed("after"))?;
+    let held = chat
+        .change_silently(|list| list.below(asked.view, after, asked.count))
+        .ok_or_else(stopped)?;
+    if let Some(answer) = held {
+        return Ok(answer);
+    }
+    let source = app
+        .resolver
+        .list_source(&chat.session, chat.harness.as_deref())
+        .await?;
+    let found = source.after(from.saturating_sub(1), PAGE).await?;
+    let end = from + u64::from(PAGE);
+    let (messages, calls) = messages(app, &source, &chat.key, found.page.rows).await;
+    chat.change_silently(|list| {
+        for (key, facts) in calls {
+            list.call(key, facts);
+        }
+        // The read may have reached what is held here.
+        let end = list.oldest().map_or(end, |oldest| end.min(oldest));
+        list.island_below(&messages, after, end, asked.view, asked.count)
+    })
+    .ok_or_else(stopped)
+}
+
 /// The entries around an entry or a message, by its name. One that this chat
 /// doesn't hold is read from the runner, as a stretch of its own.
 async fn around_name(
@@ -859,11 +896,13 @@ async fn around_name(
         .await?;
     let mid = name.split_once('#').map_or(name, |(mid, _)| mid);
     let half = u32::try_from(asked.count / 2).unwrap_or(PAGE).clamp(1, 50);
+    let unknown = |list: &mut ChatList| {
+        let mut answer = list.nothing(asked.view);
+        answer.never_seen.push(name.to_owned());
+        answer
+    };
     let Some(found) = source.around(mid, half).await? else {
-        return Err(ReadError::new(
-            "message_unknown",
-            "this chat holds no such entry or message",
-        ));
+        return chat.change_silently(unknown).ok_or_else(stopped);
     };
     let ordinals: Vec<u64> = found
         .page
@@ -872,7 +911,7 @@ async fn around_name(
         .filter_map(|row| row.ordinal)
         .collect();
     let (Some(from), Some(to)) = (ordinals.first().copied(), ordinals.last().copied()) else {
-        return Err(ReadError::new("message_unknown", "nothing stands there"));
+        return chat.change_silently(unknown).ok_or_else(stopped);
     };
     let start = found.page.older.is_none() && found.page.empty_before.is_none();
     let (messages, calls) = messages(app, &source, &chat.key, found.page.rows).await;

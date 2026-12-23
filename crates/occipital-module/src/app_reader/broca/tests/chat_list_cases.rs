@@ -262,3 +262,47 @@ async fn coming_back_and_scrolling_up() {
     assert_eq!(reply["result"]["entries"][0]["content"]["text"], "Line 40");
     assert_eq!(reply["result"]["neverSeen"], json!(["c-never"]));
 }
+
+/// A person jumps to a message far above what the chat's reader holds, and
+/// reads on downwards until the hole is closed.
+#[tokio::test(start_paused = true)]
+async fn jumping_up_and_reading_down() {
+    let mut app = App::new("chat-list");
+    let lines: Vec<String> = (1..=600).map(|line| format!("Line {line}")).collect();
+    *app.places.here.route.entries.lock().unwrap() = (1..=600)
+        .map(|ordinal| message(ordinal, "assistant", &format!("Line {ordinal}")))
+        .collect();
+    let mut jumped = Held::new();
+    let request = app.request(WATCH, json!({ "count": 20 }));
+    let watch = app.send(request).await;
+    let arrived = app.settle().await;
+    let first = arrived.iter().find(|(corr, ..)| *corr == watch).unwrap();
+    jumped.opened(&serde_json::from_value(first.2.clone()).unwrap());
+    let request = app.request(READ, json!({ "after": "0000000036", "count": 10 }));
+    let (_, reply) = app.ask(request).await;
+    assert!(reply["result"].is_object(), "{reply}");
+    jumped.read(&serde_json::from_value(reply["result"].clone()).unwrap(), 1);
+    let mut reads = 0;
+    while jumped.runs(View::Full).len() > 1 {
+        let after = jumped.runs(View::Full)[0].stretch.before.clone().unwrap();
+        let request = app.request(READ, json!({ "after": after, "count": 60 }));
+        let (_, reply) = app.ask(request).await;
+        assert!(reply["result"].is_object(), "{reply}");
+        jumped.read(&serde_json::from_value(reply["result"].clone()).unwrap(), 1);
+        reads += 1;
+        assert!(reads < 20, "{:?}", jumped.runs(View::Full));
+    }
+    let runs = jumped.runs(View::Full);
+    let shown: Vec<&str> = runs[0]
+        .entries
+        .iter()
+        .filter_map(|entry| entry.text())
+        .collect();
+    let from = lines.iter().position(|line| line == shown[0]).unwrap();
+    assert!((30..40).contains(&from), "{}", shown[0]);
+    assert_eq!(shown, lines[from..]);
+    let request = app.request(READ, json!({ "around": "m-never" }));
+    let (_, reply) = app.ask(request).await;
+    assert!(reply["result"].is_object(), "{reply}");
+    assert_eq!(reply["result"]["neverSeen"], json!(["m-never"]));
+}
