@@ -2366,6 +2366,7 @@ mod event_cases;
 mod exact_read_samples;
 mod files_samples;
 mod fork_answer_1112;
+mod harness_not_installed_samples;
 mod head_cut_samples;
 mod head_error_cause;
 mod head_fallback_samples;

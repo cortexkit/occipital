@@ -2150,7 +2150,11 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
 /// `retryAfterMs`, the wait before resending, when the runner named one, and
 /// `cause`, the runner's `detail.cause` when it is a short code, such as
 /// `upload_session_full` on a `transient` refusal while the chat has no room
-/// for another file, so the app can say why the send waits.
+/// for another file, so the app can say why the send waits. A refusal because
+/// the chat's harness has no program that runs on this computer
+/// (`harness_not_installed`, `harness_broken`) names it as `harness`, so the
+/// app can offer to install it. The app may send again under the same
+/// `clientMessageId` once a program is there, since the runner recorded nothing.
 ///
 /// `class` is `transient` when the runner contract says the same request may
 /// succeed later, and `final` otherwise. Two kinds are transient. A plain retry
@@ -2174,6 +2178,12 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     let mut out = json!({"class": class, "runnerCode": code});
     if let Some(cause) = super::broca::refusal_cause(detail) {
         out["cause"] = json!(cause);
+    }
+    if matches!(code, "harness_not_installed" | "harness_broken") {
+        let harness = detail.and_then(|detail| detail["subject"]["harness"].as_str());
+        if let Some(harness) = harness {
+            out["harness"] = json!(harness);
+        }
     }
     // A final refusal names no wait, even when its detail carries a hint: only
     // the outer code decides, and waiting can't cure it.

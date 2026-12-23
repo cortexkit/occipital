@@ -1,0 +1,1 @@
+{"code":"runner_refused","detail":{"class":"final","harness":"claude-code","runnerCode":"harness_broken"},"message":"the runner answered harness_broken: Exits while reading café"}
