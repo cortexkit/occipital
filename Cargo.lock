@@ -1645,6 +1645,7 @@ name = "occipital-app-reader"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "cortexkit-occipital-chat-list",
  "cortexkit-occipital-lang",
  "cortexkit-role-llm-runner",
  "serde",
