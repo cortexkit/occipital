@@ -2088,8 +2088,12 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
         // gives for a send its own move holds (`crate::moves`), keeps the
         // words and sends them again once the move is done, to the agent's new
         // chat if there is one. The runner's `detail` names its move, which
-        // the app doesn't need.
-        "session_moving" => SendRefusal::new(crate::moves::SESSION_MOVING, said),
+        // the app doesn't need. A session its chat has left for another harness
+        // (`session_left`) gets the same code though the switch is over: the
+        // runner took nothing, and the words belong in the agent's new chat.
+        "session_moving" | cortexkit_role_llm_runner::errors::SESSION_LEFT => {
+            SendRefusal::new(crate::moves::SESSION_MOVING, said)
+        }
         // The chat's agent moved to another computer and the runner here let
         // the session go. It's the same answer Occipital gives for a session a
         // move released (`crate::moves`), with the new computer as `holder`

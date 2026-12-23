@@ -1,23 +1,27 @@
-//! The sample set `phone-reader-send-runner-moving-v1`: what the apps receive
+//! The sample set `phone-reader-send-runner-moving-v2`: what the apps receive
 //! for a message sent while the runner holds the chat's session for a move, to
 //! another computer or to another harness. The runner refuses the send
 //! `session_moving`, and the app gets the same `session_moving` Occipital gives
 //! for a send its own move holds, so it waits and sends the words again once
-//! the move is done.
+//! the move is done. A runner whose chat has already left the session for
+//! another harness refuses it `session_left`, and the app gets `session_moving`
+//! for that, too: the words belong in the agent's new chat.
 //!
-//! The runner's refusal is Thalamus's, recorded during a harness switch
-//! (`tests/data/thalamus-harness-move-forward-1203/`, copied unchanged). Each
+//! The runner's refusals are Thalamus's, recorded during harness switches
+//! (`tests/data/thalamus-harness-move-forward-1203/` and
+//! `tests/data/thalamus-switch-calls-v1/`, copied unchanged). Each
 //! reply is the error frame Occipital's real request handling sends,
 //! `{code, message}`, byte for byte what a phone receives:
 //! - `01-send-runner-moving`: the refusal before the new host started.
 //! - `02-send-runner-moving-host-started`: the same refusal after it started.
+//! - `03-send-session-left`: the chat has left the session.
 
 use super::tool_display_samples::AnyHarness;
 use super::*;
 use crate::app_reader::send::{SendTarget, SendTargets, Sender};
 use crate::app_reader::send_store::Receipts;
 
-const SET: &str = "phone-reader-send-runner-moving-v1";
+const SET: &str = "phone-reader-send-runner-moving-v2";
 const NOW: i64 = 1_796_265_600_000;
 
 /// The runner's answer to each send, in order.
@@ -57,9 +61,13 @@ impl SendTargets for OneChat {
 /// Thalamus's recorded refusal, as the runner's call returns it.
 fn recorded(name: &str) -> Result<Value, RunnerError> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/thalamus-harness-move-forward-1203")
+        .join("tests/data")
         .join(name);
-    let body: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut body: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    // The switch's recording keeps each request with its answer.
+    if let Some(error) = body.pointer_mut("/answer/error") {
+        body = error.take();
+    }
     Err(RunnerError::Refused {
         code: body["code"].as_str().unwrap().into(),
         message: body["message"].as_str().unwrap().into(),
@@ -79,8 +87,9 @@ async fn the_send_runner_moving_samples_are_what_the_reader_serves() {
         },
         sends: Mutex::new(
             [
-                recorded("send-before-host-start.json"),
-                recorded("send-after-host-start.json"),
+                recorded("thalamus-harness-move-forward-1203/send-before-host-start.json"),
+                recorded("thalamus-harness-move-forward-1203/send-after-host-start.json"),
+                recorded("thalamus-switch-calls-v1/there-and-back/010-session.send.json"),
             ]
             .into(),
         ),
@@ -130,6 +139,7 @@ async fn the_send_runner_moving_samples_are_what_the_reader_serves() {
     for (corr, id, name) in [
         (1, "c-moving", "01-send-runner-moving"),
         (2, "c-moving-started", "02-send-runner-moving-host-started"),
+        (3, "c-left", "03-send-session-left"),
     ] {
         let request = send(id);
         let (answer, reply) = refused(&mut served, corr, &request).await;
