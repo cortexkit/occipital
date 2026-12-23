@@ -2494,6 +2494,7 @@ mod running_fact_v2_samples;
 pub(crate) mod samples_0_7;
 mod say_live_samples;
 mod say_pending_samples;
+mod say_picture_samples;
 mod say_samples;
 mod say_video_samples;
 pub(crate) mod served_samples;

@@ -19,7 +19,10 @@ use crate::display::store::DisplayStore;
 use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_test_support::ScratchDir;
 
-const SESSION: &str = "alfonso:head";
+pub(super) const SESSION: &str = "alfonso:head";
+
+/// A file an agent sends: (artifact, name, type, bytes).
+pub(super) type SentFile = (&'static str, &'static str, &'static str, Vec<u8>);
 
 fn prefrontal_sample(name: &str) -> Vec<u8> {
     std::fs::read(
@@ -115,8 +118,8 @@ impl BrocaRoutes for OneRoute {
     }
 }
 
-/// The files the agent sends: (artifact, name, type, bytes).
-fn files() -> Vec<(&'static str, &'static str, &'static str, Vec<u8>)> {
+/// The files the agent sends.
+fn files() -> Vec<SentFile> {
     let clip = |name: &str| {
         std::fs::read(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -153,22 +156,26 @@ fn files() -> Vec<(&'static str, &'static str, &'static str, Vec<u8>)> {
     ]
 }
 
-/// The chat: the person's question, and two `say` messages, each answered,
-/// with the keys and pins a runner serving call identity stores.
+/// A `say` call in message `ordinal`, with the key and pin a runner serving
+/// call identity stores.
+pub(super) fn say(ordinal: u64, id: &str, key: &str, text: &str) -> Value {
+    json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,
+        "tool_times": [{"tool_call_id": id, "started_at": 1_000 * ordinal,
+            "finished_at": 1_000 * ordinal + 100, "call_key": key,
+            "schema_pin": pin("say", 's')}],
+        "message": {"role": "assistant", "content": [{"type": "tool_call",
+            "tool_call_id": id, "tool_name": "say", "input": {"text": text}}]}})
+}
+
+/// The answer to that call.
+pub(super) fn sent(ordinal: u64, id: &str) -> Value {
+    json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,
+        "message": {"role": "tool", "content": [{"type": "tool_result",
+            "tool_call_id": id, "output": {"kind": "text", "text": "sent"}, "is_error": false}]}})
+}
+
+/// The chat: the person's question, and two `say` messages, each answered.
 fn entries() -> Vec<Value> {
-    let say = |ordinal: u64, id: &str, key: &str, text: &str| {
-        json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,
-            "tool_times": [{"tool_call_id": id, "started_at": 1_000 * ordinal,
-                "finished_at": 1_000 * ordinal + 100, "call_key": key,
-                "schema_pin": pin("say", 's')}],
-            "message": {"role": "assistant", "content": [{"type": "tool_call",
-                "tool_call_id": id, "tool_name": "say", "input": {"text": text}}]}})
-    };
-    let sent = |ordinal: u64, id: &str| {
-        json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1_000 * ordinal,
-            "message": {"role": "tool", "content": [{"type": "tool_result",
-                "tool_call_id": id, "output": {"kind": "text", "text": "sent"}, "is_error": false}]}})
-    };
     vec![
         json!({"mid": "m1", "ordinal": 1, "written_at": 1_000,
             "message": {"role": "user", "content": [{"type": "text", "text": "Send me the clips."}]}}),
@@ -195,6 +202,11 @@ fn record(call_key: &str, artifacts: &[usize]) -> DisplayWrite {
                 "byteCount": bytes.len(), "name": name})
         })
         .collect();
+    message_record(call_key, media)
+}
+
+/// Prefrontal's message record for `call_key`, naming `media`.
+pub(super) fn message_record(call_key: &str, media: Vec<Value>) -> DisplayWrite {
     DisplayWrite::new(
         reserved("broca"),
         call_key,
@@ -207,19 +219,24 @@ fn record(call_key: &str, artifacts: &[usize]) -> DisplayWrite {
     )
 }
 
-#[tokio::test]
-async fn the_say_video_samples_are_what_the_reader_serves() {
-    let dir = ScratchDir::new("occipital-say-video");
-    let descriptor = crate::store::tests::descriptor(&dir);
+/// An app reader of one chat holding `entries`, whose agent talks through
+/// `say`, with prefrontal's `records` stored and its `files` to read.
+pub(super) fn app(
+    dir: &ScratchDir,
+    entries: Vec<Value>,
+    records: Vec<DisplayWrite>,
+    files: Vec<SentFile>,
+) -> Arc<super::super::super::AppReader> {
+    let descriptor = crate::store::tests::descriptor(dir);
     let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
-    for write in [record("ck_clips", &[0, 1]), record("ck_more", &[2, 3])] {
+    for write in records {
         store.write(&reserved("prefrontal"), &write, 1).unwrap();
     }
     let (call_pins, _task) = crate::display::call_pins::start(store.clone(), None);
     let slot = crate::display::call_pins::CallPinSlot::default();
     let _ = slot.set(call_pins);
     let route = FakeRoute::new();
-    *route.entries.lock().unwrap() = entries();
+    *route.entries.lock().unwrap() = entries;
     *route.run_state.lock().unwrap() = Value::Null;
     *route.describe.lock().unwrap() = Some(describe_with(&[
         "attachments",
@@ -231,14 +248,14 @@ async fn the_say_video_samples_are_what_the_reader_serves() {
         "tools": [{"name": "say", "description": "Send the person a message.",
             "input_schema": {"type": "object"}, "provider": "prefrontal"}],
         "as_planned": true})));
-    for (artifact, _, mime, bytes) in files() {
+    for (artifact, _, mime, bytes) in files {
         route
             .artifacts
             .lock()
             .unwrap()
             .insert(artifact.into(), (mime.into(), bytes));
     }
-    let app = Arc::new(
+    Arc::new(
         super::super::super::AppReader::new(Arc::new(
             BrocaSources::new(
                 Arc::new(Resolver::new(Arc::new(OneChat))),
@@ -249,6 +266,17 @@ async fn the_say_video_samples_are_what_the_reader_serves() {
         .with_thumbs(crate::media::Thumbs::with_frames(
             crate::media::Frames::Pattern,
         )),
+    )
+}
+
+#[tokio::test]
+async fn the_say_video_samples_are_what_the_reader_serves() {
+    let dir = ScratchDir::new("occipital-say-video");
+    let app = app(
+        &dir,
+        entries(),
+        vec![record("ck_clips", &[0, 1]), record("ck_more", &[2, 3])],
+        files(),
     );
     let mut served = Served::new("phone-reader-say-video-v1", app);
     for (_, name, _, bytes) in files() {

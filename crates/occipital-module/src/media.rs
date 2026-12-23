@@ -675,7 +675,7 @@ where
 /// Answer `session.media`: a thumbnail, `{mime, width, height, data}`, or a piece
 /// of the original, `{mime, size, offset, data}`, with `data` in standard base64.
 /// A video's thumbnail adds `video` and may carry it alone ([`video`]). A
-/// request naming an `artifact`, a video file a `say` message sends, gets the
+/// request naming an `artifact`, a picture or video a `say` message sends, gets the
 /// same thumbnail read from prefrontal ([`artifact_thumb`]).
 pub async fn answer(
     params: &Value,
@@ -727,19 +727,39 @@ pub async fn answer(
         }
         return Ok(reply);
     }
-    if !probe.mime.starts_with("image/") {
+    let reply = image_reply(probe.size, &probe.mime, thumbs, || {
+        read_range(&read, probe.size, 0, probe.size)
+    })
+    .await?;
+    thumbs.keep(&request.sha256, &reply);
+    Ok(reply)
+}
+
+/// The thumbnail reply for an image file of `size` bytes and type `mime`, which
+/// `bytes` reads whole. A file that isn't an image, or is too large, is refused
+/// before it is read.
+async fn image_reply<Fut>(
+    size: u64,
+    mime: &str,
+    thumbs: &Thumbs,
+    bytes: impl FnOnce() -> Fut,
+) -> Result<Value, ReadError>
+where
+    Fut: Future<Output = Result<Vec<u8>, ReadError>>,
+{
+    if !mime.starts_with("image/") {
         return Err(ReadError::new(
             codes::MEDIA_NOT_IMAGE,
-            format!("{} isn't an image", probe.mime),
+            format!("{mime} isn't an image"),
         ));
     }
-    if probe.size > MAX_SOURCE_BYTES {
+    if size > MAX_SOURCE_BYTES {
         return Err(ReadError::new(
             codes::MEDIA_TOO_LARGE_TO_THUMB,
             format!("the image is above {MAX_SOURCE_BYTES} bytes"),
         ));
     }
-    let bytes = read_range(&read, probe.size, 0, probe.size).await?;
+    let bytes = bytes().await?;
     let _permit = thumbs
         .decoding
         .acquire()
@@ -754,14 +774,12 @@ pub async fn answer(
             )
         })?
         .map_err(|refusal| ReadError::new(refusal.code(), "no thumbnail for this image"))?;
-    let reply = thumb_reply(&thumb);
-    thumbs.keep(&request.sha256, &reply);
-    Ok(reply)
+    Ok(thumb_reply(&thumb))
 }
 
-/// The thumbnail read for a video file of `size` bytes and type `mime` that a
-/// `say` message sends, which `bytes(offset, length)` reads exactly from
-/// prefrontal: the same reply as [`answer`]'s for a video, kept by the
+/// The thumbnail read for a picture or video of `size` bytes and type `mime`
+/// that a `say` message sends, which `bytes(offset, length)` reads exactly from
+/// prefrontal: the same reply as [`answer`]'s for the person's own, kept by the
 /// artifact's id. The caller has checked that the chat names it.
 pub async fn artifact_thumb<B, Fut>(
     artifact: &str,
@@ -774,17 +792,21 @@ where
     B: Fn(u64, u64) -> Fut,
     Fut: Future<Output = Result<Vec<u8>, ReadError>>,
 {
-    if !mime.starts_with("video/") {
-        return Err(ReadError::new(
-            codes::MEDIA_NOT_IMAGE,
-            format!("{mime} isn't a video"),
-        ));
-    }
     let _making = thumbs.making.lock(artifact).await;
     if let Some(reply) = thumbs.made.guard().get(artifact) {
         return Ok(reply);
     }
-    let (reply, keep) = video::reply(size, bytes, thumbs).await?;
+    let (reply, keep) = if mime.starts_with("video/") {
+        video::reply(size, bytes, thumbs).await?
+    } else if mime.starts_with("image/") {
+        let reply = image_reply(size, mime, thumbs, || bytes(0, size)).await?;
+        (reply, true)
+    } else {
+        return Err(ReadError::new(
+            codes::MEDIA_NOT_IMAGE,
+            format!("{mime} isn't a video"),
+        ));
+    };
     if keep {
         thumbs.keep(artifact, &reply);
     }

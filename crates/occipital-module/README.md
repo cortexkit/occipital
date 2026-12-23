@@ -280,7 +280,9 @@ same facts as `video` once Occipital has read the start of its header, so an app
 sizes the tile before the still arrives; `phone-reader-media-video-v3` shows each
 case. A video an agent sends with `say` carries the same `video` on its `media`
 item, and its still comes from `session.media` naming the `artifact` and the
-`messageId` that sends it (`phone-reader-say-video-v1`).
+`messageId` that sends it (`phone-reader-say-video-v1`). So does the thumbnail of a
+picture sent with `say` (`phone-reader-say-picture-v1`); the original is read from
+prefrontal by its artifact id.
 
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its

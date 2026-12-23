@@ -2001,8 +2001,8 @@ impl BrocaSource {
         Ok(bytes)
     }
 
-    /// The thumbnail read for `artifact`, a video file a `say` message sends,
-    /// as `session.media` answers it for the person's videos. Message
+    /// The thumbnail read for `artifact`, a picture or video a `say` message
+    /// sends, as `session.media` answers it for the person's own. Message
     /// `message_id` of this chat must send it: it is read as an exact read
     /// reads it, with prefrontal's record joined, so an app can ask only for a
     /// file a chat it may read names, as a runner serves only a digest the
@@ -2015,8 +2015,10 @@ impl BrocaSource {
     ) -> Result<Value, ReadError> {
         let row = self.exact(&Anchor::Mid(message_id.into())).await?;
         let named = row.as_ref().is_some_and(|row| {
-            crate::media::say_media(&row.display)
-                .any(|item| item["kind"] == "file" && item["artifact"] == artifact)
+            crate::media::say_media(&row.display).any(|item| {
+                matches!(item["kind"].as_str(), Some("file" | "image"))
+                    && item["artifact"] == artifact
+            })
         });
         if !named {
             return Err(ReadError::new(

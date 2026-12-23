@@ -432,7 +432,7 @@ pub trait SourceResolver: Send + Sync {
         ))
     }
 
-    /// The thumbnail read for `artifact`, a video file that message
+    /// The thumbnail read for `artifact`, a picture or video that message
     /// `message_id` of the session sends with `say`, from prefrontal's copy
     /// ([`crate::media::artifact_thumb`]).
     async fn artifact_thumb(
