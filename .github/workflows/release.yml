@@ -22,7 +22,9 @@ concurrency:
 
 env:
   # The oldest public core a release supports. A tag can't publish without it.
-  OCCIPITAL_REQUIRES_CORE: '0.25.12'
+  # An older one doesn't recognise this module as CortexKit's own on a new
+  # computer, so paired phones wouldn't get the operations its manifest declares.
+  OCCIPITAL_REQUIRES_CORE: '0.25.19'
 
 jobs:
   verify:

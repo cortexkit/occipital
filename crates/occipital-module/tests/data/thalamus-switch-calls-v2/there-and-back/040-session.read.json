@@ -1,0 +1,495 @@
+{
+  "answer": {
+    "result": {
+      "head": {
+        "session": "76ccd1ac8f2a8606",
+        "sub_index": 0,
+        "wal_seq": 18
+      },
+      "history_version": 0,
+      "incarnation": "inc_fbc4a722421be401",
+      "messages": [
+        {
+          "created_at": 1780000000000,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-0",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e70448800000rder0000000000",
+          "ordinal": 1,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000000
+        },
+        {
+          "completed_at": 1780000000001,
+          "created_at": 1780000000001,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448801000rder0000000001",
+          "ordinal": 2,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000001
+        },
+        {
+          "created_at": 1780000000003,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-2",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e70448803000rder0000000003",
+          "ordinal": 3,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000003
+        },
+        {
+          "completed_at": 1780000000004,
+          "created_at": 1780000000004,
+          "message": {
+            "content": [
+              {
+                "input": {
+                  "command": "printf PROBE_TOOL",
+                  "description": "Print a probe marker"
+                },
+                "tool_call_id": "call_probe",
+                "tool_name": "bash",
+                "type": "tool_call"
+              },
+              {
+                "is_error": true,
+                "output": {
+                  "kind": "error",
+                  "message": "tool_not_selected"
+                },
+                "tool_call_id": "call_probe",
+                "type": "tool_result"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448804000rder0000000004",
+          "ordinal": 4,
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_19e70448804000rder0000000004/call_probe",
+              "indeterminate": false,
+              "tool_call_id": "call_probe"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_19e70448804000rder0000000004/call_probe",
+              "finished_at": 1798038143676,
+              "started_at": 1798038143672,
+              "tool_call_id": "call_probe",
+              "unanswered": "denied"
+            }
+          ],
+          "written_at": 1780000000004
+        },
+        {
+          "completed_at": 1780000000005,
+          "created_at": 1780000000005,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448805000rder0000000005",
+          "ordinal": 5,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000005
+        },
+        {
+          "created_at": 1780000000007,
+          "digest": "b44451790a2a0c7dc78558bd313104827ba50a749d8fb233febe683d11a6c3cd",
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-5",
+                "type": "text"
+              },
+              {
+                "byte_size": 70,
+                "height": 1,
+                "kind": "image",
+                "mime": "image/png",
+                "part": "m5#1",
+                "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                "type": "media_ref",
+                "width": 1
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e70448807000rder0000000007",
+          "ordinal": 6,
+          "part_digests": [
+            {
+              "digest": "e23598c5856e52dbe4aa9aac44f8e5d9c0e45af6b90672b68ba85b5159195e9e",
+              "part": "m5#0"
+            },
+            {
+              "digest": "33cf0cf75992f1cfee2e0b61bfe5066acc972c55abb6e7f7aabcd930767bbd4f",
+              "part": "m5#1"
+            }
+          ],
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000007
+        },
+        {
+          "completed_at": 1780000000008,
+          "created_at": 1780000000008,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448808000rder0000000008",
+          "ordinal": 7,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000008
+        },
+        {
+          "created_at": 1780000000010,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-7",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e7044880a000rder0000000010",
+          "ordinal": 8,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000010
+        },
+        {
+          "completed_at": 1780000000011,
+          "created_at": 1780000000011,
+          "message": {
+            "content": [
+              {
+                "text": "Weigh the request before answering it.",
+                "type": "reasoning"
+              },
+              {
+                "text": "Thought it through.",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e7044880b000rder0000000011",
+          "ordinal": 9,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000011
+        },
+        {
+          "created_at": 1780000000013,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-9",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e7044880d000rder0000000013",
+          "ordinal": 10,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000013
+        },
+        {
+          "completed_at": 1780000000014,
+          "created_at": 1780000000014,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e7044880e000rder0000000014",
+          "ordinal": 11,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000014
+        },
+        {
+          "created_at": 1780000000016,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-11",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e70448810000rder0000000016",
+          "ordinal": 12,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000016
+        },
+        {
+          "completed_at": 1780000000017,
+          "created_at": 1780000000017,
+          "message": {
+            "content": [
+              {
+                "input": {
+                  "command": "printf PROBE_TOOL",
+                  "description": "Print a probe marker"
+                },
+                "tool_call_id": "call_probe",
+                "tool_name": "bash",
+                "type": "tool_call"
+              },
+              {
+                "is_error": true,
+                "output": {
+                  "kind": "error",
+                  "message": "tool_not_selected"
+                },
+                "tool_call_id": "call_probe",
+                "type": "tool_result"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448811000rder0000000017",
+          "ordinal": 13,
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_19e70448811000rder0000000017/call_probe",
+              "indeterminate": false,
+              "tool_call_id": "call_probe"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_19e70448811000rder0000000017/call_probe",
+              "finished_at": 1798038143676,
+              "started_at": 1798038143672,
+              "tool_call_id": "call_probe",
+              "unanswered": "denied"
+            }
+          ],
+          "written_at": 1780000000017
+        },
+        {
+          "completed_at": 1780000000018,
+          "created_at": 1780000000018,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448812000rder0000000018",
+          "ordinal": 14,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000018
+        },
+        {
+          "created_at": 1780000000020,
+          "digest": "334574520b716cfa9ae5ef4fd176310d532cc1924c8df7c0784be7faf071694a",
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-14",
+                "type": "text"
+              },
+              {
+                "byte_size": 70,
+                "height": 1,
+                "kind": "image",
+                "mime": "image/png",
+                "part": "m14#1",
+                "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                "type": "media_ref",
+                "width": 1
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e70448814000rder0000000020",
+          "ordinal": 15,
+          "part_digests": [
+            {
+              "digest": "d1b8afdf67354755d2216736420a72c0abd9d14d25c6a957982c6331ecfce61b",
+              "part": "m14#0"
+            },
+            {
+              "digest": "33cf0cf75992f1cfee2e0b61bfe5066acc972c55abb6e7f7aabcd930767bbd4f",
+              "part": "m14#1"
+            }
+          ],
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000020
+        },
+        {
+          "completed_at": 1780000000021,
+          "created_at": 1780000000021,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448815000rder0000000021",
+          "ordinal": 16,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000021
+        },
+        {
+          "created_at": 1780000000023,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-16",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e70448817000rder0000000023",
+          "ordinal": 17,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000023
+        },
+        {
+          "completed_at": 1780000000024,
+          "created_at": 1780000000024,
+          "message": {
+            "content": [
+              {
+                "text": "Weigh the request before answering it.",
+                "type": "reasoning"
+              },
+              {
+                "text": "Thought it through.",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e70448818000rder0000000024",
+          "ordinal": 18,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000024
+        },
+        {
+          "created_at": 1780000000026,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-18",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e7044881a000rder0000000026",
+          "ordinal": 19,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000026
+        },
+        {
+          "completed_at": 1780000000027,
+          "created_at": 1780000000027,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e7044881b000rder0000000027",
+          "ordinal": 20,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000027
+        }
+      ],
+      "next_from_ordinal": 21,
+      "row_shape": "broca"
+    }
+  },
+  "request": {
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 1,
+      "include_display_facts": true,
+      "include_sealed": true,
+      "limit": 20,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "route": {
+    "harness": "opencode2",
+    "session": "switch-to-opencode2-chat"
+  }
+}

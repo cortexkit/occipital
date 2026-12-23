@@ -1,0 +1,115 @@
+{
+  "answer": {
+    "result": {
+      "head": {
+        "session": "76ccd1ac8f2a8606",
+        "sub_index": 0,
+        "wal_seq": 18
+      },
+      "history_version": 0,
+      "incarnation": "inc_fbc4a722421be401",
+      "messages": [
+        {
+          "created_at": 1798038146375,
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-RECORDED-3",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "c55955efd1b0253aea164805e780bdd2e28c8964c7bddce705afb11cee23ae80",
+          "notice": true,
+          "ordinal": 41,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_6fd37c024cc92162a213eb5f"
+          },
+          "send_id": "notice-1",
+          "sender": "report-module",
+          "tool_calls": [],
+          "written_at": 1798038146375
+        },
+        {
+          "completed_at": 1798038146397,
+          "created_at": 1798038146379,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.5",
+          "ordinal": 42,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m41#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_6fd37c024cc92162a213eb5f"
+          },
+          "tool_calls": [],
+          "written_at": 1798038146379
+        },
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "CLAUDE-TURN-1",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "02ea99b78b181ad77b8fd27756941a0365c7811863319bb3956f3778f621391f",
+          "ordinal": 43,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_7e1646681ae1c1c2fb299a02"
+          },
+          "send_id": "CLAUDE-TURN-1",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038148142
+        }
+      ],
+      "next_from_ordinal": 44,
+      "row_shape": "broca"
+    }
+  },
+  "request": {
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 41,
+      "include_display_facts": true,
+      "include_sealed": true,
+      "limit": 20,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "route": {
+    "harness": "opencode2",
+    "session": "switch-to-opencode2-chat"
+  }
+}

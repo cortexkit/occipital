@@ -113,3 +113,9 @@ tokio = { version = "1", features = ["test-util"] }
 # For building the NATS client's events in the log policy test.
 tracing-core = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry"] }
+
+# The hash library uses these processors' own SHA-256 instructions only with
+# this feature, about six times faster. Elsewhere it finds them by itself, or
+# its assembly doesn't build (Windows on Arm).
+[target.'cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux")))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }

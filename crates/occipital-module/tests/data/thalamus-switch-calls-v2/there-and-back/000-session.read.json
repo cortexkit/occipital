@@ -1,0 +1,872 @@
+{
+  "answer": {
+    "result": {
+      "head": {
+        "session": "9d2b844d954ad6c6",
+        "sub_index": 0,
+        "wal_seq": 39
+      },
+      "history_version": 0,
+      "incarnation": "inc_f17bf5d17daa4286b9fc5d1e428c89e0",
+      "messages": [
+        {
+          "created_at": 1780000000000,
+          "message": {
+            "id": "msg_19e70448800000rder0000000000",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-0",
+            "time": {
+              "created": 1780000000000
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e70448800000rder0000000000",
+          "ordinal": 1,
+          "role": "user",
+          "time": {
+            "created": 1780000000000
+          },
+          "tool_calls": [],
+          "written_at": 1780000000000
+        },
+        {
+          "completed_at": 1780000000001,
+          "created_at": 1780000000001,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e70448801000rder0000000001",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000001,
+              "created": 1780000000001,
+              "firstToken": 1798038143405,
+              "streamed": 1798038143409
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448801000rder0000000001",
+          "ordinal": 2,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000001,
+            "created": 1780000000001,
+            "firstToken": 1798038143405,
+            "streamed": 1798038143409
+          },
+          "tool_calls": [],
+          "written_at": 1780000000001
+        },
+        {
+          "created_at": 1780000000003,
+          "message": {
+            "id": "msg_19e70448803000rder0000000003",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-2",
+            "time": {
+              "created": 1780000000003
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e70448803000rder0000000003",
+          "ordinal": 3,
+          "role": "user",
+          "time": {
+            "created": 1780000000003
+          },
+          "tool_calls": [],
+          "written_at": 1780000000003
+        },
+        {
+          "completed_at": 1780000000004,
+          "created_at": 1780000000004,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "executed": false,
+                "id": "call_probe",
+                "name": "bash",
+                "state": {
+                  "error": {
+                    "message": "tool_not_selected",
+                    "type": "unknown"
+                  },
+                  "input": {
+                    "command": "printf PROBE_TOOL",
+                    "description": "Print a probe marker"
+                  },
+                  "status": "error"
+                },
+                "time": {
+                  "completed": 1798038143676,
+                  "created": 1798038143669,
+                  "ran": 1798038143672
+                },
+                "type": "tool"
+              }
+            ],
+            "cost": 0,
+            "finish": "tool-calls",
+            "id": "msg_19e70448804000rder0000000004",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "tool_calls",
+            "time": {
+              "completed": 1780000000004,
+              "created": 1780000000004,
+              "firstToken": 1798038143668,
+              "streamed": 1798038143674
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448804000rder0000000004",
+          "ordinal": 4,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000004,
+            "created": 1780000000004,
+            "firstToken": 1798038143668,
+            "streamed": 1798038143674
+          },
+          "tool_calls": [
+            {
+              "call_key": "msg_19e70448804000rder0000000004/call_probe",
+              "indeterminate": false,
+              "tool_call_id": "call_probe"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "msg_19e70448804000rder0000000004/call_probe",
+              "finished_at": 1798038143676,
+              "started_at": 1798038143672,
+              "tool_call_id": "call_probe",
+              "unanswered": "denied"
+            }
+          ],
+          "written_at": 1780000000004
+        },
+        {
+          "completed_at": 1780000000005,
+          "created_at": 1780000000005,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e70448805000rder0000000005",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000005,
+              "created": 1780000000005,
+              "firstToken": 1798038143733,
+              "streamed": 1798038143736
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448805000rder0000000005",
+          "ordinal": 5,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000005,
+            "created": 1780000000005,
+            "firstToken": 1798038143733,
+            "streamed": 1798038143736
+          },
+          "tool_calls": [],
+          "written_at": 1780000000005
+        },
+        {
+          "created_at": 1780000000007,
+          "message": {
+            "files": [
+              {
+                "data": {
+                  "byte_size": 70,
+                  "height": 1,
+                  "kind": "image",
+                  "mime": "image/png",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "media_ref",
+                  "width": 1
+                },
+                "mime": "image/png",
+                "source": {
+                  "type": "inline"
+                }
+              }
+            ],
+            "id": "msg_19e70448807000rder0000000007",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-5",
+            "time": {
+              "created": 1780000000007
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e70448807000rder0000000007",
+          "ordinal": 6,
+          "role": "user",
+          "time": {
+            "created": 1780000000007
+          },
+          "tool_calls": [],
+          "written_at": 1780000000007
+        },
+        {
+          "completed_at": 1780000000008,
+          "created_at": 1780000000008,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e70448808000rder0000000008",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000008,
+              "created": 1780000000008,
+              "firstToken": 1798038143965,
+              "streamed": 1798038143967
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448808000rder0000000008",
+          "ordinal": 7,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000008,
+            "created": 1780000000008,
+            "firstToken": 1798038143965,
+            "streamed": 1798038143967
+          },
+          "tool_calls": [],
+          "written_at": 1780000000008
+        },
+        {
+          "created_at": 1780000000010,
+          "message": {
+            "id": "msg_19e7044880a000rder0000000010",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-7",
+            "time": {
+              "created": 1780000000010
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e7044880a000rder0000000010",
+          "ordinal": 8,
+          "role": "user",
+          "time": {
+            "created": 1780000000010
+          },
+          "tool_calls": [],
+          "written_at": 1780000000010
+        },
+        {
+          "completed_at": 1780000000011,
+          "created_at": 1780000000011,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "native": {
+                  "reasoningField": "reasoning_content"
+                },
+                "text": "Weigh the request before answering it.",
+                "time": {
+                  "completed": 1798038144237,
+                  "created": 1798038144235
+                },
+                "type": "reasoning"
+              },
+              {
+                "text": "Thought it through.",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e7044880b000rder0000000011",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000011,
+              "created": 1780000000011,
+              "firstToken": 1798038144234,
+              "streamed": 1798038144238
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 400,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e7044880b000rder0000000011",
+          "ordinal": 9,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000011,
+            "created": 1780000000011,
+            "firstToken": 1798038144234,
+            "streamed": 1798038144238
+          },
+          "tool_calls": [],
+          "written_at": 1780000000011
+        },
+        {
+          "created_at": 1780000000013,
+          "message": {
+            "id": "msg_19e7044880d000rder0000000013",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-9",
+            "time": {
+              "created": 1780000000013
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e7044880d000rder0000000013",
+          "ordinal": 10,
+          "role": "user",
+          "time": {
+            "created": 1780000000013
+          },
+          "tool_calls": [],
+          "written_at": 1780000000013
+        },
+        {
+          "completed_at": 1780000000014,
+          "created_at": 1780000000014,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e7044880e000rder0000000014",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000014,
+              "created": 1780000000014,
+              "firstToken": 1798038143405,
+              "streamed": 1798038143409
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e7044880e000rder0000000014",
+          "ordinal": 11,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000014,
+            "created": 1780000000014,
+            "firstToken": 1798038143405,
+            "streamed": 1798038143409
+          },
+          "tool_calls": [],
+          "written_at": 1780000000014
+        },
+        {
+          "created_at": 1780000000016,
+          "message": {
+            "id": "msg_19e70448810000rder0000000016",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-11",
+            "time": {
+              "created": 1780000000016
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e70448810000rder0000000016",
+          "ordinal": 12,
+          "role": "user",
+          "time": {
+            "created": 1780000000016
+          },
+          "tool_calls": [],
+          "written_at": 1780000000016
+        },
+        {
+          "completed_at": 1780000000017,
+          "created_at": 1780000000017,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "executed": false,
+                "id": "call_probe",
+                "name": "bash",
+                "state": {
+                  "error": {
+                    "message": "tool_not_selected",
+                    "type": "unknown"
+                  },
+                  "input": {
+                    "command": "printf PROBE_TOOL",
+                    "description": "Print a probe marker"
+                  },
+                  "status": "error"
+                },
+                "time": {
+                  "completed": 1798038143676,
+                  "created": 1798038143669,
+                  "ran": 1798038143672
+                },
+                "type": "tool"
+              }
+            ],
+            "cost": 0,
+            "finish": "tool-calls",
+            "id": "msg_19e70448811000rder0000000017",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "tool_calls",
+            "time": {
+              "completed": 1780000000017,
+              "created": 1780000000017,
+              "firstToken": 1798038143668,
+              "streamed": 1798038143674
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448811000rder0000000017",
+          "ordinal": 13,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000017,
+            "created": 1780000000017,
+            "firstToken": 1798038143668,
+            "streamed": 1798038143674
+          },
+          "tool_calls": [
+            {
+              "call_key": "msg_19e70448811000rder0000000017/call_probe",
+              "indeterminate": false,
+              "tool_call_id": "call_probe"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_key": "msg_19e70448811000rder0000000017/call_probe",
+              "finished_at": 1798038143676,
+              "started_at": 1798038143672,
+              "tool_call_id": "call_probe",
+              "unanswered": "denied"
+            }
+          ],
+          "written_at": 1780000000017
+        },
+        {
+          "completed_at": 1780000000018,
+          "created_at": 1780000000018,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e70448812000rder0000000018",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000018,
+              "created": 1780000000018,
+              "firstToken": 1798038143733,
+              "streamed": 1798038143736
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448812000rder0000000018",
+          "ordinal": 14,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000018,
+            "created": 1780000000018,
+            "firstToken": 1798038143733,
+            "streamed": 1798038143736
+          },
+          "tool_calls": [],
+          "written_at": 1780000000018
+        },
+        {
+          "created_at": 1780000000020,
+          "message": {
+            "files": [
+              {
+                "data": {
+                  "byte_size": 70,
+                  "height": 1,
+                  "kind": "image",
+                  "mime": "image/png",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "media_ref",
+                  "width": 1
+                },
+                "mime": "image/png",
+                "source": {
+                  "type": "inline"
+                }
+              }
+            ],
+            "id": "msg_19e70448814000rder0000000020",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-14",
+            "time": {
+              "created": 1780000000020
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e70448814000rder0000000020",
+          "ordinal": 15,
+          "role": "user",
+          "time": {
+            "created": 1780000000020
+          },
+          "tool_calls": [],
+          "written_at": 1780000000020
+        },
+        {
+          "completed_at": 1780000000021,
+          "created_at": 1780000000021,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e70448815000rder0000000021",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000021,
+              "created": 1780000000021,
+              "firstToken": 1798038143965,
+              "streamed": 1798038143967
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448815000rder0000000021",
+          "ordinal": 16,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000021,
+            "created": 1780000000021,
+            "firstToken": 1798038143965,
+            "streamed": 1798038143967
+          },
+          "tool_calls": [],
+          "written_at": 1780000000021
+        },
+        {
+          "created_at": 1780000000023,
+          "message": {
+            "id": "msg_19e70448817000rder0000000023",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-16",
+            "time": {
+              "created": 1780000000023
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e70448817000rder0000000023",
+          "ordinal": 17,
+          "role": "user",
+          "time": {
+            "created": 1780000000023
+          },
+          "tool_calls": [],
+          "written_at": 1780000000023
+        },
+        {
+          "completed_at": 1780000000024,
+          "created_at": 1780000000024,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "native": {
+                  "reasoningField": "reasoning_content"
+                },
+                "text": "Weigh the request before answering it.",
+                "time": {
+                  "completed": 1798038144237,
+                  "created": 1798038144235
+                },
+                "type": "reasoning"
+              },
+              {
+                "text": "Thought it through.",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e70448818000rder0000000024",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000024,
+              "created": 1780000000024,
+              "firstToken": 1798038144234,
+              "streamed": 1798038144238
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 400,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e70448818000rder0000000024",
+          "ordinal": 18,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000024,
+            "created": 1780000000024,
+            "firstToken": 1798038144234,
+            "streamed": 1798038144238
+          },
+          "tool_calls": [],
+          "written_at": 1780000000024
+        },
+        {
+          "created_at": 1780000000026,
+          "message": {
+            "id": "msg_19e7044881a000rder0000000026",
+            "metadata": {},
+            "text": "SOURCE-PROMPT-18",
+            "time": {
+              "created": 1780000000026
+            },
+            "type": "user"
+          },
+          "mid": "msg_19e7044881a000rder0000000026",
+          "ordinal": 19,
+          "role": "user",
+          "time": {
+            "created": 1780000000026
+          },
+          "tool_calls": [],
+          "written_at": 1780000000026
+        },
+        {
+          "completed_at": 1780000000027,
+          "created_at": 1780000000027,
+          "message": {
+            "agent": "build",
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "cost": 0,
+            "finish": "stop",
+            "id": "msg_19e7044881b000rder0000000027",
+            "model": {
+              "id": "probe",
+              "providerID": "probe",
+              "variant": "default"
+            },
+            "rawFinish": "stop",
+            "time": {
+              "completed": 1780000000027,
+              "created": 1780000000027,
+              "firstToken": 1798038143405,
+              "streamed": 1798038143409
+            },
+            "tokens": {
+              "cache": {
+                "read": 0,
+                "write": 0
+              },
+              "input": 1,
+              "output": 1,
+              "reasoning": 0
+            },
+            "type": "assistant"
+          },
+          "mid": "msg_19e7044881b000rder0000000027",
+          "ordinal": 20,
+          "role": "assistant",
+          "time": {
+            "completed": 1780000000027,
+            "created": 1780000000027,
+            "firstToken": 1798038143405,
+            "streamed": 1798038143409
+          },
+          "tool_calls": [],
+          "written_at": 1780000000027
+        }
+      ],
+      "next_from_ordinal": 21
+    }
+  },
+  "request": {
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 1,
+      "include_display_facts": true,
+      "include_sealed": true,
+      "limit": 20,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "route": {
+    "harness": "opencode2",
+    "session": "ses_harness_move_border"
+  }
+}

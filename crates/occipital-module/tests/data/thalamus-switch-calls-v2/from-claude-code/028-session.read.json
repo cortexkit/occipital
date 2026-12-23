@@ -1,0 +1,640 @@
+{
+  "answer": {
+    "result": {
+      "head": {
+        "session": "9c1985921587596d",
+        "sub_index": 0,
+        "wal_seq": 18
+      },
+      "history_version": 0,
+      "incarnation": "inc_ca731352f8ad04c5",
+      "messages": [
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "digest": "fb490c9536aa9a72ef0098b8cdc404af598df661eced6a8c35d36b6ef1c6c7ea",
+          "message": {
+            "content": [
+              {
+                "text": "PHOTO-PROMPT",
+                "type": "text"
+              },
+              {
+                "byte_size": 75,
+                "height": 2,
+                "kind": "image",
+                "mime": "image/png",
+                "part": "m0#1",
+                "sha256": "59b380a5bf9bfe10e06d52064d3ee25c92f313cde121ea241da64b4be9688e20",
+                "type": "media_ref",
+                "width": 2
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "4bec3daa1473a4f82e28cc9708143c0b112b6ec816e995e45749e8f58e87e6bb",
+          "ordinal": 1,
+          "part_digests": [
+            {
+              "digest": "6be8b965482c888360a69736d108cb738d90f1bd36e27cb47c2763e8a08dbd4e",
+              "part": "m0#0"
+            },
+            {
+              "digest": "88dfede7a3e0f97c2524068880869fd5e0a7d3439903e9bc917be4534fe6cf35",
+              "part": "m0#1"
+            }
+          ],
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_6377f7cf0976c22dfb415303"
+          },
+          "send_id": "PHOTO",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038165308
+        },
+        {
+          "message": {
+            "content": [],
+            "role": "system"
+          },
+          "mid": "d43ab0e0b8ec9db790a6459cb2f4bc4ffce02825ca05063162023be60912ced9",
+          "ordinal": 2,
+          "role": "system",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_6377f7cf0976c22dfb415303"
+          },
+          "tool_calls": [],
+          "written_at": 1798038165308
+        },
+        {
+          "completed_at": 1798038165439,
+          "message": {
+            "content": [
+              {
+                "text": "stand-in reply (no plan named)",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_standin_0001",
+          "ordinal": 3,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m2#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_6377f7cf0976c22dfb415303"
+          },
+          "tool_calls": [],
+          "written_at": 1798038165439
+        },
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "[[script:works]] TOOL-WORKS",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "9af9f3416f007798305fd83fb5e0ea9ea0fecfb8cd071b25122ac4856e6a84de",
+          "ordinal": 4,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_934c11b210162b80499e2e77"
+          },
+          "send_id": "[[script:works]] TOOL-WORKS",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038165699
+        },
+        {
+          "completed_at": 1798038165854,
+          "message": {
+            "content": [
+              {
+                "text": "CALLING-1",
+                "type": "text"
+              },
+              {
+                "input": {
+                  "text": "hi"
+                },
+                "tool_call_id": "toolu_standin_0002_0",
+                "tool_name": "echo",
+                "type": "tool_call"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_standin_0002",
+          "ordinal": 5,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m4#0"
+            },
+            {
+              "order": 1,
+              "part": "m4#1"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_934c11b210162b80499e2e77"
+          },
+          "tool_calls": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_standin_0002/toolu_standin_0002_0",
+              "indeterminate": false,
+              "tool_call_id": "toolu_standin_0002_0"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_standin_0002/toolu_standin_0002_0",
+              "finished_at": 1798038165968,
+              "schema_pin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "started_at": 1798038165967,
+              "tool_call_id": "toolu_standin_0002_0"
+            }
+          ],
+          "written_at": 1798038165854
+        },
+        {
+          "message": {
+            "content": [
+              {
+                "is_error": false,
+                "output": {
+                  "kind": "text",
+                  "text": "FAKE_TOOL_RAN"
+                },
+                "tool_call_id": "toolu_standin_0002_0",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool"
+          },
+          "mid": "86c9abbf4e661cbf60bfca4de871594d6639d90051e7bc82a83b5df389fe4f55",
+          "ordinal": 6,
+          "role": "tool",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_934c11b210162b80499e2e77"
+          },
+          "tool_calls": [],
+          "written_at": 1798038165978
+        },
+        {
+          "completed_at": 1798038166098,
+          "message": {
+            "content": [
+              {
+                "text": "It worked.",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_standin_0003",
+          "ordinal": 7,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m6#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_934c11b210162b80499e2e77"
+          },
+          "tool_calls": [],
+          "written_at": 1798038166098
+        },
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "[[script:fails]] TOOL-FAILS",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "2b626d5123303d108ce8c33954cf7d707f02ad59e123ef38e5512c820b9ef7ca",
+          "ordinal": 8,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_ba79dc481ba9871f22680ba2"
+          },
+          "send_id": "[[script:fails]] TOOL-FAILS",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038166228
+        },
+        {
+          "completed_at": 1798038166354,
+          "message": {
+            "content": [
+              {
+                "text": "CALLING-2",
+                "type": "text"
+              },
+              {
+                "input": {
+                  "text": "no"
+                },
+                "tool_call_id": "toolu_standin_0004_0",
+                "tool_name": "echo",
+                "type": "tool_call"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_standin_0004",
+          "ordinal": 9,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m8#0"
+            },
+            {
+              "order": 1,
+              "part": "m8#1"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_ba79dc481ba9871f22680ba2"
+          },
+          "tool_calls": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_standin_0004/toolu_standin_0004_0",
+              "indeterminate": false,
+              "tool_call_id": "toolu_standin_0004_0"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_standin_0004/toolu_standin_0004_0",
+              "finished_at": 1798038166464,
+              "schema_pin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "started_at": 1798038166464,
+              "tool_call_id": "toolu_standin_0004_0"
+            }
+          ],
+          "written_at": 1798038166354
+        },
+        {
+          "message": {
+            "content": [
+              {
+                "is_error": true,
+                "output": {
+                  "kind": "error",
+                  "message": "ECHO-FAILED"
+                },
+                "tool_call_id": "toolu_standin_0004_0",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool"
+          },
+          "mid": "e843fc4c3d117a3ef093e2d2bf152d6510d4e5dab88729da9c7f3b4582a796c4",
+          "ordinal": 10,
+          "role": "tool",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_ba79dc481ba9871f22680ba2"
+          },
+          "tool_calls": [],
+          "written_at": 1798038166483
+        },
+        {
+          "completed_at": 1798038166608,
+          "message": {
+            "content": [
+              {
+                "text": "It failed.",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_standin_0005",
+          "ordinal": 11,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m10#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_ba79dc481ba9871f22680ba2"
+          },
+          "tool_calls": [],
+          "written_at": 1798038166608
+        },
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "PLAIN-1",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "0202d74f75ef345d78b3d66f528b6234f501b036972b3996962ccdf9d4de097b",
+          "ordinal": 12,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_70dd2c0c996c6bea99cf798b"
+          },
+          "send_id": "PLAIN-1",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038166759
+        },
+        {
+          "completed_at": 1798038166890,
+          "message": {
+            "content": [
+              {
+                "text": "done: fails",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_0b0e860fc62f9f12f56ee4f297ea73484110f0dd5bf11d2d6bbf0cdf3d7a6574",
+          "ordinal": 13,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m12#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_70dd2c0c996c6bea99cf798b"
+          },
+          "tool_calls": [],
+          "written_at": 1798038166895
+        },
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "PLAIN-2",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_c8c33ab3de2ce6007966b9ca919be329c3de17352ae5b2e4216b1f0c5d46a895",
+          "ordinal": 14,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_941bea75294c91087f0f141c"
+          },
+          "send_id": "PLAIN-2",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038167143
+        },
+        {
+          "completed_at": 1798038167162,
+          "message": {
+            "content": [
+              {
+                "text": "done: fails",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_0b0e860fc62f9f12f56ee4f297ea73484110f0dd5bf11d2d6bbf0cdf3d7a6574_1",
+          "ordinal": 15,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m14#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_941bea75294c91087f0f141c"
+          },
+          "tool_calls": [],
+          "written_at": 1798038167173
+        },
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "PLAIN-3",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_8f2036f0e97be7e1442fa5d2f85dec7281c9acba1cf313112d14b2de889510a6",
+          "ordinal": 16,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_2722ecc8694bd7cc853cf85b"
+          },
+          "send_id": "PLAIN-3",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038167440
+        },
+        {
+          "completed_at": 1798038167504,
+          "message": {
+            "content": [
+              {
+                "text": "done: fails",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_0b0e860fc62f9f12f56ee4f297ea73484110f0dd5bf11d2d6bbf0cdf3d7a6574_2",
+          "ordinal": 17,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m16#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_2722ecc8694bd7cc853cf85b"
+          },
+          "tool_calls": [],
+          "written_at": 1798038167526
+        },
+        {
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "AFTER-THE-CUT",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_7d0174a2e82832aa0f9945f957046c4dfcee9cabce2fccfd3f2e205c3b769f2b",
+          "ordinal": 18,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_0dfbada5ff970fac9a13f10c"
+          },
+          "send_id": "AFTER-THE-CUT",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038167712
+        },
+        {
+          "completed_at": 1798038167729,
+          "message": {
+            "content": [
+              {
+                "text": "stand-in reply (no plan named)",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_9c34b2074f2bc1502bab19289aa999601c33a307f8388cf89af7f1a36c02a16c",
+          "ordinal": 19,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m18#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_0dfbada5ff970fac9a13f10c"
+          },
+          "tool_calls": [],
+          "written_at": 1798038167734
+        },
+        {
+          "created_at": 1798038170262,
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "OPENCODE-TURN-1",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_2a36d2a83001Vex6V40xFxptiJ",
+          "ordinal": 20,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_aefb035b499e0b30ce364cf9"
+          },
+          "send_id": "OPENCODE-TURN-1",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038170262
+        }
+      ],
+      "next_from_ordinal": 21,
+      "row_shape": "broca"
+    }
+  },
+  "request": {
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 1,
+      "include_display_facts": true,
+      "include_sealed": true,
+      "limit": 20,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "route": {
+    "harness": "claude-code",
+    "session": "switch-to-claude-code-chat"
+  }
+}

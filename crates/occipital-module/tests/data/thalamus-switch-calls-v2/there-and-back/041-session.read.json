@@ -1,0 +1,638 @@
+{
+  "answer": {
+    "result": {
+      "head": {
+        "session": "76ccd1ac8f2a8606",
+        "sub_index": 0,
+        "wal_seq": 18
+      },
+      "history_version": 0,
+      "incarnation": "inc_fbc4a722421be401",
+      "messages": [
+        {
+          "created_at": 1780000000029,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-20",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e7044881d000rder0000000029",
+          "ordinal": 21,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000029
+        },
+        {
+          "completed_at": 1780000000030,
+          "created_at": 1780000000030,
+          "message": {
+            "content": [
+              {
+                "input": {
+                  "command": "printf PROBE_TOOL",
+                  "description": "Print a probe marker"
+                },
+                "tool_call_id": "call_probe",
+                "tool_name": "bash",
+                "type": "tool_call"
+              },
+              {
+                "is_error": true,
+                "output": {
+                  "kind": "error",
+                  "message": "tool_not_selected"
+                },
+                "tool_call_id": "call_probe",
+                "type": "tool_result"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e7044881e000rder0000000030",
+          "ordinal": 22,
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_19e7044881e000rder0000000030/call_probe",
+              "indeterminate": false,
+              "tool_call_id": "call_probe"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_19e7044881e000rder0000000030/call_probe",
+              "finished_at": 1798038143676,
+              "started_at": 1798038143672,
+              "tool_call_id": "call_probe",
+              "unanswered": "denied"
+            }
+          ],
+          "written_at": 1780000000030
+        },
+        {
+          "completed_at": 1780000000031,
+          "created_at": 1780000000031,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "msg_19e7044881f000rder0000000031",
+          "ordinal": 23,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000031
+        },
+        {
+          "created_at": 1780000000033,
+          "digest": "31d5ce76b719185f4d691574f072e1054d5207c4899729ad3420310e7b903519",
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-23",
+                "type": "text"
+              },
+              {
+                "byte_size": 70,
+                "height": 1,
+                "kind": "image",
+                "mime": "image/png",
+                "part": "m23#1",
+                "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                "type": "media_ref",
+                "width": 1
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "msg_19e70448821000rder0000000033",
+          "ordinal": 24,
+          "part_digests": [
+            {
+              "digest": "b9f4f56af9200459064c11fb4d7565db70d887e96ff773945cf22816e168a1b3",
+              "part": "m23#0"
+            },
+            {
+              "digest": "33cf0cf75992f1cfee2e0b61bfe5066acc972c55abb6e7f7aabcd930767bbd4f",
+              "part": "m23#1"
+            }
+          ],
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000033
+        },
+        {
+          "completed_at": 1780000000034,
+          "created_at": 1780000000034,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f",
+          "ordinal": 25,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000034
+        },
+        {
+          "created_at": 1780000000034,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-FIRST-OF-TWO",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "1773b8d40a8399f0886ec7ef0c332fa1283d4d0f5e64e65d86d3cb7f7f797a84",
+          "ordinal": 26,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000034
+        },
+        {
+          "created_at": 1780000000036,
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-PROMPT-25",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "c9cdb866579733f8437463aa42c2cd59690384b6841e7c4813925cc864d6d1bd",
+          "ordinal": 27,
+          "role": "user",
+          "tool_calls": [],
+          "written_at": 1780000000036
+        },
+        {
+          "completed_at": 1780000000037,
+          "created_at": 1780000000037,
+          "message": {
+            "content": [
+              {
+                "text": "Thought it through.",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "0d785421a21aa788435c81dad9f9d64ac6f15137bb260873243ad2a85356761a",
+          "ordinal": 28,
+          "role": "assistant",
+          "tool_calls": [],
+          "written_at": 1780000000037
+        },
+        {
+          "created_at": 1798038144814,
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-TURN-1",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "984c5575b7781746e2c308edcd4a62790b4850f24ffe347e7ee886fcaf24c95d",
+          "ordinal": 29,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_43c97c53746ac0a0ca1ec0b7"
+          },
+          "send_id": "SOURCE-TURN-1",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038144814
+        },
+        {
+          "completed_at": 1798038145114,
+          "created_at": 1798038144868,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.1",
+          "ordinal": 30,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m29#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_43c97c53746ac0a0ca1ec0b7"
+          },
+          "tool_calls": [],
+          "written_at": 1798038144868
+        },
+        {
+          "created_at": 1798038145366,
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-TURN-2",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "3b0f490e48a2ba85783e762266f65efec6b38bcdad6e7df5c9f77b4389fe1a12",
+          "ordinal": 31,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_743e109e4f938f60b6e20c2d"
+          },
+          "send_id": "SOURCE-TURN-2",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038145366
+        },
+        {
+          "completed_at": 1798038145424,
+          "created_at": 1798038145396,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.2",
+          "ordinal": 32,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m31#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_743e109e4f938f60b6e20c2d"
+          },
+          "tool_calls": [],
+          "written_at": 1798038145396
+        },
+        {
+          "client_message_id": "typed-1",
+          "created_at": 1798038145675,
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "digest": "524b06367bdf2f31ac5ce98be6bfcb24a90cd848ee64aa0859312cdfb7d13589",
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-RECORDED-1 EACH_TOOL",
+                "type": "text"
+              },
+              {
+                "byte_size": 70,
+                "height": 1,
+                "kind": "image",
+                "mime": "image/png",
+                "part": "m32#1",
+                "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                "type": "media_ref",
+                "width": 1
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "14a9d7aa6db43339138239b5591ee18c8ec010e0091ef2ad001669fb91ae919e",
+          "ordinal": 33,
+          "part_digests": [
+            {
+              "digest": "361a6f71a599f1c82cb5ef70d083c2adfac633530c28aa0e0ae368d3d76ad5ed",
+              "part": "m32#0"
+            },
+            {
+              "digest": "33cf0cf75992f1cfee2e0b61bfe5066acc972c55abb6e7f7aabcd930767bbd4f",
+              "part": "m32#1"
+            }
+          ],
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_d52bb743e2abd26ac253c452"
+          },
+          "send_id": "recorded-1",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038145675
+        },
+        {
+          "completed_at": 1798038145791,
+          "created_at": 1798038145703,
+          "message": {
+            "content": [
+              {
+                "input": {
+                  "command": "printf EACH_TOOL",
+                  "description": "Print a probe marker"
+                },
+                "tool_call_id": "call_each",
+                "tool_name": "bash",
+                "type": "tool_call"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "c7036a84cc66a03d1bb5bf94016859d373c06a7afe5e4ba177c5484c71b5f37b",
+          "ordinal": 34,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m33#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_d52bb743e2abd26ac253c452"
+          },
+          "tool_calls": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_2a36cca8e001127Mx7I3fnFaBJ/call_each",
+              "dispatched_to": "aft",
+              "indeterminate": false,
+              "tool_call_id": "call_each"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_2a36cca8e001127Mx7I3fnFaBJ/call_each",
+              "finished_at": 1798038145781,
+              "schema_pin": "tp1:bash:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "started_at": 1798038145716,
+              "tool_call_id": "call_each"
+            }
+          ],
+          "written_at": 1798038145703
+        },
+        {
+          "message": {
+            "content": [
+              {
+                "is_error": false,
+                "output": {
+                  "kind": "text",
+                  "text": "SOURCE-RESULT\n\nSOURCE-NOTE"
+                },
+                "tool_call_id": "call_each",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool"
+          },
+          "mid": "471887bfa7218a9241f80d6715f9781881bab61bc30fa9c4edfc5d27d939ba3b",
+          "notices": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_2a36cca8e001127Mx7I3fnFaBJ/call_each",
+              "delivered_as": "tool_result",
+              "part": 0,
+              "send_id": "note-1",
+              "sender": "magic-context",
+              "text": "SOURCE-NOTE"
+            }
+          ],
+          "ordinal": 35,
+          "role": "tool",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_d52bb743e2abd26ac253c452"
+          },
+          "tool_calls": [],
+          "written_at": 1798038145703
+        },
+        {
+          "completed_at": 1798038145816,
+          "created_at": 1798038145796,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.3",
+          "ordinal": 36,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m35#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_d52bb743e2abd26ac253c452"
+          },
+          "tool_calls": [],
+          "written_at": 1798038145796
+        },
+        {
+          "created_at": 1798038146065,
+          "delivered_as": {
+            "mode": "idle_start"
+          },
+          "message": {
+            "content": [
+              {
+                "text": "SOURCE-RECORDED-2 EDIT_TURN",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          "mid": "e2ca0db991a78ba17a16e796bdd215c18f9113ccbd1a7082574524fa970cbe6b",
+          "ordinal": 37,
+          "role": "user",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          "send_id": "recorded-2",
+          "sender": "prefrontal-core",
+          "tool_calls": [],
+          "written_at": 1798038146065
+        },
+        {
+          "completed_at": 1798038146101,
+          "created_at": 1798038146070,
+          "message": {
+            "content": [
+              {
+                "input": {
+                  "filePath": "notes.txt",
+                  "newString": "final",
+                  "oldString": "draft"
+                },
+                "tool_call_id": "call_edit",
+                "tool_name": "edit",
+                "type": "tool_call"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "ae4ecfc3f0a1e5c07a8acd01031695300a40b99b6be872267ec63574777a8faa",
+          "ordinal": 38,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m37#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          "tool_calls": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_2a36ccc15001JSs37CBqAkysG1/call_edit",
+              "dispatched_to": "aft",
+              "indeterminate": false,
+              "tool_call_id": "call_edit"
+            }
+          ],
+          "tool_times": [
+            {
+              "call_carrier": "thalamus-harness",
+              "call_key": "msg_2a36ccc15001JSs37CBqAkysG1/call_edit",
+              "finished_at": 1798038146092,
+              "schema_pin": "tp1:edit:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "started_at": 1798038146086,
+              "tool_call_id": "call_edit"
+            }
+          ],
+          "written_at": 1798038146070
+        },
+        {
+          "message": {
+            "content": [
+              {
+                "is_error": true,
+                "output": {
+                  "kind": "error",
+                  "message": "SOURCE-FAILURE"
+                },
+                "tool_call_id": "call_edit",
+                "type": "tool_result"
+              }
+            ],
+            "role": "tool"
+          },
+          "mid": "6379cf7c4b4c7ec46a1d62641177271909a37605694d33f927da520fd2398d39",
+          "ordinal": 39,
+          "role": "tool",
+          "run": {
+            "episode": "1",
+            "final": false,
+            "run_id": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          "tool_calls": [],
+          "written_at": 1798038146070
+        },
+        {
+          "completed_at": 1798038146129,
+          "created_at": 1798038146107,
+          "message": {
+            "content": [
+              {
+                "text": "PROBE_DONE",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          "mid": "135ab32e6c9c733b7badacaa930b5399cfef32c46a1d4ecde272bffdf1a1ad4f.4",
+          "ordinal": 40,
+          "part_orders": [
+            {
+              "order": 0,
+              "part": "m39#0"
+            }
+          ],
+          "role": "assistant",
+          "run": {
+            "episode": "1",
+            "final": true,
+            "run_id": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          "tool_calls": [],
+          "written_at": 1798038146107
+        }
+      ],
+      "next_from_ordinal": 41,
+      "row_shape": "broca"
+    }
+  },
+  "request": {
+    "method": "session.read",
+    "params": {
+      "from_ordinal": 21,
+      "include_display_facts": true,
+      "include_sealed": true,
+      "limit": 20,
+      "media": "media_refs",
+      "tool_media": "refs"
+    }
+  },
+  "route": {
+    "harness": "opencode2",
+    "session": "switch-to-opencode2-chat"
+  }
+}

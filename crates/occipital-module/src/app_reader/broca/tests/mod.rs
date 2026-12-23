@@ -2415,6 +2415,7 @@ mod send_runner_moving_samples;
 mod session_converting_1115;
 mod signed_reasoning_cause_1112;
 mod speaks_for_name_1109;
+mod switch_calls;
 mod temperature_0844_1112;
 mod text_upload_1108;
 mod thalamus_096_samples;

@@ -236,6 +236,20 @@ impl Entry {
         }
     }
 
+    /// Name the parts of an entry in Broca's shape that serves no part keys: by
+    /// the message's number less one and the block's position, `m7#0`, as the
+    /// facts beside it name them (llm-runner `sealed_history.part_ids`).
+    fn name_parts(&mut self) {
+        let Some(message) = self.ordinal.and_then(|ordinal| ordinal.checked_sub(1)) else {
+            return;
+        };
+        if self.part_digests.is_empty() && self.part_keys.is_empty() {
+            self.part_keys = (0..self.message.content.len())
+                .map(|at| format!("m{message}#{at}"))
+                .collect();
+        }
+    }
+
     fn file_name(&self, stored: usize) -> Option<&str> {
         let names = self.file_names.as_deref()?;
         let named = names.iter().find(|fact| fact.part == stored)?;
@@ -410,6 +424,7 @@ fn broca_rows(
     for (index, raw) in entries.iter().enumerate() {
         match serde_json::from_value::<Entry>(raw.clone()) {
             Ok(mut entry) if !entry.mid.is_empty() => {
+                entry.name_parts();
                 let ordered = ordered_blocks(&entry.message.content, closed);
                 entry.keep_valid_orders(ordered.into_iter());
                 let header = relay_header(raw, &entry.message.content);
@@ -2095,6 +2110,38 @@ mod tests {
         assert_eq!(shown(&full), expected);
         assert_eq!(full["parts"][0]["content"], "one");
         assert_eq!(full["parts"][1]["content"], "three");
+    }
+
+    /// The facts beside a closed row name its parts `m7#0`, and the row lists no
+    /// keys of its own. Each still finds its part: a block's order, text the
+    /// host wrote, and reasoning the runner has pruned.
+    #[test]
+    fn a_closed_rows_facts_find_their_parts() {
+        let reply = json!({"mid":"m1", "ordinal":8, "written_at":9,
+            "part_orders":[{"part":"m7#0", "order":0}, {"part":"m7#1", "order":3}],
+            "message":{"role":"assistant", "content":[
+                {"type":"reasoning", "text":"Weigh it."}, {"type":"text", "text":"Done."}]}});
+        let row = closed_rows(std::slice::from_ref(&reply), false, &[])
+            .unwrap()
+            .remove(0);
+        assert_eq!(row.display["parts"][0][ORDER], 0);
+        assert_eq!(row.display["parts"][1][ORDER], 3);
+        let pruned: Vec<PrunedReasoning> = serde_json::from_value(json!([
+            {"mid":"m1", "part":"m7#0", "kind":"reasoning",
+             "bytes":40, "sha256":"ab"}]))
+        .unwrap();
+        let row = closed_rows(&[reply], false, &pruned).unwrap().remove(0);
+        let parts = row.display["parts"].as_array().unwrap();
+        assert_eq!(parts.len(), 1, "{parts:?}");
+        assert_eq!(parts[0]["text"], "Done.");
+
+        let asked = json!({"mid":"m2", "ordinal":9, "written_at":9,
+            "host_parts":[{"part":"m8#1"}],
+            "message":{"role":"user", "content":[{"type":"text", "text":"Hi"},
+                {"type":"text", "text":"The host's note"}]}});
+        let row = closed_rows(&[asked], false, &[]).unwrap().remove(0);
+        assert_eq!(row.display["text"], "Hi");
+        assert_eq!(row.display["parts"][1]["host"], true);
     }
 
     /// A file keeps its name in a closed row, though Broca's shape has none.
