@@ -342,3 +342,116 @@ async fn antigravity_plan_calls_carry_their_plan_name() {
         assert_eq!(call["tool"], "echo", "{call}");
     }
 }
+
+/// A message the person sends from the app while an Antigravity call runs, and
+/// a reminder Magic Context sends right after it, both joining the run once
+/// the call ends (`thalamus-antigravity-steer-v1.1`, agent 1.6.1, copied
+/// unchanged).
+const STEER: &str = "thalamus-antigravity-steer-v1.1";
+
+#[test]
+fn the_antigravity_steer_samples_keep_their_checksums() {
+    keeps_checksums(STEER, "2d83b82503ef96f1", 23);
+}
+
+/// The sample set `phone-reader-antigravity-v5`: one run live, then stored,
+/// with the person's message as their own row in its middle, carrying the
+/// `clientMessageId` the app gave it, and the reminder as Magic Context's
+/// notice. Only the last reply ends the run. Its README says what each file
+/// shows.
+#[tokio::test(start_paused = true)]
+async fn a_message_sent_while_an_antigravity_call_runs_stands_in_its_run() {
+    let answer = |name: &str| -> Value {
+        let body = recorded_in(STEER, name);
+        body.get("result").cloned().unwrap_or(body)
+    };
+    let describe = answer("role-describe.reply.json");
+    assert!(check_describe(&describe).unwrap().declares("steer"));
+    let (app, route) = plain_chat("antigravity");
+    *route.describe.lock().unwrap() = Some(describe);
+    let mut served = Served::new("phone-reader-antigravity-v5", app);
+
+    let events: Vec<Value> =
+        serde_json::from_value(answer("session-subscribe.reply.json")).unwrap();
+    let watched = super::ordered_samples::watch_case_on(
+        &mut served,
+        &route,
+        "antigravity",
+        "live",
+        1,
+        &events,
+    )
+    .await;
+    let frames: Vec<Value> = watched
+        .iter()
+        .flat_map(|body| {
+            decoded(body)["frames"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .map(|sequenced| sequenced["frame"].clone())
+        .collect();
+    let seen: Vec<String> = frames
+        .iter()
+        .map(|frame| {
+            let of = |name: &str| frame[name].as_str().unwrap_or("-").to_owned();
+            match frame["kind"].as_str().unwrap() {
+                "display" => format!("{} {}", of("messageID"), of("chunk")),
+                "tool" => format!("{} {} {}", of("messageID"), of("tool"), of("phase")),
+                kind => kind.to_owned(),
+            }
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            "step-1 I will echo the sample text.",
+            "step-1 echo running",
+            "step-1 echo answered",
+            "step-5 Stand-in final response.",
+            "display_end",
+        ],
+        "{frames:?}"
+    );
+
+    store(&route, &answer("session-read.reply.json"));
+    let head = answer("session-head.reply.json");
+    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+    *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
+    for (corr, name, view) in [(2, "page", None), (3, "page-simple", Some("simple"))] {
+        let mut request = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+            "params": {"session": SESSION, "harness": "antigravity", "limit": 20,
+                "acceptTurnEnds": true, "acceptTurnSaid": true}});
+        if let Some(view) = view {
+            request["params"]["view"] = json!(view);
+        }
+        let reply = served.read(corr, &request).await;
+        let result = decoded(&reply)["result"].clone();
+        let rows = result["messages"].as_array().unwrap();
+        let message = rows
+            .iter()
+            .find(|row| row["messageId"] == "step-3")
+            .unwrap_or_else(|| panic!("{name}: {result}"));
+        assert_eq!(message["role"], "user", "{message}");
+        assert_eq!(message["text"], "Please also count the words.");
+        assert_eq!(message["clientMessageId"], "app-message-1", "{message}");
+        assert!(message.get("sentBy").is_none(), "{message}");
+        assert_eq!(result["turnEnds"], json!(["step-5"]), "{name}: {result}");
+        if view.is_none() {
+            let ids: Vec<&Value> = rows.iter().map(|row| &row["messageId"]).collect();
+            assert_eq!(
+                ids,
+                ["step-0", "step-1", "step-2", "step-3", "step-4", "step-5"]
+            );
+            assert_eq!(
+                rows[4]["notice"],
+                json!({"sender": "magic-context", "deliveredAs": "steer"}),
+                "{}",
+                rows[4]
+            );
+        }
+        served.keep(name, &request, reply);
+    }
+    served.check();
+}
