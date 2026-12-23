@@ -14,6 +14,7 @@ crate-type = ["staticlib", "rlib"]
 # occipital-lang's `traces` feature is deliberately not enabled: the golden
 # traces and their fixtures must stay out of the shipped archive.
 [dependencies]
+occipital-chat-list = { package = "cortexkit-occipital-chat-list", path = "../occipital-chat-list" }
 occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }
 occipital-refs = { package = "cortexkit-occipital-refs", path = "../occipital-refs" }
 serde = { version = "1", features = ["derive"] }

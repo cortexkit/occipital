@@ -217,6 +217,10 @@ typedef struct OccReply OccReply;
  * at a time. */
 typedef struct OccChatFold OccChatFold;
 
+/* One chat as an app holds it and draws it. One caller at a time; it may move
+ * between threads. */
+typedef struct OccChatList OccChatList;
+
 /* ------------------------------------------------------------------------
  * Text metrics callbacks
  * --------------------------------------------------------------------- */
@@ -614,6 +618,87 @@ int32_t occ_chat_fold_update(OccChatFold *fold, const char *change_json,
 
 /* Frees a fold. NULL does nothing. */
 void occ_chat_fold_free(OccChatFold *fold);
+
+/* ------------------------------------------------------------------------
+ * The chat list
+ *
+ * What an app holds of one chat, by the rule of the
+ * cortexkit-occipital-chat-list crate. The app opens the watch, hands over
+ * everything it is told as it came, and changes its rows as the drawing says.
+ * --------------------------------------------------------------------- */
+
+/*
+ * A chat the app holds nothing of, or what it kept of it: `kept` from
+ * occ_chat_list_keep. Bytes that another version of the library wrote read as
+ * nothing. `view_json` is "full" or "simple", as JSON. Free it with
+ * occ_chat_list_free.
+ */
+int32_t occ_chat_list_new(const uint8_t *kept, size_t len,
+                          const char *view_json, OccChatList **out);
+
+/*
+ * Takes an answer in. `source_json` is "opened" (the first answer of a
+ * watch), "noticed" (each one after it) or {"read": openings}, with the
+ * "openings" of the drawing that was the newest when the read was asked for.
+ * `now_ms` is a clock that goes on while the device sleeps.
+ *
+ * *out is a drawing: {"taken", "atMs"?, "openings", "resume"?, "cut"?,
+ * "runs", "chat"?, "wanted"?}.
+ *
+ *   "taken"    "done", or why nothing changed: "late" (asked for before the
+ *              watch was last opened, or before occ_chat_list_let_go: ask
+ *              again if it's still wanted), "early" (it says more than the
+ *              watch has told; it is kept and taken in by itself after a
+ *              notice), "missed" (a notice is missing: open the watch again)
+ *              or "otherLog" (someone else counts now: fill a new list with
+ *              answers around what the person sees, and change over to it).
+ *   "atMs"     the computer's time, by which every time in an entry is.
+ *   "resume"   {"log", "asOf"} to name when the watch is opened again.
+ *              Absent: open it without, and get the newest entries.
+ *   "cut"      {"from", "gone", "rows"}: "gone" of the app's rows, from the
+ *              row "from" on, become "rows". A row is {"entry": entry},
+ *              {"same": i} (the old row i as it is) or {"same": i, "more":
+ *              text} (the old row i with these words behind its text).
+ *              Absent when no row looks different.
+ *   "runs"     [{"rows", "old", "stretch"}]: the rows from the first to the
+ *              last, in runs with something missing between them. An "old" one
+ *              may have changed: read it again once the person sees it.
+ *   "chat"     the entry of the chat's own state, when it changed.
+ *   "wanted"   ids to ask for by name.
+ */
+int32_t occ_chat_list_take(OccChatList *list, const char *source_json,
+                           const uint8_t *answer, size_t len, uint64_t now_ms,
+                           char **out);
+
+/*
+ * Draws the chat in `view_json`. *out is a drawing. Call it once after
+ * occ_chat_list_new for what was kept, and when the view changes.
+ */
+int32_t occ_chat_list_show(OccChatList *list, const char *view_json,
+                           char **out);
+
+/* Lets the stretch {"from"?, "before"?} go, to save memory. *out is a
+ * drawing. */
+int32_t occ_chat_list_let_go(OccChatList *list, const char *stretch_json,
+                             char **out);
+
+/*
+ * What to keep of the chat on disk: the newest entries, at most
+ * `most_entries` and at most about `most_bytes`. Empty when there is nothing
+ * to keep.
+ */
+int32_t occ_chat_list_keep(OccChatList *list, size_t most_entries,
+                           size_t most_bytes, char **out);
+
+/*
+ * Sets *out to 1 when two of the watch's signs of life are missing, so that
+ * it has to be opened again, and to 0 otherwise.
+ */
+int32_t occ_chat_list_is_silent(OccChatList *list, uint64_t now_ms,
+                                int32_t *out);
+
+/* Frees a chat. NULL does nothing. */
+void occ_chat_list_free(OccChatList *list);
 
 /* ------------------------------------------------------------------------
  * Strings
