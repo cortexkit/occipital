@@ -1,0 +1,699 @@
+{
+  "notices": [
+    {
+      "after": 101,
+      "asOf": 102,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051458793,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "ANTIGRAVITY_READER_SAMPLE: Please echo the sample text.",
+                "type": "text"
+              }
+            ],
+            "text": "ANTIGRAVITY_READER_SAMPLE: Please echo the sample text."
+          },
+          "id": "step-0",
+          "kind": "person",
+          "message": "step-0",
+          "ordinal": 1,
+          "place": "0000000001.00000",
+          "rev": 102,
+          "simple": true,
+          "turn": "run_728e21ce483ae6d95a057088"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 102,
+      "asOf": 103,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "I will echo the sample text."
+          },
+          "id": "step-1#k0",
+          "kind": "passage",
+          "message": "step-1",
+          "part": "0",
+          "place": "0000000002.00001",
+          "rev": 103,
+          "state": "writing",
+          "turn": "run_728e21ce483ae6d95a057088"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 103,
+      "asOf": 105,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051458817,
+          "content": {
+            "step": {
+              "completedAtMs": 1798051458872
+            },
+            "text": "I will echo the sample text."
+          },
+          "id": "step-1#k0",
+          "kind": "passage",
+          "message": "step-1",
+          "ordinal": 2,
+          "part": "0",
+          "place": "0000000002.00001",
+          "rev": 104,
+          "turn": "run_728e21ce483ae6d95a057088"
+        },
+        {
+          "atMs": 1798051458817,
+          "content": {
+            "arguments": "{\"text\":\"sample text\",\"toolSummary\":\"Echo text\"}",
+            "argumentsTruncated": false,
+            "callId": "68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+            "callKey": "g:c009b94f-788a-41fd-ac83-4a2fcb4978bc/step-1/68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+            "finishedAtMs": 1798051458903,
+            "input": {
+              "text": "sample text",
+              "toolSummary": "Echo text"
+            },
+            "inputTruncatedFields": [],
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1798051458901,
+            "step": {
+              "completedAtMs": 1798051458872
+            },
+            "tool": "echo"
+          },
+          "id": "step-1#c68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+          "kind": "call",
+          "message": "step-1",
+          "ordinal": 2,
+          "part": "1",
+          "place": "0000000002.00002",
+          "rev": 105,
+          "turn": "run_728e21ce483ae6d95a057088"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 105,
+      "asOf": 106,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051458817,
+          "content": {
+            "arguments": "{\"text\":\"sample text\",\"toolSummary\":\"Echo text\"}",
+            "argumentsTruncated": false,
+            "callId": "68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+            "callKey": "g:c009b94f-788a-41fd-ac83-4a2fcb4978bc/step-1/68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+            "finishedAtMs": 1798051458903,
+            "input": {
+              "text": "sample text",
+              "toolSummary": "Echo text"
+            },
+            "inputTruncatedFields": [],
+            "outputBytes": 14,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1798051458901,
+            "step": {
+              "completedAtMs": 1798051458872
+            },
+            "tool": "echo"
+          },
+          "id": "step-1#c68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+          "kind": "call",
+          "message": "step-1",
+          "ordinal": 2,
+          "part": "1",
+          "place": "0000000002.00002",
+          "rev": 106,
+          "turn": "run_728e21ce483ae6d95a057088"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 106,
+      "asOf": 107,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "\n\nThe echo is complete."
+          },
+          "id": "step-3#k0",
+          "kind": "passage",
+          "message": "step-3",
+          "part": "0",
+          "place": "0000000004.00001",
+          "rev": 107,
+          "state": "writing",
+          "turn": "run_728e21ce483ae6d95a057088"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 107,
+      "asOf": 108,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051458911,
+          "content": {
+            "step": {
+              "completedAtMs": 1798051458926
+            },
+            "text": "The echo is complete."
+          },
+          "id": "step-3#k0",
+          "kind": "passage",
+          "message": "step-3",
+          "ordinal": 4,
+          "part": "0",
+          "place": "0000000004.00001",
+          "rev": 108,
+          "turn": "run_728e21ce483ae6d95a057088"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 108,
+      "asOf": 109,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051459007,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "ANTIGRAVITY_THINKING_TOOL: Please echo the third text.",
+                "type": "text"
+              }
+            ],
+            "text": "ANTIGRAVITY_THINKING_TOOL: Please echo the third text."
+          },
+          "id": "step-4",
+          "kind": "person",
+          "message": "step-4",
+          "ordinal": 5,
+          "place": "0000000005.00000",
+          "rev": 109,
+          "simple": true,
+          "turn": "run_d846e6ef10af7109371a8067"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 109,
+      "asOf": 110,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "The person wants an echo. "
+          },
+          "id": "step-5#kthought",
+          "kind": "thinking",
+          "message": "step-5",
+          "part": "thought",
+          "place": "0000000006.00000",
+          "rev": 110,
+          "state": "writing",
+          "turn": "run_d846e6ef10af7109371a8067"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 110,
+      "asOf": 111,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "step-5#kthought",
+          "onto": 110,
+          "rev": 111,
+          "text": "One call is enough."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 111,
+      "asOf": 113,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "The person wants an echo. One call is enough."
+          },
+          "id": "step-5#kthought",
+          "kind": "thinking",
+          "message": "step-5",
+          "part": "thought",
+          "place": "0000000006.00000",
+          "rev": 112,
+          "turn": "run_d846e6ef10af7109371a8067"
+        },
+        {
+          "content": {
+            "text": "I will echo "
+          },
+          "id": "step-5#k0",
+          "kind": "passage",
+          "message": "step-5",
+          "part": "0",
+          "place": "0000000006.00001",
+          "rev": 113,
+          "state": "writing",
+          "turn": "run_d846e6ef10af7109371a8067"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 113,
+      "asOf": 114,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "step-5#k0",
+          "onto": 113,
+          "rev": 114,
+          "text": "the third text."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 114,
+      "asOf": 117,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051459026,
+          "content": {
+            "step": {
+              "completedAtMs": 1798051459646
+            },
+            "text": "The person wants an echo. One call is enough."
+          },
+          "id": "step-5#kthought",
+          "kind": "thinking",
+          "message": "step-5",
+          "ordinal": 6,
+          "part": "thought",
+          "place": "0000000006.00000",
+          "rev": 115,
+          "turn": "run_d846e6ef10af7109371a8067"
+        },
+        {
+          "atMs": 1798051459026,
+          "content": {
+            "step": {
+              "completedAtMs": 1798051459646
+            },
+            "text": "I will echo the third text."
+          },
+          "id": "step-5#k0",
+          "kind": "passage",
+          "message": "step-5",
+          "ordinal": 6,
+          "part": "0",
+          "place": "0000000006.00001",
+          "rev": 116,
+          "turn": "run_d846e6ef10af7109371a8067"
+        },
+        {
+          "atMs": 1798051459026,
+          "content": {
+            "arguments": "{\"text\":\"third text\",\"toolSummary\":\"Echo text\"}",
+            "argumentsTruncated": false,
+            "callId": "c1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+            "callKey": "g:c009b94f-788a-41fd-ac83-4a2fcb4978bc/step-5/c1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+            "finishedAtMs": 1798051459697,
+            "input": {
+              "text": "third text",
+              "toolSummary": "Echo text"
+            },
+            "inputTruncatedFields": [],
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1798051459690,
+            "step": {
+              "completedAtMs": 1798051459646
+            },
+            "tool": "echo"
+          },
+          "id": "step-5#cc1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+          "kind": "call",
+          "message": "step-5",
+          "ordinal": 6,
+          "part": "1",
+          "place": "0000000006.00002",
+          "rev": 117,
+          "turn": "run_d846e6ef10af7109371a8067"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 117,
+      "asOf": 118,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051459026,
+          "content": {
+            "arguments": "{\"text\":\"third text\",\"toolSummary\":\"Echo text\"}",
+            "argumentsTruncated": false,
+            "callId": "c1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+            "callKey": "g:c009b94f-788a-41fd-ac83-4a2fcb4978bc/step-5/c1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+            "finishedAtMs": 1798051459697,
+            "input": {
+              "text": "third text",
+              "toolSummary": "Echo text"
+            },
+            "inputTruncatedFields": [],
+            "outputBytes": 14,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1798051459690,
+            "step": {
+              "completedAtMs": 1798051459646
+            },
+            "tool": "echo"
+          },
+          "id": "step-5#cc1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+          "kind": "call",
+          "message": "step-5",
+          "ordinal": 6,
+          "part": "1",
+          "place": "0000000006.00002",
+          "rev": 118,
+          "turn": "run_d846e6ef10af7109371a8067"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 118,
+      "asOf": 119,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "\n\nThe third echo"
+          },
+          "id": "step-7#k0",
+          "kind": "passage",
+          "message": "step-7",
+          "part": "0",
+          "place": "0000000008.00001",
+          "rev": 119,
+          "state": "writing",
+          "turn": "run_d846e6ef10af7109371a8067"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 119,
+      "asOf": 120,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "step-7#k0",
+          "onto": 119,
+          "rev": 120,
+          "text": " is complete."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 120,
+      "asOf": 121,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1798051459704,
+          "content": {
+            "step": {
+              "completedAtMs": 1798051460324
+            },
+            "text": "The third echo is complete."
+          },
+          "id": "step-7#k0",
+          "kind": "passage",
+          "message": "step-7",
+          "ordinal": 8,
+          "part": "0",
+          "place": "0000000008.00001",
+          "rev": 121,
+          "turn": "run_d846e6ef10af7109371a8067"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    }
+  ],
+  "opened": {
+    "asOf": 101,
+    "atMs": 0,
+    "entries": [
+      {
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 101,
+        "simple": true
+      }
+    ],
+    "log": "log",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  },
+  "screen": [
+    {
+      "atMs": 1798051458793,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "ANTIGRAVITY_READER_SAMPLE: Please echo the sample text.",
+            "type": "text"
+          }
+        ],
+        "text": "ANTIGRAVITY_READER_SAMPLE: Please echo the sample text."
+      },
+      "id": "step-0",
+      "kind": "person",
+      "message": "step-0",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 102,
+      "simple": true,
+      "turn": "run_728e21ce483ae6d95a057088"
+    },
+    {
+      "atMs": 1798051458817,
+      "content": {
+        "step": {
+          "completedAtMs": 1798051458872
+        },
+        "text": "I will echo the sample text."
+      },
+      "id": "step-1#k0",
+      "kind": "passage",
+      "message": "step-1",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00001",
+      "rev": 104,
+      "turn": "run_728e21ce483ae6d95a057088"
+    },
+    {
+      "atMs": 1798051458817,
+      "content": {
+        "arguments": "{\"text\":\"sample text\",\"toolSummary\":\"Echo text\"}",
+        "argumentsTruncated": false,
+        "callId": "68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+        "callKey": "g:c009b94f-788a-41fd-ac83-4a2fcb4978bc/step-1/68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+        "finishedAtMs": 1798051458903,
+        "input": {
+          "text": "sample text",
+          "toolSummary": "Echo text"
+        },
+        "inputTruncatedFields": [],
+        "outputBytes": 14,
+        "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+        "startedAtMs": 1798051458901,
+        "step": {
+          "completedAtMs": 1798051458872
+        },
+        "tool": "echo"
+      },
+      "id": "step-1#c68a7a820-f6a3-4b8d-99b8-ff37ddff4709",
+      "kind": "call",
+      "message": "step-1",
+      "ordinal": 2,
+      "part": "1",
+      "place": "0000000002.00002",
+      "rev": 106,
+      "turn": "run_728e21ce483ae6d95a057088"
+    },
+    {
+      "atMs": 1798051458911,
+      "content": {
+        "step": {
+          "completedAtMs": 1798051458926
+        },
+        "text": "The echo is complete."
+      },
+      "id": "step-3#k0",
+      "kind": "passage",
+      "message": "step-3",
+      "ordinal": 4,
+      "part": "0",
+      "place": "0000000004.00001",
+      "rev": 108,
+      "turn": "run_728e21ce483ae6d95a057088"
+    },
+    {
+      "atMs": 1798051459007,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "ANTIGRAVITY_THINKING_TOOL: Please echo the third text.",
+            "type": "text"
+          }
+        ],
+        "text": "ANTIGRAVITY_THINKING_TOOL: Please echo the third text."
+      },
+      "id": "step-4",
+      "kind": "person",
+      "message": "step-4",
+      "ordinal": 5,
+      "place": "0000000005.00000",
+      "rev": 109,
+      "simple": true,
+      "turn": "run_d846e6ef10af7109371a8067"
+    },
+    {
+      "atMs": 1798051459026,
+      "content": {
+        "step": {
+          "completedAtMs": 1798051459646
+        },
+        "text": "The person wants an echo. One call is enough."
+      },
+      "id": "step-5#kthought",
+      "kind": "thinking",
+      "message": "step-5",
+      "ordinal": 6,
+      "part": "thought",
+      "place": "0000000006.00000",
+      "rev": 115,
+      "turn": "run_d846e6ef10af7109371a8067"
+    },
+    {
+      "atMs": 1798051459026,
+      "content": {
+        "step": {
+          "completedAtMs": 1798051459646
+        },
+        "text": "I will echo the third text."
+      },
+      "id": "step-5#k0",
+      "kind": "passage",
+      "message": "step-5",
+      "ordinal": 6,
+      "part": "0",
+      "place": "0000000006.00001",
+      "rev": 116,
+      "turn": "run_d846e6ef10af7109371a8067"
+    },
+    {
+      "atMs": 1798051459026,
+      "content": {
+        "arguments": "{\"text\":\"third text\",\"toolSummary\":\"Echo text\"}",
+        "argumentsTruncated": false,
+        "callId": "c1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+        "callKey": "g:c009b94f-788a-41fd-ac83-4a2fcb4978bc/step-5/c1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+        "finishedAtMs": 1798051459697,
+        "input": {
+          "text": "third text",
+          "toolSummary": "Echo text"
+        },
+        "inputTruncatedFields": [],
+        "outputBytes": 14,
+        "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+        "startedAtMs": 1798051459690,
+        "step": {
+          "completedAtMs": 1798051459646
+        },
+        "tool": "echo"
+      },
+      "id": "step-5#cc1ba95d2-1f1f-4260-8ae9-990de9aadadb",
+      "kind": "call",
+      "message": "step-5",
+      "ordinal": 6,
+      "part": "1",
+      "place": "0000000006.00002",
+      "rev": 118,
+      "turn": "run_d846e6ef10af7109371a8067"
+    },
+    {
+      "atMs": 1798051459704,
+      "content": {
+        "step": {
+          "completedAtMs": 1798051460324
+        },
+        "text": "The third echo is complete."
+      },
+      "id": "step-7#k0",
+      "kind": "passage",
+      "message": "step-7",
+      "ordinal": 8,
+      "part": "0",
+      "place": "0000000008.00001",
+      "rev": 121,
+      "turn": "run_d846e6ef10af7109371a8067"
+    }
+  ]
+}

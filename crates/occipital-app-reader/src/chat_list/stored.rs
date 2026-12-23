@@ -25,6 +25,18 @@ pub fn place(ordinal: u64, slot: u32) -> String {
     format!("{ordinal:010}.{slot:05}")
 }
 
+/// The slot of a block whose runner doesn't order blocks, where `next` is the
+/// one behind the block before it. Live, the thinking or the text before a
+/// block may never be announced, so each kind leaves room for them, live and
+/// stored alike.
+pub fn slot(kind: Kind, next: u32) -> u32 {
+    match kind {
+        Kind::Thinking => next,
+        Kind::Passage => next.max(1),
+        _ => next.max(2),
+    }
+}
+
 /// The first place of the message `ordinal`, before all its blocks.
 pub fn first_place(ordinal: u64) -> String {
     format!("{ordinal:010}")
@@ -179,11 +191,11 @@ fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entr
     let parts = display["parts"].as_array().map_or(&[][..], Vec::as_slice);
     let mut entries = Vec::new();
     let mut closed = false;
-    for (index, part) in parts.iter().enumerate() {
+    let mut next = 0;
+    for part in parts {
         let order = part["order"].as_u64().map(|order| order as u32);
         let key = part["partKey"].as_str().unwrap_or_default();
         let id = block_id(&message, order, part["callId"].as_str(), key);
-        let slot = order.unwrap_or(index as u32);
         let mut content = without(part, &PART_ONLY);
         let kind = match part["type"].as_str() {
             Some("reasoning") => Kind::Thinking,
@@ -199,6 +211,8 @@ fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entr
             Some("text") => Kind::Passage,
             _ => continue,
         };
+        let slot = order.unwrap_or_else(|| slot(kind, next));
+        next = slot + 1;
         let mut entry = base(id, kind, slot);
         entry.part = Some(key.to_owned());
         match kind {

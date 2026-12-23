@@ -548,3 +548,64 @@ async fn a_watch_gets_every_word_of_two_antigravity_turns() {
         assert_eq!(stored["text"], text.trim_start_matches('\n'), "{message}");
     }
 }
+
+/// Two turns whose second one begins with the model's thinking
+/// (`thalamus-antigravity-thinking-v1`, agent 1.6.1, copied unchanged).
+const THINKING: &str = "thalamus-antigravity-thinking-v1";
+
+#[test]
+fn the_antigravity_thinking_samples_keep_their_checksums() {
+    keeps_checksums(THINKING, "0c92ad70affa4ee6", 9);
+}
+
+/// The thinking a watch gets as it is written is what stands before the
+/// reply's words once it is stored, which Antigravity keeps beside the message.
+#[tokio::test(start_paused = true)]
+async fn an_antigravity_reply_shows_its_thinking_live_and_stored() {
+    let recorded = |name: &str| recorded_in(THINKING, name);
+    let events: Vec<Value> =
+        serde_json::from_value(recorded("session-subscribe-two-turns.reply.json")).unwrap();
+    let (app, route) = plain_chat("antigravity");
+    // Never checked against files: the tagged sets already show these shapes.
+    let mut served = Served::new("antigravity-thinking", app);
+    let watched = super::ordered_samples::watch_case_on(
+        &mut served,
+        &route,
+        "antigravity",
+        "live",
+        1,
+        &events,
+    )
+    .await;
+    let mut live: std::collections::BTreeMap<(String, String), String> = Default::default();
+    for body in &watched {
+        for sequenced in decoded(body)["frames"].as_array().into_iter().flatten() {
+            let frame = &sequenced["frame"];
+            if frame["kind"] == "display" {
+                let of = |name: &str| frame[name].as_str().unwrap_or("-").to_owned();
+                let words = live.entry((of("messageID"), of("partType"))).or_default();
+                words.push_str(&of("chunk"));
+            }
+        }
+    }
+    let read = recorded("session-read-facts.reply.json");
+    store(&route, read.get("result").unwrap_or(&read));
+    let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
+        "params": {"session": SESSION, "harness": "antigravity", "limit": 20}});
+    let page = decoded(&served.read(2, &page).await);
+    let mut thought = 0;
+    for row in page["result"]["messages"].as_array().unwrap() {
+        let parts = row["parts"].as_array().unwrap();
+        for (at, part) in parts.iter().enumerate() {
+            if part["type"] != "reasoning" {
+                continue;
+            }
+            thought += 1;
+            assert_eq!(at, 0, "{row}");
+            let message = row["messageId"].as_str().unwrap().to_owned();
+            let live = &live[&(message, "reasoning".to_owned())];
+            assert_eq!(part["text"], live.as_str(), "{row}");
+        }
+    }
+    assert_eq!(thought, 1, "{page}");
+}

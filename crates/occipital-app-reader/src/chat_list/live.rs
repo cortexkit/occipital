@@ -11,7 +11,7 @@ use occipital_chat_list::{Entry, Kind, State};
 use occipital_lang::chat::who;
 use serde_json::{json, Map, Value};
 
-use super::stored::{block_id, call_state, place};
+use super::stored::{block_id, call_state, place, slot};
 use crate::say_text::SayText;
 use crate::turn_end::{form, Form};
 
@@ -105,14 +105,15 @@ impl Live {
                 let (Some(message), Some(delta)) = (message, text("delta")) else {
                     return Next::Nothing;
                 };
-                let (kind, unordered) = match kind {
-                    "text_delta" => ("text", 1),
-                    _ => ("reasoning", 0),
+                let (kind, of) = match kind {
+                    "text_delta" => ("text", Kind::Passage),
+                    _ => ("reasoning", Kind::Thinking),
                 };
                 let part = text("part").unwrap_or_default();
                 let step = self.step(message, newest);
                 let order = event["order"].as_u64().map(|order| order as u32);
-                let block = step.blocks.entry(order.unwrap_or(unordered)).or_default();
+                let order = order.unwrap_or_else(|| step.unordered(of, |block| block.part == part));
+                let block = step.blocks.entry(order).or_default();
                 block.kind = kind.to_owned();
                 block.begun = true;
                 block.part = part.to_owned();
@@ -471,23 +472,21 @@ impl Live {
 }
 
 impl Step {
+    /// The slot of a block the runner names no order for: the one it has, or
+    /// the next.
+    fn unordered(&self, kind: Kind, is: impl Fn(&Block) -> bool) -> u32 {
+        let held = self.blocks.iter().find(|(_, block)| is(block));
+        let next = self.blocks.keys().last().map_or(0, |last| last + 1);
+        held.map_or_else(|| slot(kind, next), |(order, _)| *order)
+    }
+
     /// The block of `call`: at `order` where the runner names it, else behind
     /// the thinking, the text and the calls before it.
     fn call(&mut self, call: &str, order: Option<u32>) -> &mut Block {
-        let held = self
-            .blocks
-            .iter()
-            .find(|(_, block)| block.call.as_deref() == Some(call))
-            .map(|(order, _)| *order);
-        let next = self
-            .blocks
-            .keys()
-            .last()
-            .map_or(2, |last| (last + 1).max(2));
-        let block = self
-            .blocks
-            .entry(order.or(held).unwrap_or(next))
-            .or_default();
+        let order = order.unwrap_or_else(|| {
+            self.unordered(Kind::Call, |block| block.call.as_deref() == Some(call))
+        });
+        let block = self.blocks.entry(order).or_default();
         block.kind = "tool_call".into();
         block.begun = true;
         block.call = Some(call.to_owned());

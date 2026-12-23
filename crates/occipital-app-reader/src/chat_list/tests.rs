@@ -39,6 +39,21 @@ impl Recording {
         }
     }
 
+    fn antigravity() -> Self {
+        let read = |name: &str| -> Value {
+            let folder = "thalamus-antigravity-thinking-v1";
+            serde_json::from_str(&recorded(&format!("{folder}/{name}.reply.json"))).unwrap()
+        };
+        let page = read("session-read-facts");
+        let page = page.get("result").unwrap_or(&page);
+        Self {
+            name: "antigravity".into(),
+            events: serde_json::from_value(read("session-subscribe-two-turns")).unwrap(),
+            history: page["messages"].as_array().unwrap().clone(),
+            profile: Some(DisplayProfile::Antigravity),
+        }
+    }
+
     fn broca(name: &str) -> Self {
         let folder = "broca-block-order-v1.3";
         let events = recorded(&format!("{folder}/{name}.subscribe.block_order.jsonl"));
@@ -62,6 +77,7 @@ impl Recording {
             Self::thalamus("opencode2", DisplayProfile::OpenCode2),
             Self::thalamus("claude-code", DisplayProfile::ClaudeCode),
             Self::thalamus("pi", DisplayProfile::Pi),
+            Self::antigravity(),
             Self::broca("anthropic"),
             Self::broca("gemini"),
             Self::broca("openai_chat"),

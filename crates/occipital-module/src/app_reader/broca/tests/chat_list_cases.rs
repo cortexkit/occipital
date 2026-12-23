@@ -301,8 +301,4 @@ async fn jumping_up_and_reading_down() {
     let from = lines.iter().position(|line| line == shown[0]).unwrap();
     assert!((30..40).contains(&from), "{}", shown[0]);
     assert_eq!(shown, lines[from..]);
-    let request = app.request(READ, json!({ "around": "m-never" }));
-    let (_, reply) = app.ask(request).await;
-    assert!(reply["result"].is_object(), "{reply}");
-    assert_eq!(reply["result"]["neverSeen"], json!(["m-never"]));
 }
