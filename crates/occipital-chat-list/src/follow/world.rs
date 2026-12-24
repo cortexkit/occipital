@@ -31,7 +31,8 @@ struct Line {
 struct Pane {
     view: View,
     height: usize,
-    /// The first entry in sight and its place. `None` at the chat's end.
+    /// The first entry in sight and its place. `None` at the chat's end, where
+    /// the screen goes along with what comes.
     top: Option<(String, String)>,
     told: Sees,
 }
@@ -112,8 +113,7 @@ impl World {
         let rows = self.rows(pane.view);
         let at = |id: &String| rows.iter().position(|row| row.id == *id);
         let range = match &pane.told.between {
-            // What stands above a hole there goes out of sight as soon as the
-            // hole closes.
+            // It has shown nothing yet, and stands at the end.
             None => {
                 let runs = self.app.follow.held().runs(pane.view);
                 let last = runs.last().map_or(0, |run| run.entries.len());
@@ -146,10 +146,7 @@ impl World {
             .panes
             .iter()
             .filter(|(screen, _)| stands(screen))
-            .map(|(_, pane)| {
-                let is_at_the_end = pane.told.between.is_none();
-                (pane.view, is_at_the_end, self.in_sight(pane))
-            })
+            .map(|(_, pane)| (pane.view, pane.told.at_end, self.in_sight(pane)))
             .collect();
         let told = match &event {
             Event::Shows(screen, sees) => self.panes.get_mut(screen).zip(Some(sees)),
@@ -292,13 +289,14 @@ impl World {
             .get(top)
             .filter(|_| top < last_top)
             .map(|row| (row.id.clone(), row.place.clone()));
-        let between = pane.top.as_ref().map(|(first, _)| {
-            let last = &rows[(top + height).min(rows.len()) - 1];
-            (first.clone(), last.id.clone())
-        });
+        let at_end = pane.top.is_none();
+        let top = top.min(last_top);
+        let last = (top + height).min(rows.len()).checked_sub(1);
+        let ends = rows.get(top).zip(last.and_then(|last| rows.get(last)));
         let sees = Sees {
             view: pane.view,
-            between,
+            at_end,
+            between: ends.map(|(first, last)| (first.id.clone(), last.id.clone())),
         };
         if sees != pane.told {
             self.give(Event::Shows(screen, sees));
@@ -312,13 +310,12 @@ impl World {
         };
         let told = Sees {
             view,
+            at_end: true,
             between: None,
         };
-        // A screen at the end isn't higher than what the follower takes it for.
-        let most = self.app.follow.limits().page().min(10);
         let pane = Pane {
             view,
-            height: 1 + self.dice.below(most),
+            height: 1 + self.dice.below(10),
             top: None,
             told: told.clone(),
         };
@@ -603,7 +600,10 @@ impl World {
             let range = match &pane.told.between {
                 None => its.len().saturating_sub(limits.page())..its.len(),
                 Some((first, last)) => {
-                    let end = at(last) + 1 + limits.ahead();
+                    let end = match pane.told.at_end {
+                        true => its.len(),
+                        false => at(last) + 1 + limits.ahead(),
+                    };
                     at(first).saturating_sub(limits.ahead())..end.min(its.len())
                 }
             };

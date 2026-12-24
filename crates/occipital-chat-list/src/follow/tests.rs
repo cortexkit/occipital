@@ -27,14 +27,25 @@ const TWO: Screen = Screen(2);
 fn end(view: View) -> Sees {
     Sees {
         view,
+        at_end: true,
         between: None,
     }
 }
 
+/// A screen that holds its first line in place.
 fn sees(first: &str, last: &str) -> Sees {
     Sees {
         view: View::Full,
+        at_end: false,
         between: Some((first.into(), last.into())),
+    }
+}
+
+/// A screen at the chat's end that has this in sight.
+fn sees_at_the_end(first: &str, last: &str) -> Sees {
+    Sees {
+        at_end: true,
+        ..sees(first, last)
     }
 }
 
@@ -512,6 +523,161 @@ fn rule_5_a_screen_that_moves_on_asks_for_one_answers_worth_again() {
     assert_eq!(bench.asked(), [(Need::Near, 10, before)]);
 }
 
+/// A drawing takes a moment. Until the app has drawn an answer, it may say again
+/// what the screen showed before that.
+#[test]
+fn rule_5_a_screen_that_says_the_same_again_hasnt_moved() {
+    let mut bench = Bench::shown(400, LIMITS);
+    for (first, entries) in [("e391", 10), ("e381", 20), ("e361", 40)] {
+        bench.app.give(Event::Shows(ONE, sees(first, "e400")));
+        let asked: Vec<u32> = bench.asked().iter().map(|(_, many, _)| *many).collect();
+        assert_eq!(asked, [entries]);
+        bench.answer();
+        let out = bench.app.give(Event::Shows(ONE, sees(first, "e400")));
+        assert!(out.asks.is_empty() && out.drop.is_empty() && !out.draw);
+    }
+}
+
+/// A chat of ten messages is kept. Five more come, and then one turn with a
+/// sentence and thirty calls. The service has started anew, so its watch brings
+/// only the newest thirty entries. The app draws the calls as one line, with the
+/// old messages right above it.
+#[test]
+fn rule_5_a_gap_in_sight_at_the_chats_end_closes_without_a_scroll() {
+    let limits = Limits {
+        read: 30,
+        ahead: 10,
+        held: 1_000,
+    };
+    let kept = Bench::shown(10, limits).app.follow.keep(200, usize::MAX);
+    let mut bench = Bench::new(46, limits);
+    bench.service.starts_anew();
+    bench.app = App::new(Some(&kept), limits);
+    bench.app.give(Event::Shows(ONE, end(View::Full)));
+    bench.app.give(Event::Watch(true));
+    bench.opens();
+    let drawn = format!("{} - {}", names(1, 10), names(17, 46));
+    assert_eq!(bench.drawn(), drawn);
+    assert!(bench.asked().is_empty(), "thirty may fill the screen");
+
+    let shows = || Event::Shows(ONE, sees_at_the_end("e9", "e46"));
+    bench.app.give(shows());
+    let from = Of::From(bench.place("e9"));
+    assert_eq!(bench.asked(), [(Need::OnScreen, 30, from)]);
+    bench.answer();
+    // The dash is no gap here: what is above it is held, but old.
+    let drawn = format!("{} - {}", names(1, 8), names(9, 46));
+    assert_eq!(bench.drawn(), drawn);
+    // The old messages above the screen are near it, and are read again as they
+    // are for a screen that scrolls.
+    let before = Of::Before(bench.place("e9"));
+    assert_eq!(bench.asked(), [(Need::Near, 30, before)]);
+    bench.answers();
+    assert_eq!(bench.drawn(), names(1, 46));
+    bench.app.give(shows());
+    bench.sign();
+    assert!(bench.asked().is_empty());
+}
+
+/// How many entries are held at the end says nothing about how many lines they
+/// make.
+#[test]
+fn rule_5_a_gap_right_above_a_long_fold_at_the_end_takes_one_read() {
+    let limits = Limits {
+        read: 30,
+        ahead: 10,
+        held: 10_000,
+    };
+    let mut bench = Bench::shown(310, limits);
+    for first in ["e281", "e251", "e191"] {
+        bench.app.give(Event::Shows(ONE, sees(first, "e310")));
+        bench.answer();
+    }
+    bench.app.give(Event::Find(Target::Entry("e50".into())));
+    bench.answer();
+    let drawn = format!("{} - {}", names(35, 64), names(71, 310));
+    assert_eq!(bench.drawn(), drawn);
+    bench.asked();
+
+    bench
+        .app
+        .give(Event::Shows(ONE, sees_at_the_end("e60", "e310")));
+    bench.answers();
+    let from = Of::From(bench.place("e65"));
+    assert_eq!(bench.asked(), [(Need::OnScreen, 30, from)]);
+    assert_eq!(bench.drawn(), names(35, 310));
+}
+
+#[test]
+fn rule_5_a_screen_at_the_end_with_nothing_missing_asks_for_nothing() {
+    // The whole chat is held.
+    let mut bench = Bench::shown(8, LIMITS);
+    bench
+        .app
+        .give(Event::Shows(ONE, sees_at_the_end("e2", "e8")));
+    bench.sign();
+    assert!(bench.asked().is_empty());
+
+    // Words and entries come in, and the screen goes along with them, once
+    // before and once after it has said so.
+    let mut bench = Bench::shown(100, LIMITS);
+    for last in 100..130 {
+        let shows = sees_at_the_end(&format!("e{}", last - 2), &format!("e{last}"));
+        bench.app.give(Event::Shows(ONE, shows));
+        for _ in 0..3 {
+            let moment = bench.service.writes(&format!("e{last}"), " more");
+            bench.tells(&moment);
+        }
+        let moment = bench.service.adds("passage", "writing");
+        bench.tells(&moment);
+        assert!(bench.asked().is_empty(), "at e{last}");
+    }
+    assert_eq!(bench.drawn(), names(91, 130));
+}
+
+/// The newest entries are all work, which the Simple view leaves out. A screen
+/// there has the last message in sight that is held, and more were said since.
+#[test]
+fn rule_5_a_gap_right_below_the_last_thing_in_sight_closes_at_the_chats_end() {
+    let limits = Limits { read: 2, ..LIMITS };
+    let mut bench = Bench::shown(30, limits);
+    bench.app.give(Event::Shows(TWO, end(View::Simple)));
+    bench.app.give(Event::Leaves(ONE));
+    bench.answers();
+    for _ in 31..=35 {
+        bench.service.adds("passage", "settled");
+    }
+    bench.service.starts_anew();
+    bench.ends(Ok(()));
+    let shows = Sees {
+        view: View::Simple,
+        ..sees_at_the_end("e27", "e30")
+    };
+    bench.app.give(Event::Shows(TWO, shows));
+    bench.wakes();
+    bench.opens();
+    assert!(bench.app.drawn(View::Simple).ends_with("e27 e30 -"));
+    bench.answers();
+    let drawn = bench.app.drawn(View::Simple);
+    assert!(drawn.ends_with("e27 e30 e33"), "{drawn}");
+}
+
+/// What comes below is held already, and the screen goes on to it by itself.
+#[test]
+fn rule_5_nothing_is_asked_for_below_a_screen_at_the_end() {
+    let mut bench = Bench::shown(100, LIMITS);
+    bench.app.give(Event::Find(Target::Entry("e31".into())));
+    bench.answer();
+    bench.asked();
+    bench
+        .app
+        .give(Event::Shows(ONE, sees_at_the_end("e31", "e33")));
+    assert!(bench.asked().is_empty());
+    bench.app.give(Event::Shows(ONE, sees("e31", "e33")));
+    let from = Of::From(bench.place("e36"));
+    assert_eq!(bench.asked(), [(Need::Near, 10, from)]);
+}
+
 /* -------------------------------------------------- 6. going to some place */
 
 #[test]
@@ -690,6 +856,39 @@ fn rule_7_a_place_that_cant_be_read_doesnt_keep_the_old_list() {
     assert_eq!(bench.drawn(), names(91, 100));
 }
 
+/// What it names doesn't hold it: it goes along with the newest entries.
+#[test]
+fn rule_7_a_screen_at_the_end_goes_to_the_new_logs_end() {
+    let mut bench = Bench::shown(100, LIMITS);
+    let shows = || Event::Shows(ONE, sees_at_the_end("e97", "e99"));
+    bench.app.give(shows());
+    bench.service.moves(0, true);
+    bench.sign();
+    assert!(bench.opens().draw, "nothing is waited for");
+    assert!(bench.drawn().ends_with(" e97' e98 e99' e100"));
+    // Before the app has drawn the new list, it still names entries of the old.
+    bench.app.give(shows());
+    assert!(bench.asked().is_empty());
+}
+
+/// The entries it shows have the same names in the new log. So the app draws them
+/// and has nothing new to say, but less is held above them there.
+#[test]
+fn rule_7_what_a_screen_at_the_end_has_named_counts_in_the_new_log() {
+    let mut bench = Bench::shown(100, LIMITS);
+    bench
+        .app
+        .give(Event::Shows(ONE, sees_at_the_end("e92", "e100")));
+    bench.answers();
+    bench.service.moves(0, false);
+    bench.sign();
+    bench.asked();
+    assert!(bench.opens().draw);
+    assert_eq!(bench.drawn(), names(91, 100));
+    let before = Of::Before(bench.place("e91"));
+    assert_eq!(bench.asked(), [(Need::Near, 10, before)]);
+}
+
 /// Coming back to a place while the new list is filled finds it as it was.
 #[test]
 fn rule_7_leaving_doesnt_change_the_list_over() {
@@ -748,6 +947,32 @@ fn rule_8_a_chat_that_nobody_looks_at_keeps_its_newest_entries() {
         assert!(shape.entries <= limits.held);
     }
     assert!(bench.drawn().ends_with(&names(121, 130)));
+}
+
+/// A line at the end can have more entries under it than an app wants to hold.
+#[test]
+fn rule_8_what_a_screen_at_the_end_has_in_sight_stays() {
+    let limits = Limits { held: 20, ..LIMITS };
+    let mut bench = Bench::shown(100, limits);
+    for first in ["e91", "e81"] {
+        bench
+            .app
+            .give(Event::Shows(ONE, sees_at_the_end(first, "e100")));
+        bench.answers();
+    }
+    assert_eq!(bench.drawn(), names(76, 100));
+    let add = |bench: &mut Bench| {
+        let moment = bench.service.adds("passage", "settled");
+        bench.tells(&moment);
+    };
+    add(&mut bench);
+    assert_eq!(bench.drawn(), names(76, 101));
+    // Once it has left, only the newest entries matter there.
+    bench.app.give(Event::Leaves(ONE));
+    add(&mut bench);
+    let shape = Shape::of(bench.app.follow.held(), true, limits);
+    assert!(shape.entries <= limits.held, "{}", shape.entries);
+    assert_eq!(bench.drawn(), names(93, 102));
 }
 
 /// The place a screen left stays, however much is held.
@@ -1228,7 +1453,15 @@ fn nonsense_never_ends_the_app() {
                 0 => {
                     let between = Some((place(&mut dice).into(), place(&mut dice).into()));
                     let view = [View::Full, View::Simple][dice.below(2)];
-                    Event::Shows(ONE, Sees { view, between })
+                    let at_end = dice.once_in(2);
+                    Event::Shows(
+                        ONE,
+                        Sees {
+                            view,
+                            at_end,
+                            between,
+                        },
+                    )
                 }
                 1 if !bench.app.reads.is_empty() => {
                     Event::Answer(bench.app.reads[0].id, Ok(bytes(&answer)))

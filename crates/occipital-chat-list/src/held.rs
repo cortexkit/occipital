@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::wire::{Answer, Entry, Kind, Stretch, View};
+use crate::wire::{Answer, Entry, Kind, State, Stretch, View};
 
 mod entries;
 
@@ -332,6 +332,8 @@ impl Held {
     /// about so many bytes. Empty when there is nothing to keep. Read again, a
     /// chat stands at once, and its watch goes on from the same number. The
     /// chat's own state isn't kept: a "working" from last week would be wrong.
+    /// Neither is the unfinished part of an answer the person stopped, which is
+    /// stored nowhere and goes when the chat goes on.
     pub fn keep(&self, most_entries: usize, most_bytes: usize) -> Vec<u8> {
         let (Some(log), Some(as_of)) = (self.log.clone(), self.as_of) else {
             return Vec::new();
@@ -344,7 +346,7 @@ impl Held {
             .entries
             .standing()
             .map(|own| &own.entry)
-            .filter(|entry| entry.kind != Kind::Chat)
+            .filter(|entry| entry.kind != Kind::Chat && entry.state != State::Stopped)
             .filter(|entry| full.cover(entry) || (entry.simple && simple.cover(entry)))
             .collect();
         let mut left = most_bytes;

@@ -560,6 +560,26 @@ fn a_copy_holds_the_newest_entries_that_fit() {
     assert!(held.keep(3, one - 1).is_empty());
 }
 
+/// The unfinished part of a stopped answer is on the screen and not in the copy.
+/// The copy still goes to the chat's end, so its watch goes on from there.
+#[test]
+fn a_copy_leaves_out_what_was_stopped() {
+    let mut held = Held::new();
+    let mut answer = three(1);
+    answer.entries.last_mut().unwrap().state = State::Stopped;
+    held.opened(&answer);
+    assert!(held.entry("d").is_some());
+    let kept = Held::from_kept(&held.keep(3, usize::MAX)).unwrap();
+    let runs = kept.runs(View::Full);
+    let names: Vec<&str> = runs[0]
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str())
+        .collect();
+    assert_eq!(names, ["b", "c"]);
+    assert_eq!(kept.resume(View::Full), Some(("a", 1)));
+}
+
 /// The app asked for a name, the watch brought the entry, and only then comes
 /// the answer that the chat never had it.
 #[test]

@@ -211,6 +211,35 @@ fn a_change_of_view_keeps_the_rows_meanwhile() {
     assert_eq!(ids, ["a", "b"]);
 }
 
+/// A screen at the chat's end that names what it has in sight has a gap there
+/// read. Without names, or without `atEnd` in an older app, nothing is wrong
+/// with the form either.
+#[test]
+fn a_gap_in_sight_at_the_chats_end_is_asked_for() {
+    let entry = |n: u64| {
+        json!({
+            "id": format!("e{n}"), "rev": n, "kind": "say", "place": format!("{n:010}.00000"),
+            "content": {"text": "words"},
+        })
+    };
+    let mut app = App::new("");
+    let ask = app.open("full");
+    let opening = json!({
+        "log": "log", "view": "full", "asOf": 9, "stretches": [
+            {"before": "0000000003.00000"}, {"from": "0000000007.00000"},
+        ],
+        "entries": [entry(1), entry(2), entry(7), entry(8), entry(9)],
+    });
+    app.give(json!({"notice": ask}), &opening);
+    let shows = json!({"view": "full", "atEnd": true, "between": ["e2", "e9"]});
+    let out = app.give(json!({"shows": shows}), &Value::Null);
+    let asks = out["asks"].as_array().unwrap();
+    assert!(
+        asks.iter().any(|ask| ask["need"] == "onScreen"),
+        "the gap between e2 and e7: {out}"
+    );
+}
+
 #[test]
 fn a_refusal_comes_back_as_it_was_given() {
     let mut app = App::new("");
