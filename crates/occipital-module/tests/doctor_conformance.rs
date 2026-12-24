@@ -58,6 +58,12 @@ fn opened(error: occipital_module::store::OpenError) -> io::Error {
 
 /// The four stores as this build leaves them once stopped, under `data`.
 fn seed_stores(data: &Path) -> io::Result<PathBuf> {
+    with_stores(data, |folder| folder.to_path_buf())
+}
+
+/// Opens the four stores under `data`, as serving does, for as long as `work`
+/// goes on.
+fn with_stores<T>(data: &Path, work: impl FnOnce(&Path) -> T) -> io::Result<T> {
     let folder = data.join("cortexkit").join("occipital");
     std::fs::create_dir_all(&folder)?;
     let descriptor = StorageDescriptor {
@@ -73,7 +79,7 @@ fn seed_stores(data: &Path) -> io::Result<PathBuf> {
         .map_err(opened)?;
     let _notices =
         occipital_module::notices::NoticeStore::open(&descriptor, &folder).map_err(opened)?;
-    Ok(folder)
+    Ok(work(&folder))
 }
 
 /// `ck doctor` passes only the two homes, with no `HOME`: the check finds
@@ -90,6 +96,11 @@ fn the_program_reads_the_runner_s_data_home() {
         .with_config_home(config.canonicalize().unwrap());
     let output = runner::check(program, Mode::Full, &options).unwrap();
     assert!(output.findings().is_empty(), "{:?}", output.findings());
+    // While somebody serves from the stores, none of them is read.
+    let output = with_stores(&data, |_| runner::check(program, Mode::Full, &options));
+    let output = output.unwrap().unwrap();
+    assert_eq!(output.findings().len(), 1, "{:?}", output.findings());
+    assert_eq!(output.findings()[0].id().as_str(), "store.in_use");
     std::fs::remove_file(folder.join("store.db")).unwrap();
     let output = runner::check(program, Mode::Quick, &options).unwrap();
     assert_eq!(output.findings().len(), 1);
