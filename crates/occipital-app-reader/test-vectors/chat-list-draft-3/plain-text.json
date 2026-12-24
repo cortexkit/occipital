@@ -200,6 +200,11 @@
     },
     {
       "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
         "attachments": {
           "maxFiles": 4,
           "maxImages": 4

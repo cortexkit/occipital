@@ -25,7 +25,7 @@ use cortexkit_role_llm_runner::{
 };
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use occipital_app_reader::{
-    broca_entries,
+    broca_entries::{self, FROM, JOINED},
     display::DisplayPartType,
     display_events::{self, DisplayInput},
     source::{
@@ -3088,26 +3088,37 @@ fn mark_module_messages(rows: &mut [Row], entries: &[Value]) {
         let Some(entry) = by_mid.get(row.mid.as_str()) else {
             continue;
         };
-        let Some(sender) = entry["sender"].as_str().filter(|sender| !sender.is_empty()) else {
-            continue;
-        };
-        if sender == crate::MODULE_ID || row.display.get("origin").is_some() {
-            continue;
+        mark_sender(&mut row.display, entry);
+        // Several messages a host stored in this one, each with its own sender.
+        let joined = row.display.get_mut(JOINED).and_then(Value::as_array_mut);
+        for own in joined.into_iter().flatten() {
+            let from = own[FROM].take();
+            mark_sender(own, &from);
         }
-        if let Some(agent) = entry["speaks_for"]["agent_id"]
-            .as_str()
-            .filter(|agent| !agent.is_empty())
-        {
-            row.display["speaksFor"] = json!({ "agentId": agent });
-        } else if entry["notice"] == true {
-            let mut notice = json!({ "sender": sender });
-            if let Some(mode) = entry["delivered_as"]["mode"].as_str() {
-                notice["deliveredAs"] = json!(mode);
-            }
-            row.display["notice"] = notice;
-        } else {
-            row.display["sentBy"] = json!({ "module": sender });
+    }
+}
+
+/// Marks one row by the facts `from` of the send that made it.
+fn mark_sender(display: &mut Value, from: &Value) {
+    let Some(sender) = from["sender"].as_str().filter(|sender| !sender.is_empty()) else {
+        return;
+    };
+    if sender == crate::MODULE_ID || display.get("origin").is_some() {
+        return;
+    }
+    if let Some(agent) = from["speaks_for"]["agent_id"]
+        .as_str()
+        .filter(|agent| !agent.is_empty())
+    {
+        display["speaksFor"] = json!({ "agentId": agent });
+    } else if from["notice"] == true {
+        let mut notice = json!({ "sender": sender });
+        if let Some(mode) = from["delivered_as"]["mode"].as_str() {
+            notice["deliveredAs"] = json!(mode);
         }
+        display["notice"] = notice;
+    } else {
+        display["sentBy"] = json!({ "module": sender });
     }
 }
 

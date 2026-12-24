@@ -607,6 +607,7 @@ impl<'a> Reader<'a> {
     /// The chat's own state, as `session.details` serves it.
     async fn state(&self, head: &Head) -> Map<String, Value> {
         let mut state = occipital_app_reader::details::described(head);
+        occipital_app_reader::source::accepts(&mut state, head);
         if let Some((activity, at)) = self.source.activity() {
             state["activity"] = json!({ "state": activity, "atMs": at });
         }
@@ -716,6 +717,9 @@ async fn messages(
     {
         let keys = part.iter().filter_map(|part| part["callKey"].as_str());
         calls.extend(keys.map(str::to_owned));
+    }
+    if !calls.is_empty() {
+        source.calls_kept().await;
     }
     let kept = call_facts(app, &(runner.clone(), session.clone()), &calls).await;
     let messages = rows

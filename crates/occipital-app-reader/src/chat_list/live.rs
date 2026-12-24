@@ -325,6 +325,12 @@ impl Live {
         }
     }
 
+    /// The runner says that the stored message `mid` was `first` while it was
+    /// written.
+    pub fn named(&mut self, mid: &str, first: &str) {
+        self.first_names.insert(mid.to_owned(), first.to_owned());
+    }
+
     /// The first name of the stored message `mid`.
     pub fn first_name<'a>(&'a self, mid: &'a str) -> &'a str {
         self.first_names.get(mid).map_or(mid, String::as_str)

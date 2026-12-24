@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use occipital_app_reader::tool_times::CallIdentity;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::key_digest::{key_digest, KeyDigest};
 
@@ -39,11 +39,16 @@ const QUEUE: usize = 256;
 /// again costs no store write. Past this the memory starts over.
 const REMEMBERED: usize = 100_000;
 
+/// How long a reader waits for the calls it reported to be kept.
+const KEEP_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// The calls one built page carries: its session, and each call's minting
 /// runner, key and pin, if the page names one.
 struct Sighting {
     session: String,
     calls: Vec<(String, String, Option<String>)>,
+    /// Told once this and everything reported before it is kept.
+    kept: Option<oneshot::Sender<()>>,
 }
 
 /// Where page building reports calls, once the display store is open.
@@ -94,9 +99,25 @@ impl CallPins {
         let sighting = Sighting {
             session: session.to_owned(),
             calls: fresh,
+            kept: None,
         };
         if self.queue.try_send(sighting).is_ok() {
             kept.extend(remembered);
+        }
+    }
+
+    /// Waits until the calls reported so far are kept, or [`KEEP_WAIT`] has
+    /// passed. A call's record joins it only through its kept pin, so a record
+    /// read before that would be missed.
+    pub async fn kept(&self) {
+        let (told, kept) = oneshot::channel();
+        let sighting = Sighting {
+            session: String::new(),
+            calls: Vec::new(),
+            kept: Some(told),
+        };
+        if self.queue.try_send(sighting).is_ok() {
+            let _ = tokio::time::timeout(KEEP_WAIT, kept).await;
         }
     }
 
@@ -171,7 +192,13 @@ pub fn start(
                 store.keep_call_pins(&rows, now_ms())?;
                 store.follow_calls(&moved)
             });
-            match kept.await {
+            let kept = kept.await;
+            for sighting in &mut batch {
+                if let Some(told) = sighting.kept.take() {
+                    let _ = told.send(());
+                }
+            }
+            match kept {
                 Ok(Ok(())) => continue,
                 Ok(Err(error)) => tracing::warn!(%error, "cannot keep call pins"),
                 Err(error) => tracing::warn!(%error, "keeping call pins stopped early"),

@@ -923,7 +923,7 @@ fn another_operator_app_or_none_is_refused_everything() {
             b.0 = Some(principal);
             for method in METHODS
                 .into_iter()
-                .chain([SEND, STOP, STOP_ALL, PROMOTE])
+                .chain([SEND, STOP, STOP_ALL, PROMOTE, TAKE_BACK])
                 .chain(uploads::METHODS)
                 .chain(crate::commands::METHODS)
             {

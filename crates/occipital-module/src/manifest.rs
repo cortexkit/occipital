@@ -440,6 +440,7 @@ mod tests {
                 ("display.template", "query"),
                 ("display.views", "query"),
                 ("session.chat_read", "query"),
+                ("session.chat_take_back", "mutate"),
                 ("session.chat_watch", "query"),
                 ("session.details", "query"),
                 ("session.display_read", "query"),

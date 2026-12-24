@@ -34,7 +34,7 @@ use cortexkit_role_llm_runner::{
 };
 use occipital_app_reader::{
     send::{codes, Mode, SendRefusal, SendRequest},
-    source::{Attachments, InputCapability, SendGrant},
+    source::{Attachments, InputCapability, ReadError, SendGrant},
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -45,6 +45,13 @@ use super::{
     send_store::Receipts,
     uploads::{RunnerUpload, Uploads},
 };
+
+/// `session.chat_take_back {session, harness?, ids}`: the person removes
+/// messages of theirs that didn't reach the agent, or may not have, from every
+/// app's chat.
+pub const TAKE_BACK: &str = "session.chat_take_back";
+/// The most messages taken back at once.
+const MAX_TAKE_BACK: usize = 100;
 
 /// Only a backstop if the runner cannot retract: the follower normally withdraws
 /// a worker steer when its target run ends, not while a long tool call is running.
@@ -387,6 +394,36 @@ impl Sender {
         let (session, id, now) = (session.to_owned(), id.to_owned(), (self.clock)());
         let read = tokio::task::spawn_blocking(move || receipts.get(&session, &id, now));
         !matches!(read.await, Ok(Ok(None)))
+    }
+
+    /// Answers [`TAKE_BACK`]: `{gone}`, those of `ids` that aren't on the
+    /// session's list any more. One that still waits for the runner stays.
+    pub async fn take_back(&self, params: Value) -> Result<Value, ReadError> {
+        let session = params["session"].as_str().unwrap_or_default().to_owned();
+        if session.is_empty() {
+            return Err(
+                ReadError::new("invalid_request", format!("{TAKE_BACK} needs a session"))
+                    .with_detail(json!({ "field": "session" })),
+            );
+        }
+        let ids = crate::display::app::ids(&params, "ids", MAX_TAKE_BACK)?;
+        let unavailable = || {
+            ReadError::new(
+                "provider_unavailable",
+                "the list of sent messages can't be changed",
+            )
+            .with_detail(json!({ "retryable": true }))
+        };
+        let receipts = self.receipts.clone().ok_or_else(unavailable)?;
+        let (of, asked) = (session.clone(), ids.clone());
+        let taken = tokio::task::spawn_blocking(move || receipts.queue().take_back(&of, &asked));
+        let waiting = match taken.await {
+            Ok(Ok(waiting)) => waiting,
+            _ => return Err(unavailable()),
+        };
+        let _ = self.queue_changed.send(session);
+        let gone: Vec<String> = ids.into_iter().filter(|id| !waiting.contains(id)).collect();
+        Ok(json!({ "gone": gone }))
     }
 
     /// What the person wrote in the session's newer messages, by their ids:

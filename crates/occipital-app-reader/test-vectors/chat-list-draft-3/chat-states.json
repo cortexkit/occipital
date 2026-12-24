@@ -1,5 +1,10 @@
 {
   "done": {
+    "acceptedModalities": [
+      "image",
+      "pdf"
+    ],
+    "acceptsAttachments": true,
     "activity": {
       "atMs": 730,
       "state": "idle"
@@ -16,7 +21,61 @@
     },
     "messageTool": "say"
   },
+  "everything-named": {
+    "acceptedMimeTypes": [
+      "image/png",
+      "image/jpeg",
+      "application/pdf"
+    ],
+    "acceptedModalities": [
+      "text",
+      "image",
+      "pdf"
+    ],
+    "acceptsAttachments": true,
+    "activity": {
+      "atMs": 730,
+      "state": "idle"
+    },
+    "attachments": {
+      "maxFiles": 4,
+      "maxImages": 4
+    },
+    "fallback": {
+      "answered": "anthropic/claude-opus-4-8",
+      "category": "cyber",
+      "remainingReplies": 9,
+      "requested": "anthropic/claude-opus-5",
+      "sinceMs": 1800000000000,
+      "until": "idle",
+      "untilMs": 1800000300000
+    },
+    "harness": "broca",
+    "incarnation": "inc-a",
+    "lastRun": {
+      "runId": "r0",
+      "state": "completed"
+    },
+    "model": {
+      "model": "claude-opus-5",
+      "provider": "anthropic",
+      "variant": "high"
+    },
+    "sender": {
+      "interrupt": true,
+      "modes": [
+        "steer",
+        "idle_start"
+      ]
+    },
+    "serviceTier": "fast"
+  },
   "host-unknown": {
+    "acceptedModalities": [
+      "image",
+      "pdf"
+    ],
+    "acceptsAttachments": true,
     "activity": {
       "atMs": 730,
       "state": "busy"
@@ -35,6 +94,11 @@
     "messageTool": "say"
   },
   "stopped-by-an-error": {
+    "acceptedModalities": [
+      "image",
+      "pdf"
+    ],
+    "acceptsAttachments": true,
     "activity": {
       "atMs": 730,
       "state": "idle"
@@ -59,6 +123,11 @@
     "messageTool": "say"
   },
   "takes-in-its-history": {
+    "acceptedModalities": [
+      "image",
+      "pdf"
+    ],
+    "acceptsAttachments": true,
     "activity": {
       "atMs": 730,
       "state": "idle"
@@ -77,6 +146,11 @@
     "messageTool": "say"
   },
   "waits": {
+    "acceptedModalities": [
+      "image",
+      "pdf"
+    ],
+    "acceptsAttachments": true,
     "activity": {
       "atMs": 730,
       "state": "busy"
@@ -90,7 +164,7 @@
     "lastRun": {
       "awaits": {
         "attempt": 2,
-        "party": "provider",
+        "party": "runner",
         "reason": "provider_retry",
         "sinceMs": 1797940700000
       },
@@ -100,6 +174,11 @@
     "messageTool": "say"
   },
   "working": {
+    "acceptedModalities": [
+      "image",
+      "pdf"
+    ],
+    "acceptsAttachments": true,
     "activity": {
       "atMs": 730,
       "state": "busy"

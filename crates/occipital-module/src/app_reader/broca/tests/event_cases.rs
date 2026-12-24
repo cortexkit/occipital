@@ -50,6 +50,8 @@ pub(super) struct Place {
     pub(super) route: Arc<FakeRoute>,
     /// The runner is restarting: no call reaches it.
     down: AtomicBool,
+    /// Whether this module has a way to send here.
+    pub(super) sends_here: AtomicBool,
     /// The refusal every send gets now, as during a switch.
     refuses: Mutex<Option<&'static str>>,
     sends: Mutex<Vec<Value>>,
@@ -74,6 +76,7 @@ impl Place {
             },
             route,
             down: AtomicBool::new(false),
+            sends_here: AtomicBool::new(false),
             refuses: Mutex::default(),
             sends: Mutex::default(),
             slow_first_page: Mutex::default(),
@@ -148,6 +151,12 @@ impl BrocaRoutes for Places {
             closed: Arc::ptr_eq(place, &self.there),
         }))
     }
+
+    fn sender(&self, resolved: &Resolved) -> Option<Arc<dyn SendTarget>> {
+        let place = self.at(&resolved.reference.session);
+        let sends = place.sends_here.load(Ordering::SeqCst);
+        sends.then(|| place.clone() as Arc<dyn SendTarget>)
+    }
 }
 
 /// A place's runner. The one after the switch serves the messages that another
@@ -206,6 +215,7 @@ impl Entorhinal for Records {
 pub(super) struct App {
     pub(super) places: Arc<Places>,
     pub(super) sender: Arc<Sender>,
+    pub(super) receipts: Arc<Receipts>,
     pub(super) served: Served,
     /// The last request id; each request gets a new one.
     corr: u64,
@@ -225,7 +235,7 @@ impl App {
         });
         let sender = Arc::new(Sender::with_clock(
             places.clone(),
-            Some(receipts),
+            Some(receipts.clone()),
             Arc::new(|| NOW),
         ));
         let app = Arc::new(super::super::super::AppReader::with_sender(
@@ -238,6 +248,7 @@ impl App {
         Self {
             places,
             sender,
+            receipts,
             served: Served::new(case, app),
             corr: 0,
             session: HERE,

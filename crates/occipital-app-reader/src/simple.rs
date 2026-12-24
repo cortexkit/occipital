@@ -52,6 +52,9 @@ pub(crate) fn clear_ask_marks(display: &mut Value) {
     if let Some(row) = display.as_object_mut() {
         row.remove(crate::turns::TURN_FINAL);
         row.remove(crate::turns::SAID);
+        row.remove(crate::broca_entries::JOINED);
+        row.remove(crate::broca_entries::LIVE_ID);
+        row.remove(crate::broca_entries::REPLY_MODEL);
     }
 }
 

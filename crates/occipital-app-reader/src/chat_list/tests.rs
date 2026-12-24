@@ -418,3 +418,33 @@ fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
     assert_eq!(shown[2].content["rode"], a);
     assert_eq!(shown[2].content["notice"]["sender"], "aft");
 }
+
+/// A Pi step keeps the name it had while it was written, also in a list that
+/// never saw it live: the runner keeps that name with the message.
+#[test]
+fn a_stored_step_keeps_its_first_name() {
+    let mut recording = Recording::thalamus("pi", DisplayProfile::Pi);
+    let (_, screens) = play(&recording, 0);
+    let names = |entries: &[Entry]| -> Vec<String> {
+        let shown = entries.iter().filter(|entry| entry.kind != Kind::Chat);
+        shown.map(|entry| entry.id.clone()).collect()
+    };
+    let live = names(screens.last().unwrap());
+    let mut first: HashMap<String, String> = HashMap::new();
+    for event in &recording.events {
+        let event = &event["event"];
+        if let (Some(mid), Some(live)) = (event["mid"].as_str(), event["live_id"].as_str()) {
+            first.insert(mid.to_owned(), live.to_owned());
+        }
+    }
+    assert!(!first.is_empty());
+    for entry in &mut recording.history {
+        if let Some(live) = first.get(entry["mid"].as_str().unwrap()) {
+            entry["live_id"] = json!(live);
+        }
+    }
+    let mut fresh = ChatList::new("log".into(), 100);
+    recording.read(&mut fresh, recording.events.len());
+    fresh.change();
+    assert_eq!(names(&screen(&opened(&fresh))), live);
+}

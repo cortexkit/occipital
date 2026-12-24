@@ -207,6 +207,13 @@ impl Held {
         (!own.is_withdrawn()).then_some(&own.entry)
     }
 
+    /// Whether the entry was here and is withdrawn, such as a message its
+    /// author took back. `false` for a name this never held, too, and once the
+    /// watch was opened anew.
+    pub fn is_withdrawn(&self, id: &str) -> bool {
+        self.entries.get(id).is_some_and(|own| own.is_withdrawn())
+    }
+
     pub(crate) fn look(&self, id: &str) -> Look {
         let own = self.entries.get(id);
         own.map_or(Look { now: 0, whole: 0 }, |own| Look {

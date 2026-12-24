@@ -68,6 +68,7 @@ pub const STOP: &str = send::stop::OPERATION;
 pub const STOP_ALL: &str = send::stop_all::OPERATION;
 /// The apps' "Send now": a waiting message into the running turn (`send::promote`).
 pub const PROMOTE: &str = send::promote::OPERATION;
+pub const TAKE_BACK: &str = send::TAKE_BACK;
 
 /// The tool display reads (`crate::display::app`): views by pin, templates by
 /// digest, a session's records, a call's detail and its declared reads, and
@@ -108,7 +109,15 @@ pub fn operations() -> Vec<ManagementOperation> {
             description: None,
         })
         .chain(
-            [SEND, STOP, STOP_ALL, PROMOTE, crate::commands::RUN].map(|name| ManagementOperation {
+            [
+                SEND,
+                STOP,
+                STOP_ALL,
+                PROMOTE,
+                TAKE_BACK,
+                crate::commands::RUN,
+            ]
+            .map(|name| ManagementOperation {
                 name: name.into(),
                 kind: ManagementOperationKind::Mutate,
                 description: None,
@@ -225,7 +234,8 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
         return Ok(Caller::Operator);
     }
     if desktop_app
-        && ([SEND, STOP, STOP_ALL, PROMOTE].contains(&method) || uploads::METHODS.contains(&method))
+        && ([SEND, STOP, STOP_ALL, PROMOTE, TAKE_BACK].contains(&method)
+            || uploads::METHODS.contains(&method))
     {
         return Ok(Caller::Device {
             class: "desktop".into(),
@@ -969,6 +979,9 @@ impl AppReader {
                     detail: refusal.detail,
                 });
         }
+        if method == TAKE_BACK {
+            return self.sends.take_back(params).await;
+        }
         if method == PROMOTE {
             return self
                 .sends
@@ -1272,6 +1285,7 @@ fn served(method: &str) -> bool {
         || method == STOP
         || method == STOP_ALL
         || method == PROMOTE
+        || method == TAKE_BACK
         || uploads::METHODS.contains(&method)
         || crate::commands::METHODS.contains(&method)
 }

@@ -134,6 +134,11 @@ pub const GROUPS: &[Group] = &[
                 "Gives a Fonso a message that waits for its turn to end while it still works.",
             ),
             (
+                "session.chat_take_back",
+                "Take back a message",
+                "Removes your message that didn't reach a Fonso, or may not have.",
+            ),
+            (
                 "session.stop",
                 "Stop a reply",
                 "Stops what a Fonso is doing right now.",

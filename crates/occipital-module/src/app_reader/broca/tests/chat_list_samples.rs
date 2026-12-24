@@ -7,7 +7,7 @@ use super::say_samples::SESSION;
 use super::simple_samples::{
     call, chat, entry, hand_off, hand_off_view, person, prose, result, wake, VOICE,
 };
-use super::tool_display_samples::pin;
+use super::tool_display_samples::{pin, reserved, view};
 use super::*;
 use crate::app_reader::{chat_list, AppReader};
 use occipital_chat_list::{Answer, Kind};
@@ -67,6 +67,42 @@ async fn with_kept(app: &Arc<AppReader>, ask: &Value, kind: Kind, member: &str) 
     panic!("no {kind:?} with its {member}");
 }
 
+/// Keeps prefrontal's record for a call, and the view that joins it.
+fn record(c: &super::simple_samples::Chat, tool: &str, digit: char, call: &str, body: Value) {
+    use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
+    let body = body.as_object().unwrap().clone();
+    let fields = body
+        .iter()
+        // Every record has these two, so no view declares them.
+        .filter(|(name, _)| !matches!(name.as_str(), "outcome" | "durationMs"))
+        .map(|(name, value)| {
+            let kind = match name.as_str() {
+                "toAgent" => "agent_id",
+                "askId" | "messageId" => "id",
+                _ if value.is_string() => "code",
+                _ => "integer",
+            };
+            (name.clone(), json!(kind))
+        })
+        .collect::<serde_json::Map<_, _>>();
+    let view = crate::display::store::ViewState::View {
+        manifest: view(
+            &format!("prefrontal.{tool}"),
+            Value::Object(fields),
+            "<ToolHeader icon=\"message\" title=\"Sent\" />\n",
+            "<TextContent text=\"Sent\" />\n",
+            1,
+        ),
+        input_schema: serde_jcs::to_vec(&json!({"type": "object"})).unwrap(),
+    };
+    c.store
+        .keep_view("prefrontal", &pin(tool, digit), &view, "1.0", 1)
+        .unwrap();
+    let runner = reserved("broca");
+    let write = DisplayWrite::new(runner, call, DisplayKind::Record, pin(tool, digit), body);
+    c.store.write(&reserved("prefrontal"), &write, 1).unwrap();
+}
+
 fn text(text: &str) -> Value {
     json!({"type": "text", "text": text})
 }
@@ -95,6 +131,8 @@ fn chat_with_every_kind() -> Vec<Value> {
             call("call_ask", "ask", json!({"question": "Make the banner narrower?",
                 "options": ["Make it narrower", "Leave it"]})),
             call("call_fail", "bash", json!({"command": "false"})),
+            call("call_peer", "peer_send", json!({"message": "Thanks, that works.",
+                "reply_to_pmid": "pm_1111111111111111"})),
         ]),
     );
     spoken["tool_times"] = json!([
@@ -104,6 +142,8 @@ fn chat_with_every_kind() -> Vec<Value> {
             "call_key": "ck_ask", "schema_pin": pin("ask", 'a')},
         {"tool_call_id": "call_fail", "started_at": 6_100, "finished_at": 6_400,
             "call_key": "ck_fail", "schema_pin": pin("bash", 'b')},
+        {"tool_call_id": "call_peer", "started_at": 6_100, "finished_at": 6_500,
+            "call_key": "ck_peer", "schema_pin": pin("peer_send", 'c')},
     ]);
     let answers = entry(
         7,
@@ -114,6 +154,8 @@ fn chat_with_every_kind() -> Vec<Value> {
                 "output": {"kind": "text", "text": "ask_1111111111111111 · open"}, "is_error": false},
             {"type": "tool_result", "tool_call_id": "call_fail",
                 "output": {"kind": "text", "text": "exit 1"}, "is_error": true},
+            {"type": "tool_result", "tool_call_id": "call_peer",
+                "output": {"kind": "text", "text": "queued"}, "is_error": false},
         ]}),
     );
     let mut lost = reply(10, json!([]));
@@ -179,7 +221,35 @@ async fn a_chat_with_every_kind_of_entry() {
         .await
         .unwrap();
 
+    record(
+        &c,
+        "ask",
+        'a',
+        "ck_ask",
+        json!({"action": "create", "askId": "ask_1111111111111111", "durationMs": 200,
+            "outcome": "success"}),
+    );
+    record(
+        &c,
+        "peer_send",
+        'c',
+        "ck_peer",
+        json!({"durationMs": 281, "messageId": "pm_2222222222222222", "outcome": "success",
+            "state": "sent", "toAgent": "agent_a1a1a1a1a1a1a1a1"}),
+    );
+
     let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
+    // The first answer has them, though the page only now named the calls.
+    let first = chat_list::read(&c.app, &ask).await.unwrap();
+    let first: Answer = serde_json::from_value(first).unwrap();
+    let records: Vec<&Value> = first
+        .entries
+        .iter()
+        .filter_map(|entry| entry.content.get("record"))
+        .collect();
+    assert_eq!(records.len(), 2, "{first:?}");
+    assert_eq!(records[0]["askId"], "ask_1111111111111111");
+    assert_eq!(records[1]["toAgent"], "agent_a1a1a1a1a1a1a1a1");
     let full = with_kept(&c.app, &ask, Kind::HandOff, "noticeRecord").await;
     let answer: Answer = serde_json::from_value(full.clone()).unwrap();
     let kinds: Vec<(Kind, bool)> = answer
@@ -199,6 +269,7 @@ async fn a_chat_with_every_kind_of_entry() {
             (Kind::Passage, false),
             (Kind::Say, true),
             (Kind::Call, true),
+            (Kind::Call, false),
             (Kind::Call, false),
             (Kind::AskAnswer, true),
             (Kind::HandOff, true),
@@ -252,7 +323,7 @@ async fn the_chat_s_own_state() {
         ),
         (
             "waits",
-            json!({"run_id": "r1", "state": "active", "awaits": {"party": "provider",
+            json!({"run_id": "r1", "state": "active", "awaits": {"party": "runner",
                 "reason": "provider_retry", "since_ms": 1_797_940_700_000_u64,
                 "attempt": 2, "next_attempt_at_ms": 1_797_940_840_000_u64}}),
             json!({}),
@@ -295,7 +366,38 @@ async fn the_chat_s_own_state() {
         assert_eq!(running == "ck_run", name == "working", "{name}: {chat}");
         states.insert(name.into(), chat["content"].clone());
     }
-    println!("{:#}", Value::Object(states.clone()));
+    // Everything at once, over a runner this module may send to.
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    app.places
+        .here
+        .sends_here
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let head = json!({"model": {"provider": "anthropic", "model": "claude-opus-5",
+            "variant": "high"},
+        "service_tier": "fast",
+        "fallback": super::head_fallback_samples::recorded_idle_round(),
+        "sender": {"modes": ["steer", "idle_start"], "interrupt": true, "owner": false},
+        "input": {"attachments": "yes", "modalities": ["text", "image", "pdf"],
+            "mime_types": ["image/png", "image/jpeg", "application/pdf"]}});
+    *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
+    let ask = app.request(chat_list::READ, json!({}));
+    let (_, answer) = app.ask(ask).await;
+    let entries = answer["result"]["entries"].as_array().unwrap();
+    let chat = entries
+        .iter()
+        .find(|entry| entry["kind"] == "chat")
+        .unwrap();
+    for fact in [
+        "sender",
+        "model",
+        "serviceTier",
+        "fallback",
+        "acceptsAttachments",
+    ] {
+        assert!(chat["content"].get(fact).is_some(), "{fact}: {chat:#}");
+    }
+    states.insert("everything-named".into(), chat["content"].clone());
     keep("chat-states", &Value::Object(states));
 }
 
@@ -401,4 +503,87 @@ async fn a_chat_in_plain_text() {
         ]
     );
     keep("plain-text", &steady(full));
+}
+
+/// Messages a host took together and wrote into one: each is an entry with its
+/// own name and sender.
+#[tokio::test]
+async fn several_messages_in_one() {
+    let words = "First thing.\n\nSecond thing.\n\nThe build finished.";
+    let sent = |text: &str, sender: &str| {
+        let start = words.find(text).unwrap();
+        json!({"part": 0, "start": start, "end": start + text.len(), "sender": sender})
+    };
+    let mut first = sent("First thing.", crate::MODULE_ID);
+    first["client_message_id"] = json!("c-first");
+    let mut second = sent("Second thing.", crate::MODULE_ID);
+    second["client_message_id"] = json!("c-second");
+    let mut third = sent("The build finished.", "prefrontal");
+    third["notice"] = json!(true);
+    let mut together = person(1, words);
+    together["sender"] = json!(crate::MODULE_ID);
+    together["client_message_id"] = json!("c-first");
+    together["joined_sends"] = json!([first, second, third]);
+    let c = chat(true, vec![together, prose(2)]).await;
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
+    let full = chat_list::read(&c.app, &ask).await.unwrap();
+    let answer: Answer = serde_json::from_value(full.clone()).unwrap();
+    let shown: Vec<(&str, Kind, &str)> = answer
+        .entries
+        .iter()
+        .take(3)
+        .map(|entry| (&*entry.id, entry.kind, entry.text().unwrap_or_default()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("c-first", Kind::Person, "First thing."),
+            ("c-second", Kind::Person, "Second thing."),
+            ("m1#s2", Kind::Arrival, "The build finished."),
+        ]
+    );
+    assert_eq!(answer.entries[2].content["notice"]["sender"], "prefrontal");
+    keep("several-in-one", &steady(full));
+}
+
+/// `tests/data/broca-reply-model-v1`, copied unchanged from Model Runner's
+/// recording: each step of the list names the model that wrote it, and the
+/// page the apps read today is the same with and without that fact.
+#[tokio::test]
+async fn each_step_names_its_model() {
+    let recorded = |name: &str| -> Vec<Value> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/broca-reply-model-v1")
+            .join(name);
+        let page: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        page["messages"].as_array().unwrap().clone()
+    };
+    let with = chat(false, recorded("read-with-reply-model.json")).await;
+    let without = chat(false, recorded("read-without-reply-model.json")).await;
+    let page = json!({"session": SESSION, "harness": "broca", "limit": 50});
+    let method = super::super::super::TRANSCRIPT_PAGE;
+    let new = with.app.read(method, page.clone()).await.unwrap();
+    let old = without.app.read(method, page).await.unwrap();
+    assert_eq!(new["messages"], old["messages"]);
+    assert_eq!(new["messages"].as_array().unwrap().len(), 10);
+
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 50});
+    let full = chat_list::read(&with.app, &ask).await.unwrap();
+    let answer: Answer = serde_json::from_value(full).unwrap();
+    let models: Vec<Option<&str>> = answer
+        .entries
+        .iter()
+        .filter(|entry| entry.kind == Kind::Passage)
+        .map(|entry| entry.content["step"]["model"]["model"].as_str())
+        .collect();
+    assert_eq!(
+        models,
+        [
+            Some("claude-sonnet-5"),
+            None,
+            Some("claude-opus-5"),
+            Some("gpt-5.6"),
+            Some("claude-opus-4-8"),
+        ]
+    );
 }

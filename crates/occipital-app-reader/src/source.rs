@@ -1448,6 +1448,15 @@ fn decorate(reply: &mut Value, head: &Head, source: &dyn TranscriptSource) {
     if let Some(version) = head.history_version {
         reply["historyVersion"] = json!(version);
     }
+    accepts(reply, head);
+    if let Some((activity, at)) = source.activity() {
+        reply["activity"] = json!(activity);
+        reply["activityAtMs"] = json!(at);
+    }
+}
+
+/// Which files the next message may carry, as far as the runner says.
+pub fn accepts(reply: &mut Value, head: &Head) {
     match head.input.attachments {
         Attachments::Yes => {
             reply["acceptsAttachments"] = json!(true);
@@ -1460,10 +1469,6 @@ fn decorate(reply: &mut Value, head: &Head, source: &dyn TranscriptSource) {
     }
     if let Some(types) = &head.input.mime_types {
         reply["acceptedMimeTypes"] = json!(types);
-    }
-    if let Some((activity, at)) = source.activity() {
-        reply["activity"] = json!(activity);
-        reply["activityAtMs"] = json!(at);
     }
 }
 

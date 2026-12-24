@@ -94,7 +94,7 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | `session.chat_watch` | watch |
 | `session.chat_read` | read |
 | `session.transcript_watch`, `session.display_watch`, `session.tool_records_watch`, `session.notices_watch` | watch |
-| `session.enqueue_user_message`, `session.stop`, `session.stop_all`, `session.promote_send` | send |
+| `session.enqueue_user_message`, `session.stop`, `session.stop_all`, `session.promote_send`, `session.chat_take_back` | send |
 | `upload.begin`, `upload.chunk`, `upload.status`, `upload.finish`, `upload.abort`, `upload.place` | upload |
 | `commands.list`, `commands.preview` | read |
 | `commands.run` | send |

@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use occipital_chat_list::{Above, Answer, Entry, Growth, Kind, State, Stretch, View};
 use serde_json::{Map, Value};
 
+use crate::broca_entries::LIVE_ID;
 use crate::source::Row;
 
 pub mod live;
@@ -170,6 +171,9 @@ impl ChatList {
             let Some(ordinal) = message.row.ordinal else {
                 continue;
             };
+            if let Some(first) = message.row.display[LIVE_ID].as_str() {
+                self.live.named(&message.row.mid, first);
+            }
             self.live.stored(&message.row.mid);
             self.messages.insert(ordinal, message);
         }
@@ -304,7 +308,8 @@ impl ChatList {
     /// message's first name and what its calls did since it was read.
     fn message_entries(&self, message: &Message) -> Vec<Entry> {
         let mid = &message.row.mid;
-        let name = self.live.first_name(mid);
+        let name = message.row.display[LIVE_ID].as_str();
+        let name = name.unwrap_or_else(|| self.live.first_name(mid));
         let mut row = message.row.clone();
         if let Some(parts) = row.display["parts"].as_array_mut() {
             for part in parts.iter_mut().filter(|part| part["type"] == "tool") {

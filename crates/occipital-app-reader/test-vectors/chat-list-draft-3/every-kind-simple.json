@@ -1,5 +1,5 @@
 {
-  "asOf": 17,
+  "asOf": 18,
   "atMs": 1797940800000,
   "entries": [
     {
@@ -99,6 +99,7 @@
         "ask": true,
         "callId": "call_ask",
         "callKey": "ck_ask",
+        "detail": false,
         "finishedAtMs": 6300,
         "input": {
           "options": [
@@ -109,6 +110,12 @@
         },
         "inputTruncatedFields": [],
         "outputBytes": 28,
+        "record": {
+          "action": "create",
+          "askId": "ask_1111111111111111",
+          "durationMs": 200,
+          "outcome": "success"
+        },
         "schemaPin": "tp1:ask:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
         "startedAtMs": 6100,
         "step": {
@@ -167,7 +174,7 @@
       "message": "m8",
       "ordinal": 8,
       "place": "0000000008.00000",
-      "rev": 11,
+      "rev": 12,
       "simple": true,
       "turn": "run_2"
     },
@@ -201,7 +208,7 @@
       "message": "m9",
       "ordinal": 9,
       "place": "0000000009.00000",
-      "rev": 12,
+      "rev": 13,
       "simple": true,
       "turn": "run_2"
     },
@@ -216,12 +223,17 @@
       "message": "m12",
       "ordinal": 12,
       "place": "0000000012.00000",
-      "rev": 15,
+      "rev": 16,
       "simple": true,
       "turn": "run_2"
     },
     {
       "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
         "attachments": {
           "maxFiles": 4,
           "maxImages": 4
@@ -233,7 +245,7 @@
       "id": "chat",
       "kind": "chat",
       "place": "~~",
-      "rev": 17,
+      "rev": 18,
       "simple": true
     }
   ],

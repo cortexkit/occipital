@@ -8,7 +8,7 @@ use occipital_chat_list::{Answer, Entry, Held, Kind, State, Taken, View};
 use serde_json::{json, Value};
 use subc_protocol::FrameType;
 
-use super::event_cases::{control, message, words, App};
+use super::event_cases::{control, message, words, App, HERE};
 use crate::app_reader::chat_list::{READ, WATCH};
 use std::sync::atomic::Ordering;
 
@@ -301,4 +301,52 @@ async fn jumping_up_and_reading_down() {
     let from = lines.iter().position(|line| line == shown[0]).unwrap();
     assert!((30..40).contains(&from), "{}", shown[0]);
     assert_eq!(shown, lines[from..]);
+}
+
+/// The person takes back a message that didn't arrive: it goes from every
+/// screen, with its words. One that still waits stays.
+#[tokio::test(start_paused = true)]
+async fn taking_back_a_refused_message() {
+    let mut app = App::new("chat-list");
+    app.places.here.away(true);
+    app.write("c-refused", "One").await;
+    app.write("c-waits", "Two").await;
+    app.places
+        .here
+        .route
+        .unavailable
+        .store(false, Ordering::Relaxed);
+    let queue = app.receipts.queue().clone();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    assert!(queue
+        .unsent(HERE, "c-refused", "not_sent", None, now)
+        .is_ok());
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let last = |screen: &Screen| -> Vec<(String, State)> {
+        let entries = screen.entries().into_iter();
+        entries
+            .filter(|entry| entry.place.starts_with('~') && entry.kind != Kind::Chat)
+            .map(|entry| (entry.id, entry.state))
+            .collect()
+    };
+    let waits = ("c-waits".to_owned(), State::Waiting);
+    let refused = ("c-refused".to_owned(), State::Refused);
+    let before = last(&screen);
+    assert!(
+        before.contains(&waits) && before.contains(&refused),
+        "{before:?}"
+    );
+
+    let ids = json!({ "ids": ["c-refused", "c-waits", "c-never"] });
+    let take = app.request(crate::app_reader::TAKE_BACK, ids);
+    let (_, reply) = app.ask(take).await;
+    assert_eq!(reply["result"], json!({ "gone": ["c-refused", "c-never"] }));
+    screen.take(&app.settle().await);
+    assert_eq!(last(&screen), [waits]);
+    let words = app.receipts.words(HERE, 1).unwrap();
+    assert_eq!(words.keys().collect::<Vec<_>>(), ["c-waits"]);
 }

@@ -1,5 +1,5 @@
 {
-  "asOf": 17,
+  "asOf": 18,
   "atMs": 1797940800000,
   "entries": [
     {
@@ -205,6 +205,7 @@
         "ask": true,
         "callId": "call_ask",
         "callKey": "ck_ask",
+        "detail": false,
         "finishedAtMs": 6300,
         "input": {
           "options": [
@@ -215,6 +216,12 @@
         },
         "inputTruncatedFields": [],
         "outputBytes": 28,
+        "record": {
+          "action": "create",
+          "askId": "ask_1111111111111111",
+          "durationMs": 200,
+          "outcome": "success"
+        },
         "schemaPin": "tp1:ask:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
         "startedAtMs": 6100,
         "step": {
@@ -266,6 +273,45 @@
       "turn": "run_2"
     },
     {
+      "atMs": 6000,
+      "content": {
+        "arguments": "{\"message\":\"Thanks, that works.\",\"reply_to_pmid\":\"pm_1111111111111111\"}",
+        "argumentsTruncated": false,
+        "callId": "call_peer",
+        "callKey": "ck_peer",
+        "detail": false,
+        "finishedAtMs": 6500,
+        "input": {
+          "message": "Thanks, that works.",
+          "reply_to_pmid": "pm_1111111111111111"
+        },
+        "inputTruncatedFields": [],
+        "outputBytes": 6,
+        "record": {
+          "durationMs": 281,
+          "messageId": "pm_2222222222222222",
+          "outcome": "success",
+          "state": "sent",
+          "toAgent": "agent_a1a1a1a1a1a1a1a1"
+        },
+        "schemaPin": "tp1:peer_send:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:1",
+        "startedAtMs": 6100,
+        "step": {
+          "completedAtMs": 6000,
+          "replyMethod": "say"
+        },
+        "tool": "peer_send"
+      },
+      "id": "m6#ccall_peer",
+      "kind": "call",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "5",
+      "place": "0000000006.00005",
+      "rev": 11,
+      "turn": "run_2"
+    },
+    {
       "atMs": 8000,
       "content": {
         "network": "unknown",
@@ -305,7 +351,7 @@
       "message": "m8",
       "ordinal": 8,
       "place": "0000000008.00000",
-      "rev": 11,
+      "rev": 12,
       "simple": true,
       "turn": "run_2"
     },
@@ -339,7 +385,7 @@
       "message": "m9",
       "ordinal": 9,
       "place": "0000000009.00000",
-      "rev": 12,
+      "rev": 13,
       "simple": true,
       "turn": "run_2"
     },
@@ -359,7 +405,7 @@
       "message": "m10",
       "ordinal": 10,
       "place": "0000000010.00000",
-      "rev": 13,
+      "rev": 14,
       "turn": "run_2"
     },
     {
@@ -385,7 +431,7 @@
       "ordinal": 11,
       "part": "0",
       "place": "0000000011.00001",
-      "rev": 14,
+      "rev": 15,
       "turn": "run_2"
     },
     {
@@ -399,7 +445,7 @@
       "message": "m12",
       "ordinal": 12,
       "place": "0000000012.00000",
-      "rev": 15,
+      "rev": 16,
       "simple": true,
       "turn": "run_2"
     },
@@ -425,11 +471,16 @@
       "message": "m14",
       "ordinal": 14,
       "place": "0000000014.00000",
-      "rev": 16,
+      "rev": 17,
       "turn": "run_2"
     },
     {
       "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
         "attachments": {
           "maxFiles": 4,
           "maxImages": 4
@@ -441,7 +492,7 @@
       "id": "chat",
       "kind": "chat",
       "place": "~~",
-      "rev": 17,
+      "rev": 18,
       "simple": true
     }
   ],

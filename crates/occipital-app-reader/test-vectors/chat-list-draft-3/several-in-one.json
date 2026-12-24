@@ -1,0 +1,115 @@
+{
+  "asOf": 5,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1000,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "First thing.",
+            "type": "text"
+          }
+        ],
+        "text": "First thing."
+      },
+      "id": "c-first",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true
+    },
+    {
+      "atMs": 1000,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Second thing.",
+            "type": "text"
+          }
+        ],
+        "text": "Second thing."
+      },
+      "id": "c-second",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00001",
+      "rev": 2,
+      "simple": true
+    },
+    {
+      "atMs": 1000,
+      "content": {
+        "notice": {
+          "sender": "prefrontal"
+        },
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "The build finished.",
+            "type": "text"
+          }
+        ],
+        "text": "The build finished."
+      },
+      "id": "m1#s2",
+      "kind": "arrival",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00002",
+      "rev": 3
+    },
+    {
+      "atMs": 2000,
+      "content": {
+        "network": "unknown",
+        "step": {
+          "completedAtMs": 2000,
+          "replyMethod": "say"
+        },
+        "text": "Working on it."
+      },
+      "id": "m2#k0",
+      "kind": "passage",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00001",
+      "rev": 4
+    },
+    {
+      "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "messageTool": "say"
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 5,
+      "simple": true
+    }
+  ],
+  "log": "inc-a",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}

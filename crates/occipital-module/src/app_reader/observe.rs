@@ -153,15 +153,17 @@ impl Drop for RequestLog {
 }
 
 /// The requests that change something on the person's behalf: a message sent,
-/// a run stopped, a session's work stopped, a waiting message sent now, a file
+/// a run stopped, a session's work stopped, a waiting message sent now, one that
+/// didn't arrive taken back, a file
 /// placed in a project, an upload discarded or a command run. Each one
 /// that succeeds is logged at INFO, so the log can always answer whether an
 /// app did it, where a successful read is logged only when slow.
-const CONSEQUENTIAL: [&str; 8] = [
+const CONSEQUENTIAL: [&str; 9] = [
     super::SEND,
     super::STOP,
     super::STOP_ALL,
     super::PROMOTE,
+    super::TAKE_BACK,
     super::uploads::FINISH,
     super::uploads::ABORT,
     super::uploads::PLACE,

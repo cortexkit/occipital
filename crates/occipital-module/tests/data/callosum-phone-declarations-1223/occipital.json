@@ -75,6 +75,14 @@
         },
         {
           "surface": "management",
+          "name": "session.chat_take_back",
+          "audience": [
+            "app",
+            "phone"
+          ]
+        },
+        {
+          "surface": "management",
           "name": "session.chat_watch",
           "audience": [
             "app",

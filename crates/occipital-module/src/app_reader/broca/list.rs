@@ -46,6 +46,14 @@ impl BrocaSource {
         .await
     }
 
+    /// Waits until the calls of the pages read so far can be looked up.
+    pub(crate) async fn calls_kept(&self) {
+        let slot = self.call_pins.guard().clone();
+        if let Some(pins) = slot.get() {
+            pins.kept().await;
+        }
+    }
+
     pub(crate) fn run_of(&self, mid: &str) -> Option<String> {
         self.turn_ends.guard().run_of(mid)
     }

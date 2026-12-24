@@ -55,7 +55,7 @@ use cortexkit_role_llm_runner::attribution::{self, Attribution, HostFrame};
 use cortexkit_role_llm_runner::display::{
     self, DisplayPart, DisplayRow, ModelFallback, ProjectionError, ProjectionFacts, RunnerEntry,
 };
-use cortexkit_role_llm_runner::read::{HostPart, ReadMessage};
+use cortexkit_role_llm_runner::read::{HostPart, JoinedSend, ReadMessage, ReplyModel};
 use cortexkit_role_llm_runner::serializer_profile;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -64,6 +64,15 @@ use crate::reply_method::{method as reply_method, REPLY_METHOD};
 use crate::source::{ReadError, Row};
 
 const ARGUMENT_BYTES: usize = 2_048;
+
+/// Marks only the chat list needs, which [`crate::simple::clear_ask_marks`]
+/// removes from other pages: the messages a host wrote into this one, who sent
+/// each of them, the id this message was streamed under before its host named
+/// it, and the model that wrote a reply.
+pub const JOINED: &str = "_joined";
+pub const FROM: &str = "_from";
+pub const LIVE_ID: &str = "_liveId";
+pub const REPLY_MODEL: &str = "_replyModel";
 
 /// The runner's key for a stored content block.
 pub const PART_KEY: &str = "partKey";
@@ -158,6 +167,21 @@ struct Entry {
     /// itself.
     #[serde(skip)]
     host_frames: Vec<FramedWords>,
+    /// The id this message was streamed under before its host named it. A
+    /// malformed fact drops only itself.
+    #[serde(default, deserialize_with = "lenient")]
+    live_id: Option<String>,
+    /// The model that wrote this reply, as its runner recorded it. A malformed
+    /// fact drops only itself.
+    #[serde(default, deserialize_with = "lenient")]
+    reply_model: Option<ReplyModel>,
+    /// The sends a host wrote into this one message. A malformed fact drops
+    /// only itself.
+    #[serde(default, deserialize_with = "lenient")]
+    joined_sends: Option<Vec<JoinedSend>>,
+    /// Those sends as rows of their own, once their words are found.
+    #[serde(skip)]
+    joined: Vec<Value>,
 }
 
 /// One message the person sent that a host wrapped: the key of the part that
@@ -591,6 +615,7 @@ impl DisplayProfile {
         body: &Value,
         relay: Option<&Attribution>,
         frames: &[HostFrame],
+        joined: &[JoinedSend],
     ) -> Result<DisplayRow, ProjectionError> {
         let profile = match self {
             Self::OpenCode2 => serializer_profile::OPENCODE_V2,
@@ -603,6 +628,13 @@ impl DisplayProfile {
             None if !frames.is_empty() => ProjectionFacts::default().with_host_frames(frames),
             None => ProjectionFacts::default(),
         };
+        if !joined.is_empty() {
+            let with = facts.with_joined_sends(joined);
+            // A list the contract refuses costs only itself.
+            if let Ok(row) = display::project_with_facts(profile, body, None, &with) {
+                return Ok(row);
+            }
+        }
         display::project_with_facts(profile, body, None, &facts)
     }
 
@@ -613,6 +645,23 @@ impl DisplayProfile {
     fn written_when_finished(self) -> bool {
         matches!(self, Self::Pi)
     }
+}
+
+/// The messages a host wrote into one (`joined_sends`, llm-runner §4.2), each
+/// as a small row of its own in the apps' form, with who sent it under
+/// [`FROM`].
+fn joined_rows(joined: &[JoinedSend], words: &[&str]) -> Vec<Value> {
+    let rows = joined.iter().zip(words).map(|(sent, text)| {
+        let part = json!({"type": "text", "text": text, "partIndex": sent.part,
+            "partKey": sent.part.to_string()});
+        let mut own = json!({"role": "user", "text": text, "parts": [part]});
+        own[FROM] = json!(sent);
+        if let Some(id) = &sent.client_message_id {
+            own["clientMessageId"] = json!(id);
+        }
+        own
+    });
+    rows.collect()
 }
 
 /// The wrappers a read names around the person's words: the `host_frames`
@@ -669,6 +718,10 @@ struct EntryFacts {
     model_fallback: Option<ModelFallback>,
     #[serde(default, deserialize_with = "lenient")]
     runner_entry: Option<RunnerEntry>,
+    #[serde(default, deserialize_with = "lenient")]
+    live_id: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    reply_model: Option<ReplyModel>,
     #[serde(default, deserialize_with = "lenient_orders")]
     part_orders: Vec<PartOrder>,
 }
@@ -741,7 +794,11 @@ pub fn display_rows(
             .get("attribution")
             .and_then(|fact| serde_json::from_value::<Attribution>(fact.clone()).ok());
         let frames = read_frames(raw, relay.is_some());
-        let projected = profile.project(&raw["message"], relay.as_ref(), &frames);
+        let joined = raw
+            .get("joined_sends")
+            .and_then(|fact| serde_json::from_value::<Vec<JoinedSend>>(fact.clone()).ok())
+            .unwrap_or_default();
+        let projected = profile.project(&raw["message"], relay.as_ref(), &frames, &joined);
         let facts = serde_json::from_value::<EntryFacts>(raw.clone());
         let mid = raw["mid"].as_str().filter(|mid| !mid.is_empty());
         let (mut row, facts, mid) = match (projected, facts, mid) {
@@ -758,6 +815,10 @@ pub fn display_rows(
             }
         };
         let (_, ordinal) = identity(raw, profile.name())?;
+        let joined = row
+            .joined_send_words(None)
+            .map(|words| joined_rows(&row.joined_sends, &words))
+            .unwrap_or_default();
         // Set only when the contract verified the header and cut it.
         let relayed = row.attribution.take();
         // The frames the contract verified and split off: the row is then the
@@ -822,6 +883,10 @@ pub fn display_rows(
             file_names: None,
             origin: relayed.as_ref().map(|fact| fact.module.clone()),
             host_frames: Vec::new(),
+            live_id: facts.live_id,
+            reply_model: facts.reply_model,
+            joined_sends: None,
+            joined,
         };
         // One stored part can show as several display parts: OpenCode 2's
         // tool part holds its call and its result under one key, and a split
@@ -1566,7 +1631,7 @@ fn tool_outcomes(messages: &[Option<Parsed>], full: bool) -> HashMap<(usize, usi
 }
 
 fn project(
-    message: Parsed,
+    mut message: Parsed,
     index: usize,
     outcomes: &HashMap<(usize, usize), Outcome>,
     full: bool,
@@ -1767,6 +1832,26 @@ fn project(
     // part holding its words, and the wrapper's code. A host can wrap several
     // in one stored message, and the apps draw each as its own message, from
     // the part this names, never by reading the keys of the parts around it.
+    if let Some(joined) = &message.entry.joined_sends {
+        // A row in Broca's shape: the ranges count in its own text blocks.
+        let content = &message.entry.message.content;
+        let words = joined.iter().map(|sent| {
+            let text = content.get(sent.part as usize)?["text"].as_str()?;
+            text.get(sent.start as usize..sent.end as usize)
+        });
+        if let Some(words) = words.collect::<Option<Vec<&str>>>() {
+            message.entry.joined = joined_rows(joined, &words);
+        }
+    }
+    if !message.entry.joined.is_empty() {
+        display[JOINED] = Value::Array(message.entry.joined);
+    }
+    if let Some(model) = message.entry.reply_model {
+        display[REPLY_MODEL] = json!(model);
+    }
+    if let Some(live) = message.entry.live_id {
+        display[LIVE_ID] = json!(live);
+    }
     if !message.entry.host_frames.is_empty() {
         display["hostFrames"] = message
             .entry

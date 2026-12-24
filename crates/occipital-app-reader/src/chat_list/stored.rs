@@ -7,6 +7,7 @@ use occipital_chat_list::{Entry, Kind, State};
 use occipital_lang::chat::who::{self, Speaker};
 use serde_json::{json, Map, Value};
 
+use crate::broca_entries::{JOINED, REPLY_MODEL};
 use crate::source::Row;
 
 /// What Chat Views knows of a message beside its row.
@@ -77,10 +78,9 @@ const ROW_ONLY: [&str; 9] = [
 const PART_ONLY: [&str; 4] = ["type", "partKey", "partIndex", "order"];
 
 /// The members of an agent's row that belong to its step.
-const STEP: [&str; 7] = [
+const STEP: [&str; 6] = [
     "completedAtMs",
     "completion",
-    "model",
     "modelFallback",
     "runnerEntry",
     "replyMethod",
@@ -108,6 +108,28 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
         entry.at_ms = row.written_at;
         entry
     };
+    if let Some(joined) = display[JOINED].as_array() {
+        // A host stored several messages in one.
+        let own = joined.iter().zip(0u32..).flat_map(|(message, slot)| {
+            let own = Row {
+                display: message.clone(),
+                ..row.clone()
+            };
+            let facts = Facts {
+                turn: facts.turn.clone(),
+                ..Facts::default()
+            };
+            let mut own = entries(&own, &facts);
+            for entry in &mut own {
+                entry.place = place(ordinal, slot);
+                if entry.id == row.mid {
+                    entry.id = format!("{}#s{slot}", row.mid);
+                }
+            }
+            own
+        });
+        return own.collect();
+    }
     if display["unreadable"] == true {
         let mut entry = base(row.mid.clone(), Kind::Unreadable, 0);
         entry.simple = true;
@@ -259,6 +281,9 @@ fn ended_at(ended: u64) -> Option<i64> {
 fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
     let mut facts = display.as_object().cloned().unwrap_or_default();
     facts.retain(|name, _| STEP.contains(&name.as_str()));
+    if let Some(model) = display.get(REPLY_MODEL) {
+        facts.insert("model".into(), model.clone());
+    }
     let message = base(String::new(), Kind::Other, 0)
         .message
         .unwrap_or_default();

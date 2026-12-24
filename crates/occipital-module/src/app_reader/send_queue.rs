@@ -389,6 +389,40 @@ impl SendQueue {
         Ok(Some((Value::Array(shown), truncated)))
     }
 
+    /// Remove those of `ids` that ended undelivered or unknown, with their
+    /// words, and return the ones that still wait for the runner. An id that
+    /// isn't listed is no fault: the person may have pressed twice.
+    pub fn take_back(&self, session: &str, ids: &[String]) -> Result<Vec<String>, crate::Error> {
+        Ok(self.0.with_conn(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            let mut waiting = Vec::new();
+            for id in ids {
+                let waits: bool = tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM harness_app_send_queue \
+                     WHERE session=?1 AND client_message_id=?2 AND state='queued')",
+                    params![session, id],
+                    |row| row.get(0),
+                )?;
+                if waits {
+                    waiting.push(id.clone());
+                    continue;
+                }
+                for table in [
+                    "harness_app_send_queue",
+                    "harness_app_send_wait",
+                    "harness_app_send_words",
+                ] {
+                    tx.execute(
+                        &format!("DELETE FROM {table} WHERE session=?1 AND client_message_id=?2"),
+                        params![session, id],
+                    )?;
+                }
+            }
+            tx.commit()?;
+            Ok(waiting)
+        })?)
+    }
+
     /// Remove unsent and unknown rows whose listing window has passed, at most
     /// `chunk` at once.
     pub fn prune(&self, now: i64, chunk: usize) -> Result<usize, crate::Error> {
