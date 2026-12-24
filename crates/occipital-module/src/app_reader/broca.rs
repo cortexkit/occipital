@@ -2745,14 +2745,7 @@ impl BrocaSource {
         // the transcript watches nor goes to the display hub that streams live
         // text: it's kept for the notices read, and the notices watch says so.
         if name == cortexkit_role_llm_runner::live::event_types::NOTICE_DELIVERED {
-            let reference = self.resolved.guard().reference.clone();
-            let notices = self.notices.guard().clone();
-            if let (Some(notices), Some(notice)) = (
-                notices.get(),
-                crate::notices::from_event(event, &reference.runner, &reference.session),
-            ) {
-                notices.seen(vec![notice]);
-            }
+            self.keep_notice(event);
             return true;
         }
         // A message its host names only when storing it streams under the runner's

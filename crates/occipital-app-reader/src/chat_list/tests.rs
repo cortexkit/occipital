@@ -847,3 +847,24 @@ fn a_closed_message_keeps_the_names_of_its_entries() {
         assert_eq!(names("sealed", None), names("harness", Some(profile)));
     }
 }
+
+/// What an old call to `ask` did stands in arguments that a page can leave out
+/// or shorten. Only one that asks the person something is an ask.
+#[test]
+fn an_ask_is_told_by_the_whole_call() {
+    let call = |id: &str, action: &str| {
+        let input = json!({"a": "x".repeat(3_000), "action": action});
+        json!({"type": "tool_call", "tool_call_id": id, "name": "ask", "input": input})
+    };
+    let entries = [
+        json!({"mid": "m1", "ordinal": 1, "message": {"role": "assistant",
+        "content": [call("a", "dismiss"), call("b", "create")]}}),
+    ];
+    let row = rows(&entries, false).unwrap().remove(0);
+    let entries = stored::entries(&row, &Facts::default());
+    let asks: Vec<(bool, bool)> = entries
+        .iter()
+        .map(|entry| (entry.simple, entry.content.contains_key("ask")))
+        .collect();
+    assert_eq!(asks, [(false, false), (true, true)]);
+}

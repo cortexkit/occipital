@@ -40,6 +40,13 @@ pub(crate) fn note_ask(part: &mut Value, name: &str, arguments: &Value) {
     }
 }
 
+/// Whether the tool part `part` files an ask, by the action of the whole call:
+/// its `input` can be left out or shortened on a page.
+pub(crate) fn files_ask(part: &Value) -> bool {
+    let marked = part[FILES_ASK].as_bool();
+    part["tool"] == "ask" && marked.unwrap_or_else(|| who::files_ask(&part["input"]))
+}
+
 /// Remove the marks row building leaves for this view, which never reach the
 /// apps: an ask call's real action, and the end of a turn.
 pub(crate) fn clear_ask_marks(display: &mut Value) {
@@ -248,12 +255,7 @@ fn drawn_for_agent(part: &Value) -> bool {
     }
     match part["type"].as_str() {
         Some("message") => true,
-        Some("tool") => {
-            part["tool"] == "ask"
-                && part[FILES_ASK]
-                    .as_bool()
-                    .unwrap_or_else(|| who::files_ask(&part["input"]))
-        }
+        Some("tool") => files_ask(part),
         _ => false,
     }
 }

@@ -301,6 +301,31 @@ async fn a_chat_with_every_kind_of_entry() {
     keep("every-kind-simple", &steady(simple));
 }
 
+/// A notice rides the result of a call that is stored already. It gets its
+/// entry when it arrives, not with the next message.
+#[tokio::test]
+async fn a_notice_that_rides_a_result_shows_when_it_arrives() {
+    let c = chat(true, chat_with_every_kind()).await;
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
+    chat_list::read(&c.app, &ask).await.unwrap();
+    let text = "The build on the server is done.";
+    c.route
+        .emit(
+            json!({"kind": "control", "event": {"type": "notice_delivered",
+            "mid": "m9", "part": 0, "call_key": "ck_peer", "send_id": "send_9",
+            "sender": "magic-context", "text": text, "delivered_as": "tool_result"}}),
+        )
+        .await;
+    for _ in 0..200 {
+        let answer = chat_list::read(&c.app, &ask).await.unwrap();
+        if answer.to_string().contains(text) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the notice never showed");
+}
+
 /// The entry `chat` in each state of a head.
 #[tokio::test]
 async fn the_chat_s_own_state() {

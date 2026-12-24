@@ -46,6 +46,18 @@ impl BrocaSource {
         .await
     }
 
+    /// Keeps the notice a live `notice_delivered` event carries. It rides the
+    /// result of a call that is stored already, so no page read would find it
+    /// before the next message.
+    pub(crate) fn keep_notice(&self, event: &Value) {
+        let reference = self.resolved.guard().reference.clone();
+        let slot = self.notices.guard().clone();
+        let notice = crate::notices::from_event(event, &reference.runner, &reference.session);
+        if let (Some(notices), Some(notice)) = (slot.get(), notice) {
+            notices.seen(vec![notice]);
+        }
+    }
+
     /// Waits until the calls of the pages read so far can be looked up.
     pub(crate) async fn calls_kept(&self) {
         let slot = self.call_pins.guard().clone();

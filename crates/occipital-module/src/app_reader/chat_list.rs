@@ -543,6 +543,10 @@ impl<'a> Reader<'a> {
     }
 
     fn take(&mut self, event: &Value) -> Option<End> {
+        use cortexkit_role_llm_runner::live::event_types::NOTICE_DELIVERED;
+        if event["event"]["type"] == NOTICE_DELIVERED {
+            self.source.keep_notice(&event["event"]);
+        }
         let (next, calls) = self.chat.change_silently(|list| {
             let next = list.take(event);
             (next, event["event"]["call_key"].as_str().map(str::to_owned))

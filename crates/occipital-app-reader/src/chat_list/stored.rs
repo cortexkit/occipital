@@ -331,7 +331,7 @@ fn step(row: &Row, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
         match kind {
             Kind::Call => {
                 entry.state = call_state(part);
-                if who::said_to_person(part) {
+                if crate::simple::files_ask(part) {
                     content.insert("ask".into(), json!(true));
                     entry.simple = true;
                 }
