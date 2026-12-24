@@ -193,6 +193,7 @@ pub(crate) async fn store(
     let runner = serde_json::to_string(&write.runner).unwrap_or_default();
     let store = notices.store.clone();
     let module = sender.clone();
+    let (session, send_id) = (write.session.clone(), write.send_id.clone());
     let stored = tokio::task::spawn_blocking(move || {
         store.write_once(
             SendTable::Notices,
@@ -219,6 +220,7 @@ pub(crate) async fn store(
         if let Some(views) = views {
             views.want(&sender, &view);
         }
+        notices.record_kept(session, sender, send_id);
     }
     Ok(reply)
 }

@@ -72,8 +72,9 @@ impl Resolved {
     /// Context's dreamer runs). Its runner finds it by harness and session
     /// alone, and decides from the session's plan what this module may do:
     /// read it, and send, stop and upload when the plan names this module a
-    /// sender. It has no project folder, so files go only into the prompt, and
-    /// no network facts or command subject.
+    /// sender. It has no project folder, no network facts and no command
+    /// subject. Files go into the prompt, or into the folder prefrontal keeps
+    /// for a quick session (`BrocaRoutes::quick_folder`).
     pub fn unrecorded(reference: SessionRef, harness: &str) -> Self {
         Self {
             reference,

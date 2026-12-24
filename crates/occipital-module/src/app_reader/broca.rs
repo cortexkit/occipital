@@ -425,9 +425,9 @@ pub trait BrocaRoute: Send + Sync {
     }
 }
 
-/// The module that stores what an agent sends with `say`, and serves its
-/// files' bytes.
-const ARTIFACT_PROVIDER: &str = "prefrontal";
+/// The module that owns the agents' chats and quick sessions. It stores what an
+/// agent sends with `say`, and serves its files' bytes.
+const PREFRONTAL: &str = "prefrontal";
 
 /// The apps' code for prefrontal's refusal of an artifact read: a file that
 /// is gone or has no bytes (a link) is `unknown_media`, as a runner refuses a
@@ -473,7 +473,54 @@ pub trait BrocaRoutes: Send + Sync {
     fn sender(&self, _resolved: &Resolved) -> Option<Arc<dyn SendTarget>> {
         None
     }
+
+    /// The folder of the quick session `reference` names, for the files the
+    /// person adds there. Prefrontal keeps it, since no agent owns the
+    /// session. `None` for any session that isn't an open quick session.
+    async fn quick_folder(
+        &self,
+        _reference: &SessionRef,
+        _harness: &str,
+    ) -> Result<Option<std::path::PathBuf>, ReadError> {
+        Ok(None)
+    }
 }
+
+/// Prefrontal's answer to [`BrocaRoutes::quick_folder`]'s question: the folder,
+/// or none when it knows no such quick session. A version that can't be asked
+/// yet knows none either. Everything else may pass, so the app tries again.
+fn quick_folder_of(
+    answer: Result<Vec<u8>, CallError>,
+) -> Result<Option<std::path::PathBuf>, ReadError> {
+    let bytes = match answer {
+        Ok(bytes) => bytes,
+        Err(CallError::Module(body))
+            if matches!(body.code.as_str(), "session_unknown" | "unknown_method") =>
+        {
+            return Ok(None);
+        }
+        Err(error) => {
+            return Err(ReadError::new(
+                "provider_unavailable",
+                format!("{PREFRONTAL} {QUICK_FOLDER}: {error}"),
+            ));
+        }
+    };
+    let folder = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|answer| answer["result"]["folder"].as_str().map(Into::into))
+        .filter(|folder: &std::path::PathBuf| folder.is_absolute());
+    folder.map(Some).ok_or_else(|| {
+        ReadError::new(
+            "provider_unavailable",
+            format!("{PREFRONTAL} {QUICK_FOLDER} names no folder"),
+        )
+    })
+}
+
+/// Prefrontal's read of a quick session's folder, by its runner, harness and
+/// session.
+const QUICK_FOLDER: &str = "quick_session.folder";
 
 /// Calls and streams to the runners. Every one is made as this module,
 /// `reserved:occipital`: the daemon client proves it on each connection (by
@@ -502,6 +549,29 @@ impl BrocaRoutes for DaemonRoutes {
             calls: self.calls.clone(),
             resolved: resolved.clone(),
         }))
+    }
+
+    async fn quick_folder(
+        &self,
+        reference: &SessionRef,
+        harness: &str,
+    ) -> Result<Option<std::path::PathBuf>, ReadError> {
+        let params = json!({"runner": reference.runner, "harness": harness,
+            "session": reference.session});
+        let answer = self
+            .calls
+            .call(
+                RouteTarget::ManagementSurface {
+                    module_id: PREFRONTAL.into(),
+                },
+                subc_protocol::BindIdentity::new(crate::MODULE_ID, "quick session files"),
+                json!({"method": QUICK_FOLDER, "params": params})
+                    .to_string()
+                    .into_bytes(),
+                CallOptions::default(),
+            )
+            .await;
+        quick_folder_of(answer)
     }
 }
 
@@ -589,7 +659,7 @@ struct DaemonRoute {
 }
 
 impl DaemonRoute {
-    /// A call to [`ARTIFACT_PROVIDER`]'s management surface, its raw reply
+    /// A call to [`PREFRONTAL`]'s management surface, its raw reply
     /// body: `artifact.read_range` answers bytes, not JSON. A refusal is
     /// mapped by [`artifact_refusal`], and the message keeps prefrontal's own
     /// code; any other failure is `provider_unavailable`.
@@ -597,7 +667,7 @@ impl DaemonRoute {
         self.calls
             .call(
                 RouteTarget::ManagementSurface {
-                    module_id: ARTIFACT_PROVIDER.into(),
+                    module_id: PREFRONTAL.into(),
                 },
                 subc_protocol::BindIdentity::new(crate::MODULE_ID, "say media"),
                 json!({"method": method, "params": params})
@@ -609,14 +679,11 @@ impl DaemonRoute {
             .map_err(|error| match error {
                 CallError::Module(body) => ReadError::new(
                     artifact_refusal(&body.code),
-                    format!(
-                        "{ARTIFACT_PROVIDER} {method} {}: {}",
-                        body.code, body.message
-                    ),
+                    format!("{PREFRONTAL} {method} {}: {}", body.code, body.message),
                 ),
                 other => ReadError::new(
                     "provider_unavailable",
-                    format!("{ARTIFACT_PROVIDER} {method}: {other}"),
+                    format!("{PREFRONTAL} {method}: {other}"),
                 ),
             })
     }
@@ -1392,8 +1459,15 @@ impl SourceResolver for BrocaSources {
         };
         match found {
             Ok(root) => Ok(Some(root)),
-            // No agent owns the chat, so it has no project folder.
-            Err(error) if super::resolve::no_record(&error) => Ok(None),
+            // No agent owns the chat. A quick session has a folder of its own;
+            // anything else has none.
+            Err(error) if super::resolve::no_record(&error) => {
+                let reference = self.reference(session, harness).await?;
+                match self.unrecorded_harness(&reference) {
+                    Some(harness) => self.routes.quick_folder(&reference, &harness).await,
+                    None => Ok(None),
+                }
+            }
             Err(error) => Err(error),
         }
     }
@@ -2485,7 +2559,10 @@ struct Snapshot {
 ///
 /// The person's messages come through this module, so a row it sent, or one
 /// whose entry names no sender, gets no mark. Neither does a relayed message:
-/// its `origin` already says which module relayed the person's words.
+/// its `origin` already says which module relayed the person's words. One
+/// message of the person's prefrontal sends itself: the first of a quick
+/// session, together with the plan that opens it. It has the app's
+/// `client_message_id`, which nothing else prefrontal sends has.
 fn mark_module_messages(rows: &mut [Row], entries: &[Value]) {
     let by_mid: HashMap<&str, &Value> = entries
         .iter()
@@ -2524,6 +2601,8 @@ fn mark_sender(display: &mut Value, from: &Value) {
             notice["deliveredAs"] = json!(mode);
         }
         display["notice"] = notice;
+    } else if sender == PREFRONTAL && from["client_message_id"].is_string() {
+        // The person's own words.
     } else {
         display["sentBy"] = json!({ "module": sender });
     }
