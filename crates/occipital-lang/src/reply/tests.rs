@@ -400,6 +400,39 @@ fn provisional_pictures_at_every_prefix_do_not_depend_on_transport_chunking() {
     }
 }
 
+/// The words a streaming reply reads as are those of the stored one, so an app
+/// that draws them sees no title or empty line appear when the reply ends.
+#[test]
+fn a_streaming_reply_reads_as_the_stored_one() {
+    let source = "Status: <Badge tone=\"success\">ready</Badge> <Badge text=\"3 left\" />\n\n\
+        <Callout tone=\"info\" title=\"Next\">\nKeep it as code.\n</Callout>\n\n\
+        <Callout description=\"Nothing else.\" />\n\nDone.";
+    let mut s = session();
+    let live = s.chunk(source.as_bytes()).unwrap().unwrap().readable_text;
+    assert_eq!(
+        live.as_str(),
+        "Status: ready 3 left\n\nNext: Keep it as code.\n\nNothing else.\n\nDone."
+    );
+    let stored = s.finish(&[], BTreeMap::new(), vec![]).unwrap();
+    let blocks = |text: &str| {
+        let blocks = text.split("\n\n").map(str::trim);
+        blocks
+            .filter(|block| !block.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(blocks(live.as_str()), blocks(stored.readable_text.as_str()));
+    // A box without a title begins with its words, not with a colon.
+    assert!(stored.plain_text.as_str().contains("\n\nNothing else.\n\n"));
+    // The box's title is there as soon as its opening line is.
+    let mut open = session();
+    let open = open
+        .chunk(b"<Callout title=\"Next\">\nKeep")
+        .unwrap()
+        .unwrap();
+    assert_eq!(open.readable_text.as_str(), "Next: Keep");
+}
+
 /// A long reply keeps growing on screen until its end, in whatever pieces it
 /// arrives, and most of its budget is left when it does in pieces of a few
 /// words, as an app feeds it.
@@ -856,7 +889,7 @@ fn a_provisional_revision_carries_the_words_so_far() {
     assert!(latest
         .readable_text
         .as_str()
-        .starts_with("First paragraph.\nSecond one"));
+        .starts_with("First paragraph.\n\nSecond one"));
 }
 
 use crate::eval::tree::TreeValue;

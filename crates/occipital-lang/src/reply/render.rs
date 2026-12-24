@@ -21,10 +21,18 @@ pub(super) fn promotion_fuel(picture: &cortexkit_rich_ui_syntax::Revision) -> u6
     picture.nodes.iter().map(|n| cost(n)).sum()
 }
 
-/// A provisional revision's readable text: the words of its tree so far,
-/// one block per line. Tags have no evaluated props while streaming, so a
-/// table shows its rows only once the reply finishes.
+/// A provisional revision's readable text: the words of its tree so far, with
+/// an empty line between blocks. A box says its title and a badge its words, as
+/// the stored reply's text does, so they don't appear only when it ends. A
+/// chart's or a map's line comes with the stored reply, which knows their data.
 pub(super) fn provisional_text(tree: &Tree) -> DisplayText {
+    /// Ends what was written with `breaks`, unless nothing was.
+    fn end(out: &mut String, breaks: usize) {
+        let written = out.len() - out.trim_end_matches('\n').len();
+        if out.len() > written {
+            out.extend(std::iter::repeat_n('\n', breaks.saturating_sub(written)));
+        }
+    }
     fn walk(nodes: &[T], out: &mut String) {
         for node in nodes {
             match node {
@@ -37,15 +45,48 @@ pub(super) fn provisional_text(tree: &Tree) -> DisplayText {
                         _ => {}
                     }
                     walk(children, out);
-                    if matches!(
-                        kind,
-                        M::Paragraph | M::Heading(_) | M::Item | M::TableRow | M::CodeBlock { .. }
-                    ) && !out.ends_with('\n')
-                    {
-                        out.push('\n');
+                    match kind {
+                        M::Item | M::TableRow => end(out, 1),
+                        M::Paragraph
+                        | M::Heading(_)
+                        | M::CodeBlock { .. }
+                        | M::List { .. }
+                        | M::Table => end(out, 2),
+                        _ => {}
                     }
                 }
-                T::Component { children, .. } => walk(children, out),
+                T::Component {
+                    name,
+                    props,
+                    children,
+                    ..
+                } => {
+                    let words = |wanted: &str| {
+                        props.iter().find_map(|(key, value)| match value {
+                            V::String(words) if key.as_str() == wanted => Some(words.as_str()),
+                            _ => None,
+                        })
+                    };
+                    match name.as_str() {
+                        "Callout" => {
+                            end(out, 2);
+                            if let Some(title) = words("title") {
+                                out.push_str(title);
+                                out.push_str(": ");
+                            }
+                            match words("description") {
+                                Some(description) => out.push_str(description),
+                                None => walk(children, out),
+                            }
+                            end(out, 2);
+                        }
+                        "Badge" => match words("text") {
+                            Some(label) => out.push_str(label),
+                            None => walk(children, out),
+                        },
+                        _ => walk(children, out),
+                    }
+                }
                 _ => {}
             }
         }

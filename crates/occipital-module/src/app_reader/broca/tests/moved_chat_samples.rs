@@ -1,7 +1,7 @@
-//! One chat's life as Model Runner recorded it (`moved-chat-v1.1`): taken in from
+//! One chat's life as Model Runner recorded it (`moved-chat-v1.2`): taken in from
 //! another runner, moved to another session, handed to another runner and back,
 //! with a turn at each place. Its heads and `session.read` pages are copied
-//! unchanged into `tests/data/broca-moved-chat-v1.1/`, with the lines of its
+//! unchanged into `tests/data/broca-moved-chat-v1.2/`, with the lines of its
 //! `SHA256SUMS` for them.
 
 use super::*;
@@ -22,7 +22,7 @@ const LEFT: [&str; 2] = [
 ];
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-moved-chat-v1.1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-moved-chat-v1.2")
 }
 
 fn recorded(step: &str, op: &str) -> Value {
@@ -209,6 +209,18 @@ async fn a_moved_chat_s_list_says_the_same() {
         assert!(entries.len() >= before.len(), "{step}");
         before = entries;
     }
+    // A reply keeps the name of the model that wrote it wherever the chat moves.
+    // Replies written at the runner that isn't Model Runner have none.
+    let written: Vec<_> = before
+        .iter()
+        .filter(|entry| entry["content"]["step"]["model"].is_object())
+        .map(|entry| {
+            let model = json!({"provider": "anthropic", "model": "claude-opus-4-8"});
+            assert_eq!(entry["content"]["step"]["model"], model);
+            &entry["ordinal"]
+        })
+        .collect();
+    assert_eq!(written, [&json!(25), &json!(27), &json!(31)], "{before:?}");
     let mut messages: Vec<_> = before.iter().map(|entry| &entry["ordinal"]).collect();
     messages.dedup();
     // Message 22 holds only a call's result, which stands in the call's entry.

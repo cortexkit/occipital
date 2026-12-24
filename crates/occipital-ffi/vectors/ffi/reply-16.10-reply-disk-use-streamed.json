@@ -1934,7 +1934,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":41,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"|\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n|\"}"
+      "response": "{\"id\":41,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"|\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n|\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1942,7 +1942,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":42,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n|\"}"
+      "response": "{\"id\":42,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n|\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1950,7 +1950,7 @@
         "bytes": "Rg=="
       },
       "status": 0,
-      "response": "{\"id\":43,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| F\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| F\"}"
+      "response": "{\"id\":43,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| F\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| F\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1958,7 +1958,7 @@
         "bytes": "bw=="
       },
       "status": 0,
-      "response": "{\"id\":44,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Fo\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Fo\"}"
+      "response": "{\"id\":44,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Fo\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Fo\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1966,7 +1966,7 @@
         "bytes": "bA=="
       },
       "status": 0,
-      "response": "{\"id\":45,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Fol\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Fol\"}"
+      "response": "{\"id\":45,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Fol\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Fol\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1974,7 +1974,7 @@
         "bytes": "ZA=="
       },
       "status": 0,
-      "response": "{\"id\":46,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Fold\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Fold\"}"
+      "response": "{\"id\":46,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Fold\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Fold\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1982,7 +1982,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":47,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folde\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folde\"}"
+      "response": "{\"id\":47,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folde\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folde\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1990,7 +1990,7 @@
         "bytes": "cg=="
       },
       "status": 0,
-      "response": "{\"id\":48,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder\"}"
+      "response": "{\"id\":48,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -1998,7 +1998,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":49,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder\"}"
+      "response": "{\"id\":49,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2006,7 +2006,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":50,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder |\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder |\"}"
+      "response": "{\"id\":50,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder |\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder |\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2014,7 +2014,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":51,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder |\"}"
+      "response": "{\"id\":51,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder |\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2022,7 +2022,7 @@
         "bytes": "Uw=="
       },
       "status": 0,
-      "response": "{\"id\":52,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | S\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | S\"}"
+      "response": "{\"id\":52,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | S\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | S\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2030,7 +2030,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":53,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Sa\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Sa\"}"
+      "response": "{\"id\":53,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Sa\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Sa\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2038,7 +2038,7 @@
         "bytes": "Zg=="
       },
       "status": 0,
-      "response": "{\"id\":54,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Saf\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Saf\"}"
+      "response": "{\"id\":54,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Saf\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Saf\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2046,7 +2046,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":55,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe\"}"
+      "response": "{\"id\":55,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2054,7 +2054,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":56,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe\"}"
+      "response": "{\"id\":56,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2062,7 +2062,7 @@
         "bytes": "dA=="
       },
       "status": 0,
-      "response": "{\"id\":57,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe t\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe t\"}"
+      "response": "{\"id\":57,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe t\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe t\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2070,7 +2070,7 @@
         "bytes": "bw=="
       },
       "status": 0,
-      "response": "{\"id\":58,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to\"}"
+      "response": "{\"id\":58,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2078,7 +2078,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":59,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to\"}"
+      "response": "{\"id\":59,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2086,7 +2086,7 @@
         "bytes": "Yw=="
       },
       "status": 0,
-      "response": "{\"id\":60,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to c\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to c\"}"
+      "response": "{\"id\":60,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to c\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to c\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2094,7 +2094,7 @@
         "bytes": "bA=="
       },
       "status": 0,
-      "response": "{\"id\":61,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to cl\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to cl\"}"
+      "response": "{\"id\":61,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to cl\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to cl\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2102,7 +2102,7 @@
         "bytes": "ZQ=="
       },
       "status": 0,
-      "response": "{\"id\":62,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to cle\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to cle\"}"
+      "response": "{\"id\":62,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to cle\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to cle\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2110,7 +2110,7 @@
         "bytes": "YQ=="
       },
       "status": 0,
-      "response": "{\"id\":63,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clea\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to clea\"}"
+      "response": "{\"id\":63,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clea\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to clea\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2118,7 +2118,7 @@
         "bytes": "cg=="
       },
       "status": 0,
-      "response": "{\"id\":64,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to clear\"}"
+      "response": "{\"id\":64,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to clear\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2126,7 +2126,7 @@
         "bytes": "Pw=="
       },
       "status": 0,
-      "response": "{\"id\":65,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear?\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to clear?\"}"
+      "response": "{\"id\":65,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear?\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to clear?\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2134,7 +2134,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":66,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear? \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to clear?\"}"
+      "response": "{\"id\":66,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear? \"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to clear?\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2142,7 +2142,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":67,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear? |\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n| Folder | Safe to clear? |\"}"
+      "response": "{\"id\":67,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"p\",\"k\":[{\"t\":\"| Folder | Safe to clear? |\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\n| Folder | Safe to clear? |\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2230,7 +2230,7 @@
         "bytes": "Cg=="
       },
       "status": 0,
-      "response": "{\"id\":68,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?\"}"
+      "response": "{\"id\":68,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2238,7 +2238,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":69,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?\"}"
+      "response": "{\"id\":69,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2398,7 +2398,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":70,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/Caches\"}"
+      "response": "{\"id\":70,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/Caches\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2406,7 +2406,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":71,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/Caches\"}"
+      "response": "{\"id\":71,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/Caches\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2678,7 +2678,7 @@
         "bytes": "Pg=="
       },
       "status": 0,
-      "response": "{\"id\":72,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\"}"
+      "response": "{\"id\":72,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2686,7 +2686,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":73,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\"}"
+      "response": "{\"id\":73,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2694,7 +2694,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":74,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\"}"
+      "response": "{\"id\":74,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2710,7 +2710,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":75,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\"}"
+      "response": "{\"id\":75,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2790,7 +2790,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":76,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\\n~/Work\"}"
+      "response": "{\"id\":76,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\\n~/Work\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -2798,7 +2798,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":77,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\\n~/Work\"}"
+      "response": "{\"id\":77,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\\n~/Work\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -3054,7 +3054,7 @@
         "bytes": "Pg=="
       },
       "status": 0,
-      "response": "{\"id\":78,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"danger\"},\"k\":[{\"t\":\"No\"}],\"key\":350,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\\n~/WorkNo\"}"
+      "response": "{\"id\":78,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"danger\"},\"k\":[{\"t\":\"No\"}],\"key\":350,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\\n~/WorkNo\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -3062,7 +3062,7 @@
         "bytes": "IA=="
       },
       "status": 0,
-      "response": "{\"id\":79,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"danger\"},\"k\":[{\"t\":\"No\"}],\"key\":350,\"open\":false},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\\n~/WorkNo\"}"
+      "response": "{\"id\":79,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"danger\"},\"k\":[{\"t\":\"No\"}],\"key\":350,\"open\":false},{\"t\":\" \"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\\n~/WorkNo\"}"
     },
     {
       "entry": "occ_reply_chunk",
@@ -3070,7 +3070,7 @@
         "bytes": "fA=="
       },
       "status": 0,
-      "response": "{\"id\":80,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"danger\"},\"k\":[{\"t\":\"No\"}],\"key\":350,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\nFolderSafe to clear?~/Library/CachesYes\\n~/WorkNo\"}"
+      "response": "{\"id\":80,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"Your three largest folders are below. \"},{\"c\":\"Styled\",\"p\":{\"tone\":\"muted\"},\"k\":[{\"t\":\"Sizes come from a scan two minutes ago.\"}],\"key\":38,\"open\":false}]},{\"c\":\"Chart\",\"p\":{\"kind\":\"bar\",\"x\":\"path\",\"y\":\"bytes\",\"yLabel\":\"Bytes\"},\"k\":[],\"key\":109,\"open\":false},{\"m\":\"table\",\"k\":[{\"m\":\"thead\",\"k\":[{\"m\":\"cell\",\"k\":[{\"t\":\"Folder\"}]},{\"m\":\"cell\",\"k\":[{\"t\":\"Safe to clear?\"}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Library/Caches\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"success\"},\"k\":[{\"t\":\"Yes\"}],\"key\":301,\"open\":false}]}]},{\"m\":\"row\",\"k\":[{\"m\":\"cell\",\"k\":[{\"m\":\"code\",\"text\":\"~/Work\",\"k\":[]}]},{\"m\":\"cell\",\"k\":[{\"c\":\"Badge\",\"p\":{\"tone\":\"danger\"},\"k\":[{\"t\":\"No\"}],\"key\":350,\"open\":false}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"Your three largest folders are below. Sizes come from a scan two minutes ago.\\n\\nFolderSafe to clear?~/Library/CachesYes\\n~/WorkNo\"}"
     },
     {
       "entry": "occ_reply_finish",

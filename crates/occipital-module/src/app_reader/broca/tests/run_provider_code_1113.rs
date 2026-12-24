@@ -97,6 +97,26 @@ fn named(code: &str) -> bool {
     provider_codes::CODES.contains(&code)
 }
 
+/// A run that the proxy of its computer stopped (llm-runner 0.10.72) says how:
+/// the proxy doesn't answer, refuses the server, or wants a sign-in. So an app
+/// can name the proxy instead of the provider.
+#[tokio::test]
+async fn a_proxy_that_stops_a_run_is_named() {
+    for (code, class) in [
+        ("proxy_unreachable", "transient"),
+        ("proxy_refused", "permanent"),
+        ("proxy_wants_sign_in", "permanent"),
+    ] {
+        assert!(named(code));
+        let state = json!({"run_id": "run_proxy", "state": "error", "reason": "error"});
+        let error = json!({"code": code, "class": class, "provider_code": code, "message": "no"});
+        let expected = format!(
+            r#"{{"error":{{"class":"{class}","providerCode":"{code}"}},"reason":"error","runId":"run_proxy","state":"error"}}"#
+        );
+        assert_last_run_phone_bytes(state, Some(error), &expected).await;
+    }
+}
+
 /// Every head reaches the apps as `lastRun` with its wait and error, byte for
 /// byte, on details, the newest page, a claim and a watch. A codeless
 /// permanent error now reads `providerCode: "provider_error"`; every other
