@@ -10,7 +10,7 @@ use occipital_chat_list::follow::{
     Ask, AskId, Event, Failure as Trouble, Follow, Found, Limits, Need, Output, Screen, Sees,
     Target, What,
 };
-use occipital_chat_list::{Change, Cut, Drawn, Entry, Stretch, View};
+use occipital_chat_list::{Change, Cut, Drawn, Entry, Held, Stretch, View};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -332,7 +332,7 @@ pub unsafe extern "C" fn occ_chat_follow_new(
             held: limits.held,
         };
         Ok(OccChatFollow {
-            follow: Follow::new((!kept.is_empty()).then_some(kept), limits),
+            follow: Follow::new(Held::from_kept(kept), limits),
             drawn: Drawn::new(),
             view: View::Full,
             next: View::Full,

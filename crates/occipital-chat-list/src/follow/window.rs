@@ -133,8 +133,8 @@ impl Window {
         let (first, last) = self.between.as_ref()?;
         let (first, last) = (first.place.as_deref(), last.place.as_deref());
         let (first, last) = (first.or(last)?, last.or(first)?);
-        // A message that waited moves up when the Fonso reads it, past others
-        // on the screen.
+        // A message that waited gets a place further up when the model reads it,
+        // past others on the screen.
         Some((first.min(last), first.max(last)))
     }
 

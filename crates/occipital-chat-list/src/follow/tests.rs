@@ -285,6 +285,22 @@ fn rule_3_a_silent_watch_is_opened_again() {
     assert_ne!(bench.app.watch.as_ref().map(|ask| ask.id), Some(id));
 }
 
+/// The app's own deadline for a read can be longer than a watch may be silent,
+/// for a computer behind a slow network.
+#[test]
+fn rule_3_a_slow_read_is_not_asked_again_while_the_app_waits_for_it() {
+    let mut bench = Bench::shown(40, LIMITS);
+    bench.app.give(Event::Shows(ONE, sees("e31", "e33")));
+    bench.app.asked.clear();
+    for _ in 0..8 {
+        bench.app.now += 20_000;
+        let out = bench.sign();
+        assert!(out.drop.is_empty() && bench.asked().is_empty());
+    }
+    bench.answer();
+    assert_eq!(bench.drawn(), names(21, 40));
+}
+
 /* ------------------------------------------------ 4. early and late answers */
 
 #[test]
@@ -736,6 +752,28 @@ fn rule_8_who_comes_back_finds_what_was_there() {
     assert!(bench.drawn().contains(&names(75, 87)), "{}", bench.drawn());
 }
 
+/// A screen's place counts from the moment it was named, also while there is no
+/// watch and its first entry goes with the next answer.
+#[test]
+fn rule_8_a_screen_keeps_its_place_when_its_first_entry_goes() {
+    let limits = Limits { held: 25, ..LIMITS };
+    let mut bench = Bench::shown(60, limits);
+    for first in ["e52", "e42"] {
+        bench.app.give(Event::Shows(ONE, sees(first, "e55")));
+        bench.answers();
+    }
+    bench.app.give(Event::Connection(false));
+    bench.app.give(Event::Shows(ONE, sees("e39", "e50")));
+    bench.service.withdraws("e39");
+    for _ in 0..20 {
+        bench.service.adds("passage", "settled");
+    }
+    bench.app.give(Event::Connection(true));
+    bench.opens();
+    bench.answers();
+    assert!(bench.drawn().contains(&names(40, 50)), "{}", bench.drawn());
+}
+
 /* ----------------------------------------------------------- 9. refusals */
 
 #[test]
@@ -759,14 +797,67 @@ fn rule_9_a_final_refusal_ends_everything() {
             assert_eq!(bench.drawn(), names(21, 30), "what is held stays");
             bench.app.give(Event::Connection(false));
             bench.app.give(Event::Connection(true));
-            bench.app.give(Event::Shows(TWO, end(View::Full)));
+            bench.app.give(Event::Shows(ONE, end(View::Full)));
             assert!(bench.app.watch.is_none());
+            assert_eq!(bench.app.follow.refused(), Some(&failure));
         }
     }
     // The chat went to another computer, from which it may come back.
     let mut bench = Bench::shown(30, LIMITS);
     bench.ends(Err(refused("session_moved")));
     assert!(bench.app.follow.refused().is_none());
+}
+
+#[test]
+fn rule_9_a_refused_chat_is_asked_again_when_a_screen_begins_to_show_it() {
+    let failure = refused("chat_not_readable");
+    for leaves in [false, true] {
+        let mut bench = Bench::shown(30, LIMITS);
+        for _ in 0..3 {
+            bench.ends(Err(refused("busy")));
+            bench.wakes();
+        }
+        bench.ends(Err(failure.clone()));
+        let screen = match leaves {
+            true => ONE,
+            false => TWO,
+        };
+        if leaves {
+            bench.app.give(Event::Leaves(ONE));
+            assert_eq!(bench.app.follow.refused(), Some(&failure));
+        }
+        let out = bench.app.give(Event::Shows(screen, end(View::Full)));
+        assert!(out.draw, "the app hears that the refusal is gone");
+        assert!(bench.app.follow.refused().is_none());
+        assert_eq!(bench.drawn(), names(21, 30), "what is held stays");
+        let held = ("log 1".to_owned(), bench.service.n);
+        assert_eq!(after(bench.watch()), Some(&held));
+        bench.ends(Err(refused("busy")));
+        assert_eq!(bench.wakes(), 1_000, "the pauses begin anew");
+        bench.ends(Err(failure.clone()));
+        assert_eq!(bench.app.follow.refused(), Some(&failure));
+    }
+}
+
+#[test]
+fn rule_9_who_looks_for_a_place_in_a_refused_chat_gets_an_answer() {
+    let failure = refused("chat_not_readable");
+    let failed = Some(Found::Failed(failure.clone()));
+    let somewhere = || Event::Find(Target::Message("m1".into()));
+    for by_a_read in [false, true] {
+        let mut bench = Bench::shown(30, LIMITS);
+        bench.app.give(somewhere());
+        let out = match by_a_read {
+            true => bench.fails(failure.clone()),
+            false => bench.ends(Err(failure.clone())),
+        };
+        assert_eq!(out.found, failed, "it is refused meanwhile");
+        assert_eq!(bench.app.give(somewhere()).found, failed);
+        // Each was answered, so nobody looks for it when the chat is back.
+        bench.app.give(Event::Shows(TWO, end(View::Full)));
+        bench.opens();
+        assert!(bench.app.reads.is_empty());
+    }
 }
 
 #[test]
@@ -799,6 +890,26 @@ fn rule_9_a_watch_that_fails_is_asked_again_after_growing_pauses() {
     bench.app.now += 10_000;
     bench.ends(Ok(()));
     assert_eq!(bench.wakes(), 1_000);
+}
+
+#[test]
+fn rule_9_who_opens_a_chat_waits_out_no_pause() {
+    let mut bench = Bench::shown(5, LIMITS);
+    for _ in 0..4 {
+        bench.ends(Err(refused("busy")));
+        bench.wakes();
+    }
+    bench.app.give(Event::Leaves(ONE));
+    bench.ends(Err(refused("busy")));
+    assert!(bench.app.watch.is_none(), "it waits sixteen seconds");
+    bench.app.give(Event::Shows(ONE, end(View::Full)));
+    assert!(bench.app.watch.is_some());
+    // Opening it often doesn't make the pauses short again.
+    bench.ends(Err(refused("busy")));
+    assert!(bench.app.watch.is_none());
+    bench.app.give(Event::Shows(ONE, end(View::Full)));
+    assert!(bench.app.watch.is_none(), "scrolling doesn't ask sooner");
+    assert_eq!(bench.wakes(), 32_000);
 }
 
 #[test]
@@ -846,9 +957,12 @@ fn rule_9_a_read_without_an_answer_is_given_up() {
     let mut bench = Bench::shown(60, LIMITS);
     bench.app.give(Event::Shows(ONE, sees("e51", "e53")));
     let id = bench.app.reads[0].id;
-    bench.app.now += 30_000;
-    bench.sign();
-    assert_eq!(bench.wakes(), 15_001);
+    // The watch still speaks, so only the read is to blame.
+    for _ in 0..8 {
+        bench.app.now += 20_000;
+        bench.sign();
+    }
+    assert_eq!(bench.wakes(), 20_000);
     assert!(bench.app.reads.is_empty());
     assert_eq!(bench.wakes(), 1_000);
     assert_ne!(bench.app.reads[0].id, id);
@@ -1027,6 +1141,7 @@ fn what_the_chat_says_of_itself_is_no_failure() {
 fn a_recorded_chat_with_every_kind_of_entry_is_held_as_it_came() {
     for (chat, view) in [
         (fixture!("chat-list-draft-3/every-kind.json"), View::Full),
+        (fixture!("chat-list-draft-3/plain-text.json"), View::Full),
         (
             fixture!("chat-list-draft-3/every-kind-simple.json"),
             View::Simple,

@@ -3,7 +3,7 @@
 //! questions.
 
 use super::{Ask, AskId, Event, Follow, Limits, Millis, Need, Of, Output, Screen, Target, What};
-use crate::{Entry, View};
+use crate::{Entry, Held, View};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -130,7 +130,7 @@ impl Service {
         self.set(Thing {
             id: id.clone(),
             kind,
-            place: format!("{:08}", self.next * 10),
+            place: self.next_place(),
             state,
             simple: self.next.is_multiple_of(3),
             message: Some(format!("m{}", (self.next - 1) / 3)),
@@ -141,6 +141,12 @@ impl Service {
             changed: BTreeMap::from([(id, self.next.is_multiple_of(3))]),
             ..Moment::default()
         }
+    }
+
+    /// Places have one letter more under each new log.
+    fn next_place(&self) -> String {
+        let more = "1".repeat(self.logs as usize - 1);
+        format!("{:08}{more}", self.next * 10)
     }
 
     fn set(&mut self, mut thing: Thing) {
@@ -246,7 +252,7 @@ impl Service {
                     return Moment::default();
                 };
                 self.next += 1;
-                first.place = format!("{:08}", self.next * 10);
+                first.place = self.next_place();
                 first.state = "settled";
                 first.message = Some(first.id.clone());
                 self.is_now(first)
@@ -466,7 +472,7 @@ pub(crate) struct App {
 impl App {
     pub(crate) fn new(kept: Option<&[u8]>, limits: Limits) -> Self {
         Self {
-            follow: Follow::new(kept, limits),
+            follow: Follow::new(kept.and_then(Held::from_kept), limits),
             now: 0,
             wake_at: None,
             watch: None,
@@ -502,6 +508,7 @@ impl App {
                 self.watch = None;
             }
         }
+        assert!(self.follow.refused().is_none() || out.asks.is_empty());
         assert!(out.asks.is_sorted_by_key(|ask| ask.need));
         for ask in &out.asks {
             assert!(self.names.insert(ask.id), "a name was used twice");

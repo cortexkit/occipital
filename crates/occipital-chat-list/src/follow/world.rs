@@ -48,6 +48,8 @@ struct World {
     allowed: bool,
     /// How many reads have failed since the last change of the log.
     failed: u32,
+    /// The last event made another log's list the one that is drawn.
+    has_moved: bool,
     /// What somebody wants to go to, and the service's number at that time.
     going: Option<(Target, u64)>,
     loud: bool,
@@ -88,6 +90,7 @@ impl World {
             connected: true,
             allowed: true,
             failed: 0,
+            has_moved: false,
             going: None,
             loud: std::env::var_os("LIST_WORLD_LOUD").is_some(),
         };
@@ -109,7 +112,13 @@ impl World {
         let rows = self.rows(pane.view);
         let at = |id: &String| rows.iter().position(|row| row.id == *id);
         let range = match &pane.told.between {
-            None => rows.len().saturating_sub(pane.height)..rows.len(),
+            // What stands above a hole there goes out of sight as soon as the
+            // hole closes.
+            None => {
+                let runs = self.app.follow.held().runs(pane.view);
+                let last = runs.last().map_or(0, |run| run.entries.len());
+                rows.len() - last.min(pane.height)..rows.len()
+            }
             Some((first, last)) => match (at(first), at(last)) {
                 (Some(first), Some(last)) if first <= last => first..last + 1,
                 _ => 0..0,
@@ -150,12 +159,20 @@ impl World {
             pane.told = sees.clone();
         }
 
+        let is_tick = matches!(event, Event::Tick);
         let out = self.app.give(event);
+        if is_tick {
+            // Reads that never got an answer.
+            self.failed += out.drop.len() as u32;
+        }
         if self.loud {
             eprintln!("    {out:?}");
         }
         for (view, is_at_the_end, seen) in before {
             self.nothing_vanished(view, is_at_the_end, &seen);
+        }
+        if std::mem::take(&mut self.has_moved) {
+            self.failed = 0;
         }
 
         let watch = self.app.watch.as_ref();
@@ -187,10 +204,14 @@ impl World {
         let rows = self.rows(view);
         for entry in seen {
             let is_as_it_was = (self.service.get(&entry.id)).is_some_and(|thing| thing.is(entry));
+            // At the end, new entries push older ones out of sight.
+            let below = rows.iter().filter(|row| row.place > entry.place).count();
+            let is_pushed_out = is_at_the_end && below >= self.app.follow.limits().page();
             assert!(
-                !is_as_it_was || rows.iter().any(|row| row.id == entry.id),
-                "{} has vanished from a screen",
-                entry.id
+                !is_as_it_was || is_pushed_out || rows.iter().any(|row| row.id == entry.id),
+                "{} has vanished from a screen of {view:?} that showed {:?}",
+                entry.id,
+                seen.iter().map(|entry| &entry.id).collect::<Vec<_>>()
             );
         }
         let (Some(top), Some(row)) = (seen.first(), rows.first()) else {
@@ -199,8 +220,8 @@ impl World {
         if is_same_log(top, row) {
             return;
         }
-        // The chat counts under another log now. A screen at the end stands at
-        // the new one's end. In the middle, the message at the top is still
+        // What is drawn now is the list of another log. A screen at the end
+        // stands at that one's end. In the middle, the message at the top is still
         // there, unless the reads for it failed again and again.
         let message = top.message.as_ref();
         let is_there = message.is_some_and(|name| self.service.find(name).is_some());
@@ -210,7 +231,7 @@ impl World {
                 "the message {message:?} at the top has vanished with the old log"
             );
         }
-        self.failed = 0;
+        self.has_moved = true;
     }
 
     fn arrives(&mut self, found: &Found) {
@@ -394,13 +415,14 @@ impl World {
 
     fn loses_the_watch(&mut self) {
         let Some(line) = &mut self.line else { return };
-        match self.dice.below(4) {
+        match self.dice.below(5) {
             0 => line.dead = true,
             at => {
                 let result = [
                     Ok(()),
                     Err(Failure::RouteDead),
                     Err(refused("watch_capacity")),
+                    Err(refused("chat_not_readable")),
                 ];
                 let id = line.id;
                 self.give(Event::Ended(id, result[at - 1].clone()));
@@ -521,6 +543,11 @@ impl World {
         }
         self.give(Event::Connection(true));
         self.give(Event::Watch(true));
+        if self.app.follow.refused().is_some() {
+            // Only who opens the chat anew has it asked again.
+            self.leaves(Screen(0));
+            self.comes(Screen(0));
+        }
         if self.panes.is_empty() {
             self.comes(Screen(0));
         }

@@ -3,8 +3,8 @@
 //!
 //! [`Follow`] waits for nothing. The app hands it what happened as an
 //! [`Event`], with the time it happened at, and does what the [`Output`] says.
-//! It doesn't know which chat it is, nor any words for the person: an app has
-//! both.
+//! It doesn't know which chat it is, and it reports a failure as a code and
+//! never as a sentence to show: an app has both.
 //!
 //! # The rules
 //!
@@ -30,8 +30,8 @@
 //!    shows after an answer still leaves something to ask in that direction,
 //!    the next read there asks for twice as many entries, up to 200. It begins
 //!    at [`Limits::read`] again as soon as a [`Sees`] leaves nothing to ask
-//!    there. Hundreds of calls can stand folded behind one line, and would
-//!    otherwise take a question for every thirty.
+//!    there. An app can draw hundreds of tool calls as one line, and would
+//!    otherwise ask once for every thirty of them.
 //! 6. **Going somewhere** ([`Event::Find`]) reads around that place. The hole
 //!    between it and the rest stays until the reader comes near, and closes
 //!    from the side they come from.
@@ -43,9 +43,12 @@
 //!    every screen goes, never the newest ones and never what is within
 //!    [`Limits::ahead`] of a screen.
 //! 9. **A refusal** that says no app may read the chat ends everything
-//!    ([`Follow::refused`]). Any other failure is asked again after a pause that
-//!    doubles, from one second to a minute. A watch that stood for ten seconds
-//!    or sent more than its opening starts the pauses over.
+//!    ([`Follow::refused`]) for as long as the same screens show it. An archived
+//!    chat can come back, so it's asked again when a screen begins to show it.
+//!    Any other failure is asked again after a pause that doubles, from one
+//!    second to a minute, or as soon as a screen begins to show the chat. A
+//!    watch that stood for ten seconds or sent anything after its first answer
+//!    starts the pauses over.
 //! 10. **Without a connection** nothing is asked and nothing is a failure. When it
 //!     is back, all goes on at once.
 //!
@@ -66,7 +69,7 @@ use letting_go::farthest;
 use pause::{Failing, Quiet};
 use serde_json::Value;
 use shape::{runs, Shape};
-use std::collections::BTreeMap;
+use std::collections::{btree_map, BTreeMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use window::{Question, Window, MOST};
 
@@ -348,8 +351,8 @@ fn next_id() -> AskId {
     AskId(LAST.fetch_add(1, Ordering::Relaxed) + 1)
 }
 
-/// Whether the service says that no app may read the chat, or that the Fonso
-/// rests in an archive. Neither changes by asking again.
+/// Whether the service says that no app may read the chat, or that the chat is
+/// archived. Neither changes by asking again.
 fn is_final(failure: &Failure) -> bool {
     let Failure::Refused { code, detail, .. } = failure else {
         return false;
@@ -378,9 +381,10 @@ fn says_something(answer: &Answer) -> bool {
 
 impl Follow {
     /// A chat nothing shows yet. `kept` is what the app has of it on its disk
-    /// ([`Self::keep`]).
-    pub fn new(kept: Option<&[u8]>, limits: Limits) -> Self {
-        let held = kept.and_then(Held::from_kept).unwrap_or_default();
+    /// ([`Self::keep`], read with [`Held::from_kept`]). Reading a long chat takes
+    /// a slow phone tens of milliseconds, so an app does it where nobody waits.
+    pub fn new(kept: Option<Held>, limits: Limits) -> Self {
+        let held = kept.unwrap_or_default();
         Self {
             limits,
             // A watch of the Simple view wouldn't tell of changes in the rest.
@@ -411,13 +415,14 @@ impl Follow {
         &self.held
     }
 
-    /// No app may read this chat. What is held can still be drawn.
+    /// No app may read this chat, as far as is known: it's asked again when a
+    /// screen begins to show the chat. What is held can still be drawn.
     pub fn refused(&self) -> Option<&Failure> {
         self.refused.as_ref()
     }
 
     /// Why nothing new comes at the moment. `None` also while the first pause
-    /// after a failure lasts: most are over by then.
+    /// after a failure lasts: most failures are over by then.
     pub fn trouble(&self) -> Option<&Failure> {
         self.trouble.as_ref()
     }
@@ -430,22 +435,38 @@ impl Follow {
 
     pub fn handle(&mut self, event: Event, now: Millis) -> Output {
         let mut out = Output::default();
-        if self.refused.is_some() {
-            return out;
-        }
         let mut moved = None;
-        // Leaving takes nothing away: who comes back at once finds what stood
-        // there.
-        let leaves = matches!(event, Event::Leaves(_));
+        // Neither leaving nor coming back changes what is drawn: who does both
+        // at once finds what stood there.
+        let same = match &event {
+            Event::Leaves(_) => true,
+            Event::Shows(screen, _) => !self.screens.contains_key(screen),
+            _ => false,
+        };
         match event {
             Event::Shows(screen, sees) => {
-                self.whole |= sees.view == View::Full;
-                match self.screens.get_mut(&screen) {
-                    Some(window) => window.shows(sees),
-                    None => {
-                        self.screens.insert(screen, Window::new(sees));
+                // Whoever opens the chat now wants to know how it is now.
+                if !self.screens.contains_key(&screen) {
+                    if self.refused.take().is_some() {
+                        out.draw = true;
+                    }
+                    // Nor would they wait out a pause that began while nobody
+                    // looked. The next one is as long as it would have been.
+                    if matches!(self.watch, Watch::Paused(_)) {
+                        self.watch = Watch::Closed;
                     }
                 }
+                self.whole |= sees.view == View::Full;
+                let window = match self.screens.entry(screen) {
+                    btree_map::Entry::Occupied(window) => {
+                        let window = window.into_mut();
+                        window.shows(sees);
+                        window
+                    }
+                    btree_map::Entry::Vacant(new) => new.insert(Window::new(sees)),
+                };
+                // The next answer may take away what the screen names.
+                window.find(&self.held);
                 moved = Some(screen);
             }
             Event::Leaves(screen) => {
@@ -463,19 +484,22 @@ impl Follow {
                 self.connected = there;
                 self.rests_unless_it_may_ask(&mut out);
             }
-            Event::Find(target) => {
-                self.find = Some(target);
-                if self.next.is_none() {
-                    self.look_for_it(false, &mut out);
+            Event::Find(target) => match &self.refused {
+                Some(failure) => out.found = Some(Found::Failed(failure.clone())),
+                None => {
+                    self.find = Some(target);
+                    if self.next.is_none() {
+                        self.look_for_it(false, &mut out);
+                    }
                 }
-            }
+            },
             Event::Notice(id, bytes) => self.noticed(id, &bytes, now, &mut out),
             Event::Ended(id, result) => self.ended(id, result, now, &mut out),
             Event::Answer(id, result) => self.answered(id, result, now, &mut out),
             Event::Tick => {}
         }
         if self.refused.is_none() {
-            self.settle(moved, leaves, now, &mut out);
+            self.settle(moved, same, now, &mut out);
         }
         let mut reads = self.reads.iter();
         let trouble =
@@ -636,12 +660,16 @@ impl Follow {
         self.drop_reads(out);
     }
 
-    /// Nobody may read this chat, so nothing more is asked.
+    /// Nobody may read this chat, so nothing more is asked for these screens.
     fn is_refused(&mut self, failure: Failure, out: &mut Output) {
         out.log.push(format!("chat list: refused: {failure:?}"));
         self.close(out);
         self.failing = Failing::default();
+        self.hurried = false;
         self.next = None;
+        if self.find.take().is_some() {
+            out.found = Some(Found::Failed(failure.clone()));
+        }
         self.refused = Some(failure);
         out.draw = true;
     }
@@ -657,7 +685,10 @@ impl Follow {
         let Some(at) = self.reads.iter().position(is_it) else {
             return;
         };
-        let read = self.reads.swap_remove(at);
+        let mut read = self.reads.swap_remove(at);
+        // If it's ahead of the watch, it now waits for that, no longer for the
+        // app.
+        read.state = ReadState::Asked(Quiet::since(now));
         let bytes = result.and_then(|bytes| calls::answer(&bytes).map_err(Failure::Other));
         match bytes {
             Ok(answer) => self.take(read, answer, now, out),
@@ -799,20 +830,26 @@ impl Follow {
 
     /// Everything that is asked for is asked for here, after every event, by
     /// what is held and what the screens show. `moved` is a screen that has just
-    /// said what it shows.
-    fn settle(&mut self, moved: Option<Screen>, leaves: bool, now: Millis, out: &mut Output) {
+    /// said what it shows, and `same` that what is drawn has to stay as it is.
+    fn settle(&mut self, moved: Option<Screen>, same: bool, now: Millis, out: &mut Output) {
         if self.allowed && self.connected {
             self.keep_the_watch(now, out);
         }
+        let mut is_ready = false;
         if matches!(&self.watch, Watch::Open(open) if open.opened.is_some()) {
-            let waits = self.change_over(leaves, out);
-            if !leaves {
+            let waits = self.change_over(same, out);
+            if !same {
                 self.let_go(out);
             }
+            is_ready = same && self.next.is_some() && waits.is_empty();
             let questions = self.missing(moved, waits);
             self.ask(questions, now, out);
         }
-        out.wake_at = self.wakes_at();
+        // A new log that waits for nothing else is drawn right after this.
+        out.wake_at = match is_ready {
+            true => Some(now),
+            false => self.wakes_at(),
+        };
     }
 
     fn keep_the_watch(&mut self, now: Millis, out: &mut Output) {
@@ -860,12 +897,12 @@ impl Follow {
 
     /// Draws the list of the new log from now on, if it has what the screens
     /// show. Otherwise says what it still waits for.
-    fn change_over(&mut self, leaves: bool, out: &mut Output) -> Vec<Question> {
+    fn change_over(&mut self, same: bool, out: &mut Output) -> Vec<Question> {
         if self.next.is_none() {
             return Vec::new();
         }
         let (moves, waits) = self.moves();
-        if leaves || waits.iter().any(|question| !self.is_hopeless(question)) {
+        if same || waits.iter().any(|question| !self.is_hopeless(question)) {
             return waits;
         }
         if let Some(next) = self.next.take() {
@@ -1010,7 +1047,7 @@ impl Follow {
                 ReadState::Paused(until) if until <= now => {
                     read.id = next_id();
                     read.openings = self.feed().openings();
-                    read.state = ReadState::Asked(Quiet::since(now));
+                    read.state = ReadState::Asked(Quiet::of_a_read(now));
                     let need = question.map_or(Need::OnScreen, |question| question.need);
                     asks.push(read.ask(need, question.map(|question| question.entries)));
                 }
@@ -1027,7 +1064,7 @@ impl Follow {
                 id: next_id(),
                 view: question.view,
                 openings: self.feed().openings(),
-                state: ReadState::Asked(Quiet::since(now)),
+                state: ReadState::Asked(Quiet::of_a_read(now)),
                 failing: Failing::default(),
                 of: question.of,
             };

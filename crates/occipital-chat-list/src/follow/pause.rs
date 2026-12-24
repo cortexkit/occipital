@@ -2,7 +2,6 @@
 //! app hears of it meanwhile.
 
 use super::{Failure, Millis};
-use crate::Line;
 
 const FIRST: Millis = 1_000;
 /// The service serves only so many watches at a time, for all of an app's
@@ -69,35 +68,48 @@ impl Failing {
     }
 }
 
-/// Since when nothing was heard of a watch or a read.
+/// Until when a watch or a read may say nothing.
 #[derive(Debug)]
 pub(super) struct Quiet {
-    line: Line,
-    /// When [`Line::is_silent`] becomes true, to be woken then.
+    /// From this moment on it is silent, to be woken then.
     pub(super) until: Millis,
 }
 
-/// [`Line`] calls a line silent that says nothing for longer than this.
+/// [`Line`] calls a watch silent that says nothing for longer than this.
+///
+/// [`Line`]: crate::Line
 const SILENT_AFTER: Millis = 45_000;
 
+/// The app has a deadline for every read and always answers it, with a failure
+/// if nothing else. So this only catches an app that forgot one, and is longer
+/// than any deadline together with the wait for a turn: a read that a slow
+/// network still brings must not be asked again meanwhile, or it never ends.
+const READ_FORGOTTEN_AFTER: Millis = 180_000;
+
 impl Quiet {
+    /// A watch that said something now.
     pub(super) fn since(now: Millis) -> Self {
-        let mut line = Line::default();
-        line.heard(now);
         Self {
-            line,
             until: now.saturating_add(SILENT_AFTER + 1),
         }
     }
 
+    /// A read that is asked now.
+    pub(super) fn of_a_read(now: Millis) -> Self {
+        Self {
+            until: now.saturating_add(READ_FORGOTTEN_AFTER),
+        }
+    }
+
     pub(super) fn is_silent(&self, now: Millis) -> bool {
-        self.line.is_silent(now)
+        now >= self.until
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Line;
 
     fn refused(code: &str) -> Option<Failure> {
         Some(Failure::Refused {
@@ -129,7 +141,10 @@ mod tests {
     #[test]
     fn the_app_is_woken_at_the_first_moment_a_line_is_silent() {
         let quiet = Quiet::since(7);
-        assert!(!quiet.is_silent(quiet.until - 1));
-        assert!(quiet.is_silent(quiet.until));
+        let mut line = Line::default();
+        line.heard(7);
+        for (at, silent) in [(quiet.until - 1, false), (quiet.until, true)] {
+            assert_eq!((quiet.is_silent(at), line.is_silent(at)), (silent, silent));
+        }
     }
 }
