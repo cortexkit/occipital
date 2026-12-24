@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::live::Next;
 use super::*;
-use crate::broca_entries::{display_rows, rows, DisplayProfile};
+use crate::broca_entries::{closed_rows, display_rows, rows, DisplayProfile};
 
 mod random;
 
@@ -774,4 +774,76 @@ fn a_call_names_the_message_that_holds_its_result() {
         .map(|entry| entry.content.get("resultMessage"))
         .collect();
     assert_eq!(names, [None, Some(&json!("m2")), None]);
+}
+
+/// `tests/data/thalamus-pre-tool-hooks-v1`, copied unchanged from Third-Party
+/// Harnesses' recording: a provider denied the first call before it ran and
+/// changed the second one's arguments. An app sees that the first was denied
+/// and why, as it happens and once stored, in a list and on a page.
+#[test]
+fn a_call_that_a_check_denied_says_so_live_and_stored() {
+    let read = |name: &str| -> Value {
+        let file = recorded(&format!("thalamus-pre-tool-hooks-v1/{name}.reply.json"));
+        serde_json::from_str(&file).unwrap()
+    };
+    let recording = Recording {
+        name: "a denied call".into(),
+        events: serde_json::from_value(read("session-subscribe")).unwrap(),
+        history: read("session-read")["messages"].as_array().unwrap().clone(),
+        profile: Some(DisplayProfile::OpenCode2),
+    };
+    let calls = |entries: &[Entry]| -> Vec<Value> {
+        let calls = entries.iter().filter(|entry| entry.kind == Kind::Call);
+        calls.map(|entry| json!(entry.content)).collect()
+    };
+    let (_, screens) = play(&recording, 0);
+    let ended = screens.iter().map(|screen| calls(screen));
+    let ended = ended.flatten().filter(|call| call["finishedAtMs"].is_u64());
+    let mut seen = 0;
+    for call in ended {
+        let is_first = call["callKey"]
+            .as_str()
+            .unwrap()
+            .contains("msg_2a6a582b8001");
+        let unanswered = call.get("unanswered").and_then(Value::as_str);
+        assert_eq!(unanswered, is_first.then_some("denied"), "{call}");
+        seen += 1;
+    }
+    assert!(seen > 2);
+    let stored = calls(screens.last().unwrap());
+    assert_eq!(stored[0]["isError"], true);
+    let entries = display_rows(&recording.history, true, DisplayProfile::OpenCode2, &[]);
+    let row = entries.unwrap().swap_remove(1);
+    let result = &row.display["parts"][0];
+    assert!(
+        result.to_string().contains("This project keeps its files."),
+        "{result}"
+    );
+}
+
+/// `tests/data/thalamus-sealed-pairs-v1.2`: an app that holds a chat finds
+/// every entry under its old name when the messages are closed.
+#[test]
+fn a_closed_message_keeps_the_names_of_its_entries() {
+    for (harness, profile) in [
+        ("opencode2", DisplayProfile::OpenCode2),
+        ("claude-code", DisplayProfile::ClaudeCode),
+        ("pi", DisplayProfile::Pi),
+        ("antigravity", DisplayProfile::Antigravity),
+    ] {
+        let names = |side: &str, profile: Option<DisplayProfile>| -> Vec<(String, String)> {
+            let file = format!("thalamus-sealed-pairs-v1.2/{harness}/session-read.{side}.json");
+            let page: Value = serde_json::from_str(&recorded(&file)).unwrap();
+            let page = page.get("result").unwrap_or(&page);
+            let messages = page["messages"].as_array().unwrap();
+            let read = match profile {
+                Some(profile) => display_rows(messages, false, profile, &[]),
+                None => closed_rows(messages, false, &[]),
+            };
+            let read = read.unwrap().into_iter();
+            let entries = read.flat_map(|row| stored::entries(&row, &Facts::default()));
+            entries.map(|entry| (entry.id, entry.place)).collect()
+        };
+        assert_eq!(names("sealed", None), names("harness", Some(profile)));
+    }
 }
