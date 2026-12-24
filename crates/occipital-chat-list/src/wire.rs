@@ -97,6 +97,10 @@ pub enum Kind {
     Person,
     /// What a voice call hands the agent.
     HandOff,
+    /// A finished voice call with the agent. `content.noticeRecord` holds how
+    /// long it was and what was said, `content.passedOn` the ids of the
+    /// entries it handed the agent.
+    VoiceCall,
     /// The person's answer to an ask.
     AskAnswer,
     /// What came from others: another agent, a module, a worker.

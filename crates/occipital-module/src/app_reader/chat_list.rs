@@ -22,7 +22,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures_util::FutureExt as _;
-use occipital_app_reader::chat_list::{live::Next, stored::Facts, Change, ChatList, Message};
+use occipital_app_reader::chat_list::{
+    live::Next,
+    stored::{Facts, PASSED_ON},
+    Change, ChatList, Message,
+};
 use occipital_app_reader::source::{
     Anchor, Head, HistoryPage, Positioned, ReadError, Row, TranscriptSource,
 };
@@ -949,6 +953,18 @@ async fn messages(
                 }
             }
         }
+        for row in rows.iter().filter(|row| row.display["handOff"] == true) {
+            let Some(facts) = records.get_mut(&row.mid) else {
+                continue;
+            };
+            let Some((sender, sends)) = passed_on(facts) else {
+                continue;
+            };
+            let entries = notices
+                .messages_of(runner, session, &sender, sends, &sent)
+                .await;
+            facts.insert(PASSED_ON.into(), json!(entries));
+        }
     }
     let mut calls = Vec::new();
     for part in rows
@@ -979,6 +995,22 @@ async fn messages(
         })
         .collect();
     (messages, kept)
+}
+
+/// Who wrote the record of a finished voice call among a message's `facts`,
+/// and the sends it names as passed on to the agent.
+fn passed_on(facts: &Map<String, Value>) -> Option<(String, Vec<String>)> {
+    let facts = Facts {
+        record: facts.clone(),
+        ..Facts::default()
+    };
+    let record = facts.voice_call()?;
+    let sends = record["data"]["passed_on"].as_array()?;
+    let sends = sends.iter().filter_map(|send| send.as_str());
+    Some((
+        record["sender"].as_str()?.to_owned(),
+        sends.map(str::to_owned).collect(),
+    ))
 }
 
 /// What is kept for each call: its record or start record, its completion,

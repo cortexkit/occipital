@@ -23,6 +23,25 @@ pub struct Facts {
     pub record: Map<String, Value>,
 }
 
+/// The member that holds a notice record, as its writer's view draws it.
+pub const NOTICE_RECORD: &str = "noticeRecord";
+/// The member that names the entries a voice call handed the agent.
+pub const PASSED_ON: &str = "passedOn";
+/// The name and version of the view a voice-call module writes a finished
+/// call's record for. The call's own message, which tells the agent what was
+/// said, is then drawn as the call.
+const VOICE_CALL_VIEW: &str = ":call:1";
+
+impl Facts {
+    /// The record of the finished voice call this message tells the agent of.
+    /// It counts only on a message a voice-call module sent (`handOff`).
+    pub fn voice_call(&self) -> Option<&Value> {
+        let record = self.record.get(NOTICE_RECORD)?;
+        let view = record["view"].as_str()?;
+        (view.starts_with("nv1:") && view.ends_with(VOICE_CALL_VIEW)).then_some(record)
+    }
+}
+
 /// The place of a message's block: the message's number, then the block's.
 pub fn place(ordinal: u64, slot: u32) -> String {
     format!("{ordinal:010}.{slot:05}")
@@ -141,6 +160,7 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
     let kind = match who::speaker(display, facts.answers_ask) {
         Speaker::Agent => return step(row, &base),
         Speaker::Person => Kind::Person,
+        Speaker::HandOff if facts.voice_call().is_some() => Kind::VoiceCall,
         Speaker::HandOff => Kind::HandOff,
         Speaker::AskAnswer => Kind::AskAnswer,
         Speaker::Other if display["role"] == "user" && arrives(display) => Kind::Arrival,
@@ -160,6 +180,10 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
         entry.simple = kind != Kind::Arrival;
         entry.content = without(display, &ROW_ONLY);
         entry.content.extend(facts.record.clone());
+        if kind == Kind::VoiceCall {
+            // Its text repeats the record's words for the agent.
+            return entry;
+        }
         entry.content.insert("text".into(), json!(words(&parts)));
         entry.content.insert("parts".into(), json!(parts));
         entry

@@ -309,6 +309,26 @@ impl NoticeStore {
         })
     }
 
+    /// The message in `runner`'s `session` that `sender`'s send `send_id`
+    /// became, once a read has named it.
+    fn message_of(
+        &self,
+        runner: &str,
+        session: &str,
+        sender: &str,
+        send_id: &str,
+    ) -> Result<Option<String>, StoreError> {
+        self.file.with_conn(|conn| {
+            conn.query_row(
+                "SELECT mid FROM sends
+                 WHERE runner = ?1 AND session = ?2 AND sender = ?3 AND send_id = ?4",
+                rusqlite::params![runner, session, sender, send_id],
+                |row| row.get(0),
+            )
+            .optional()
+        })
+    }
+
     /// Drop the wake and notice records written and the sends seen before
     /// `cutoff_ms`, except the notice records of a module whose records are
     /// kept for good (`super::KEPT_MIGRATIONS`).
@@ -349,6 +369,48 @@ impl SendTable {
 }
 
 impl Notices {
+    /// The messages in `runner`'s `session` that `sender`'s sends became, in
+    /// the sends' order. `read` are messages just read, whose sends may not be
+    /// in the file yet. A send no read has named is left out.
+    pub(crate) async fn messages_of(
+        &self,
+        runner: &str,
+        session: &str,
+        sender: &str,
+        sends: Vec<String>,
+        read: &[&str],
+    ) -> Vec<String> {
+        let mut just_read: HashMap<String, String> = {
+            let kept = self
+                .sends
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            read.iter()
+                .filter_map(|mid| {
+                    let ((by, send), _) = kept.get(&sent_key(runner, session, mid))?;
+                    (by == sender).then(|| (send.clone(), (*mid).to_owned()))
+                })
+                .collect()
+        };
+        let store = self.store.clone();
+        let of = [runner, session, sender].map(str::to_owned);
+        let found = tokio::task::spawn_blocking(move || {
+            let [runner, session, sender] = &of;
+            sends
+                .iter()
+                .filter_map(|send| {
+                    just_read.remove(send).or_else(|| {
+                        store
+                            .message_of(runner, session, sender, send)
+                            .ok()
+                            .flatten()
+                    })
+                })
+                .collect()
+        });
+        found.await.unwrap_or_default()
+    }
+
     /// `session.wake_records {messageIds}`: for each message of `runner`'s
     /// `session` whose send has a record, the record as its writer wrote it.
     /// A message with none is left out. A read that asks for notice records
