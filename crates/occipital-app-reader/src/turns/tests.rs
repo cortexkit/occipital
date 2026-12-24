@@ -175,14 +175,14 @@ fn a_leading_seed_turn_needs_earlier_history() {
 #[test]
 fn only_an_unknown_method_row_is_decided() {
     let mut unknown = json!({"role": "assistant"});
-    assert_eq!(mark(&mut unknown, Some(false)), Some(false));
+    mark(&mut unknown, Some(false));
     assert_eq!(unknown[SAID], false);
     assert_eq!(unknown[TURN_FINAL], true);
     let mut undecided = json!({"role": "assistant"});
-    assert_eq!(mark(&mut undecided, None), None);
+    mark(&mut undecided, None);
     assert!(undecided.get(SAID).is_none());
     let mut text = json!({"role": "assistant", "replyMethod": "text"});
-    assert_eq!(mark(&mut text, Some(false)), None);
+    mark(&mut text, Some(false));
     assert!(text.get(SAID).is_none());
     assert_eq!(text[TURN_FINAL], true);
     // The marks never reach the apps.

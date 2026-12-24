@@ -93,15 +93,6 @@ pub fn attach_record(display: &mut Value, call_key: &str, record: Value) {
     }
 }
 
-/// Whether any part of the rows' displays is marked.
-pub fn any_marked<'a>(displays: impl IntoIterator<Item = &'a Value>) -> bool {
-    displays.into_iter().any(|display| {
-        display["parts"]
-            .as_array()
-            .is_some_and(|parts| parts.iter().any(|part| part.get(SAY_TEXT).is_some()))
-    })
-}
-
 /// Whether a marked part of the row can be told only by the plan in force: its
 /// call hasn't been answered, the row's reply method isn't `say`, and no record
 /// is attached, since prefrontal writes one just before it answers.

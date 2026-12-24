@@ -21,6 +21,15 @@ fn row(outcome: Value) -> Value {
             {"type": "tool", "tool": "read", "partIndex": 2, "partKey": "2", "callId": "c0", "outputBytes": 3}]})
 }
 
+/// Whether any part of the rows' displays is marked.
+fn any_marked<'a>(displays: impl IntoIterator<Item = &'a Value>) -> bool {
+    displays.into_iter().any(|display| {
+        display["parts"]
+            .as_array()
+            .is_some_and(|parts| parts.iter().any(|part| part.get(SAY_TEXT).is_some()))
+    })
+}
+
 /// An answered `say` on a chat whose agent has prefrontal's `say` becomes the
 /// message, with its whole text and settings, and leaves the row's tool calls.
 #[test]

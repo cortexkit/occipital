@@ -176,11 +176,7 @@ pub struct Head {
 }
 
 /// Only runner codes reach the phone, never provider messages or diagnostic bodies.
-pub fn last_run_value(run: &LastRunState) -> Value {
-    last_run_with_error_value(run, None)
-}
-
-fn last_run_with_error_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
+fn last_run_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
     let mut value = json!({"runId": run.run_id, "state": run.state});
     if let Some(reason) = &run.reason {
         value["reason"] = json!(reason);
@@ -342,7 +338,7 @@ impl Head {
         }
         self.sender.write(reply);
         if let Some(run) = &self.last_run {
-            reply["lastRun"] = last_run_with_error_value(run, self.last_run_error.as_ref());
+            reply["lastRun"] = last_run_value(run, self.last_run_error.as_ref());
             if let Some(limit) = &self.last_run_spend_limit {
                 reply["lastRun"]["spendLimit"] = limit.clone();
             }
@@ -467,7 +463,7 @@ fn a_run_errors_cause_is_shown_only_when_the_contract_names_it_for_the_model_lis
             json!({"class": "transient", "provider_code": code, "cause": cause}),
         )
         .unwrap();
-        last_run_with_error_value(&run, Some(&error))["error"]["cause"].clone()
+        last_run_value(&run, Some(&error))["error"]["cause"].clone()
     };
     assert_eq!(
         shown("catalog_withdrawn", "model_list_replaced"),

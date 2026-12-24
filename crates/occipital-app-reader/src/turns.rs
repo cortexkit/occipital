@@ -1,14 +1,11 @@
-//! Where each turn ends, and whether it sent a `say` message (`turnSaid`).
+//! Where each turn ends, and whether it sent a `say` message.
 //!
 //! A reply's method says how it was meant to reach the person
-//! ([`crate::reply_method`]). When a turn's method is unknown, the apps show
-//! the plain text of its last row only when the turn sent no `say` message. A turn can start pages before its end, so the apps can't tell
-//! that from the rows they hold. Chat Views tells them: for each row it
-//! serves that ends a turn whose method is unknown, once it has read the
-//! whole turn, an app that asks (`acceptTurnSaid`) gets whether the turn sent
-//! a `say` message, in a top-level `turnSaid` map by message id. A row not in
-//! the map is undecided, never `false`. Like `turnEnds`, the map sits outside
-//! the rows, since a row becomes a turn's end in place when its run ends.
+//! ([`crate::reply_method`]). When a turn's method is unknown, the plain text
+//! of its last row is the answer to the person only when the turn sent no
+//! `say` message. So a row that ends a turn is marked, and one whose method
+//! is unknown also says whether its turn sent a `say` message, once the whole
+//! turn was read. Without that second mark it's undecided, never "no".
 //!
 //! A turn is a run, as the runner attributes each message to one
 //! (`run: {run_id, final}`, llm-runner §6): its row is the message the runner
@@ -24,19 +21,15 @@
 use occipital_lang::chat::who::{self, Speaker};
 use serde_json::Value;
 
-/// A transcript reply's map of the turns it covers whose method is unknown,
-/// by the id of the row that ends each: whether the turn sent a `say` message.
-pub const TURN_SAID: &str = "turnSaid";
-
 /// The marks on a row that ends a turn, and on one whose turn's method is
-/// unknown whether it sent a `say` message, which the Simple view reads to
-/// find a turn's final answer. They never reach the apps
+/// unknown whether it sent a `say` message, which tell a turn's final answer
+/// from its notes. They never reach the apps
 /// ([`crate::simple::clear_ask_marks`] removes them).
 pub(crate) const TURN_FINAL: &str = "_turnFinal";
 pub(crate) const SAID: &str = "_turnSaid";
 
 /// The most messages read back from a stretch's start to find where a turn
-/// started. A turn longer than that gets no `turnSaid`.
+/// started. A longer turn stays undecided.
 pub const READ_BACK: u64 = 2_000;
 
 /// One message of a stretch of history, as [`scan`] reads it.
@@ -193,17 +186,16 @@ fn closed_after(messages: &[Message], turns: &[Turn], at: usize, settled_end: bo
 }
 
 /// Mark the row `display` as ending a turn, with `said` when its method is
-/// unknown and the whole turn was read. Returns what `turnSaid` names for the
-/// row: `said`, for a row whose method is unknown.
-pub fn mark(display: &mut Value, said: Option<bool>) -> Option<bool> {
+/// unknown and the whole turn was read.
+pub fn mark(display: &mut Value, said: Option<bool>) {
     display[TURN_FINAL] = Value::Bool(true);
-    let unknown = display
+    let known = display
         .get(crate::reply_method::REPLY_METHOD)
         .and_then(crate::reply_method::method)
-        .is_none();
-    let said = said.filter(|_| unknown)?;
-    display[SAID] = Value::Bool(said);
-    Some(said)
+        .is_some();
+    if let Some(said) = said.filter(|_| !known) {
+        display[SAID] = Value::Bool(said);
+    }
 }
 
 #[cfg(test)]

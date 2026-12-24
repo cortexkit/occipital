@@ -1,5 +1,5 @@
-//! Each read's turn ends, and what `turnSaid` names for those whose reply
-//! method is unknown (`occipital_app_reader::turns`).
+//! Each read's turn ends, and whether the turn sent a `say` message for those
+//! whose reply method is unknown (`occipital_app_reader::turns`).
 //!
 //! A turn can start pages before the row that ends it, so when a read's
 //! first message belongs to a turn that ends in the read with no recorded
@@ -132,8 +132,9 @@ fn messages(entries: &[Value], rows: &[Row]) -> Vec<Message> {
 }
 
 impl BrocaSource {
-    /// Mark each row of `rows` that ends a turn, with `turnSaid` where its
-    /// method is unknown and the whole turn was read. `entries` are the
+    /// Mark each row of `rows` that ends a turn, and whether the turn sent a
+    /// `say` message where its method is unknown and the whole turn was read.
+    /// `entries` are the
     /// rows' entries, oldest first, read under `head`; `at_start` says the
     /// first is the history's first. A turn the runner can't be read back
     /// for now, or longer than the bound, gets its end mark alone.

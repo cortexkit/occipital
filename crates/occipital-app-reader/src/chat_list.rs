@@ -428,11 +428,6 @@ impl ChatList {
         self.messages.values().any(|message| message.row.mid == mid)
     }
 
-    pub fn messages_mut(&mut self) -> impl Iterator<Item = &mut Message> {
-        self.only_words = false;
-        self.messages.values_mut()
-    }
-
     pub fn messages(&self) -> impl Iterator<Item = &Message> {
         self.messages.values()
     }
