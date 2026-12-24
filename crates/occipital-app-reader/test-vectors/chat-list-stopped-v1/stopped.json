@@ -2,34 +2,6 @@
   "goesOn": [
     {
       "after": 10,
-      "asOf": 12,
-      "atMs": 1797940800000,
-      "entries": [
-        {
-          "content": {
-            "text": "Then I'd"
-          },
-          "id": "m6#k0",
-          "kind": "passage",
-          "message": "m6",
-          "part": "0",
-          "place": "0000000005.00001",
-          "rev": 11,
-          "state": "writing",
-          "turn": "r2"
-        },
-        {
-          "id": "m5#k0",
-          "kind": "passage",
-          "rev": 12,
-          "state": "withdrawn"
-        }
-      ],
-      "log": "inc-a:7",
-      "view": "full"
-    },
-    {
-      "after": 12,
       "asOf": 13,
       "atMs": 1797940800000,
       "entries": [
@@ -52,8 +24,27 @@
           "message": "m5",
           "ordinal": 5,
           "place": "0000000005.00000",
-          "rev": 13,
+          "rev": 11,
           "simple": true
+        },
+        {
+          "content": {
+            "text": "Then I'd"
+          },
+          "id": "m6#k0",
+          "kind": "passage",
+          "message": "m6",
+          "part": "0",
+          "place": "0000000006.00001",
+          "rev": 12,
+          "state": "writing",
+          "turn": "r2"
+        },
+        {
+          "id": "m5-cut#k0",
+          "kind": "passage",
+          "rev": 13,
+          "state": "withdrawn"
         }
       ],
       "log": "inc-a:7",
@@ -63,34 +54,6 @@
   "goesOnOnTheSecondDevice": [
     {
       "after": 10,
-      "asOf": 12,
-      "atMs": 1797940800000,
-      "entries": [
-        {
-          "content": {
-            "text": "Then I'd"
-          },
-          "id": "m6#k0",
-          "kind": "passage",
-          "message": "m6",
-          "part": "0",
-          "place": "0000000005.00001",
-          "rev": 11,
-          "state": "writing",
-          "turn": "r2"
-        },
-        {
-          "id": "m5#k0",
-          "kind": "passage",
-          "rev": 12,
-          "state": "withdrawn"
-        }
-      ],
-      "log": "inc-a:7",
-      "view": "full"
-    },
-    {
-      "after": 12,
       "asOf": 13,
       "atMs": 1797940800000,
       "entries": [
@@ -113,8 +76,27 @@
           "message": "m5",
           "ordinal": 5,
           "place": "0000000005.00000",
-          "rev": 13,
+          "rev": 11,
           "simple": true
+        },
+        {
+          "content": {
+            "text": "Then I'd"
+          },
+          "id": "m6#k0",
+          "kind": "passage",
+          "message": "m6",
+          "part": "0",
+          "place": "0000000006.00001",
+          "rev": 12,
+          "state": "writing",
+          "turn": "r2"
+        },
+        {
+          "id": "m5-cut#k0",
+          "kind": "passage",
+          "rev": 13,
+          "state": "withdrawn"
         }
       ],
       "log": "inc-a:7",
@@ -319,9 +301,9 @@
           "content": {
             "text": "The second part is"
           },
-          "id": "m5#k0",
+          "id": "m5-cut#k0",
           "kind": "passage",
-          "message": "m5",
+          "message": "m5-cut",
           "part": "0",
           "place": "0000000005.00001",
           "rev": 9,
@@ -386,9 +368,9 @@
           "content": {
             "text": "The second part is"
           },
-          "id": "m5#k0",
+          "id": "m5-cut#k0",
           "kind": "passage",
-          "message": "m5",
+          "message": "m5-cut",
           "part": "0",
           "place": "0000000005.00001",
           "rev": 9,
@@ -448,9 +430,9 @@
           "content": {
             "text": "The second part is"
           },
-          "id": "m5#k0",
+          "id": "m5-cut#k0",
           "kind": "passage",
-          "message": "m5",
+          "message": "m5-cut",
           "part": "0",
           "place": "0000000005.00001",
           "rev": 6,

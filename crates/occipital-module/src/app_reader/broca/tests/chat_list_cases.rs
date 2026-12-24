@@ -183,7 +183,7 @@ async fn stopped_halfway(app: &mut App) -> (Screen, Heard) {
     route
         .emit(control(json!({"type": "message_finished", "mid": "m4"})))
         .await;
-    route.emit(words("m5", "The second part is")).await;
+    route.emit(words("m5-cut", "The second part is")).await;
     let arrived = app.settle().await;
     screen.take(&arrived);
     told.push(("written", heard(&arrived, screen.corr)));
@@ -239,6 +239,9 @@ async fn a_stopped_part_stays_until_the_chat_goes_on() {
     assert_eq!(states(&second), states(&first));
 
     store(&app, message(5, "user", "Do it another way."));
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m5"})))
+        .await;
     route
         .emit(control(json!({"type": "run_started", "run_id": "r2"})))
         .await;
