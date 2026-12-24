@@ -53,7 +53,8 @@ pub struct Live {
     first_names: HashMap<String, String>,
     turn: Option<String>,
     stamps: Map<String, Value>,
-    /// The tool the agent talks to the person through.
+    /// The tool the agent talks to the person through, by its plan. A run
+    /// that names its reply method says it before this does.
     pub message_tool: Option<String>,
     /// The word its plan has it end a turn with.
     pub closing_word: Option<String>,
@@ -197,8 +198,9 @@ impl Live {
                 };
                 let (part, tool) = (text("part"), text("tool_name"));
                 let order = event["order"].as_u64().map(|order| order as u32);
-                let talks = tool.is_some() && tool == self.message_tool.as_deref();
+                let planned = self.message_tool.clone();
                 let step = self.step(message, newest);
+                let talks = tool.is_some_and(|tool| step.talks_with(tool, planned.as_deref()));
                 let is_known = |block: &Block| {
                     block.begun
                         && block.call.as_deref() == Some(call)
@@ -579,7 +581,7 @@ impl Live {
                     // stored row will say.
                     let failed =
                         known.is_some_and(|known| known.get("isError") == Some(&json!(true)));
-                    if Some(tool.as_str()) == self.message_tool.as_deref() && !failed {
+                    if step.talks_with(tool, self.message_tool.as_deref()) && !failed {
                         (Kind::Say, words)
                     } else if stopped {
                         // It never ran.
@@ -594,8 +596,14 @@ impl Live {
                 }
                 _ => continue,
             };
+            // Its words when nobody knew yet, as they came, that it's a message.
+            let whole = content
+                .get("input")
+                .and_then(|input| input["text"].as_str());
+            let whole = whole.unwrap_or_default().to_owned();
             let mut text = match kind {
                 Kind::Passage => opening(&block.text),
+                Kind::Say if block.text.is_empty() => &whole,
                 _ => block.text.as_str(),
             };
             if kind == Kind::Passage && last == Some(*order) {
@@ -665,6 +673,15 @@ impl Live {
 }
 
 impl Step {
+    /// Whether a call of `tool` is the agent's message to the person: by the
+    /// reply method its run was started with, as its stored row will say, or
+    /// by the plan's `message_tool`.
+    fn talks_with(&self, tool: &str, message_tool: Option<&str>) -> bool {
+        let method = self.stamps.get("replyMethod").and_then(Value::as_str);
+        tool == crate::say::TOOL && method == Some(crate::reply_method::SAY)
+            || Some(tool) == message_tool
+    }
+
     /// The slot of a block the runner names no order for: the one it has, or
     /// the next.
     fn unordered(&self, kind: Kind, is: impl Fn(&Block) -> bool) -> u32 {

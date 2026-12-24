@@ -932,7 +932,7 @@ fn not_ready(op: ReadOp, code: Option<&str>, detail: Option<&Value>) -> Option<&
 }
 
 /// A `too_large` plan-view refusal does not say which tools the plan contains.
-const NO_MESSAGE_TOOL: [&str; 2] = ["unsupported", "no_plan"];
+const NO_MESSAGE_TOOL: [&str; 1] = ["unsupported"];
 
 /// The app code a runner's refusal of `op` keeps, if any: [`final_refusal`], or
 /// [`not_ready`].
@@ -1782,11 +1782,15 @@ impl BrocaSource {
     /// method, or prefrontal's message record for the call
     /// (`occipital_app_reader::say::resolve`). The plan is read only for a call
     /// that still runs and has neither. While it can't be read, with no answer
-    /// kept, such a call is a tool card.
+    /// kept, such a call is a message: hardly another tool has that name, and
+    /// a message drawn as a tool card would change under the person's eyes.
     async fn settle_say(&self, rows: &mut [Row]) {
         use occipital_app_reader::say;
         let planned = rows.iter().any(|row| say::needs_plan(&row.display))
-            && self.message_tool().await.is_some();
+            && match self.read_plan_facts(Some(PLAN_WAIT)).await {
+                Ok(facts) => facts.tool.is_some(),
+                Err(_) => true,
+            };
         for row in rows {
             say::resolve(&mut row.display, planned);
         }
@@ -1825,8 +1829,8 @@ impl BrocaSource {
 
     /// The tool the agent talks to the person through and the word the agent
     /// ends a turn with, from the session's kept answer or its plan
-    /// (`super::message_tool`). A runner that serves no plan view, or holds no
-    /// plan for the session, answers neither. A plan read that fails for now
+    /// (`super::message_tool`). A runner that serves no plan view answers
+    /// neither. A plan read that fails for now, or finds no plan in force yet,
     /// gives the answer last kept, however old, and isn't kept, so the next
     /// read asks again; with none kept, it's `Err`. A plan that doesn't answer
     /// within `wait` counts as one that can't be read now.
@@ -1860,8 +1864,11 @@ impl BrocaSource {
                     self.stale_plan_facts(&error);
                     return Ok(facts);
                 }
-                tracing::warn!(code = error.code, message = %error.message,
-                    "say calls and turn ends wait on the session's plan, which can't be read now");
+                // A chat can stand for long without a plan in force.
+                if error.code != "no_plan" {
+                    tracing::warn!(code = error.code, message = %error.message,
+                        "say calls and turn ends wait on the session's plan, which can't be read now");
+                }
                 return Err(error);
             }
         };

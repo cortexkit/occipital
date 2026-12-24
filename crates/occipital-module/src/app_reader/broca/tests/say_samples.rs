@@ -608,3 +608,54 @@ async fn a_message_that_waits_for_prefrontal_is_no_tool_card() {
     let entry = entries.iter().find(|entry| entry["message"] == "m7");
     assert_eq!(entry.unwrap()["kind"], "say", "{list}");
 }
+
+/// A running `say` is a message from its first words, also when the chat's
+/// plan can't be read: the run says how its agent talks, and while nothing
+/// says it, a call with that name counts as a message. The plan decides only
+/// for a run that names no method.
+#[tokio::test(start_paused = true)]
+async fn a_running_say_is_a_message_before_the_plan_was_read() {
+    for (method, plan, kind) in [
+        (json!("say"), false, "say"),
+        (json!("say"), true, "say"),
+        (Value::Null, false, "say"),
+        (Value::Null, true, "call"),
+    ] {
+        let case = format!("{method} {plan}");
+        // The plan that can be read gives the agent no `say`.
+        let (app, route) = chat(false);
+        if !plan {
+            *route.plan_view.lock().unwrap() = None;
+        }
+        *route.run_state.lock().unwrap() = json!({"run_id": "r0", "state": "completed"});
+        let ask = json!({"session": SESSION, "harness": "broca", "count": 50});
+        let list = || crate::app_reader::chat_list::read(&app, &ask);
+        list().await.unwrap();
+        *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+        let words = r#"{"text":"On it."}"#;
+        for (kind, event) in [
+            (
+                "control",
+                json!({"type": "run_started", "run_id": "r1", "reply_method": method}),
+            ),
+            (
+                "display",
+                json!({"type": "tool_input_delta", "tool_call_id": "call_live",
+                "delta": words, "mid": "m8", "part": "0", "tool_name": "say"}),
+            ),
+            (
+                "control",
+                json!({"type": "tool_started", "mid": "m8", "tool_call_id": "call_live",
+                "name": "say", "arguments": words, "started_at": 1_794_400_001_000_u64,
+                "call_key": "broca:call_live"}),
+            ),
+        ] {
+            route.emit(json!({"kind": kind, "event": event})).await;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let list = list().await.unwrap();
+        let entries = list["entries"].as_array().unwrap();
+        let entry = entries.iter().find(|entry| entry["message"] == "m8");
+        assert_eq!(entry.unwrap()["kind"], kind, "{case}: {list}");
+    }
+}

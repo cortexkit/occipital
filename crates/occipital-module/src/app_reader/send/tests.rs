@@ -1140,6 +1140,25 @@ async fn a_send_first_answered_unconfirmed_is_listed_unknown_at_once() {
     }
 }
 
+/// A message sent again after its chat changed the harness or the computer is
+/// new to this module. The runner knows it by the app's message id and answers
+/// with the first one's delivery. So it has arrived: the app isn't told to wait
+/// for it, and this module doesn't ask the runner about it again.
+#[tokio::test(start_paused = true)]
+async fn a_send_the_runner_already_delivered_has_arrived() {
+    for run in ["active", "finished"] {
+        let f = fixture(Kind::Head);
+        f.runner.scripted.lock().unwrap().push_back(Ok(
+            json!({"state": run, "delivered": {"as": "step", "ref": "row-1"}}),
+        ));
+        let receipt = f.sender.send(message("u2", "words")).await.unwrap();
+        assert_eq!(receipt["ok"], true, "{run}: {receipt}");
+        assert!(receipt.get("held").is_none(), "{run}: {receipt}");
+        assert!(f.receipts.queue().list("s", START).unwrap().is_none());
+        assert!(f.receipts.followed(10).unwrap().is_empty(), "{run}");
+    }
+}
+
 /// Thalamus's recorded `session.send` and `session.send_status` bodies from Agent
 /// Runner, copied unchanged, for a head send in queue mode and one in steer mode.
 /// Thalamus's `state` is the run's state, so only `delivered.as` says where the

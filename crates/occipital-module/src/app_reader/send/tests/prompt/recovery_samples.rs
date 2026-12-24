@@ -22,8 +22,9 @@ async fn the_recovery_samples_are_what_the_reader_serves() {
     // `phone-reader-recovery-v1` stays published as tagged. Its sample 03 shows
     // this send refused `provider_unavailable`; v2 holds the send instead. v2's
     // sample 05 shows a page refused while its plan can't be read; v3 serves
-    // it, since a page no longer waits on the plan to draw its `say` calls.
-    let mut served = Served::new("phone-reader-recovery-v3", app).on_route(samples::phone_route());
+    // it, since a page no longer waits on the plan to draw its `say` calls. In
+    // v4 the one that still runs is a message there, not a tool card.
+    let mut served = Served::new("phone-reader-recovery-v4", app).on_route(samples::phone_route());
     f.runner.scripted.guard().push_back(Ok(
         json!({"state":"finished","reason":"error","run_id":"r1"}),
     ));
