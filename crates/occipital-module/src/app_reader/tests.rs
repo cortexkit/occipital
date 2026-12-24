@@ -1753,3 +1753,14 @@ async fn a_watch_on_a_refused_session_ends_at_once_and_is_logged() {
         );
     }
 }
+
+/// An operation the module declares is one it answers: a request naming it is
+/// parsed, never refused as unknown.
+#[test]
+fn every_declared_operation_is_served() {
+    for operation in operations() {
+        let body = json!({"method": operation.name, "params": {}});
+        let taken = request(serde_json::to_vec(&body).unwrap(), false);
+        assert!(taken.is_ok(), "{} is declared, not served", operation.name);
+    }
+}

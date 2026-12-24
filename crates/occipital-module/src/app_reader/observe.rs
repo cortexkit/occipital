@@ -171,7 +171,11 @@ const CONSEQUENTIAL: [&str; 9] = [
 ];
 
 /// The watches whose opening is logged at INFO: an app's view of one chat.
-const WATCH_OPENINGS: [&str; 2] = [super::TRANSCRIPT_WATCH, super::DISPLAY_WATCH];
+const WATCH_OPENINGS: [&str; 3] = [
+    super::TRANSCRIPT_WATCH,
+    super::DISPLAY_WATCH,
+    super::chat_list::WATCH,
+];
 
 fn summary_level(
     method: &str,
@@ -574,6 +578,7 @@ pub(crate) mod tests {
             (super::super::uploads::PLACE, "INFO"),
             (super::super::TRANSCRIPT_WATCH, "INFO"),
             (super::super::DISPLAY_WATCH, "INFO"),
+            (super::super::chat_list::WATCH, "INFO"),
             (super::super::uploads::CHUNK, "DEBUG"),
             (super::super::TRANSCRIPT_PAGE, "DEBUG"),
         ] {

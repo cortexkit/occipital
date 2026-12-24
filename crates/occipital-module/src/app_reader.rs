@@ -1289,6 +1289,7 @@ fn served(method: &str) -> bool {
         || method == TAKE_BACK
         || uploads::METHODS.contains(&method)
         || crate::commands::METHODS.contains(&method)
+        || crate::removal::METHODS.contains(&method)
 }
 
 /// The route facts admission reads, captured from the daemon's `route.bind`.
