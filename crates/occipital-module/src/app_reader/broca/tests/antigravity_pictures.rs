@@ -152,7 +152,7 @@ async fn pictures_in_an_antigravity_chat_can_be_loaded() {
     }
 }
 
-/// The feed holds no picture, and nothing of it is lost for that.
+/// The feed holds no picture, but every word and call around them arrives.
 #[tokio::test(start_paused = true)]
 async fn the_live_words_around_the_pictures_all_arrive() {
     let (app, route) = super::ordered_samples::plain_chat("antigravity");
