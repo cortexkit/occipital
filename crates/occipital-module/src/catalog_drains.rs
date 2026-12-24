@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 
-use subc_client_rs::{CatalogEntry, CatalogState};
+use subc_client_rs::CatalogEntry;
 
 #[derive(Default)]
 pub struct Drains(HashMap<String, CatalogEntry>);
@@ -32,15 +32,13 @@ impl Drains {
         self.0.retain(|module, _| present.contains(module));
         listed
             .into_iter()
-            .map(|entry| match &entry.state {
-                None | Some(CatalogState::Running) => {
+            .map(|entry| {
+                if entry.is_running() {
                     self.0.insert(entry.module_id.clone(), entry.clone());
                     entry
-                }
-                Some(CatalogState::Starting | CatalogState::Restarting) => {
+                } else if entry.is_present() {
                     self.0.get(&entry.module_id).cloned().unwrap_or(entry)
-                }
-                Some(_) => {
+                } else {
                     self.0.remove(&entry.module_id);
                     entry
                 }

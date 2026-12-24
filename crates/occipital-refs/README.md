@@ -117,8 +117,10 @@ over the whole id.
   are.
 - **A code span holding only an id** is a mention too: `` `ask_…` `` and
   ``` ``wi_…`` ```. The range covers the id inside the backticks, so the app
-  can draw it as a link and keep its code look. A span holding anything else,
-  blanks included, is searched for nothing.
+  can draw it as a link and keep its code look. An app that writes the link
+  back into the Markdown puts it around the backticks as well
+  (``[`ask_…`](ask_…)``), since a link inside them shows its brackets as code.
+  A span holding anything else, blanks included, is searched for nothing.
 - **Names are looked up by the app.** The rules don't know which agents
   exist. An app draws a chip when the name matches, without regard to case,
   an agent it knows, the person's own name, or `all` (`@all` addresses every
