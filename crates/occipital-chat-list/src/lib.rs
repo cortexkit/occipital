@@ -13,6 +13,9 @@
 //! [`Drawn`] is what one screen shows of it, and [`Drawn::next`] the rows that
 //! became different.
 //!
+//! [`follow::Follow`] says what to ask for and when, and [`calls`] how that
+//! looks on the wire.
+//!
 //! So it makes no difference in which order answers arrive or whether one
 //! comes twice. The rule has no clock, compares no texts and matches nothing.
 #![forbid(unsafe_code)]
@@ -22,7 +25,9 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod calls;
 mod drawn;
+pub mod follow;
 mod held;
 mod line;
 #[cfg(test)]

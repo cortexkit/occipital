@@ -41,6 +41,7 @@ mod account;
 mod base64;
 mod boundary;
 mod chat;
+mod chat_follow;
 mod decimal;
 mod envelope;
 mod fact;
@@ -62,6 +63,10 @@ mod vectors;
 mod version;
 
 pub use account::{occ_account_free, occ_account_new, OccAccount};
+pub use chat_follow::{
+    occ_chat_follow_free, occ_chat_follow_handle, occ_chat_follow_keep, occ_chat_follow_new,
+    OccChatFollow,
+};
 pub use fact::{occ_format_fact, occ_format_schedule};
 #[cfg(any(test, feature = "test-hooks"))]
 pub use hooks::{occ_test_decode_layout, occ_test_force_panic};

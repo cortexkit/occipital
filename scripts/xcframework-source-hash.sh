@@ -55,8 +55,9 @@ fi
 # Built in full before hashing, so a missing input fails the script instead of
 # printing a digest of a partial manifest.
 manifest="$({
-  git ls-files -z -- crates/occipital-lang crates/occipital-refs crates/occipital-ffi \
-    ':(exclude)crates/occipital-ffi/vectors' ':(exclude)crates/occipital-refs/vectors'
+  git ls-files -z -- crates/occipital-chat-list crates/occipital-lang crates/occipital-refs crates/occipital-ffi \
+    ':(exclude)crates/occipital-ffi/vectors' ':(exclude)crates/occipital-refs/vectors' \
+    ':(exclude)crates/occipital-chat-list/tests'
   printf '%s\0' Cargo.toml scripts/build-xcframework.sh
 } | LC_ALL=C sort -z -u | {
   while IFS= read -r -d '' path; do

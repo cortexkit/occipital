@@ -1659,6 +1659,7 @@ dependencies = [
 name = "occipital-ffi"
 version = "0.1.0"
 dependencies = [
+ "cortexkit-occipital-chat-list",
  "cortexkit-occipital-lang",
  "cortexkit-occipital-refs",
  "hmac-sha256",
