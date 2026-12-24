@@ -71,6 +71,7 @@
       "atMs": 2000,
       "content": {
         "network": "unknown",
+        "partIndex": 0,
         "step": {
           "completedAtMs": 2000,
           "replyMethod": "say"

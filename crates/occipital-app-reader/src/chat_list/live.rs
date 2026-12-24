@@ -490,11 +490,13 @@ impl Live {
             if !block.part.is_empty() {
                 entry.part = Some(block.part.clone());
             }
+            if matches!(kind, Kind::Passage | Kind::Say) {
+                if let Some(rich) = step.stamps.get("richUi") {
+                    content.insert("richUi".into(), rich.clone());
+                }
+            }
             match kind {
                 Kind::Passage => {
-                    if let Some(rich) = step.stamps.get("richUi") {
-                        content.insert("richUi".into(), rich.clone());
-                    }
                     if speaks {
                         content.insert("final".into(), json!(true));
                         entry.simple = true;

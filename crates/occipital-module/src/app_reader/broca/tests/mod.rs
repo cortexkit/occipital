@@ -1911,9 +1911,11 @@ async fn a_written_head_without_its_required_update_time_is_malformed() {
         .await
         .unwrap_err();
     assert_eq!(error.code, "invalid_provider_reply");
-    assert_eq!(
-        error.message,
-        "Broca session.head has an inconsistent snapshot"
+    // The log then says which member the runner got wrong.
+    assert!(
+        error.message.contains("updated_at None"),
+        "{}",
+        error.message
     );
 }
 

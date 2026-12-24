@@ -3655,7 +3655,25 @@ fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta,
         serde_json::from_value(without_malformed_facts(value).into_owned())
             .map_err(|error| invalid(error.to_string()))?;
     if !meta.snapshot_consistent() {
-        return Err(invalid("Broca session.head has an inconsistent snapshot"));
+        // The members the contract's check weighs against each other, so the log
+        // says which of them the runner got wrong.
+        return Err(invalid(format!(
+            "session.head has an inconsistent snapshot: incarnation of {} bytes, updated_at {:?}, \
+             first_ordinal {:?}, last_ordinal {:?}, cut {}, head {}, last_run_state {}, \
+             reasoning_pruned {}, last_run_rich_ui {}, last_run_reply_method {}, \
+             last_run_spend_limit {}",
+            meta.incarnation.len(),
+            meta.updated_at,
+            meta.first_ordinal,
+            meta.last_ordinal,
+            meta.cut.is_some(),
+            meta.head.is_some(),
+            meta.last_run_state.is_some(),
+            meta.reasoning_pruned.is_some(),
+            meta.last_run_rich_ui.is_some(),
+            meta.last_run_reply_method.is_some(),
+            meta.last_run_spend_limit.is_some(),
+        )));
     }
     Ok(meta)
 }

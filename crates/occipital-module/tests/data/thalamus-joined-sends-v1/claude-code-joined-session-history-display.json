@@ -1,0 +1,90 @@
+{
+  "history_version": 0,
+  "incarnation": "inc_1bb297e2c4cd47ac94d64f9185026f69",
+  "messages": [
+    {
+      "mid": "1f2e8260d78fb09ccaea5eb3b464cb64fa4dd58170d147db75a9e3b0aa5cbd04",
+      "ordinal": 1,
+      "row": {
+        "parts": [
+          {
+            "part": "0",
+            "text": "the steered words",
+            "type": "text"
+          }
+        ],
+        "role": "user",
+        "sender": "prefrontal-core",
+        "text": "the steered words"
+      },
+      "written_at": 1000000
+    },
+    {
+      "mid": "msg_first",
+      "ordinal": 2,
+      "row": {
+        "model": "claude-haiku-5-5",
+        "parts": [
+          {
+            "part": "0",
+            "text": "first answer",
+            "type": "text"
+          }
+        ],
+        "role": "assistant",
+        "text": "first answer"
+      },
+      "written_at": 1000000
+    },
+    {
+      "mid": "39f2c43dab860a531a8b3a01c077f6998cb4ca13117fb0a54732901b058c967d",
+      "ordinal": 3,
+      "row": {
+        "joined_sends": [
+          {
+            "end": 9,
+            "part": 0,
+            "send_id": "one",
+            "sender": "prefrontal-core",
+            "start": 0
+          },
+          {
+            "end": 19,
+            "part": 0,
+            "send_id": "two",
+            "sender": "prefrontal-core",
+            "start": 10
+          }
+        ],
+        "parts": [
+          {
+            "part": "0",
+            "text": "steer one\nsteer two",
+            "type": "text"
+          }
+        ],
+        "role": "user",
+        "sender": "prefrontal-core",
+        "text": "steer one\nsteer two"
+      },
+      "written_at": 1000000
+    },
+    {
+      "mid": "msg_merged",
+      "ordinal": 4,
+      "row": {
+        "model": "claude-haiku-5-5",
+        "parts": [
+          {
+            "part": "0",
+            "text": "answered",
+            "type": "text"
+          }
+        ],
+        "role": "assistant",
+        "text": "answered"
+      },
+      "written_at": 1000000
+    }
+  ]
+}

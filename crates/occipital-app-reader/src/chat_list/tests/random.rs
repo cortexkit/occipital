@@ -332,13 +332,17 @@ fn play(seed: u64) {
     let mut app = opened(&list);
     // How many more events come before the read that is due.
     let mut due: Option<u64> = None;
-    let told = |list: &mut ChatList, app: &mut Held| {
+    let mut checks = 0;
+    let mut told = |list: &mut ChatList, app: &mut Held| {
         let before = screen(app);
         if let Some(change) = list.change() {
             let after = app.resume(View::Full).unwrap().1;
             let notice = change.notice(list.log(), View::Full, after);
             assert_eq!(app.noticed(&notice), Taken::Done);
         }
+        checks += 1;
+        // Only sometimes, as it makes the next change work out everything.
+        assert!(checks % 3 != 0 || list.is_whole(), "seed {seed}");
         let shown = screen(app);
         same(&looks(app), &looks(&opened(list)), seed, tells);
         let low = before.iter().rfind(|entry| entry.kind != Kind::Chat);
@@ -358,7 +362,7 @@ fn play(seed: u64) {
         let Some(event) = store.take(happens) else {
             continue;
         };
-        match list.live.take(&event, list.newest()) {
+        match list.take(&event) {
             Next::Read => due = due.or(Some(dice.roll(6))),
             Next::Draw | Next::Words if dice.odds(2) => told(&mut list, &mut app),
             _ => {}

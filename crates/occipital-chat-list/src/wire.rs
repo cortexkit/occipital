@@ -112,6 +112,12 @@ pub enum Kind {
     File,
     /// A step that ended without anything to show. `content` says why.
     Empty,
+    /// A step that only closed its turn. A chat draws nothing for it; a list
+    /// of steps counts it.
+    Closing,
+    /// What a run was told before its first message. A chat draws nothing for
+    /// it; a run's own page does. Its words come shortened.
+    Instructions,
     /// A message or part that can't be read.
     Unreadable,
     /// The chat's own state. There is one, with the id `chat`.

@@ -99,6 +99,7 @@
         {
           "atMs": 1797151541260,
           "content": {
+            "partIndex": 0,
             "step": {
               "completedAtMs": 1797151541260
             },
@@ -116,6 +117,7 @@
         {
           "atMs": 1797151541260,
           "content": {
+            "partIndex": 1,
             "step": {
               "completedAtMs": 1797151541260
             },
@@ -138,6 +140,7 @@
             "callId": "call_sample",
             "callKey": "@SESSION_ID@:11",
             "finishedAtMs": 1797151541261,
+            "partIndex": 2,
             "startedAtMs": 1797151541261,
             "step": {
               "completedAtMs": 1797151541260
@@ -171,6 +174,7 @@
             "callKey": "@SESSION_ID@:11",
             "finishedAtMs": 1797151541261,
             "input": {},
+            "partIndex": 2,
             "startedAtMs": 1797151541261,
             "step": {
               "completedAtMs": 1797151541260
@@ -205,6 +209,7 @@
             "finishedAtMs": 1797151541261,
             "input": {},
             "outputBytes": 6,
+            "partIndex": 2,
             "startedAtMs": 1797151541261,
             "step": {
               "completedAtMs": 1797151541260
@@ -247,6 +252,7 @@
     {
       "atMs": 1797151541260,
       "content": {
+        "partIndex": 0,
         "step": {
           "completedAtMs": 1797151541260
         },
@@ -264,6 +270,7 @@
     {
       "atMs": 1797151541260,
       "content": {
+        "partIndex": 1,
         "step": {
           "completedAtMs": 1797151541260
         },
@@ -288,6 +295,7 @@
         "finishedAtMs": 1797151541261,
         "input": {},
         "outputBytes": 6,
+        "partIndex": 2,
         "startedAtMs": 1797151541261,
         "step": {
           "completedAtMs": 1797151541260

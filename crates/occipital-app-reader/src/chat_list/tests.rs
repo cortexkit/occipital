@@ -165,7 +165,7 @@ fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
     let mut apps = vec![opened(&list)];
     let mut screens = Vec::new();
     for at in joined..recording.events.len() {
-        let next = list.live.take(&recording.events[at], list.newest());
+        let next = list.take(&recording.events[at]);
         if matches!(next, Next::Read | Next::Follow) {
             recording.read(&mut list, at + 1);
         }
@@ -176,6 +176,8 @@ fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
                 assert_eq!(app.noticed(&notice), Taken::Done);
             }
         }
+        // Only sometimes, as it makes the next change work out everything.
+        assert!(at % 3 != 0 || list.is_whole(), "{} {at}", recording.name);
         apps.push(opened(&list));
         let shown = screen(&apps[0]);
         for (index, app) in apps.iter().enumerate() {
@@ -293,7 +295,7 @@ fn the_apps_samples_are_what_the_list_says() {
         let mut held = opened(&list);
         let mut notices = Vec::new();
         for (at, event) in recording.events.iter().enumerate() {
-            if list.live.take(event, list.newest()) == Next::Read {
+            if list.take(event) == Next::Read {
                 recording.read(&mut list, at + 1);
             }
             if let Some(change) = list.change() {
@@ -447,4 +449,113 @@ fn a_stored_step_keeps_its_first_name() {
     recording.read(&mut fresh, recording.events.len());
     fresh.change();
     assert_eq!(names(&screen(&opened(&fresh))), live);
+}
+
+/// `tests/data/thalamus-joined-sends-v1`, copied unchanged from Third-Party
+/// Harnesses' recording: Claude Code stored two sends in one message, framed
+/// inside a running turn and joined after it, and a Pi reply keeps the name it
+/// streamed under.
+#[test]
+fn recorded_sends_in_one_message_are_entries_of_their_own() {
+    let listed = |entries: &[Value], profile| -> Vec<(String, Kind, String)> {
+        let mut list = ChatList::new("log".into(), 1);
+        let (first, last) = (entries[0]["ordinal"].as_u64(), entries.last().unwrap());
+        let messages = display_rows(entries, false, profile, &[]).unwrap();
+        let messages = messages.into_iter().map(|row| Message {
+            row,
+            facts: Facts::default(),
+        });
+        let last = last["ordinal"].as_u64().unwrap();
+        list.read(first.unwrap(), last, messages.collect(), true);
+        list.change();
+        let entries = screen(&opened(&list)).into_iter();
+        entries
+            .filter(|entry| entry.kind != Kind::Chat)
+            .map(|entry| {
+                let text = entry.text().unwrap_or_default().to_owned();
+                (entry.id, entry.kind, text)
+            })
+            .collect()
+    };
+    let page = |name: &str| -> Vec<Value> {
+        let file = recorded(&format!("thalamus-joined-sends-v1/{name}.json"));
+        let page: Value = serde_json::from_str(&file).unwrap();
+        page["messages"].as_array().unwrap().clone()
+    };
+    let words = |listed: &[(String, Kind, String)]| -> Vec<(Kind, String)> {
+        let own = listed.iter().cloned();
+        own.map(|(_, kind, text)| (kind, text)).collect()
+    };
+    let framed = listed(
+        &page("claude-code-framed-session-read"),
+        DisplayProfile::ClaudeCode,
+    );
+    assert_eq!(
+        words(&framed),
+        [
+            (Kind::Person, "MID_TURN_FIRST".to_owned()),
+            (Kind::Person, "MID_TURN_SECOND".to_owned()),
+        ]
+    );
+    let joined = listed(
+        &page("claude-code-joined-session-read"),
+        DisplayProfile::ClaudeCode,
+    );
+    assert_eq!(
+        words(&joined)[2..4],
+        [
+            (Kind::Person, "steer one".to_owned()),
+            (Kind::Person, "steer two".to_owned()),
+        ]
+    );
+    let names: HashSet<&String> = framed.iter().chain(&joined).map(|(id, ..)| id).collect();
+    assert_eq!(names.len(), framed.len() + joined.len());
+
+    let pi: Value =
+        serde_json::from_str(&recorded("thalamus-joined-sends-v1/pi-live-name.json")).unwrap();
+    let live = pi["message_started"]["event"]["live_id"].as_str().unwrap();
+    let named = listed(&[pi["session_read_message"].clone()], DisplayProfile::Pi);
+    assert_eq!(
+        named,
+        [(format!("{live}#0"), Kind::Passage, "PROBE_DONE".to_owned())]
+    );
+}
+
+/// A step that only closed its turn is an entry nobody draws, with its times;
+/// one without anything is an empty reply. Instructions come shortened, and
+/// the rest on demand.
+#[test]
+fn what_no_chat_draws_is_still_told() {
+    let row = |ordinal: u64, display: Value| Message {
+        row: Row {
+            mid: format!("m{ordinal}"),
+            ordinal: Some(ordinal),
+            written_at: None,
+            display,
+        },
+        facts: Facts::default(),
+    };
+    let long = "Do this. ".repeat(1_000);
+    let closing = json!({"type": "text", "text": "", "partIndex": 0, "partKey": "0",
+        "closingRemoved": true});
+    let messages = vec![
+        row(1, json!({"role": "system", "text": long, "parts": []})),
+        row(
+            2,
+            json!({"role": "assistant", "text": "", "completedAtMs": 9, "parts": [closing]}),
+        ),
+        row(3, json!({"role": "assistant", "text": "", "parts": []})),
+    ];
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 3, messages, true);
+    list.change();
+    let screen = screen(&opened(&list));
+    let kinds: Vec<Kind> = screen.iter().map(|entry| entry.kind).collect();
+    assert_eq!(kinds, [Kind::Instructions, Kind::Closing, Kind::Empty]);
+    assert_eq!(screen[1].content["step"]["completedAtMs"], 9);
+    let short = screen[0].text().unwrap();
+    assert!(short.len() < 4_096 && long.starts_with(short));
+    assert_eq!(screen[0].content["length"], long.len());
+    let (rest, _) = list.words("m1", short.len()).unwrap();
+    assert_eq!(format!("{short}{rest}"), long);
 }
