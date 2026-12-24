@@ -1723,7 +1723,7 @@ fn prefrontals_recorded_folders_are_read() {
                 serde_json::from_value(reply).unwrap(),
             )),
             _ => {
-                // The recording's paths, as this computer writes absolute ones.
+                // On Windows, a path is absolute only with a drive.
                 let folder = reply["result"]["folder"].as_str().unwrap();
                 reply["result"]["folder"] = json!(crate::test_paths::absolute(folder));
                 Ok(reply.to_string().into_bytes())
