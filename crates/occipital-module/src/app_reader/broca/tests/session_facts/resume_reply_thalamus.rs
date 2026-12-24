@@ -3,7 +3,6 @@
 //! chat's last run: the same pause and runner wait as Broca's.
 
 use super::*;
-use std::time::Duration;
 
 #[tokio::test]
 async fn agent_runner_s_restart_pause_reads_as_the_last_run() {

@@ -10,7 +10,6 @@
 //! says what each file shows.
 
 use super::*;
-use std::time::Duration;
 
 /// The contract file's digest, so a changed copy can't pass unnoticed.
 const HEAD_FALLBACK_SHA256: &str =

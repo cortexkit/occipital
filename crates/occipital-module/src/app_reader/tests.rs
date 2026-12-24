@@ -13,6 +13,10 @@ use tokio_util::sync::CancellationToken;
 #[derive(Default)]
 struct FakeSource {
     reads: AtomicUsize,
+    /// A head read waits for `head_release`.
+    stalled: AtomicBool,
+    head_started: tokio::sync::Notify,
+    head_release: tokio::sync::Notify,
 }
 
 impl FakeSource {
@@ -26,7 +30,6 @@ impl FakeSource {
                 display: json!({"role":"user", "text":"hello", "clientMessageId":"phone-1", "blockSummaries":[], "parts":[]}),
                 results: Vec::new(),
             }],
-            history_version: Some(1),
             ..Default::default()
         }
     }
@@ -39,6 +42,10 @@ impl TranscriptSource for FakeSource {
     }
     async fn head(&self) -> Result<Head, ReadError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
+        if self.stalled.load(Ordering::SeqCst) {
+            self.head_started.notify_one();
+            self.head_release.notified().await;
+        }
         Ok(Head {
             first_ordinal: Some(1),
             history_version: Some(1),
@@ -444,14 +451,8 @@ async fn reader_capture_survives_reads_started_before_collector_installation() {
     resolver.source.stalled.store(true, Ordering::SeqCst);
     let app = Arc::new(AppReader::new(resolver.clone()));
     let old_app = app.clone();
-    let started_before_capture = tokio::spawn(async move {
-        serve(
-            &old_app,
-            TRANSCRIPT_PAGE,
-            &json!({"session":"s", "limit":1}),
-        )
-        .await
-    });
+    let started_before_capture =
+        tokio::spawn(async move { serve(&old_app, DETAILS, &json!({"session":"s"})).await });
     tokio::time::timeout(
         Duration::from_secs(1),
         resolver.source.head_started.notified(),
@@ -463,7 +464,7 @@ async fn reader_capture_survives_reads_started_before_collector_installation() {
     resolver.source.stalled.store(false, Ordering::SeqCst);
     resolver.source.head_release.notify_one();
     started_before_capture.await.unwrap();
-    serve(&app, TRANSCRIPT_PAGE, &json!({"session":"s", "limit":1})).await;
+    serve(&app, DETAILS, &json!({"session":"s"})).await;
     let text = log.text();
     assert_eq!(
         text.matches("app reader request finished").count(),
@@ -802,7 +803,6 @@ fn the_manifest_declares_every_watch_as_a_subscribable_stream() {
     }
     assert_eq!(manifest["operation_delivery"][CHAT_WATCH], "watch");
     assert!(manifest["operation_delivery"][TRANSCRIPT_PAGE].is_null());
-    assert!(manifest["operation_delivery"][DISPLAY_READ].is_null());
     assert!(manifest["operation_delivery"][DETAILS].is_null());
 }
 
@@ -983,14 +983,6 @@ async fn an_operator_app_stamp_admits_the_desktop_to_every_app_operation() {
         .chain(uploads::METHODS)
     {
         let mut h = Harness::new();
-        h.app
-            .display
-            .runner("broca")
-            .ingest("s", DisplayInput::TurnEnd { run_id: None });
-        h.app
-            .display
-            .runner("broca")
-            .ingest("s", DisplayInput::Reset);
         h.bind(7, 1, desktop_binding()).await;
         h.request(method, 1, params(method, "s")).await;
         let reply = h.next().await;

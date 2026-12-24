@@ -108,25 +108,22 @@ fn every_ending_reads_as_an_empty_page() {
     }
 }
 
-/// Every ending's `run_finished` frame is a live control event that ends the
-/// live view of its own run, as a plain run ending does: its outer state
-/// `error` and the stored runner event name change nothing.
+/// Every ending's `run_finished` frame ends its own run in the chat list, as a
+/// plain run ending does: its outer state `error` and the stored runner event
+/// name change nothing.
 #[test]
 fn every_run_finished_frame_ends_its_run() {
-    let plain = display_events::map(&json!({"kind": "control", "event": {"type": "run_finished",
-        "run_id": "run_685832dab5bea7a31bc54fd1", "reason": "error"}}));
-    assert!(plain.is_some());
+    let plain = json!({"kind": "control", "event": {"type": "run_finished",
+        "run_id": "run_685832dab5bea7a31bc54fd1", "reason": "error"}});
     for (ending, _) in ENDINGS {
         let frame = body(&format!("{ending}--run-finished.json"));
-        assert!(carries_live_event(&frame), "{ending}");
-        let event = normalize(frame).unwrap_or_else(|| panic!("{ending}: not a runner event"));
-        assert_eq!(display_events::map(&event), plain, "{ending}");
+        assert_eq!(heard(&frame), heard(&plain), "{ending}");
     }
 }
 
 /// Thalamus's `host_unavailable` ending (runner contract 0.8.57,
-/// `tests/data/thalamus-host-unavailable-1116/`) ends its run's live view the
-/// same way.
+/// `tests/data/thalamus-host-unavailable-1116/`) ends its run the same
+/// way.
 #[test]
 fn the_host_unavailable_run_finished_frame_ends_its_run() {
     let frame: Value =
@@ -138,11 +135,13 @@ fn the_host_unavailable_run_finished_frame_ends_its_run() {
         )
         .unwrap();
     let run = frame["run_id"].clone();
-    assert!(carries_live_event(&frame));
-    let event = normalize(frame).unwrap();
-    assert_eq!(
-        display_events::map(&event),
-        display_events::map(&json!({"kind": "control", "event": {"type": "run_finished",
-            "run_id": run, "reason": "error"}}))
-    );
+    let plain = json!({"kind": "control", "event": {"type": "run_finished", "run_id": run,
+        "reason": "error"}});
+    let envelope = json!({"kind": "control", "event": frame});
+    let taken = if frame.get("event").is_some() {
+        &frame
+    } else {
+        &envelope
+    };
+    assert_eq!(heard(taken), heard(&plain));
 }

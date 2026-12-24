@@ -11,6 +11,7 @@
 
 use super::host_chat::{host_chat, store};
 use super::say_samples::SESSION;
+use super::served_samples::{decoded, Served};
 use super::*;
 
 const HOSTS: [&str; 3] = ["opencode2", "pi", "claude-code"];
@@ -102,22 +103,6 @@ async fn each_recorded_reply_carries_its_own_method() {
     }
 }
 
-/// Every notice the watch sent as request `corr` sends, until it has been
-/// quiet for a second.
-async fn notices(served: &mut Served, corr: u64) -> Vec<Value> {
-    let mut bodies = Vec::new();
-    while let Some((ty, body)) = served.next(corr, Duration::from_secs(1)).await {
-        assert_eq!(
-            ty,
-            FrameType::StreamData,
-            "{}",
-            String::from_utf8_lossy(&body)
-        );
-        bodies.push(decoded(&body));
-    }
-    bodies
-}
-
 /// What an app shows of a run's words while `frames` come in after `head` was
 /// read: each step's text with the method it was written under.
 fn live_words(head: &Value, frames: &[Value]) -> Vec<String> {
@@ -155,8 +140,8 @@ fn frames(value: &Value) -> Vec<Value> {
 /// A run's words carry its plan's method; a plan applied between two steps
 /// changes it for the next step's words, and a clear (`null`) makes it
 /// unknown.
-#[tokio::test(start_paused = true)]
-async fn live_words_carry_the_method_of_their_step() {
+#[test]
+fn live_words_carry_the_method_of_their_step() {
     let words = live_words(
         &json!({"last_run_state": null}),
         &frames(&sample("opencode2-mid-run-live-apply.json")),
@@ -172,26 +157,20 @@ async fn live_words_carry_the_method_of_their_step() {
     );
 }
 
-/// A watch that joins a run already going hears no change from before its
+/// A chat opened while a run is already going hears no change from before its
 /// cursor, so it takes the method from the head: `text` after an apply that
 /// landed before the next step's words, `say` after Claude Code's apply, and
 /// none after a clear. Words a reset replays are stamped as of the attach;
 /// their stored row keeps its own method.
-#[tokio::test(start_paused = true)]
-async fn a_watch_joining_mid_run_takes_the_method_from_the_head() {
-    for (harness, file, expected) in [
+#[test]
+fn a_chat_opened_mid_run_takes_the_method_from_the_head() {
+    for (file, expected) in [
+        ("opencode2-attach-in-gap.json", vec!["next words text"]),
         (
-            "opencode2",
-            "opencode2-attach-in-gap.json",
-            vec!["next words text"],
-        ),
-        (
-            "claude-code",
             "claude-code-mid-run-attach-1.json",
             vec!["Under the replacement method. say"],
         ),
         (
-            "claude-code",
             "claude-code-mid-run-attach-2.json",
             vec!["Under the replacement method. -", "Method now unknown. -"],
         ),

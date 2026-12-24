@@ -59,7 +59,8 @@ fn page_params() -> Value {
 
 async fn page_bytes(route: Arc<FakeRoute>) -> Vec<u8> {
     let (_, app) = serving(route);
-    serve(&app, TRANSCRIPT_PAGE, &page_params()).await
+    let page = page(&app, &page_params()).await.unwrap();
+    page.to_string().into_bytes()
 }
 
 async fn baseline() -> Vec<u8> {
@@ -70,10 +71,7 @@ async fn baseline() -> Vec<u8> {
 
 fn messages(reply: &Value) -> &[Value] {
     let body = reply.get("result").unwrap_or(reply);
-    body["messages"]
-        .as_array()
-        .or_else(|| body["newTurns"].as_array())
-        .unwrap()
+    body["messages"].as_array().unwrap()
 }
 
 fn assert_echoes(reply: &Value) {

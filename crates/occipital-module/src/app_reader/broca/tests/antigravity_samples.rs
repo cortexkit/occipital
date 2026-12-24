@@ -423,11 +423,8 @@ async fn every_word_of_two_antigravity_turns_shows() {
     }
     let (app, route) = plain_chat("antigravity");
     store(&route, &read);
-    let page = super::page(
-        &app,
-        &json!({"session": SESSION, "harness": "antigravity", "limit": 20}),
-    );
-    let page = page.await.unwrap();
+    let look = json!({"session": SESSION, "harness": "antigravity", "limit": 20});
+    let page = super::page(&app, &look).await.unwrap();
     let rows = page["messages"].as_array().unwrap();
     let mut order: Vec<&str> = Vec::new();
     for line in &live {
@@ -465,11 +462,8 @@ async fn an_antigravity_reply_shows_its_thinking_live_and_stored() {
     let (app, route) = plain_chat("antigravity");
     let read = recorded("session-read-facts.reply.json");
     store(&route, read.get("result").unwrap_or(&read));
-    let page = super::page(
-        &app,
-        &json!({"session": SESSION, "harness": "antigravity", "limit": 20}),
-    );
-    let page = page.await.unwrap();
+    let look = json!({"session": SESSION, "harness": "antigravity", "limit": 20});
+    let page = super::page(&app, &look).await.unwrap();
     let mut thought = 0;
     for row in page["messages"].as_array().unwrap() {
         let parts = row["parts"].as_array().unwrap();

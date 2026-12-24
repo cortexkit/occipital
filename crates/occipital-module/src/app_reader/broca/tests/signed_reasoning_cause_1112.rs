@@ -53,10 +53,5 @@ fn a_signed_reasoning_cause_changes_nothing_the_stream_reader_reads() {
         .unwrap()
         .remove("cause");
     assert_eq!(stripped, before);
-    assert_eq!(carries_live_event(&after), carries_live_event(&before));
-    let mapped = |body: &Value| {
-        normalize(body.clone()).map(|event| (display_events::map(&event), event["event"].clone()))
-    };
-    assert_eq!(mapped(&after), mapped(&before));
-    assert!(mapped(&after).is_some(), "the unit is read as an event");
+    assert_eq!(heard(&after), heard(&before));
 }

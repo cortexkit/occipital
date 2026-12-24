@@ -536,7 +536,7 @@ async fn the_send_grant_is_the_runners_sender_unknown_without_one_and_absent_whe
 }
 
 #[tokio::test]
-async fn role_describe_is_read_once_per_session_and_again_after_its_route_is_lost() {
+async fn role_describe_is_read_once_per_session_and_again_when_it_is_followed_anew() {
     let route = FakeRoute::new();
     let sources = Arc::new(BrocaSources::new(
         Arc::new(Resolver::new(Arc::new(ChangingNetwork))),
@@ -557,7 +557,8 @@ async fn role_describe_is_read_once_per_session_and_again_after_its_route_is_los
         runner: "broca".into(),
         session: "alfonso:s1".into(),
     };
-    sources.source(&reference).await.unwrap().lost();
+    let source = sources.source(&reference).await.unwrap();
+    drop(source.follow().await.unwrap());
     details(&app).await;
     page(&app, params()).await;
     assert_eq!(calls(&route, "role.describe"), 2);

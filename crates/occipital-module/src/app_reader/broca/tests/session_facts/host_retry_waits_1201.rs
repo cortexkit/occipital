@@ -7,7 +7,6 @@
 //! member for member, for the apps' "Retrying in N s" countdown.
 
 use super::*;
-use std::time::Duration;
 
 /// One of Thalamus's recorded replies, without its `result` envelope.
 fn recorded(name: &str) -> Value {

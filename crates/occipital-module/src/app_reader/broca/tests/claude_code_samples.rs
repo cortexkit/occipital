@@ -13,7 +13,6 @@ use super::served_samples::{decoded, Served};
 use super::*;
 use cortexkit_test_support::ScratchDir;
 use std::path::{Path, PathBuf};
-use subc_protocol::FrameType;
 
 /// Routes to the test session whatever its harness: here, Claude Code.
 pub(super) struct AnyHarness(pub(super) Arc<FakeRoute>);

@@ -270,10 +270,10 @@ async fn a_tool_result_that_carried_a_notice_stays_on_pages() {
     let route = FakeRoute::new();
     *route.entries.lock().unwrap() = page.messages;
     let source = BrocaSource::new(resolved(), route);
-    let newest = newest(&source, 20).await.unwrap();
-    let kept: Vec<_> = newest.rows.iter().map(|row| row.mid.as_str()).collect();
+    let all = newest(&source, 20).await.unwrap();
+    let kept: Vec<_> = all.rows.iter().map(|row| row.mid.as_str()).collect();
     assert_eq!(kept, ["m0", "m1", "m2", "m3"]);
-    let call = &newest.rows[1].display["parts"][0];
+    let call = &all.rows[1].display["parts"][0];
     assert_eq!(call["type"], "tool", "{call}");
     assert!(
         call["outputBytes"].as_u64().is_some_and(|bytes| bytes > 0),

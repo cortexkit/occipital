@@ -17,7 +17,6 @@
 //! serves them (`current_contract`).
 
 use super::*;
-use crate::app_reader::tests::serve;
 use crate::app_reader::{resolve::Entorhinal, AppReader, DETAILS, TRANSCRIPT_PAGE};
 use occipital_app_reader::broca_entries::{PART_INDEX, PART_KEY};
 use std::path::{Path, PathBuf};
@@ -259,7 +258,6 @@ fn rows(reply: &Value) -> Vec<Value> {
     let body = reply.get("result").unwrap_or(reply);
     body["messages"]
         .as_array()
-        .or_else(|| body["newTurns"].as_array())
         .unwrap_or_else(|| panic!("no rows in {reply}"))
         .clone()
 }

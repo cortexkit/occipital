@@ -161,8 +161,7 @@ fn run_status_reads_as_before() {
     }
 }
 
-/// Every subscribe frame is a live event exactly when its before frame was,
-/// and does the same to the live view.
+/// Every subscribe frame does the same to the chat list as its before frame did.
 #[test]
 fn subscribe_frames_map_as_before() {
     let frames: Vec<String> = names(".json")
@@ -170,15 +169,8 @@ fn subscribe_frames_map_as_before() {
         .filter(|name| name.contains(".after.subscribe."))
         .collect();
     assert_eq!(frames.len(), 10);
-    let mapped = |body: &Value| normalize(body.clone()).map(|event| display_events::map(&event));
     for name in &frames {
         let after = body(name);
-        let before = before(name);
-        assert_eq!(
-            carries_live_event(&after),
-            carries_live_event(&before),
-            "{name}"
-        );
-        assert_eq!(mapped(&after), mapped(&before), "{name}");
+        assert_eq!(heard(&after), heard(&before(name)), "{name}");
     }
 }

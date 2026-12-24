@@ -11,7 +11,7 @@
 //! call ended before it says so live, so the stored step shows each call's end
 //! while the slowest still runs.
 
-use super::say_samples::{chat_of, SESSION};
+use super::say_samples::{chat_of, stamped, CATALOG, SESSION};
 use super::*;
 
 fn control(event: Value) -> Value {

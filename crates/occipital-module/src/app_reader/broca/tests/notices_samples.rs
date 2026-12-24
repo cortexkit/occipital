@@ -12,7 +12,6 @@ use super::served_samples::{decoded, Served};
 use super::tool_display_samples::AnyHarness;
 use super::*;
 use cortexkit_test_support::ScratchDir;
-use subc_protocol::FrameType;
 
 const CONTEXT_NOTICE: &str = "Context is at 62%. Drop tool outputs you no longer need.";
 const STATUS_NOTICE: &str = "[WK R1]";

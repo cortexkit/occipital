@@ -37,7 +37,9 @@ pub(super) fn reserved(module: &str) -> Principal {
 }
 
 /// The call a chat list is told of next, which must be known already.
-pub(super) fn told(named: &mut broadcast::Receiver<crate::display::app::Hint>) -> String {
+pub(super) fn told(
+    named: &mut tokio::sync::broadcast::Receiver<crate::display::app::Hint>,
+) -> String {
     match named.try_recv().unwrap() {
         crate::display::app::Hint::Write { call_key, .. } => call_key,
         other => panic!("{other:?}"),

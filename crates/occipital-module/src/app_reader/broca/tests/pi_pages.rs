@@ -134,7 +134,7 @@ async fn a_pi_page_leaves_out_the_empty_system_entry() {
     let page = newest(&source, 20).await.unwrap();
     let ordinals: Vec<_> = page.rows.iter().map(|row| row.ordinal).collect();
     assert_eq!(ordinals, [Some(2)]);
-    assert!(page.older.is_none(), "the page still reaches the start");
+    assert!(!page.older, "the page still reaches the start");
 
     let rows = source.rows(&messages[..1], false, &[]).unwrap();
     assert!(is_empty_system_row(&rows[0].display));

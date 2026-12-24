@@ -5,7 +5,6 @@
 //! wait as `lastRun.awaits`. Its README says what each file shows.
 
 use super::*;
-use std::time::Duration;
 
 /// A Broca recording's `session.head` reply, from `tests/data/<set>/<file>`:
 /// the head the chat serves for that case.

@@ -8,7 +8,6 @@
 
 use super::*;
 use sha2::{Digest, Sha256};
-use std::time::Duration;
 
 fn data() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
