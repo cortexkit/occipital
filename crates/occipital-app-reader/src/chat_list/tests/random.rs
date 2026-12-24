@@ -89,7 +89,7 @@ impl Script {
         }
         for step in 0..=self.dice.roll(3) {
             self.step(&turn, &format!("r{number}-{step}"));
-            // The person writes while the Fonso works.
+            // The person writes while the agent works.
             for _ in 0..self.dice.roll(3).saturating_sub(1) {
                 self.person(Some(&turn));
             }

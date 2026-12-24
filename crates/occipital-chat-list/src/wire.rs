@@ -18,7 +18,7 @@ pub struct Entry {
     pub kind: Kind,
     /// Where the entry stands: entries sort by it, byte by byte. It never
     /// changes, but for a message that waits: that one stands below everything
-    /// and gets its place once, when the Fonso reads it. The chat's own state
+    /// and gets its place once, when the agent reads it. The chat's own state
     /// stands last of all. Empty on a withdrawn entry.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub place: String,
@@ -48,7 +48,7 @@ pub struct Entry {
 }
 
 impl Answer {
-    /// A watch's sign that everything up to `as_of` was told.
+    /// A watch's notice without entries: everything up to `as_of` was told.
     pub fn told(log: &str, view: View, after: u64, as_of: u64) -> Self {
         Self {
             log: log.to_owned(),
@@ -95,15 +95,15 @@ impl Entry {
 pub enum Kind {
     /// The person's message.
     Person,
-    /// What a voice call hands the Fonso.
+    /// What a voice call hands the agent.
     HandOff,
     /// The person's answer to an ask.
     AskAnswer,
-    /// What came from others: another Fonso, a module, a worker.
+    /// What came from others: another agent, a module, a worker.
     Arrival,
-    /// The Fonso's message to the person, through `say`.
+    /// The agent's message to the person, through `say`.
     Say,
-    /// The Fonso's text. `content.final` says that it speaks to the person.
+    /// The agent's text. `content.final` says that it speaks to the person.
     Passage,
     Thinking,
     /// A tool call. `content.ask` says that it filed an ask.
@@ -135,7 +135,7 @@ pub enum State {
     /// Nothing more is expected of it. It isn't written on the wire.
     #[default]
     Settled,
-    /// A message that no Fonso has read yet.
+    /// A message that no agent has read yet.
     Waiting,
     /// A message the runner can't say arrived.
     Unknown,

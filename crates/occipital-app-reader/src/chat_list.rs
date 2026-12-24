@@ -382,8 +382,8 @@ impl ChatList {
         entries
     }
 
-    /// Adds what is kept beside each call, and an entry for each notice that
-    /// rode one's result.
+    /// Adds what [`Self::calls`] has for each call, such as its record, and an
+    /// entry for each notice that came with a call's result.
     fn with_kept(&self, mut entries: Vec<Entry>) -> Vec<Entry> {
         for entry in &mut entries {
             let kept = entry.content.get("callKey").and_then(Value::as_str);
@@ -484,7 +484,7 @@ impl ChatList {
     }
 
     /// An entry keeps the place it began at. Only a message that waited gets
-    /// another one, when the Fonso reads it.
+    /// another one, when the agent reads it.
     fn keep_place(&mut self, entry: &mut Entry) {
         if entry.place.starts_with('~') {
             return;
@@ -695,7 +695,7 @@ impl Change {
 }
 
 /// The lowest running call. The chat's own entry carries what it says, for the
-/// line about what a Fonso is doing where the calls themselves aren't shown.
+/// line about what an agent is doing where the calls themselves aren't shown.
 fn running(entries: &[Entry]) -> Option<&Entry> {
     entries
         .iter()

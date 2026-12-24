@@ -429,7 +429,7 @@ async fn a_message_that_waits() {
     );
 }
 
-/// A Fonso without `say`: the first turn has no recorded method, so only its
+/// An agent without `say`: the first turn has no recorded method, so only its
 /// closing words speak to the person; the second recorded that its text does.
 /// A finished command's notice rode the first turn's call.
 #[tokio::test]

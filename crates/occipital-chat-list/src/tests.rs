@@ -110,7 +110,7 @@ impl Computer {
                 self.change(entry);
             }
             _ => {
-                // The Fonso reads the first one that waits.
+                // The agent reads the first one that waits.
                 let waiting = self
                     .entries
                     .iter()

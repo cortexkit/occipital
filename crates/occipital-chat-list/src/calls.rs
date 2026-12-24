@@ -8,7 +8,7 @@ use crate::{Answer, View};
 use serde_json::{Map, Value};
 
 /// The operation to call and its members. The app adds `session` and
-/// `harness`.
+/// `harness`, the program the chat runs in.
 pub fn request(what: &What) -> (&'static str, Map<String, Value>) {
     let mut members = Map::new();
     let mut set = |name: &str, value: Value| members.insert(name.to_owned(), value);

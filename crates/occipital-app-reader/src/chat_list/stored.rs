@@ -15,9 +15,11 @@ use crate::source::Row;
 pub struct Facts {
     /// The turn it belongs to.
     pub turn: Option<String>,
-    /// It is a wake whose record holds the person's answer to an ask.
+    /// It is a module's message that woke the agent, and its record holds the
+    /// person's answer to a question the agent filed (an ask).
     pub answers_ask: bool,
-    /// The record of its wake or notice, by the member an app reads it under.
+    /// The record its module wrote about such a message or a notice, by the
+    /// member an app reads it under.
     pub record: Map<String, Value>,
 }
 
@@ -214,7 +216,8 @@ fn arrives(row: &Value) -> bool {
             .any(|mark| row.get(*mark).is_some())
 }
 
-/// Makes an entry of each notice that rode a call's result, and leaves its
+/// Makes an entry of each notice that a module sent along with a call's result
+/// (one that "rode" it), and leaves its
 /// call with their number, `rode`.
 ///
 /// It stands behind the last call of the step that had begun when its own call

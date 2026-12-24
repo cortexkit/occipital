@@ -44,7 +44,7 @@ const PAGE: u32 = 100;
 const LOOK_BACK: u64 = 1_000;
 /// Words are told at most this often.
 const WORDS: Duration = Duration::from_millis(100);
-/// What comes together is taken together.
+/// What arrives within this time is told as one change.
 const GATHER: Duration = Duration::from_millis(20);
 /// How long a chat no app watches is followed on.
 const LINGER: Duration = Duration::from_secs(60);
@@ -317,7 +317,7 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
     runs.0 = false;
     drop(runs);
     if !refused {
-        // Nobody follows the chat now, so whether its Fonso is working is
+        // Nobody follows the chat now, so whether its agent is working is
         // unknown.
         chat.publish(|list| list.chat(Map::new()));
     }

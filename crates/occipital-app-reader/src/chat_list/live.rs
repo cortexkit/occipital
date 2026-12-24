@@ -43,7 +43,7 @@ pub struct Live {
     first_names: HashMap<String, String>,
     turn: Option<String>,
     stamps: Map<String, Value>,
-    /// The tool the Fonso talks to the person through.
+    /// The tool the agent talks to the person through.
     pub message_tool: Option<String>,
     /// The word its plan has it end a turn with.
     pub closing_word: Option<String>,
