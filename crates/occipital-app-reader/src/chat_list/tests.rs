@@ -42,15 +42,26 @@ impl Recording {
     }
 
     fn antigravity() -> Self {
+        let folder = "thalamus-antigravity-thinking-v1";
+        Self::of_antigravity("antigravity", folder, "session-subscribe-two-turns")
+    }
+
+    /// Antigravity's feed with the order of its blocks: the thinking has one,
+    /// though the stored message doesn't hold it.
+    fn antigravity_in_order() -> Self {
+        let folder = "thalamus-antigravity-ordered-feed-v1";
+        Self::of_antigravity("antigravity in order", folder, "ordered-subscribe")
+    }
+
+    fn of_antigravity(name: &str, folder: &str, feed: &str) -> Self {
         let read = |name: &str| -> Value {
-            let folder = "thalamus-antigravity-thinking-v1";
             serde_json::from_str(&recorded(&format!("{folder}/{name}.reply.json"))).unwrap()
         };
         let page = read("session-read-facts");
         let page = page.get("result").unwrap_or(&page);
         Self {
-            name: "antigravity".into(),
-            events: serde_json::from_value(read("session-subscribe-two-turns")).unwrap(),
+            name: name.into(),
+            events: serde_json::from_value(read(feed)).unwrap(),
             history: page["messages"].as_array().unwrap().clone(),
             profile: Some(DisplayProfile::Antigravity),
         }
@@ -197,7 +208,8 @@ fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
 /// screen keeps its name and place; and what was live is what is stored.
 #[test]
 fn every_recording_gives_every_app_the_same_list() {
-    for recording in Recording::all() {
+    let ordered = Recording::antigravity_in_order();
+    for recording in Recording::all().into_iter().chain([ordered]) {
         let (_, screens) = play(&recording, 0);
         let last = screens.last().unwrap();
         let mut places: HashMap<&str, &str> = HashMap::new();
@@ -277,6 +289,76 @@ fn every_recording_gives_every_app_the_same_list() {
             for entry in last {
                 println!("{}", serde_json::to_string(entry).unwrap());
             }
+        }
+    }
+}
+
+/// Third-Party Harnesses' recordings of an answer that the person stopped
+/// halfway (`thalamus-stopped-reply-v1`): its words are never stored. They stay
+/// readable, and only until the chat goes on.
+#[test]
+fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
+    for (name, profile, words) in [
+        ("opencode2", DisplayProfile::OpenCode2, "Half of an answer"),
+        ("pi", DisplayProfile::Pi, "Half of an answer"),
+        (
+            "antigravity",
+            DisplayProfile::Antigravity,
+            "Held partial response.",
+        ),
+    ] {
+        let read = |file: &str| -> Value {
+            let folder = "thalamus-stopped-reply-v1";
+            serde_json::from_str(&recorded(&format!("{folder}/{name}-{file}.json"))).unwrap()
+        };
+        // The recording leaves out whether a frame was a display or a control event.
+        let envelope = |event: &Value| {
+            let is_words = event["type"].as_str().unwrap().ends_with("_delta");
+            json!({"kind": if is_words { "display" } else { "control" }, "event": event})
+        };
+        let page = read("read");
+        let page = page.get("result").unwrap_or(&page);
+        let live = read("live-events");
+        let recording = Recording {
+            name: name.into(),
+            events: live.as_array().unwrap().iter().map(envelope).collect(),
+            history: page["messages"].as_array().unwrap().clone(),
+            profile: Some(profile),
+        };
+        let first = |event: &Value| event["event"]["type"] == "message_finished";
+        let first = &recording.events.iter().find(|event| first(event)).unwrap()["event"]["mid"];
+        let before = recording
+            .history
+            .iter()
+            .find(|entry| entry["mid"] == *first);
+        let before = before.unwrap()["ordinal"].as_u64().unwrap() - 1;
+
+        let mut list = ChatList::new("log".into(), 100);
+        list.last(before);
+        list.live_mut().shows_stopped = true;
+        list.read(1, before, Vec::new(), true);
+        list.change();
+        let mut stopped = false;
+        for (at, event) in recording.events.iter().enumerate() {
+            if list.take(event) == Next::Read {
+                let messages = recording.stored(at + 1);
+                let last = messages
+                    .iter()
+                    .filter_map(|message| message.row.ordinal)
+                    .max();
+                list.read(1, last.unwrap_or(before), messages, true);
+            }
+            list.change();
+            let event = &event["event"];
+            if event["reason"] == "cancelled" {
+                stopped = true;
+            } else if event["type"] == "run_started" || event["type"] == "message_finished" {
+                stopped = false;
+            }
+            let shown = screen(&opened(&list));
+            let half = shown.iter().find(|entry| entry.state == State::Stopped);
+            let half = half.and_then(|entry| entry.text());
+            assert_eq!(half, stopped.then_some(words), "{name}: event {at}");
         }
     }
 }
