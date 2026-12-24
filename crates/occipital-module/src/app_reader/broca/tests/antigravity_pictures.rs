@@ -26,9 +26,13 @@ const TOOLS: [(&str, u64); 2] = [
 ];
 
 fn answer(name: &str) -> Value {
+    answer_in(SET, name)
+}
+
+fn answer_in(set: &str, name: &str) -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data")
-        .join(SET)
+        .join(set)
         .join(name);
     let body: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     body.get("result").cloned().unwrap_or(body)
@@ -196,4 +200,55 @@ async fn the_live_words_around_the_pictures_all_arrive() {
             "step-6 Stand-in final response.",
         ]
     );
+}
+
+/// A picture sent without a word stands in the list as that message alone, with
+/// no words in its place (`thalamus-antigravity-photo-alone-v1`): one that began
+/// a turn, and one that joined it.
+#[tokio::test]
+async fn a_picture_without_words_stands_alone_in_the_list() {
+    let set = "thalamus-antigravity-photo-alone-v1";
+    keeps_checksums(set, "0bd19c2298b042ce", 2);
+    let (app, route) = host_chat("antigravity");
+    let describe = answer_in(set, "role-describe.reply.json");
+    assert!(check_describe(&describe)
+        .unwrap()
+        .declares("media_only_send"));
+    *route.describe.lock().unwrap() = Some(describe);
+    store(
+        &route,
+        &answer_in(set, "session-read-media-refs.reply.json"),
+    );
+    let ask = json!({"session": SESSION, "harness": "antigravity", "count": 50});
+    let list = crate::app_reader::chat_list::read(&app, &ask)
+        .await
+        .unwrap();
+    let entries = list["entries"].as_array().unwrap();
+    for (ordinal, picture) in [(3, PERSONS[0]), (6, PERSONS[1])] {
+        let entry = entries
+            .iter()
+            .find(|entry| entry["ordinal"] == ordinal)
+            .unwrap();
+        assert_eq!(entry["kind"], "person", "{entry}");
+        let content = &entry["content"];
+        assert_eq!(content["text"].as_str().unwrap_or_default(), "", "{entry}");
+        assert_eq!(content["parts"].as_array().unwrap().len(), 1, "{entry}");
+        assert_eq!(pictures(&content["parts"]), [picture], "{entry}");
+    }
+}
+
+/// The descriptions of the runner's hosts that name what a reply refers to, and
+/// of Antigravity once it orders its feed, pass this reader's check.
+#[test]
+fn the_newest_descriptions_pass() {
+    keeps_checksums("thalamus-output-refs-v1", "ad8e0e168162bb04", 3);
+    for host in ["antigravity", "claude-code", "pi"] {
+        let file = format!("{host}/role-describe.reply.json");
+        let checked = check_describe(&answer_in("thalamus-output-refs-v1", &file)).unwrap();
+        assert!(checked.declares("output_refs"), "{host}");
+    }
+    let ordered = "thalamus-antigravity-ordered-feed-v1";
+    keeps_checksums(ordered, "09ecf70ddd23ad9c", 4);
+    let checked = check_describe(&answer_in(ordered, "role-describe.reply.json")).unwrap();
+    assert!(checked.declares("block_order"));
 }

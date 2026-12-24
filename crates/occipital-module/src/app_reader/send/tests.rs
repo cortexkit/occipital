@@ -16,6 +16,7 @@ mod host_unavailable_1116;
 mod immediate_turn_receipt_1217;
 mod mode_samples;
 mod promote_1116;
+mod promote_broca_1224;
 mod promote_queued_1116;
 mod promote_samples;
 pub(crate) mod prompt;

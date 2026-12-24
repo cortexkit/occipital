@@ -82,7 +82,7 @@ impl BrocaRoute for Recorded {
 }
 
 /// The recording has no live events.
-struct Nothing;
+pub(super) struct Nothing;
 
 #[async_trait]
 impl EventStream for Nothing {
