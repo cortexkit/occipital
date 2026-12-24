@@ -300,21 +300,18 @@ mod tests {
         pins.seen(runner, "before", vec![call("ck_1", "tp1:ask:00:1")]);
         pins.seen(runner, "after", vec![unpinned("ck_1"), unpinned("ck_2")]);
         pins.seen(runner, "after", vec![call("ck_2", "tp1:ask:00:1")]);
-        // The limit only ends a test that hangs.
+        // A new pin is kept a moment before a known call moves, so each is
+        // waited for. The limit only ends a test that hangs.
+        let expected = Some(("after".to_owned(), "tp1:ask:00:1".to_owned()));
         let kept = async {
-            while store.call_pin(runner, "ck_2").unwrap().is_none() {
-                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            for key in ["ck_1", "ck_2"] {
+                while store.call_pin(runner, key).unwrap() != expected {
+                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                }
             }
         };
         let limit = std::time::Duration::from_secs(120);
         tokio::time::timeout(limit, kept).await.unwrap();
-        for key in ["ck_1", "ck_2"] {
-            assert_eq!(
-                store.call_pin(runner, key).unwrap(),
-                Some(("after".into(), "tp1:ask:00:1".into())),
-                "{key}"
-            );
-        }
     }
 
     /// A `say` call's message record is read from the records file alone, so
