@@ -40,8 +40,9 @@ pub(crate) fn note_ask(part: &mut Value, name: &str, arguments: &Value) {
     }
 }
 
-/// Whether the tool part `part` files an ask, by the action of the whole call:
-/// its `input` can be left out or shortened on a page.
+/// Whether the tool part `part` is a call that asks the person something
+/// (tool `ask`, action `create`). The action is that of the whole call, since
+/// `input` can be left out or shortened on a page.
 pub(crate) fn files_ask(part: &Value) -> bool {
     let marked = part[FILES_ASK].as_bool();
     part["tool"] == "ask" && marked.unwrap_or_else(|| who::files_ask(&part["input"]))

@@ -217,7 +217,7 @@ pub(super) struct Chat {
     pub(super) route: Arc<FakeRoute>,
     pub(super) store: Arc<DisplayStore>,
     pub(super) notices: Arc<crate::notices::Notices>,
-    hints: tokio::sync::broadcast::Sender<crate::display::app::Hint>,
+    pub(super) hints: tokio::sync::broadcast::Sender<crate::display::app::Hint>,
     _dir: ScratchDir,
     _tasks: Vec<tokio::task::JoinHandle<()>>,
 }

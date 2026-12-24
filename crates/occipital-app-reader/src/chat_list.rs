@@ -382,6 +382,18 @@ impl ChatList {
             .collect()
     }
 
+    /// The number of the stored message that the agent said with the call `key`.
+    /// What is kept about such a call is part of its row.
+    pub fn said_with(&self, key: &str) -> Option<u64> {
+        let mut entries = self.told.values();
+        entries.find_map(|entry| {
+            let is_it = entry.kind == Kind::Say
+                && entry.state == State::Settled
+                && entry.content.get("callKey").is_some_and(|held| held == key);
+            entry.ordinal.filter(|_| is_it)
+        })
+    }
+
     /// Counts on from above `n`, which an app was given before this list was
     /// made: the clock it began from was set back.
     pub fn raise(&mut self, n: u64) {

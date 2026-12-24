@@ -17,9 +17,11 @@
 //!   byte) answers the rest.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use futures_util::FutureExt as _;
 use occipital_app_reader::chat_list::{live::Next, stored::Facts, Change, ChatList, Message};
 use occipital_app_reader::source::{
     Anchor, Head, HistoryPage, Positioned, ReadError, Row, TranscriptSource,
@@ -299,7 +301,14 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
     let mut queue = Some(app.sends.queue_changes());
     loop {
         let from = Instant::now();
-        let ended = Reader::run(&app, &chat, &mut queue).await;
+        // A fault in the reader ends this try and not the chat: without the
+        // next one, its apps would wait for ever on a list that stands still.
+        let run = AssertUnwindSafe(Reader::run(&app, &chat, &mut queue));
+        let ended = run.catch_unwind().await.unwrap_or_else(|_| {
+            tracing::error!(target: "app_reader", session = %chat.session,
+                "the chat list's reader broke down");
+            Err(ReadError::new("internal", "the chat's reader broke down"))
+        });
         match ended {
             Ok(End::Idle) => break,
             // What was read is told, though the next try may end as soon.
@@ -411,6 +420,9 @@ struct Reader<'a> {
     heads: Instant,
     calls: BTreeSet<String>,
     calls_at: Option<Instant>,
+    /// The numbers of messages to read again with `calls`, since something was
+    /// kept about them that their rows show.
+    said: BTreeSet<u64>,
     /// No page was read under this subscription yet.
     is_first: bool,
     /// The history version the older messages held here were last known to
@@ -471,6 +483,7 @@ impl<'a> Reader<'a> {
             heads: now + RECHECK,
             calls: BTreeSet::new(),
             calls_at: None,
+            said: BTreeSet::new(),
             is_first: true,
             version: chat.version.guard().unwrap_or_default(),
             compares: None,
@@ -586,9 +599,17 @@ impl<'a> Reader<'a> {
         let calls = match hint {
             None => return self.want_all(),
             Some(Hint::Live { .. }) => return,
-            Some(Hint::Write { call_key, .. }) => self
-                .chat
-                .change_silently(|list| list.calls(|call| call["callKey"] == call_key)),
+            Some(Hint::Write { call_key, .. }) => {
+                let said = self.chat.change_silently(|list| list.said_with(&call_key));
+                if let Some(said) = said.flatten() {
+                    // Its files and what it answers came after the message.
+                    self.said.insert(said);
+                    self.calls_at.get_or_insert(Instant::now() + GATHER);
+                }
+                self.chat.change_silently(|list| {
+                    list.calls(|call| call.get("callKey").is_some_and(|key| *key == call_key))
+                })
+            }
             Some(Hint::Pin(pin)) => self.chat.change_silently(|list| {
                 list.calls(|call| call.get("schemaPin").is_some_and(|held| *held == pin))
             }),
@@ -803,6 +824,21 @@ impl<'a> Reader<'a> {
     }
 
     async fn read_calls(&mut self) {
+        while let Some(ordinal) = self.said.pop_first() {
+            let page = match self.source.after(ordinal.saturating_sub(1), 1).await {
+                Ok(found) => found.page,
+                // What is shown stands without it.
+                Err(error) => {
+                    tracing::debug!(target: "app_reader", session = %self.chat.session,
+                        code = %error.code, "a message wasn't read again");
+                    continue;
+                }
+            };
+            let there = page.rows.iter().filter_map(|row| row.ordinal).collect();
+            let (messages, _) = messages(self.app, &self.source, &self.chat.key, page.rows).await;
+            self.chat
+                .change_silently(|list| list.rewrite(ordinal, ordinal + 1, &there, messages));
+        }
         let calls: Vec<String> = std::mem::take(&mut self.calls).into_iter().collect();
         let kept = call_facts(self.app, &self.chat.key, &calls).await;
         self.chat.change_silently(|list| {

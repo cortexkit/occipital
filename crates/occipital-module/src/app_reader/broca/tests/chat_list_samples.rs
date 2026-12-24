@@ -301,8 +301,9 @@ async fn a_chat_with_every_kind_of_entry() {
     keep("every-kind-simple", &steady(simple));
 }
 
-/// A notice rides the result of a call that is stored already. It gets its
-/// entry when it arrives, not with the next message.
+/// A module's notice can reach the agent with the result of a call that is
+/// stored already. It gets its entry when it arrives, not with the next
+/// message.
 #[tokio::test]
 async fn a_notice_that_rides_a_result_shows_when_it_arrives() {
     let c = chat(true, chat_with_every_kind()).await;
@@ -324,6 +325,41 @@ async fn a_notice_that_rides_a_result_shows_when_it_arrives() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     panic!("the notice never showed");
+}
+
+/// Prefrontal's record of a message can come after the message is stored: its
+/// files show then, not with the next message.
+#[tokio::test]
+async fn the_files_of_a_message_that_come_late() {
+    let c = chat(true, chat_with_every_kind()).await;
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
+    let first = chat_list::read(&c.app, &ask).await.unwrap();
+    assert!(!first.to_string().contains("art_0000000000000009"));
+    let media = json!({"kind": "file", "artifact": "art_0000000000000009", "mime": "image/png",
+        "name": "banner.png", "byteCount": 3_592});
+    let record = super::say_video_samples::message_record("ck_say", vec![media]);
+    c.store.write(&reserved("prefrontal"), &record, 1).unwrap();
+    let _ = c.hints.send(crate::display::app::Hint::Write {
+        runner: "broca".into(),
+        call_key: "ck_say".into(),
+    });
+    with_kept(&c.app, &ask, Kind::Say, "media").await;
+}
+
+/// A call's record is written while the chat is open, and its entry shows it.
+#[tokio::test]
+async fn a_record_that_comes_while_the_chat_is_open() {
+    let c = chat(true, chat_with_every_kind()).await;
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
+    chat_list::read(&c.app, &ask).await.unwrap();
+    let body = json!({"durationMs": 281, "messageId": "pm_2222222222222222",
+        "outcome": "success", "state": "sent", "toAgent": "agent_a1a1a1a1a1a1a1a1"});
+    record(&c, "peer_send", 'c', "ck_peer", body);
+    let _ = c.hints.send(crate::display::app::Hint::Write {
+        runner: "broca".into(),
+        call_key: "ck_peer".into(),
+    });
+    with_kept(&c.app, &ask, Kind::Call, "record").await;
 }
 
 /// The entry `chat` in each state of a head.

@@ -848,8 +848,8 @@ fn a_closed_message_keeps_the_names_of_its_entries() {
     }
 }
 
-/// What an old call to `ask` did stands in arguments that a page can leave out
-/// or shorten. Only one that asks the person something is an ask.
+/// A call to `ask` can also look an ask up or dismiss it, which its arguments
+/// say. A page can leave them out, and the entry still tells the two apart.
 #[test]
 fn an_ask_is_told_by_the_whole_call() {
     let call = |id: &str, action: &str| {

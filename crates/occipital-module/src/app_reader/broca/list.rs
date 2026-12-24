@@ -46,9 +46,9 @@ impl BrocaSource {
         .await
     }
 
-    /// Keeps the notice a live `notice_delivered` event carries. It rides the
-    /// result of a call that is stored already, so no page read would find it
-    /// before the next message.
+    /// Keeps the notice a live `notice_delivered` event carries. The agent got
+    /// it with the result of a call that is stored already, so no page read
+    /// would find it before the next message.
     pub(crate) fn keep_notice(&self, event: &Value) {
         let reference = self.resolved.guard().reference.clone();
         let slot = self.notices.guard().clone();
