@@ -33,7 +33,7 @@ use subc_client_rs::HandlerOutcome;
 use tokio::sync::{broadcast, watch};
 use tokio::time::Instant;
 
-use super::broca::BrocaSource;
+use super::broca::{BrocaSource, REATTACH};
 use super::route::{error_outcome, Exchange};
 use super::{AppReader, Guard as _};
 
@@ -504,9 +504,12 @@ impl<'a> Reader<'a> {
                 biased;
                 changed = users.changed() => if changed.is_err() { return Ok(End::Idle) },
                 _ = due(idle_since) => return Ok(End::Idle),
-                event = stream.next() => match event? {
-                    Some(event) => if let Some(end) = reader.take(&event) { return Ok(end) },
-                    None => return Ok(End::Again),
+                event = stream.next() => match event {
+                    Ok(Some(event)) => if let Some(end) = reader.take(&event) { return Ok(end) },
+                    Ok(None) => return Ok(End::Again),
+                    // The runner wants to be followed anew, and the chat goes on.
+                    Err(error) if error.code == REATTACH => return Ok(End::Again),
+                    Err(error) => return Err(error),
                 },
                 _ = due(reader.holds) => {
                     reader.holds = None;

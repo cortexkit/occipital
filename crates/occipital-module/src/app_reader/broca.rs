@@ -1081,7 +1081,7 @@ struct DaemonEvents(Subscription, String);
 /// chat goes on, with a transient error or a clean end. A Claude Code host
 /// rewriting its newest message mid-turn ends one so ("subscription source
 /// changed; reattach").
-const REATTACH: &str = "live_feed_reattach";
+pub(super) const REATTACH: &str = "live_feed_reattach";
 
 #[async_trait]
 impl EventStream for DaemonEvents {

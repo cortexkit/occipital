@@ -674,3 +674,34 @@ async fn words_stay_while_there_is_trouble() {
         assert!(screen.words().len() >= 4, "{:?}", screen.words());
     }
 }
+
+/// A runner can end the live feed and ask to be followed anew while the chat
+/// goes on, as Third-Party Harnesses does when Claude Code rewrites its newest
+/// message. The words stay, the reply goes on, and the chat never says that
+/// there is trouble.
+#[tokio::test(start_paused = true)]
+async fn a_feed_the_runner_wants_followed_anew_is_no_trouble() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    route.emit(words("m4", "The logs are ")).await;
+    screen.take(&app.settle().await);
+    let feed = route.senders.lock().unwrap().last().unwrap().clone();
+    let anew = super::ReadError::new(super::REATTACH, "subscription source changed; reattach");
+    feed.send(Err(anew)).await.unwrap();
+    for at in 0..20 {
+        // Followed again, the runner sends the open message from its start.
+        if at == 5 {
+            assert_eq!(route.attaches.load(Ordering::Relaxed), 2);
+            route.emit(words("m4", "The logs are ")).await;
+        }
+        screen.take(&app.quiet(Duration::from_millis(100)).await);
+        let chat = &screen.held.chat().unwrap().content;
+        assert!(chat.get("trouble").is_none(), "{chat:?}");
+        assert!(screen.words().len() >= 4, "{:?}", screen.words());
+    }
+    route.emit(words("m4", "clean.")).await;
+    screen.take(&app.settle().await);
+    assert_eq!(screen.words(), with(&["The logs are clean."]));
+}
