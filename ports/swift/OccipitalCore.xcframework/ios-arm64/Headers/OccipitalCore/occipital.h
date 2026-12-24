@@ -651,7 +651,7 @@ int32_t occ_chat_follow_new(const uint8_t *kept, size_t len, const char *limits_
  *   "leaves"   the chat isn't on the screen any more.
  *   {"watch": bool}        whether the chat may have a watch.
  *   {"connection": bool}   the app's connection came or went.
- *   {"find": {"entry": id} or {"message": id}}   a place to go to.
+ *   {"find": {"entry": id} or {"message": id} or {"call": key}}   a place to go to.
  *   {"notice": ask}        a watch sent `body`. The first is its opening.
  *   {"ended": {"ask", "failure"?}}    a watch ended, or never opened.
  *   {"answer": ask}        a read was answered with `body`.
