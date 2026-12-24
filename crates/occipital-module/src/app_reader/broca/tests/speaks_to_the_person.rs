@@ -33,7 +33,7 @@ fn the_run_reference_samples_keep_their_checksums() {
 
 /// The passages of `harness`'s chat, each as its message and whether it speaks
 /// to the person.
-async fn passages(app: &AppReader, harness: &str) -> Vec<(String, bool)> {
+async fn passages(app: &Arc<AppReader>, harness: &str) -> Vec<(String, bool)> {
     let ask = json!({"session": SESSION, "harness": harness});
     let answer = super::super::super::chat_list::read(app, &ask).await;
     let answer = json!(answer.unwrap());

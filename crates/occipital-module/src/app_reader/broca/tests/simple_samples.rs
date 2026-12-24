@@ -5,10 +5,9 @@
 //! prose, and a wake holds the person's answer to an ask.
 
 use super::served_samples::{decoded, Served};
-use super::tool_display_samples::{pin, reserved};
+use super::tool_display_samples::pin;
 use super::*;
 use crate::display::store::DisplayStore;
-use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_test_support::ScratchDir;
 use subc_client_rs::HandlerOutcome;
 use subc_protocol::Principal;

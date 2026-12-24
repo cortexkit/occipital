@@ -30,6 +30,7 @@ The entry `chat` is the chat's own state: what it is doing or waiting for, how t
 - **A call:** its tool, the data of its line, its sizes and times, and its record. Its output is read when somebody opens it (`session.tool_detail`). A notice that rode its result is an entry of its own behind it.
 - **A message:** its files with name, size and dimensions. A message an agent sent with its message tool also carries the quote and the message it answers.
 - **A notice:** the record its module wrote for it.
+- **A finished voice call:** the record its module wrote, with the call's length and what was said on it, and in `passedOn` the ids of the entries the call handed the agent. It stands where the call ended.
 
 ## An answer
 
