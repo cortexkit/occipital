@@ -526,10 +526,12 @@ pub(crate) async fn store(
     let body = write.check(&writer)?;
     let runner = serde_json::to_string(&write.runner).unwrap_or_default();
     let store = notices.store.clone();
+    let module = sender.clone();
+    let (session, send_id) = (write.session.clone(), write.send_id.clone());
     let stored = tokio::task::spawn_blocking(move || {
         store.write_wake(
             &write.session,
-            &sender,
+            &module,
             &write.send_id,
             &runner,
             &body,
@@ -538,7 +540,12 @@ pub(crate) async fn store(
     })
     .await;
     match stored {
-        Ok(Ok(result)) => result,
+        Ok(Ok(result)) => {
+            if matches!(result, Ok(WriteReply::Stored)) {
+                notices.record_kept(session, sender, send_id);
+            }
+            result
+        }
         Ok(Err(error)) => Err(ErrorBody::new(
             "provider_unavailable",
             format!("notices file unavailable: {error}"),

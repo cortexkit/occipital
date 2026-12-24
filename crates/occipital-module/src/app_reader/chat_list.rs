@@ -24,7 +24,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures_util::FutureExt as _;
 use occipital_app_reader::chat_list::{
     live::Next,
-    stored::{Facts, PASSED_ON},
+    stored::{Facts, NOTICE_RECORD, PASSED_ON},
     Change, ChatList, Message,
 };
 use occipital_app_reader::source::{
@@ -298,6 +298,9 @@ fn is_final(error: &ReadError) -> bool {
 /// The pauses grow up to this step, two seconds, while the subscription only
 /// ends too soon and nothing is wrong.
 const MOST_CLEAN: u32 = 3;
+/// How many messages without a record are read again when it isn't known which
+/// one a record or a view came for.
+const MOST_AGAIN: usize = 20;
 
 /// Follows the chat for as long as an app has it open, and a little longer.
 async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
@@ -475,6 +478,7 @@ impl<'a> Reader<'a> {
             .await?;
         let mut hints = app.tool_display.get().map(|tool| tool.hints().subscribe());
         let mut arrivals = app.notices.get().map(|notices| notices.arrivals());
+        let mut records = app.notices.get().map(|notices| notices.records());
         let mut users = chat.users.subscribe();
         let mut stream = source.follow().await?;
         // The runner sends the running step again from its beginning.
@@ -548,6 +552,11 @@ impl<'a> Reader<'a> {
                     Some(_) => {}
                     None => reader.want_all(),
                 },
+                kept = heard(&mut records) => match kept {
+                    Some(kept) if kept.session == chat.key.1 => reader.recorded(kept).await,
+                    Some(_) => {}
+                    None => reader.want_unrecorded(None),
+                },
             }
         }
     }
@@ -604,6 +613,63 @@ impl<'a> Reader<'a> {
         self.want(calls.unwrap_or_default());
     }
 
+    /// Reads the message again that a record was kept for: the send it names, or
+    /// the wake that points at it.
+    async fn recorded(&mut self, kept: crate::notices::RecordKept) {
+        let held = self.chat.change_silently(|list| {
+            let sent = list.messages().filter(|message| is_modules(message));
+            let of = |message: &Message| {
+                let pointer = &message.facts.record.get("wake")?["notice_record"];
+                let points = pointer["writer"] == kept.sender && pointer["id"] == kept.send_id;
+                Some((message.row.mid.clone(), message.row.ordinal?, points))
+            };
+            let plain =
+                |message: &Message| Some((message.row.mid.clone(), message.row.ordinal?, false));
+            sent.filter_map(|message| of(message).or_else(|| plain(message)))
+                .collect::<Vec<_>>()
+        });
+        let (Some(held), Some(notices)) = (held, self.app.notices.get()) else {
+            return;
+        };
+        let mids: Vec<&str> = held.iter().map(|(mid, _, _)| mid.as_str()).collect();
+        let (runner, session) = &self.chat.key;
+        let sends = vec![kept.send_id.clone()];
+        let named = notices
+            .messages_of(runner, session, &kept.sender, sends, &mids)
+            .await;
+        let again = held
+            .iter()
+            .filter(|(mid, _, points)| *points || named.contains(mid));
+        self.want_messages(again.map(|(_, ordinal, _)| *ordinal));
+    }
+
+    /// Reads the newest messages again that `module` sent, or any module, and
+    /// that have no notice record yet.
+    fn want_unrecorded(&mut self, module: Option<&str>) {
+        let bare = self.chat.change_silently(|list| {
+            let bare = list.messages().filter(|message| {
+                let row = &message.row.display;
+                let sender = row["sentBy"]["module"]
+                    .as_str()
+                    .or_else(|| row["notice"]["sender"].as_str());
+                is_modules(message)
+                    && !message.facts.record.contains_key(NOTICE_RECORD)
+                    && (module.is_none() || sender == module)
+            });
+            let mut bare: Vec<u64> = bare.filter_map(|message| message.row.ordinal).collect();
+            bare.sort_unstable();
+            bare.split_off(bare.len().saturating_sub(MOST_AGAIN))
+        });
+        self.want_messages(bare.unwrap_or_default());
+    }
+
+    fn want_messages(&mut self, ordinals: impl IntoIterator<Item = u64>) {
+        self.said.extend(ordinals);
+        if !self.said.is_empty() {
+            self.calls_at.get_or_insert(Instant::now() + GATHER);
+        }
+    }
+
     fn hinted(&mut self, hint: Option<crate::display::app::Hint>) {
         use crate::display::app::Hint;
         let calls = match hint {
@@ -619,6 +685,10 @@ impl<'a> Reader<'a> {
                 self.chat.change_silently(|list| {
                     list.calls(|call| call.get("callKey").is_some_and(|key| *key == call_key))
                 })
+            }
+            Some(Hint::Pin(pin)) if pin.starts_with("nv1:") => {
+                // A record is served only once its writer's view is kept.
+                return self.want_unrecorded(pin.split(':').nth(1));
             }
             Some(Hint::Pin(pin)) => self.chat.change_silently(|list| {
                 list.calls(|call| call.get("schemaPin").is_some_and(|held| *held == pin))
@@ -995,6 +1065,12 @@ async fn messages(
         })
         .collect();
     (messages, kept)
+}
+
+/// Whether a module sent the message, which can have a record then.
+fn is_modules(message: &Message) -> bool {
+    let row = &message.row.display;
+    row["role"] == "user" && !row["clientMessageId"].is_string()
 }
 
 /// Who wrote the record of a finished voice call among a message's `facts`,

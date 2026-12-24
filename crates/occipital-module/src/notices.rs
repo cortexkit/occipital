@@ -442,6 +442,16 @@ pub struct Arrived {
     pub call_key: String,
 }
 
+/// A wake or notice record newly kept for `sender`'s send `send_id` to
+/// `session`. It can come after its message: a record read back from its
+/// writer takes a way of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordKept {
+    pub session: String,
+    pub sender: String,
+    pub send_id: String,
+}
+
 /// What reporters queue for the task that writes the file.
 enum Batch {
     Notices(Vec<Notice>),
@@ -467,6 +477,7 @@ pub struct Notices {
     /// The modules already queued as ones whose notice records are kept.
     kept: Mutex<BTreeSet<String>>,
     arrivals: broadcast::Sender<Arrived>,
+    records: broadcast::Sender<RecordKept>,
 }
 
 impl Notices {
@@ -482,6 +493,7 @@ impl Notices {
             sends: Mutex::new(HashMap::new()),
             kept: Mutex::new(BTreeSet::new()),
             arrivals: arrivals.clone(),
+            records: broadcast::channel(ARRIVALS).0,
         });
         let reporter = Arc::downgrade(&notices);
         let task = tokio::spawn(async move {
@@ -679,6 +691,20 @@ impl Notices {
         if !new.is_empty() && self.queue.try_send(Batch::Kept(new.clone())).is_ok() {
             kept.extend(new);
         }
+    }
+
+    /// Each wake and notice record kept from now on.
+    pub fn records(&self) -> broadcast::Receiver<RecordKept> {
+        self.records.subscribe()
+    }
+
+    /// Tells that a record was kept. With no chat open there is no one to tell.
+    fn record_kept(&self, session: String, sender: String, send_id: String) {
+        let _ = self.records.send(RecordKept {
+            session,
+            sender,
+            send_id,
+        });
     }
 
     /// Every notice newly kept from now on.
