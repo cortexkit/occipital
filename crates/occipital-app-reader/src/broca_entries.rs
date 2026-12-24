@@ -1579,7 +1579,7 @@ struct Outcome {
     content: Value,
     is_error: bool,
     media: Vec<Value>,
-    /// The message that holds it.
+    /// The stored message that holds this result.
     mid: String,
 }
 
