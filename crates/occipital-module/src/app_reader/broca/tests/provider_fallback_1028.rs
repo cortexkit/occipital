@@ -100,31 +100,16 @@ fn the_fallback_part_is_left_off_the_row_in_both_media_modes() {
     }
 }
 
-/// The served newest page, a claim and an exact read of the reply all show it
-/// without the fallback part.
+/// The served rows and the reply read whole show it without the fallback part.
 #[tokio::test]
-async fn the_served_page_claim_and_exact_read_leave_the_fallback_part_off() {
+async fn the_served_page_and_exact_read_leave_the_fallback_part_off() {
     let route = FakeRoute::new();
     *route.entries.lock().unwrap() = entries("session.read.default.json");
     let (_, app) = serving(route);
     let params = json!({"session": "alfonso:s1", "harness": "broca", "limit": 4});
-    let page: Value = serde_json::from_slice::<Value>(&serve(&app, TRANSCRIPT_PAGE, &params).await)
-        .unwrap()["result"]
-        .clone();
+    let page = page(&app, &params).await.unwrap();
     assert_eq!(page["messages"].as_array().unwrap().len(), 4, "{page}");
     assert_no_fallback(&page);
-    let mut claimed = params.clone();
-    claimed["claim"] = json!({
-        "heldFloorMessageId": "m0",
-        "sinceMessageId": "m0",
-        "heldVersion": page["version"],
-    });
-    let reply: Value =
-        serde_json::from_slice::<Value>(&serve(&app, TRANSCRIPT_PAGE, &claimed).await).unwrap()
-            ["result"]
-            .clone();
-    assert_eq!(reply["claim"], "matched", "{reply}");
-    assert_no_fallback(&reply);
     let mut exact = params;
     exact["messageOrdinal"] = json!(1);
     let read: Value = serde_json::from_slice::<Value>(&serve(&app, TRANSCRIPT_PAGE, &exact).await)

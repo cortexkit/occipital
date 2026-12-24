@@ -172,10 +172,16 @@ impl Recording {
         list.read(1, last, messages, true);
     }
 
-    /// The number of the message before the recorded ones. Some recordings
-    /// leave the person's message out.
+    /// The number of the message before the first one the events tell of. Some
+    /// recordings begin after the person's message.
     fn before(&self) -> u64 {
-        self.history[0]["ordinal"].as_u64().unwrap() - 1
+        let told = |entry: &&Value| {
+            self.events
+                .iter()
+                .any(|event| event["event"]["mid"] == entry["mid"])
+        };
+        let first = self.history.iter().find(told).unwrap();
+        first["ordinal"].as_u64().unwrap() - 1
     }
 }
 

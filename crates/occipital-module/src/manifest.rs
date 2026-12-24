@@ -463,16 +463,7 @@ mod tests {
         let delivery = value["operation_delivery"].as_object().unwrap();
         let mut watches: Vec<&String> = delivery.keys().collect();
         watches.sort();
-        assert_eq!(
-            watches,
-            [
-                "session.chat_watch",
-                "session.display_watch",
-                "session.notices_watch",
-                "session.tool_records_watch",
-                "session.transcript_watch"
-            ]
-        );
+        assert_eq!(watches, ["session.chat_watch"]);
         let payloads = value["operation_payload"].as_object().unwrap();
         assert_eq!(payloads.keys().collect::<Vec<_>>(), ["upload.chunk"]);
         assert_eq!(surface["identity_scope"], json!([]));

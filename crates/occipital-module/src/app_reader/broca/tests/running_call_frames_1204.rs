@@ -47,7 +47,10 @@ fn the_running_call_frames_keep_their_checksums() {
 
 /// The call an app sees once a recorded frame starts it.
 fn running(name: &str) -> Value {
-    let calls = calls_drawn(&played(&mut Live::default(), [&frame(name)]));
+    let calls = calls_drawn(&played(
+        &mut Live::default(),
+        &in_their_steps(&[frame(name)]),
+    ));
     assert_eq!(calls[0]["state"], "running", "{name}: {calls:?}");
     calls[0].clone()
 }
@@ -64,14 +67,13 @@ fn every_running_call_after_the_fix_shows_its_input() {
         let call = running(name);
         assert_eq!(call["tool"], "bash", "{name}");
         assert!(call["schemaPin"].is_string(), "{name}: {call}");
-        let input: Value = serde_json::from_str(call["arguments"].as_str().unwrap()).unwrap();
-        assert_eq!(input["command"], "printf PROBE_TOOL", "{name}");
+        assert_eq!(call["input"]["command"], "printf PROBE_TOOL", "{name}");
     }
 }
 
 #[test]
-fn the_live_open_code_frame_before_the_fix_had_no_input() {
+fn a_running_call_without_a_pin_still_shows_its_input() {
     let call = running("opencode2-live.json");
     assert!(call.get("schemaPin").is_none(), "{call}");
-    assert!(call.get("arguments").is_none(), "{call}");
+    assert_eq!(call["input"]["command"], "printf PROBE_TOOL", "{call}");
 }

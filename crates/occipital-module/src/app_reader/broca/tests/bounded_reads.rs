@@ -302,14 +302,11 @@ async fn private_replay_completes_through_the_phone_handler() {
         ));
         let app = Arc::new(crate::app_reader::AppReader::new(sources));
         let params = json!({"session":"alfonso:s1", "harness":"broca", "limit":limit});
-        let bytes = tokio::time::timeout(
-            STUCK_AFTER,
-            crate::app_reader::tests::serve(&app, crate::app_reader::TRANSCRIPT_PAGE, &params),
-        )
-        .await
-        .expect("private replay timed out");
-        let reply: Value = serde_json::from_slice(&bytes).unwrap();
-        let messages = reply["result"]["messages"].as_array().unwrap();
+        let reply = tokio::time::timeout(STUCK_AFTER, page(&app, &params))
+            .await
+            .expect("private replay timed out");
+        let reply = reply.unwrap();
+        let messages = reply["messages"].as_array().unwrap();
         assert_eq!(messages.len(), limit as usize);
         assert_eq!(messages[0]["ordinal"], 151 - limit);
         assert_eq!(messages.last().unwrap()["ordinal"], 150);
@@ -318,7 +315,7 @@ async fn private_replay_completes_through_the_phone_handler() {
 }
 
 #[tokio::test]
-async fn large_tool_pages_complete_through_the_phone_handler() {
+async fn large_tool_pages_complete() {
     for (count, limit) in [(151, 6), (151, 100), (8, 100)] {
         let route = StrictRoute::new(count);
         let sources = Arc::new(BrocaSources::new(
@@ -327,19 +324,16 @@ async fn large_tool_pages_complete_through_the_phone_handler() {
         ));
         let app = Arc::new(crate::app_reader::AppReader::new(sources));
         let params = json!({"session":"alfonso:s1", "harness":"broca", "limit":limit});
-        let bytes = tokio::time::timeout(
-            STUCK_AFTER,
-            crate::app_reader::tests::serve(&app, crate::app_reader::TRANSCRIPT_PAGE, &params),
-        )
-        .await
-        .unwrap_or_else(|_| {
-            panic!(
-                "phone page timed out: count={count}, limit={limit}, calls={:?}",
-                route.calls.lock().unwrap()
-            )
-        });
-        let reply: Value = serde_json::from_slice(&bytes).unwrap();
-        let messages = reply["result"]["messages"].as_array().unwrap();
+        let reply = tokio::time::timeout(STUCK_AFTER, page(&app, &params))
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "phone page timed out: count={count}, limit={limit}, calls={:?}",
+                    route.calls.lock().unwrap()
+                )
+            });
+        let reply = reply.unwrap();
+        let messages = reply["messages"].as_array().unwrap();
         assert_eq!(messages.len(), count.min(limit) as usize, "{reply}");
         assert_eq!(messages[0]["ordinal"], count.saturating_sub(limit) + 1);
         assert_eq!(messages.last().unwrap()["ordinal"], count);
@@ -372,11 +366,11 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
         "{text}"
     );
     for count in [
-        "\"broca.session.head\": 2",
+        "\"broca.session.head\": 3",
         "\"broca.session.read\": 1",
         "\"broca.session.history\": 1",
         "\"broca.role.describe\": 1",
-        "\"entorhinal.agent.session_for_runner\": 2",
+        "\"entorhinal.agent.session_for_runner\": 3",
     ] {
         assert!(text.contains(count), "missing {count}: {text}");
     }
@@ -410,9 +404,10 @@ async fn concurrent_reads_finish_after_a_slow_describe() {
     let app = Arc::new(crate::app_reader::AppReader::new(sources.clone()));
     let params = json!({"session":"alfonso:s1", "harness":"broca", "limit":6});
     let page_app = app.clone();
-    let page_params = params.clone();
+    let page_params = json!({"session":"alfonso:s1", "harness":"broca", "messageOrdinal":151});
     let page = tokio::spawn(async move {
-        crate::app_reader::tests::serve(&page_app, crate::app_reader::DETAILS, &page_params).await
+        crate::app_reader::tests::serve(&page_app, crate::app_reader::TRANSCRIPT_PAGE, &page_params)
+            .await
     });
     tokio::time::timeout(Duration::from_secs(3), route.describe_started.notified())
         .await
@@ -491,13 +486,12 @@ async fn reader_deadline_covers_resolution_and_accumulated_remote_work() {
         );
         assert!(text.contains("outcome=\"deadline\""), "{text}");
         assert!(text.contains("duration_ms=45000"), "{text}");
-        // Without the held lookup, the head and the runner's `role.describe`
-        // take 40 of the 45 seconds, so the deadline falls during the next
-        // call, the entries' read.
+        // Without the held lookup, two reads of the head take 40 of the 45
+        // seconds, so the deadline falls during the next call.
         let step = if hold_lookup {
             "entorhinal.agent.session_for_runner"
         } else {
-            "broca.session.read"
+            "broca.role.describe"
         };
         assert!(text.contains(&format!("pending_step=\"{step}\"")), "{text}");
 

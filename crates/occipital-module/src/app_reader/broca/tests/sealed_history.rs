@@ -163,6 +163,9 @@ impl Chat {
         for (name, value) in extra.as_object().unwrap() {
             params[name] = value.clone();
         }
+        if params.get("messageOrdinal").is_none() {
+            return page(&self.app, &params).await;
+        }
         self.app
             .read(crate::app_reader::TRANSCRIPT_PAGE, params)
             .await

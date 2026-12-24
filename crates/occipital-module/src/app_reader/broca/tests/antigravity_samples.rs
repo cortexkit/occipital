@@ -241,7 +241,7 @@ async fn identity_case(folder: &str, set: &'static str) -> Vec<Value> {
     // Live, while the two calls run.
     let frames: Vec<Value> =
         serde_json::from_value(recorded_in(folder, "live-tool-frames.json")).unwrap();
-    let live = calls_drawn(&played(&mut Live::default(), &frames));
+    let live = calls_drawn(&played(&mut Live::default(), &in_their_steps(&frames)));
     let (answered, failed) = (
         times[0]["call_key"].as_str().unwrap(),
         times[1]["call_key"].as_str().unwrap(),
@@ -361,8 +361,7 @@ async fn a_message_sent_while_an_antigravity_call_runs_stands_in_its_run() {
     *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
     for (corr, name, view) in [(2, "page", None), (3, "page-simple", Some("simple"))] {
         let mut request = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-            "params": {"session": SESSION, "harness": "antigravity", "limit": 20,
-                "acceptTurnEnds": true, "acceptTurnSaid": true}});
+            "params": {"session": SESSION, "harness": "antigravity", "limit": 20}});
         if let Some(view) = view {
             request["params"]["view"] = json!(view);
         }
@@ -377,7 +376,6 @@ async fn a_message_sent_while_an_antigravity_call_runs_stands_in_its_run() {
         assert_eq!(message["text"], "Please also count the words.");
         assert_eq!(message["clientMessageId"], "app-message-1", "{message}");
         assert!(message.get("sentBy").is_none(), "{message}");
-        assert_eq!(result["turnEnds"], json!(["step-5"]), "{name}: {result}");
         if view.is_none() {
             let ids: Vec<&Value> = rows.iter().map(|row| &row["messageId"]).collect();
             assert_eq!(

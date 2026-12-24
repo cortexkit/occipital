@@ -5,7 +5,6 @@
 //! that field. The reader asks only where declared, and serves the stamp as
 //! `richUi: {dialect, catalogDigest}` on assistant rows, never on others.
 use super::*;
-use crate::app_reader::tests::serve;
 use crate::app_reader::TRANSCRIPT_PAGE;
 
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -42,15 +41,8 @@ fn reads(route: &FakeRoute) -> Vec<Value> {
 
 async fn rows(route: Arc<FakeRoute>) -> Vec<Value> {
     let (_, app) = serving(route);
-    let bytes = serve(
-        &app,
-        TRANSCRIPT_PAGE,
-        &json!({"session":"alfonso:s1", "harness":"broca", "limit":4}),
-    )
-    .await;
-    let reply: Value = serde_json::from_slice(&bytes).unwrap();
-    let body = reply.get("result").unwrap_or(&reply);
-    body["messages"].as_array().unwrap().clone()
+    let page = page(&app, &json!({"harness":"broca", "limit":4})).await;
+    page.unwrap()["messages"].as_array().unwrap().clone()
 }
 
 #[tokio::test]

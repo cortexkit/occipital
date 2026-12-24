@@ -230,10 +230,13 @@ async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
             None => served.insert(Served::new(SET, app)),
         };
         let session = json!({"session": SESSION, "harness": "broca"});
-        let started: Vec<Value> = calls_drawn(&played(&mut Live::default(), &frames(frames_file)))
-            .iter()
-            .map(|call| call["tool"].clone())
-            .collect();
+        let started: Vec<Value> = calls_drawn(&played(
+            &mut Live::default(),
+            &in_their_steps(&frames(frames_file)),
+        ))
+        .iter()
+        .map(|call| call["tool"].clone())
+        .collect();
 
         at_moment(&route, moment);
         let mut page_params = session.clone();

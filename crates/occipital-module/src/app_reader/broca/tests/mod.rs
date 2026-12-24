@@ -1276,7 +1276,7 @@ fn played<'a>(live: &mut Live, frames: impl IntoIterator<Item = &'a Value>) -> V
 }
 
 /// What a step written after the frame `started` says of its run: its entry's
-/// `step`.
+/// content.
 fn step_after(started: &Value) -> Value {
     let block = json!({"type": "block_started", "mid": "m1", "order": 0, "kind": "text"});
     let words = json!({"type": "text_delta", "mid": "m1", "order": 0, "delta": "Hi"});
@@ -1286,7 +1286,22 @@ fn step_after(started: &Value) -> Value {
         json!({"kind": "display", "event": words}),
     ];
     let forms = played(&mut Live::default(), &frames);
-    forms.last().unwrap()["step"].clone()
+    forms.last().unwrap()["content"].clone()
+}
+
+/// `frames` with a word of its step before each call that starts. Without
+/// one, a call belongs to a message that is stored already, and the chat list
+/// draws it there.
+fn in_their_steps(frames: &[Value]) -> Vec<Value> {
+    let mut all = Vec::new();
+    for frame in frames {
+        if frame["event"]["type"] == "tool_started" {
+            let word = json!({"type": "text_delta", "mid": frame["event"]["mid"], "delta": "."});
+            all.push(json!({"kind": "display", "event": word}));
+        }
+        all.push(frame.clone());
+    }
+    all
 }
 
 /// What a running call is once the recorded frame `end` ends it.
@@ -1387,9 +1402,16 @@ pub(super) async fn page(app: &AppReader, params: &Value) -> Result<Value, ReadE
         .await?;
     let limit = params["limit"].as_u64().unwrap_or(100) as u32;
     let head = source.head().await?;
-    let read = match params["beforeOrdinal"].as_u64() {
-        Some(end) => source.older_from(&head, end, limit).await?,
-        None => source.newest_from(&head, limit).await?,
+    let from = params["afterOrdinal"].as_u64();
+    let placed = match (params["aroundMessageId"].as_str(), from) {
+        (Some(mid), _) => source.around(mid, limit).await?,
+        (None, Some(from)) => Some(source.after(from, limit).await?),
+        (None, None) => None,
+    };
+    let read = match (placed, params["beforeOrdinal"].as_u64()) {
+        (Some(placed), _) => placed.page,
+        (None, Some(end)) => source.older_from(&head, end, limit).await?,
+        (None, None) => source.newest_from(&head, limit).await?,
     };
     let mut reply = occipital_app_reader::details::described(&head);
     occipital_app_reader::source::accepts(&mut reply, &head);

@@ -173,17 +173,9 @@ fn a_pi_reply_streams_under_its_live_id() {
 }
 
 /// Without `live_ids`, Pi's runner holds the words until it stores the reply
-/// and then sends them under the `mid`; they show under the `mid`. In v1 the
-/// runner also named the `live_id` on `message_started`, which v2's runner no
-/// longer sends to a subscriber that didn't ask.
+/// and then sends them under the `mid`; they show under the `mid`.
 #[test]
 fn without_live_ids_a_pi_reply_shows_under_its_mid() {
-    for (set, mid) in [(V1, "568d566a"), (V2, "351aac36")] {
-        let lines = shown(set, "08-subscribe-plain.json");
-        assert!(
-            lines.contains(&format!("{mid} passage PROBE_DONE")),
-            "{set}: {lines:?}"
-        );
-        assert!(!lines.iter().any(|line| line.starts_with("live-")), "{set}");
-    }
+    let lines = shown(V2, "08-subscribe-plain.json");
+    assert_eq!(lines, ["351aac36 passage PROBE_DONE"]);
 }

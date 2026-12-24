@@ -1,8 +1,7 @@
 # phone-reader-chat-not-readable-v2
 
 What the apps receive when they read a chat whose agent doesn't let the apps
-read it. This version asks with the chat list; v1 asked with the reads it
-replaced.
+read it.
 
 A session's plan names who may read it. When the plan names readers without
 Occipital, or names none, which admits only the session's owner, the runner
@@ -19,7 +18,7 @@ code.
 
 - `02-details`: a details read.
 - `03-exact-read`: a read of one message by its ordinal.
-- `04-chat-watch`: the opening of a chat watch.
+- `04-chat-watch`: the opening of the chat list's watch.
 - `05-chat-read`: a read of the chat list.
 
 Each `.json` file is the error frame Occipital's real request handling sends,

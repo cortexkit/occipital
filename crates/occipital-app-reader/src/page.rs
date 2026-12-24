@@ -62,6 +62,10 @@ pub async fn read(
         }
     };
     describe(&mut reply, &head);
+    if let Some((activity, at)) = source.activity() {
+        reply["activity"] = json!(activity);
+        reply["activityAtMs"] = json!(at);
+    }
     check_reply_size(serde_json::to_vec(&reply).map_or(usize::MAX, |body| body.len()))?;
     Ok(reply)
 }

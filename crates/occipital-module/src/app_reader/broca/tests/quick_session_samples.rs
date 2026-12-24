@@ -561,6 +561,13 @@ async fn the_quick_session_v3_samples_are_what_the_reader_serves() {
             &[recording.picture_send],
             Lookup::NoRecord,
         );
+        // The chat stays open in the app all along, so what its runner takes
+        // is still known when the upload begins.
+        let _open = app
+            .resolver
+            .list_source(SESSION, Some(recording.harness))
+            .await
+            .unwrap();
         let served = match served.as_mut() {
             Some(served) => {
                 served.serve_with(app);

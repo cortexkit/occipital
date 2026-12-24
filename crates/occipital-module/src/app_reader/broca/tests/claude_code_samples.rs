@@ -385,7 +385,7 @@ async fn the_claude_code_samples_are_what_the_reader_serves() {
 
     // Live, as Claude Code runs a long call: the reply's words stream first.
     // The call's start arrives only once the call has returned, with its end
-    // right after.
+    // right after, so it shows as running for that moment.
     let recorded = sample("10-long-call/subscribe-frames.json");
     let frames = recorded["subscriptions"][0]["frames"].as_array().unwrap();
     let forms = played(&mut Live::default(), frames);
@@ -398,5 +398,7 @@ async fn the_claude_code_samples_are_what_the_reader_serves() {
         .filter(|entry| entry["kind"] == "call")
         .map(|entry| (&entry["content"]["callId"], &entry["state"]))
         .collect();
-    assert_eq!(calls, [], "{forms:?}");
+    let call = json!("toolu_long_call");
+    let states = [(&call, &json!("running")), (&call, &Value::Null)];
+    assert_eq!(calls, states, "{forms:?}");
 }

@@ -8,8 +8,6 @@
 //! decode functions.
 
 use super::*;
-use crate::app_reader::tests::serve;
-use crate::app_reader::TRANSCRIPT_PAGE;
 use occipital_app_reader::broca_entries;
 use sha2::{Digest, Sha256};
 
@@ -90,9 +88,7 @@ async fn the_served_page_carries_the_stamp_on_the_assistant_row() {
     *route.entries.lock().unwrap() = entries("session.read.opt-in.json");
     let (_, app) = serving(route);
     let params = json!({"session": "alfonso:s1", "harness": "broca", "limit": 4});
-    let page: Value = serde_json::from_slice::<Value>(&serve(&app, TRANSCRIPT_PAGE, &params).await)
-        .unwrap()["result"]
-        .clone();
+    let page = page(&app, &params).await.unwrap();
     let rows = page["messages"].as_array().unwrap();
     assert_eq!(rows.len(), 2, "{page}");
     assert_eq!(rows[0].get("richUi"), None, "{page}");

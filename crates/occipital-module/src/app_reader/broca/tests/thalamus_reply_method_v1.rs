@@ -123,7 +123,9 @@ fn live_words(head: &Value, frames: &[Value]) -> Vec<String> {
         let line = format!(
             "{} {}",
             entry["content"]["text"].as_str().unwrap(),
-            entry["step"]["replyMethod"].as_str().unwrap_or("-")
+            entry["content"]["step"]["replyMethod"]
+                .as_str()
+                .unwrap_or("-")
         );
         match shown.iter_mut().find(|(id, _)| *id == entry["id"]) {
             Some((_, last)) => *last = line,

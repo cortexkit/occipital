@@ -123,7 +123,7 @@ async fn model_runner_reply_methods_read_and_stream_as_recorded() {
     let mut methods: Vec<Value> = played(&mut Live::default(), &frames)
         .iter()
         .filter(|entry| entry["kind"] == "passage")
-        .map(|entry| entry["step"]["replyMethod"].clone())
+        .map(|entry| entry["content"]["step"]["replyMethod"].clone())
         .collect();
     methods.dedup();
     assert_eq!(methods, [json!("text"), Value::Null]);

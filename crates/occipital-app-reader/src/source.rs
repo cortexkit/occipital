@@ -417,6 +417,10 @@ pub trait TranscriptSource: Send + Sync {
     async fn after(&self, ordinal: u64, limit: u32) -> Result<Positioned, ReadError>;
     /// Exact reads use full content, with none of the display summary budgets.
     async fn exact(&self, anchor: &Anchor) -> Result<Option<Row>, ReadError>;
+    /// Whether the agent works, and since when, as the last head read says.
+    fn activity(&self) -> Option<(&'static str, i64)> {
+        None
+    }
     /// Whether the fleet's session directory records this session. One read
     /// without a record serves reads only, so it is named in no command
     /// subject.

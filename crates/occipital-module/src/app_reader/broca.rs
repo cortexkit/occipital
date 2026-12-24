@@ -2742,6 +2742,10 @@ impl BrocaSource {
 
 #[async_trait]
 impl TranscriptSource for BrocaSource {
+    fn activity(&self) -> Option<(&'static str, i64)> {
+        self.activity_now()
+    }
+
     fn recorded(&self) -> bool {
         self.recorded.load(Ordering::Acquire)
     }
