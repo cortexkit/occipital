@@ -155,42 +155,160 @@ async fn a_reply_grows_and_stays_where_it_is() {
     }
 }
 
-/// The person stops a run in the middle of its second message. The first one
-/// is stored and stays; the words of the second, which no model will ever see,
-/// leave every app at once.
-#[tokio::test(start_paused = true)]
-async fn a_reply_that_was_stopped_halfway_leaves() {
-    let mut app = App::new("chat-list");
+/// What an app was told on a watch, in groups as they came.
+type Heard = Vec<(&'static str, Vec<Value>)>;
+
+fn heard(arrived: &[(u64, FrameType, Value)], corr: u64) -> Vec<Value> {
+    arrived
+        .iter()
+        .filter(|(from, ..)| *from == corr)
+        .map(|(.., body)| body.clone())
+        .collect()
+}
+
+/// A run whose first message is stored, and whose second the person stops
+/// halfway. Its app has taken everything up to the end of the run.
+async fn stopped_halfway(app: &mut App) -> (Screen, Heard) {
     let route = app.places.here.route.clone();
-    let mut first = Screen::open(&mut app, json!({})).await;
-    first.take(&app.settle().await);
+    let mut screen = Screen::open(app, json!({})).await;
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    let mut told = vec![("opened", heard(&arrived, screen.corr))];
     *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
     route
         .emit(control(json!({"type": "run_started", "run_id": "r1"})))
         .await;
     route.emit(words("m4", "The first part.")).await;
-    store(&app, message(4, "assistant", "The first part."));
+    store(app, message(4, "assistant", "The first part."));
     route
         .emit(control(json!({"type": "message_finished", "mid": "m4"})))
         .await;
     route.emit(words("m5", "The second part is")).await;
-    first.take(&app.settle().await);
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    told.push(("written", heard(&arrived, screen.corr)));
     assert_eq!(
-        first.words(),
+        screen.words(),
         with(&["The first part.", "The second part is"])
     );
-
     *route.run_state.lock().unwrap() = Value::Null;
     route
         .emit(control(
-            json!({"type": "run_finished", "run_id": "r1", "outcome": "cancelled"}),
+            json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"}),
         ))
         .await;
-    first.take(&app.settle().await);
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    told.push(("stopped", heard(&arrived, screen.corr)));
+    (screen, told)
+}
+
+/// A runner that doesn't promise to keep the unfinished part from the model:
+/// it leaves every app at once, since the list can't say what it is.
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_was_stopped_halfway_leaves() {
+    let mut app = App::new("chat-list");
+    let (first, _) = stopped_halfway(&mut app).await;
     assert_eq!(first.words(), with(&["The first part."]));
     let mut second = Screen::open(&mut app, json!({})).await;
     second.take(&app.settle().await);
     assert_eq!(second.words(), first.words());
+}
+
+/// A runner that promises it (`stopped_reply`): the unfinished part stays
+/// readable, on another device as well, and goes when the chat goes on.
+#[tokio::test(start_paused = true)]
+async fn a_stopped_part_stays_until_the_chat_goes_on() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    promise_stopped_reply(&route);
+    let (mut first, mut told) = stopped_halfway(&mut app).await;
+    let all = with(&["The first part.", "The second part is"]);
+    let states = |screen: &Screen| -> Vec<State> {
+        let entries = screen.entries();
+        let words = entries.iter().filter(|entry| entry.text().is_some());
+        words.map(|entry| entry.state).skip(3).collect()
+    };
+    assert_eq!(first.words(), all);
+    assert_eq!(states(&first), [State::Settled, State::Stopped]);
+    let mut second = Screen::open(&mut app, json!({})).await;
+    let arrived = app.settle().await;
+    second.take(&arrived);
+    told.push(("secondDeviceOpened", heard(&arrived, second.corr)));
+    assert_eq!(second.words(), all);
+    assert_eq!(states(&second), states(&first));
+
+    store(&app, message(5, "user", "Do it another way."));
+    route
+        .emit(control(json!({"type": "run_started", "run_id": "r2"})))
+        .await;
+    route.emit(words("m6", "Then I'd")).await;
+    let arrived = app.settle().await;
+    first.take(&arrived);
+    second.take(&arrived);
+    told.push(("goesOn", heard(&arrived, first.corr)));
+    told.push(("goesOnOnTheSecondDevice", heard(&arrived, second.corr)));
+    let all = with(&["The first part.", "Do it another way.", "Then I'd"]);
+    assert_eq!((first.words(), second.words()), (all.clone(), all));
+    keep_stopped(told);
+}
+
+/// The sample set `chat-list-stopped-v1`, with its versions counted from the
+/// first one named and one time throughout.
+fn keep_stopped(told: Heard) {
+    fn walk(value: &mut Value, change: &mut impl FnMut(&str, &mut Value)) {
+        match value {
+            Value::Object(object) => {
+                for (name, value) in object {
+                    change(name, value);
+                    walk(value, change);
+                }
+            }
+            Value::Array(values) => values.iter_mut().for_each(|value| walk(value, change)),
+            _ => {}
+        }
+    }
+    let versions = ["rev", "asOf", "after"];
+    let mut told: Value = told
+        .into_iter()
+        .map(|(name, answers)| (name.to_owned(), json!(answers)))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    let mut least = u64::MAX;
+    walk(&mut told, &mut |name, value| {
+        if let Some(n) = value.as_u64().filter(|_| versions.contains(&name)) {
+            least = least.min(n);
+        }
+    });
+    walk(&mut told, &mut |name, value| match value.as_u64() {
+        Some(n) if versions.contains(&name) => *value = json!(n - least + 1),
+        Some(_) if name == "atMs" => *value = json!(1_797_940_800_000_u64),
+        _ => {}
+    });
+    super::chat_list_samples::keep_in("chat-list-stopped-v1", "stopped", &told);
+}
+
+/// When no app has had the chat open for a minute, nobody knows whether it
+/// went on, and the next app doesn't get the unfinished part any more.
+#[tokio::test(start_paused = true)]
+async fn a_stopped_part_goes_when_nobody_has_the_chat_open() {
+    let mut app = App::new("chat-list");
+    promise_stopped_reply(&app.places.here.route);
+    let (screen, _) = stopped_halfway(&mut app).await;
+    app.served.cancel(screen.corr);
+    app.quiet(Duration::from_secs(70)).await;
+    let mut later = Screen::open(&mut app, json!({})).await;
+    later.take(&app.settle().await);
+    assert_eq!(later.words(), with(&["The first part."]));
+}
+
+fn promise_stopped_reply(route: &super::FakeRoute) {
+    let mut describe = route.describe.lock().unwrap();
+    let groups = &mut describe.as_mut().expect("the runner describes itself")["capabilities"];
+    match groups {
+        Value::Array(groups) => groups.push(json!("stopped_reply")),
+        groups => groups["stopped_reply"] = json!({}),
+    }
 }
 
 /// The runner goes away during a reply, and the person writes meanwhile. The

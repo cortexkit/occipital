@@ -368,9 +368,12 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
     runs.0 = false;
     drop(runs);
     if !refused {
-        // Nobody follows the chat now, so whether its agent is working is
-        // unknown.
-        chat.publish(|list| list.chat(Map::new()));
+        // Nobody follows the chat now, so whether its agent is working, or
+        // whether it went on, is unknown.
+        chat.publish(|list| {
+            list.live_mut().go_on();
+            list.chat(Map::new());
+        });
     }
     let_go(&mut app.chats.0.guard());
 }
@@ -655,6 +658,7 @@ impl<'a> Reader<'a> {
         let (messages, calls) = messages(self.app, &self.source, &self.chat.key, page.rows).await;
         let state = self.state(&head).await;
         let manner = self.source.manner().await;
+        let shows_stopped = self.source.declares("stopped_reply").await;
         let run = self.source.run_now();
         let waiting = waiting(self.app, &self.chat.session).await;
         let mut needs_read = false;
@@ -686,6 +690,7 @@ impl<'a> Reader<'a> {
                     .join(run.turn, run.rich_ui, run.reply_method);
             }
             list.live_mut().message_tool = manner.tool.map(str::to_owned);
+            list.live_mut().shows_stopped = shows_stopped;
             list.live_mut().closing_word = manner.closing_word.as_deref().map(str::to_owned);
             for (key, facts) in calls {
                 list.call(key, facts);

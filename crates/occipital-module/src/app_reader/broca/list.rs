@@ -91,6 +91,12 @@ impl BrocaSource {
         })
     }
 
+    /// Whether the session's runner says that it serves `group`.
+    pub(crate) async fn declares(&self, group: &str) -> bool {
+        let describe = self.describe().await;
+        describe.is_some_and(|describe| describe.declares(group))
+    }
+
     /// How the session's agent talks, read again when the kept answer is old.
     /// Without an answer in time the kept one stands.
     pub(crate) async fn manner(&self) -> Manner {

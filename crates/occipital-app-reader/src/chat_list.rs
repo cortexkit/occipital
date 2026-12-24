@@ -443,6 +443,9 @@ impl ChatList {
     /// read is needed.
     pub fn waiting(&mut self, waiting: Vec<Entry>) -> bool {
         self.only_words = false;
+        if waiting.iter().any(|entry| entry.state == State::Waiting) {
+            self.live.go_on();
+        }
         let waits = |id: &str| waiting.iter().any(|entry| entry.id == id);
         self.delivered.retain(|entry| !waits(&entry.id));
         let before = self.delivered.len();

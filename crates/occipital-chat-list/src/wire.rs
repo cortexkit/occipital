@@ -143,6 +143,9 @@ pub enum State {
     Refused,
     /// Words that are still being written.
     Writing,
+    /// Words the person stopped the agent at. No model gets them, and they go
+    /// as soon as the chat goes on.
+    Stopped,
     /// A call whose result isn't there yet.
     Running,
     /// A call that failed.

@@ -57,6 +57,9 @@ pub struct Live {
     pub message_tool: Option<String>,
     /// The word its plan has it end a turn with.
     pub closing_word: Option<String>,
+    /// The runner promises that a model never gets what a stopped step hadn't
+    /// finished (`stopped_reply`), so the list may show that part as such.
+    pub shows_stopped: bool,
     /// A message was stored that hasn't been read yet. It can be the person's,
     /// so a step that begins now has no place until the read says what stands
     /// above it.
@@ -79,9 +82,20 @@ struct Step {
     /// An earlier subscription told of it. It stays on screen until this one
     /// had time to tell of it again.
     old: bool,
-    /// Its run ended. It stays until what the run stored was read, which may
-    /// hold it.
-    over: bool,
+    end: StepEnd,
+}
+
+/// Whether the run of a step that isn't stored has ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum StepEnd {
+    #[default]
+    Running,
+    /// It has, and the step stays until what the run stored was read, which may
+    /// hold it. `stopped` says that the person stopped it.
+    Ended { stopped: bool },
+    /// The runner didn't keep it, because the person stopped it. It can be read
+    /// until the chat goes on.
+    Stopped,
 }
 
 #[derive(Debug, Default)]
@@ -112,7 +126,16 @@ impl Live {
         self.behind = false;
         // A run stores what it keeps before it says that it ended. What is
         // left was cut off, and no model ever sees it.
-        self.steps.retain(|step| !step.over);
+        let shows = self.shows_stopped;
+        self.steps.retain_mut(|step| match step.end {
+            StepEnd::Running => true,
+            StepEnd::Ended { stopped } => {
+                step.end = StepEnd::Stopped;
+                stopped && shows
+            }
+            // Something was stored in its place.
+            StepEnd::Stopped => step.ordinal.is_some_and(|at| at > newest),
+        });
         let mut last = newest;
         for step in self.steps.iter_mut().filter(|step| !step.old) {
             last = step.ordinal.unwrap_or(last.max(newest) + 1);
@@ -281,6 +304,7 @@ impl Live {
                 Next::Draw
             }
             (Some("control"), Some("run_started")) => {
+                self.go_on();
                 self.turn = text("run_id").map(str::to_owned);
                 self.stamps.clear();
                 self.stamp(event);
@@ -292,8 +316,12 @@ impl Live {
             }
             (Some("control"), Some("run_finished" | "run_paused")) => {
                 let run = text("run_id");
+                let stopped = text("reason") == Some("cancelled");
                 for step in &mut self.steps {
-                    step.over |= step.turn.is_none() || step.turn.as_deref() == run;
+                    let is_its = step.turn.is_none() || step.turn.as_deref() == run;
+                    if is_its && step.end == StepEnd::Running {
+                        step.end = StepEnd::Ended { stopped };
+                    }
                 }
                 if self.turn.as_deref() == text("run_id") {
                     self.turn = None;
@@ -344,6 +372,9 @@ impl Live {
         // What it was before comes again from its beginning.
         self.steps.retain(|step| !step.old || step.name != name);
         let at = self.steps.iter().position(|step| step.name == name);
+        if at.is_none() {
+            self.go_on();
+        }
         let at = at.unwrap_or_else(|| {
             let last = match self.steps.iter().rfind(|step| !step.old) {
                 Some(step) => step.ordinal,
@@ -359,7 +390,7 @@ impl Live {
                 blocks: BTreeMap::new(),
                 ordered: false,
                 old: false,
-                over: false,
+                end: StepEnd::Running,
             });
             self.steps.len() - 1
         });
@@ -399,11 +430,20 @@ impl Live {
         self.steps.retain(|step| step.name != name);
     }
 
+    /// The chat goes on, so the unfinished part of a stopped step goes.
+    pub fn go_on(&mut self) {
+        self.steps.retain(|step| step.end != StepEnd::Stopped);
+    }
+
     /// A new subscription begins, and the running step comes again. What is on
     /// screen stands until [`Self::replayed`], or as long as there is trouble.
     pub fn forget(&mut self) {
         self.behind = true;
-        self.steps.iter_mut().for_each(|step| step.old = true);
+        let comes_again = |step: &&mut Step| step.end != StepEnd::Stopped;
+        self.steps
+            .iter_mut()
+            .filter(comes_again)
+            .for_each(|step| step.old = true);
         self.old_calls = self.calls.keys().cloned().collect();
     }
 
@@ -488,6 +528,7 @@ impl Live {
         let Some(ordinal) = step.ordinal else {
             return out;
         };
+        let stopped = step.end == StepEnd::Stopped;
         // A block is finished once the one behind it is being written.
         let writes = step
             .blocks
@@ -520,6 +561,7 @@ impl Live {
             let mut content = Map::new();
             let known;
             let words = match open {
+                _ if stopped => State::Stopped,
                 true => State::Writing,
                 false => State::Settled,
             };
@@ -535,6 +577,9 @@ impl Live {
                     content.extend(known.cloned().unwrap_or_default());
                     if Some(tool.as_str()) == self.message_tool.as_deref() {
                         (Kind::Say, words)
+                    } else if stopped {
+                        // It never ran.
+                        continue;
                     } else {
                         let part = Value::Object(content.clone());
                         match known {
@@ -557,7 +602,7 @@ impl Live {
             if kind != Kind::Call {
                 // A block without words yet is nothing to see.
                 if text.trim().is_empty() {
-                    if open {
+                    if open && !stopped {
                         break;
                     }
                     continue;
@@ -607,7 +652,7 @@ impl Live {
             }
             entry.content = content;
             out.push(entry);
-            if open && !block.begun {
+            if open && !block.begun && !stopped {
                 break;
             }
         }
