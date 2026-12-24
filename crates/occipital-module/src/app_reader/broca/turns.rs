@@ -14,7 +14,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use occipital_app_reader::turns::{self, Message};
-use serde_json::Map;
 
 use super::windows::range_request;
 use super::*;
@@ -24,8 +23,7 @@ const KEPT: usize = 4_096;
 /// The messages the first read back covers.
 const FIRST_STEP: u64 = 100;
 
-/// What a chat's reads learned of its turns: whether each sent a `say` message,
-/// by turn, and by the row that ends it for the rows `turnSaid` names.
+/// What a chat's reads learned of its turns: whether each sent a `say` message.
 #[derive(Debug, Default)]
 pub(super) struct TurnsSaid {
     /// The history they were read under: its counter and log identity.
@@ -35,8 +33,6 @@ pub(super) struct TurnsSaid {
     /// The oldest ordinal a turn was read back to without finding its start.
     /// Reading back no further than that can't decide it either.
     unfound: HashMap<String, u64>,
-    rows: HashMap<String, bool>,
-    rows_order: VecDeque<String>,
 }
 
 impl TurnsSaid {
@@ -48,29 +44,8 @@ impl TurnsSaid {
             self.said.clear();
             self.order.clear();
             self.unfound.clear();
-            self.rows.clear();
-            self.rows_order.clear();
             self.history = now;
         }
-    }
-
-    /// Keep what `turnSaid` names for the row `mid`.
-    fn name(&mut self, mid: &str, said: bool) {
-        if self.rows.insert(mid.to_owned(), said).is_none() {
-            self.rows_order.push_back(mid.to_owned());
-        }
-        while self.rows_order.len() > KEPT {
-            if let Some(oldest) = self.rows_order.pop_front() {
-                self.rows.remove(&oldest);
-            }
-        }
-    }
-
-    /// What `turnSaid` names for each of `mids` that this source decided.
-    pub(super) fn named<'a>(&self, mids: impl IntoIterator<Item = &'a str>) -> Map<String, Value> {
-        mids.into_iter()
-            .filter_map(|mid| Some((mid.to_owned(), Value::Bool(*self.rows.get(mid)?))))
-            .collect()
     }
 
     fn get(&self, end: &turns::End) -> Option<bool> {
@@ -231,9 +206,7 @@ impl BrocaSource {
                 None => {}
             }
             if let Some(row) = rows.iter_mut().find(|row| row.mid == end.mid) {
-                if let Some(said) = turns::mark(&mut row.display, end.said) {
-                    kept.name(&end.mid, said);
-                }
+                turns::mark(&mut row.display, end.said);
             }
         }
     }

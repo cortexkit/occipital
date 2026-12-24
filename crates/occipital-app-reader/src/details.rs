@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 
-use crate::page::{self, PageRefusal};
+use crate::page;
 use crate::source::{Head, ReadError, TranscriptSource};
 
 pub const OPERATION: &str = "session.details";
@@ -19,27 +19,14 @@ pub const OPERATION: &str = "session.details";
 pub struct DetailsRequest {
     pub session: String,
     pub harness: Option<String>,
-    /// The app reads the newest running call (`acceptRunning: true`).
-    pub accepts_running: bool,
 }
 
 impl DetailsRequest {
     /// Unknown members are ignored, as the transcript page ignores them.
-    pub fn parse(params: &Value) -> Result<Self, PageRefusal> {
+    pub fn parse(params: &Value) -> Result<Self, ReadError> {
         let harness = page::optional_transcript_harness(params)?.map(str::to_string);
-        let session = params
-            .get("session")
-            .and_then(Value::as_str)
-            .filter(|session| !session.trim().is_empty())
-            .ok_or_else(|| PageRefusal {
-                code: "invalid_request",
-                message: "session.details requires a non-empty string 'session'".into(),
-            })?;
-        Ok(Self {
-            session: session.into(),
-            harness,
-            accepts_running: params.get("acceptRunning") == Some(&Value::Bool(true)),
-        })
+        let session = page::required_session(params, OPERATION)?;
+        Ok(Self { session, harness })
     }
 }
 
@@ -63,7 +50,7 @@ pub fn described(head: &Head) -> Value {
     if let Some(incarnation) = &head.incarnation {
         reply["incarnation"] = json!(incarnation);
     }
-    head.describe_session(&mut reply, false);
+    head.describe_session(&mut reply);
     reply
 }
 
@@ -88,7 +75,7 @@ pub async fn read_with_head(
     if let Some(incarnation) = &head.incarnation {
         reply["incarnation"] = json!(incarnation);
     }
-    head.describe_session(&mut reply, request.accepts_running);
+    head.describe_session(&mut reply);
     Ok((reply, head))
 }
 

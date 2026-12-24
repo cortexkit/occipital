@@ -170,13 +170,6 @@ const CONSEQUENTIAL: [&str; 9] = [
     crate::commands::RUN,
 ];
 
-/// The watches whose opening is logged at INFO: an app's view of one chat.
-const WATCH_OPENINGS: [&str; 3] = [
-    super::TRANSCRIPT_WATCH,
-    super::DISPLAY_WATCH,
-    super::chat_list::WATCH,
-];
-
 fn summary_level(
     method: &str,
     outcome: Option<&str>,
@@ -191,7 +184,7 @@ fn summary_level(
         Some("ok") if CONSEQUENTIAL.contains(&method) => tracing::Level::INFO,
         // A chat watch's line is its opening, paired with the line logged when it
         // ends, so the log tells when an app was following a chat.
-        Some("ok") if WATCH_OPENINGS.contains(&method) => tracing::Level::INFO,
+        Some("ok") if method == super::chat_list::WATCH => tracing::Level::INFO,
         Some("ok") if elapsed > std::time::Duration::from_secs(2) => tracing::Level::INFO,
         Some("ok") | None => tracing::Level::DEBUG,
         _ => tracing::Level::WARN,
@@ -233,16 +226,6 @@ const STILL_RUNNING_AFTER: std::time::Duration = std::time::Duration::from_secs(
 /// answers otherwise leaves no line at all, since the summary is logged when it
 /// ends. A watch is held open by design, so it's never noted.
 async fn note_a_long_wait<T>(log: &RequestLog, work: impl Future<Output = T>) -> T {
-    let watch = matches!(
-        log.method.as_str(),
-        super::TRANSCRIPT_WATCH
-            | super::DISPLAY_WATCH
-            | crate::display::app::RECORDS_WATCH
-            | crate::notices::WATCH
-    );
-    if watch {
-        return work.await;
-    }
     tokio::pin!(work);
     tokio::select! {
         result = &mut work => return result,

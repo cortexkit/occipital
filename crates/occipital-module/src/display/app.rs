@@ -1,6 +1,6 @@
-//! The apps' tool display operations: views by pin, templates by digest, a
-//! session's records by call, and a call's detail. The watch that tells an
-//! app when to read again is in the app reader, over [`ToolDisplay::hints`].
+//! The apps' tool display operations: views by pin, templates by digest, and a
+//! call's detail. The chat list (`crate::app_reader::chat_list`) reads the
+//! records of its calls here and hears of new ones over [`ToolDisplay::hints`].
 //!
 //! Pages carry only each call's `callKey` and `schemaPin`; everything here is
 //! read beside them, so a provider's write never changes a page's version.
@@ -27,19 +27,17 @@ use super::views::Fetcher;
 
 pub const VIEWS: &str = "display.views";
 pub const TEMPLATE: &str = "display.template";
-pub const RECORDS: &str = "session.tool_records";
 pub const DETAIL: &str = "session.tool_detail";
-pub const RECORDS_WATCH: &str = "session.tool_records_watch";
 
 /// The most pins one `display.views` asks about.
 pub const MAX_PINS: usize = 64;
-/// The most calls one `session.tool_records` asks about: a page's worth.
+/// The most calls one read of records asks about.
 pub const MAX_CALLS: usize = 100;
 /// The longest pin or call key accepted. A pin is at most 256 bytes; call
 /// keys are shorter.
 const MAX_ID_BYTES: usize = 256;
 
-/// What makes an app read again, published to every records watch.
+/// What makes a chat list read again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hint {
     /// A write was stored for a call of `runner`.
@@ -55,8 +53,8 @@ pub enum Hint {
     Pin(String),
 }
 
-/// How many hints wait for a slow watch before it falls behind. A watch that
-/// falls behind ends, and the app reads everything again when it reopens.
+/// How many hints wait for a slow chat list before it falls behind and reads
+/// the records of all its calls again.
 pub const HINTS: usize = 1024;
 
 pub mod view_read;
@@ -412,19 +410,18 @@ impl ToolDisplay {
         self.templates.lock().ok()?.get(digest).cloned()
     }
 
-    /// `session.tool_records`: for each call of `runner`'s `session` that a
-    /// writer may join, its record, its completion, and whether it has a
-    /// detail. A call with none of these is left out. While a call has no
-    /// record, its start record is served as `start` (tool-display §3.2);
-    /// once the record joins, the start record is never served again, so data
-    /// that arrives late never replaces final data.
-    pub async fn records(
+    /// For each of `call_keys` in `runner`'s `session` that a writer may join,
+    /// its record, its completion, and whether it has a detail. A call with
+    /// none of these is left out. While a call has no record, its start record
+    /// is served as `start` (tool-display §3.2); once the record joins, the
+    /// start record is never served again, so data that arrives late never
+    /// replaces final data.
+    pub(crate) async fn records(
         self: &Arc<Self>,
         runner: &str,
         session: &str,
-        params: &Value,
+        call_keys: Vec<String>,
     ) -> Result<Value, ReadError> {
-        let call_keys = ids(params, "callKeys", MAX_CALLS)?;
         let (this, runner, session) = (self.clone(), runner.to_owned(), session.to_owned());
         blocking(move || {
             let mut calls = Map::new();
@@ -443,10 +440,7 @@ impl ToolDisplay {
                 }
                 calls.insert(call_key, call);
             }
-            Ok(json!({
-                "calls": calls,
-                "loadingWindowMs": this.store.limits().loading_window_ms,
-            }))
+            Ok(json!({ "calls": calls }))
         })
         .await
     }
@@ -605,21 +599,6 @@ impl ToolDisplay {
             || joined.live.is_some())
         .then_some(joined))
     }
-
-    /// Whether a write stored for a call of `runner` (the runner that minted
-    /// its key) belongs to `session`, so that session's watch should say so.
-    /// The session may be on another runner, for a call that moved there.
-    pub async fn is_session_call(
-        self: &Arc<Self>,
-        runner: &str,
-        session: &str,
-        call_key: &str,
-    ) -> bool {
-        let (this, runner, call_key) = (self.clone(), runner.to_owned(), call_key.to_owned());
-        let found =
-            tokio::task::spawn_blocking(move || this.store.call_pin(&runner, &call_key)).await;
-        matches!(found, Ok(Ok(Some((call_session, _)))) if call_session == session)
-    }
 }
 
 /// A record or completion as the apps may read it, through the contract's own
@@ -695,7 +674,6 @@ fn id(params: &Value, field: &'static str) -> Result<String, ReadError> {
 }
 
 /// A required array of 1 to `max` distinct such strings, in the order given.
-/// `session.notices` (`crate::notices`) reads its call keys the same way.
 pub(crate) fn ids(
     params: &Value,
     field: &'static str,

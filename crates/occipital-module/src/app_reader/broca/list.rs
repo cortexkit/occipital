@@ -79,16 +79,16 @@ impl BrocaSource {
     }
 
     pub(crate) fn run_of(&self, mid: &str) -> Option<String> {
-        self.turn_ends.guard().run_of(mid)
+        self.runs.guard().run_of(mid)
+    }
+
+    /// Whether the agent works, and since when, as the last head read says.
+    pub(crate) fn activity_now(&self) -> Option<(&'static str, i64)> {
+        *self.activity.guard()
     }
 
     pub(crate) fn run_now(&self) -> RunNow {
-        let stamps = self.running_stamps.guard().clone();
-        stamps.map_or_else(RunNow::default, |(stamps, turn)| RunNow {
-            turn,
-            rich_ui: stamps.rich_ui,
-            reply_method: stamps.reply_method,
-        })
+        self.running.guard().clone()
     }
 
     /// How the session's agent talks, read again when the kept answer is old.

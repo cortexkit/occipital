@@ -24,7 +24,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures_util::FutureExt as _;
 use occipital_app_reader::chat_list::{live::Next, stored::Facts, Change, ChatList, Message};
 use occipital_app_reader::source::{
-    Anchor, Head, HistoryPage, Positioned, ReadError, Row, TranscriptSource,
+    Head, HistoryPage, Positioned, ReadError, Row, TranscriptSource,
 };
 use occipital_app_reader::watches::WatchSlot;
 use occipital_chat_list::{Answer, Entry, Kind, State, View};
@@ -651,7 +651,7 @@ impl<'a> Reader<'a> {
         let from = (last + 1).saturating_sub(u64::from(count)).max(1);
         // Later, when the messages before can't be read at the moment.
         let from = page.begins.unwrap_or(from).max(from);
-        let start = from == 1 && is_start(&page);
+        let start = from == 1 && !page.older;
         let (messages, calls) = messages(self.app, &self.source, &self.chat.key, page.rows).await;
         let state = self.state(&head).await;
         let manner = self.source.manner().await;
@@ -743,10 +743,9 @@ impl<'a> Reader<'a> {
         let mut end = newest.min(head.last_ordinal.unwrap_or(0)) + 1;
         while end > oldest {
             let count = (end - oldest).min(CATCH_UP) as u32;
-            let anchor = Anchor::Ordinal(end);
             let page = match end > head.last_ordinal.unwrap_or(0) {
                 true => self.source.newest_from(&head, count).await?,
-                false => self.source.older_from(&head, &anchor, count).await?,
+                false => self.source.older_from(&head, end, count).await?,
             };
             let from = page.begins.unwrap_or(end - u64::from(count));
             let there: HashSet<u64> = page.rows.iter().filter_map(|row| row.ordinal).collect();
@@ -800,7 +799,7 @@ impl<'a> Reader<'a> {
     async fn state(&self, head: &Head) -> Map<String, Value> {
         let mut state = occipital_app_reader::details::described(head);
         occipital_app_reader::source::accepts(&mut state, head);
-        if let Some((activity, at)) = self.source.activity() {
+        if let Some((activity, at)) = self.source.activity_now() {
             state["activity"] = json!({ "state": activity, "atMs": at });
         }
         if state["sender"].is_object() && self.source.takes_back().await {
@@ -875,11 +874,6 @@ fn is_of(name: &str, head: &Head) -> bool {
     rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '+']))
 }
 
-/// Whether nothing stands before the page.
-fn is_start(page: &HistoryPage) -> bool {
-    page.older.is_none() && page.empty_before.is_none()
-}
-
 /// The messages the person sent that aren't stored yet, in the order they were
 /// sent. `None` when the list can't be read, which says nothing about them.
 async fn waiting(app: &AppReader, session: &str) -> Option<Vec<Entry>> {
@@ -929,9 +923,9 @@ async fn messages(
             .map(|row| row.mid.as_str())
             .collect();
         for some in sent.chunks(crate::notices::wakes::MAX_MESSAGES) {
-            let params = json!({ "messageIds": some, "acceptNoticeRecords": true });
+            let some = some.iter().map(|mid| (*mid).to_owned()).collect();
             let Ok(reply) = notices
-                .wake_records(runner, session, &params, app.notice_views())
+                .wake_records(runner, session, some, app.notice_views())
                 .await
             else {
                 continue;
@@ -981,9 +975,8 @@ async fn messages(
 async fn call_facts(app: &AppReader, (runner, session): &Key, calls: &[String]) -> Kept {
     let mut kept: HashMap<String, Map<String, Value>> = HashMap::new();
     for some in calls.chunks(crate::display::app::MAX_CALLS) {
-        let mut params = json!({ "callKeys": some });
         if let Some(tool) = app.tool_display.get() {
-            if let Ok(reply) = tool.records(runner, session, &params).await {
+            if let Ok(reply) = tool.records(runner, session, some.to_vec()).await {
                 for (key, facts) in reply["calls"].as_object().into_iter().flatten() {
                     let facts = facts.as_object().cloned().unwrap_or_default();
                     kept.entry(key.clone()).or_default().extend(facts);
@@ -991,10 +984,9 @@ async fn call_facts(app: &AppReader, (runner, session): &Key, calls: &[String]) 
             }
         }
         if let Some(notices) = app.notices.get() {
-            params["acceptNoticeRecords"] = json!(true);
             let views = app.notice_views();
             if let Ok(reply) = notices
-                .of_calls(runner, session, &params, views, true)
+                .of_calls(runner, session, some.to_vec(), views)
                 .await
             {
                 for (key, facts) in reply["calls"].as_object().into_iter().flatten() {
@@ -1112,10 +1104,10 @@ async fn page(
             Reads::Apart => return above(app, chat, asked, before.unwrap_or_default(), &log).await,
         };
         let source = source_of(app, chat).await?;
-        let page = source.older(&Anchor::Ordinal(oldest), PAGE).await?;
+        let page = source.older(oldest, PAGE).await?;
         let from = begins(&page, oldest, PAGE);
         looked += oldest - from;
-        let start = from == 1 && is_start(&page);
+        let start = from == 1 && !page.older;
         let (messages, calls) = messages(app, &source, &chat.key, page.rows).await;
         same_list(chat, &log, |list| {
             for (key, facts) in calls {
@@ -1153,13 +1145,13 @@ async fn above(
     let mut rows = Vec::new();
     let mut calls = Vec::new();
     loop {
-        let page = source.older(&Anchor::Ordinal(from), PAGE).await?;
+        let page = source.older(from, PAGE).await?;
         let begin = begins(&page, from, PAGE);
         if begin == from {
             return Err(stopped());
         }
         from = begin;
-        let start = from == 1 && is_start(&page);
+        let start = from == 1 && !page.older;
         let (mut some, facts) = messages(app, &source, &chat.key, page.rows).await;
         some.append(&mut rows);
         rows = some;
@@ -1259,7 +1251,7 @@ async fn look_for(
     if let Some(found) = by_name(&source, mid, half).await? {
         let numbered = found.page.rows.iter().any(|row| row.ordinal.is_some());
         if let Some(at) = found.anchor.filter(|_| numbered) {
-            let start = is_start(&found.page);
+            let start = !found.page.older;
             return Ok(Some(Found {
                 log,
                 source,
@@ -1307,7 +1299,7 @@ async fn search(
         let Some(before) = oldest.filter(|oldest| *oldest > 1) else {
             return Ok(None);
         };
-        let page = source.older(&Anchor::Ordinal(before), SEARCH_PAGE).await?;
+        let page = source.older(before, SEARCH_PAGE).await?;
         let begin = begins(&page, before, SEARCH_PAGE);
         if begin == before {
             break;
@@ -1317,7 +1309,7 @@ async fn search(
         })?;
         if let Some(at) = found {
             let from = at.saturating_sub(half);
-            let start = from == 0 && begin == 1 && is_start(&page);
+            let start = from == 0 && begin == 1 && !page.older;
             let number = page.rows[at].ordinal.unwrap_or_default();
             let rows = page.rows.into_iter().skip(from).take(2 * half + 1);
             return Ok(Some(Found {

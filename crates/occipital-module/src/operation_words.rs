@@ -23,8 +23,8 @@ pub const GROUPS: &[Group] = &[
         operations: &[
             (
                 "session.transcript_page",
-                "Read a chat",
-                "Loads a chat's messages, the newest first.",
+                "Read one message in full",
+                "Loads everything in one message, such as what a tool was given and answered.",
             ),
             (
                 "session.chat_watch",
@@ -35,21 +35,6 @@ pub const GROUPS: &[Group] = &[
                 "session.chat_read",
                 "Read more of a chat's list",
                 "Shows older messages of a chat, or those around one of them.",
-            ),
-            (
-                "session.transcript_watch",
-                "Follow a chat",
-                "Shows new messages while the chat is open.",
-            ),
-            (
-                "session.display_read",
-                "Read a reply being written",
-                "Shows what has been written so far of a reply that isn't finished.",
-            ),
-            (
-                "session.display_watch",
-                "Follow a reply as it is written",
-                "Shows a reply word by word, and tools as they start and end.",
             ),
             (
                 "session.details",
@@ -67,16 +52,6 @@ pub const GROUPS: &[Group] = &[
                 "Shows the instructions and tools that a chat's model works with.",
             ),
             (
-                "session.tool_records",
-                "See tool cards",
-                "Loads what the tools in a chat did, for their cards.",
-            ),
-            (
-                "session.tool_records_watch",
-                "Follow tool cards",
-                "Updates the cards while tools work.",
-            ),
-            (
                 "session.tool_detail",
                 "Open a tool card",
                 "Shows everything a tool did, such as a command's whole output.",
@@ -85,21 +60,6 @@ pub const GROUPS: &[Group] = &[
                 "session.view_read",
                 "See the latest state on a tool's page",
                 "Loads what an open tool page shows right now, such as a running command's output.",
-            ),
-            (
-                "session.notices",
-                "See notices in a chat",
-                "Shows reminders and status messages that a Fonso received beside its tools.",
-            ),
-            (
-                "session.notices_watch",
-                "Follow notices in a chat",
-                "Shows such notices as they arrive.",
-            ),
-            (
-                "session.wake_records",
-                "See what woke a Fonso",
-                "Shows what a Fonso was told when it started to work again by itself.",
             ),
             (
                 "display.views",

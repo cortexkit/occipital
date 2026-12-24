@@ -64,7 +64,6 @@ impl BrocaSource {
         mut entries: Vec<Value>,
         pruned_reasoning: Vec<PrunedReasoning>,
         older: bool,
-        newer: bool,
     ) -> Result<Snapshot, ReadError> {
         let after = self.read_head().await?;
         if after.history_version != head.history_version || after.incarnation != head.incarnation {
@@ -115,7 +114,6 @@ impl BrocaSource {
                 numbered = true;
             }
         }
-        self.mids.guard().extend(seen);
         let resolved = self.resolved.guard();
         for row in &mut rows {
             row.display["network"] = json!(resolved.network_at(row.written_at));
@@ -123,12 +121,10 @@ impl BrocaSource {
         Ok(Snapshot {
             rows,
             head,
-            head_after: Some(after),
             entries,
             pruned_reasoning,
             begins: None,
             older,
-            newer,
         })
     }
 
@@ -204,11 +200,10 @@ impl BrocaSource {
             next = cursor;
         }
         let older = from > FIRST_ORDINAL;
-        let newer = head.last_ordinal.is_some_and(|last| end <= last);
         let served =
             entries.partition_point(|entry| entry["ordinal"].as_u64().is_some_and(|at| at < end));
         let mut window = self
-            .project_window(head, served, entries, pruned_reasoning, older, newer)
+            .project_window(head, served, entries, pruned_reasoning, older)
             .await?;
         window.begins = Some(from);
         Ok(window)

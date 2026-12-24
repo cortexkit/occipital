@@ -1,30 +1,14 @@
 //! The apps' Simple view of a chat: the person's messages, what the agent says
 //! through `say`, the asks it files, the person's answers to asks, and what a
 //! voice call hands the agent, without the tool calls, reasoning and prose
-//! between them. A read asks for it with
-//! `view: "simple"`, and Occipital filters the chat for it, so the apps read
-//! only the messages the view shows.
+//! between them. The chat list marks each entry the view shows.
 //!
-//! The rule is versioned ([`RULE`]): its number is part of every Simple page's
-//! version, so a changed rule makes the apps read their Simple copies again
-//! while their full copies stay. Ordinals and message ids are the full
-//! history's, so a message is the same message in both copies.
-//!
-//! [`admit`] decides a row and trims it to what the view draws; [`tails`]
-//! finds a chat's Simple rows and keeps them between reads.
-
-pub mod tails;
+//! [`admit`] decides a row and trims it to what the view draws.
 
 use occipital_lang::chat::who::{self, Speaker};
 use serde_json::Value;
 
 use crate::broca_entries::PART_KEY;
-
-/// The value of a read's `view` member that asks for this view.
-pub const VIEW: &str = "simple";
-/// The rule's version. Raise it whenever [`admit`] changes what it admits or
-/// keeps, so the apps drop the Simple copies an earlier rule built.
-pub const RULE: u32 = 5;
 
 /// The mark on each text part [`admit`] keeps as the agent's words to the
 /// person. It never reaches the apps.
@@ -64,25 +48,6 @@ pub(crate) fn clear_ask_marks(display: &mut Value) {
         row.remove(crate::broca_entries::LIVE_ID);
         row.remove(crate::broca_entries::REPLY_MODEL);
     }
-}
-
-/// The Simple version of a page whose full version is `full`.
-pub fn version(full: &str) -> String {
-    format!("{full}:{VIEW}:{RULE}")
-}
-
-/// Whether `version` names a Simple page.
-pub fn is_version(version: &str) -> bool {
-    version.ends_with(&format!(":{VIEW}:{RULE}"))
-}
-
-/// Where the reader keeps the Simple copies it served of `session`, apart
-/// from the full ones. A claim is checked against the copy its claimant was
-/// served, and a chat keeps a bounded number of copies, so in one shared
-/// list a busy chat's full reads would push out a Simple claimant's copy and
-/// a row that changed since would go unnoticed.
-pub(crate) fn claims_key(session: &str) -> String {
-    format!("{session}\u{1f}{VIEW}")
 }
 
 /// Whether the Simple view shows the full row `display`, trimming it to what

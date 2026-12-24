@@ -1,4 +1,4 @@
-//! Owner-free Broca reads and one lingering feed shared by transcript/display watches.
+//! Reads a session from the runner that hosts it, without owning the session.
 
 mod metadata;
 use crate::app_reader::Guard as _;
@@ -26,8 +26,6 @@ use cortexkit_role_llm_runner::{
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use occipital_app_reader::{
     broca_entries::{self, FROM, JOINED},
-    display::DisplayPartType,
-    display_events::{self, DisplayInput},
     source::{
         Anchor, Attachments, Head, HistoryPage, InputCapability, Positioned, ReadError, Row,
         SendGrant, TranscriptSource, SEALED_THROUGH,
@@ -35,25 +33,22 @@ use occipital_app_reader::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use subc_client_rs::consumer::{
     CallError, CallOptions, ConsumerOptions, SubcConsumer, SubscribeOptions, Subscription,
     SubscriptionEnd,
 };
 use subc_protocol::RouteTarget;
-use tokio::sync::{broadcast, watch};
 
 use crate::display::call_pins::CallPinSlot;
 use crate::notices::NoticeSlot;
 
 use super::{
-    display_hub::DisplayHub,
     resolve::{
         served_harnesses, DaemonEntorhinal, Resolved, Resolver, SessionRef, BROCA_RUNNER_MODULE_ID,
         THALAMUS_RUNNER_MODULE_ID,
     },
     send::{RunnerError, SendTarget, SendTargets},
-    SourceResolver, SourceWatch,
+    SourceResolver,
 };
 
 #[async_trait]
@@ -185,17 +180,6 @@ impl SourceConnector for Unavailable {
 
 #[async_trait]
 impl SourceResolver for LazyBrocaSources {
-    async fn display_runner(
-        &self,
-        session: &str,
-        harness: Option<&str>,
-    ) -> Result<String, ReadError> {
-        self.connected()
-            .await?
-            .display_runner(session, harness)
-            .await
-    }
-
     async fn validate_session(
         &self,
         session: &str,
@@ -288,15 +272,6 @@ impl SourceResolver for LazyBrocaSources {
             .await
     }
 
-    async fn watch(
-        &self,
-        session: &str,
-        harness: Option<&str>,
-        hub: Arc<DisplayHub>,
-    ) -> Result<SourceWatch, ReadError> {
-        self.connected().await?.watch(session, harness, hub).await
-    }
-
     async fn list_source(
         &self,
         session: &str,
@@ -333,7 +308,6 @@ impl SendTargets for LazyBrocaSources {
     }
 }
 
-pub const SUBSCRIPTION_LINGER: Duration = Duration::from_secs(60);
 const SOURCE_PAGE_LIMIT: u32 = 100;
 /// The most messages asked of one `session.read`. Each runner read costs a
 /// round trip of its own, so a window and its look-ahead, or a Simple scan's
@@ -1289,7 +1263,7 @@ impl BrocaSources {
                     self.metadata.guard().touch(reference);
                     return Ok(source);
                 }
-                Err(error) if error.code == "session_binding_changed" => source.retire().await,
+                Err(error) if error.code == "session_binding_changed" => {}
                 Err(error) => return Err(error),
             }
         }
@@ -1376,16 +1350,6 @@ impl BrocaSources {
 
 #[async_trait]
 impl SourceResolver for BrocaSources {
-    async fn display_runner(
-        &self,
-        session: &str,
-        harness: Option<&str>,
-    ) -> Result<String, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        self.admit(&reference).await?;
-        Ok(reference.runner)
-    }
-
     async fn validate_session(
         &self,
         session: &str,
@@ -1496,24 +1460,6 @@ impl SourceResolver for BrocaSources {
         self.source(&reference).await.ok()?.message_tool().await
     }
 
-    async fn watch(
-        &self,
-        session: &str,
-        harness: Option<&str>,
-        hub: Arc<DisplayHub>,
-    ) -> Result<SourceWatch, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        let source = self.source(&reference).await?;
-        let lease = source.acquire_inner(Some((session, &hub))).await?;
-        let live = Some(source.feed_state());
-        Ok(SourceWatch {
-            source: Some(source),
-            display: Some(hub.runner(&reference.runner)),
-            lease: Some(Box::new(lease)),
-            live,
-        })
-    }
-
     async fn list_source(
         &self,
         session: &str,
@@ -1532,36 +1478,16 @@ impl SourceResolver for BrocaSources {
     }
 }
 
-struct Feed {
-    users: watch::Sender<usize>,
-    task: tokio::task::JoinHandle<()>,
-}
-
 pub struct BrocaSource {
     resolved: Mutex<Resolved>,
     resolver: Mutex<Option<Arc<Resolver>>>,
     binding_refresh: tokio::sync::Mutex<()>,
     retired: AtomicBool,
     route: Arc<dyn BrocaRoute>,
-    changes: watch::Sender<u64>,
-    display: broadcast::Sender<DisplayInput>,
-    display_targets: Mutex<Vec<(String, Weak<super::display_hub::RunnerDisplay>)>>,
-    live: watch::Sender<bool>,
     activity: Mutex<Option<(&'static str, i64)>>,
-    /// The stamps of the run the last head read found still running: its rich
-    /// UI stamp as the apps read it (`{dialect, catalogDigest}`, from
-    /// `broca_entries::rich_ui`) and its reply method, with that run's id. The
-    /// feed subscribes from the live tail, so a run already going when it
-    /// attaches never replays its `run_started`; this seeds its stamps, and its
-    /// id lets a late end of an earlier run pass it by.
-    running_stamps: Mutex<Option<(occipital_app_reader::display::RunStamps, Option<String>)>>,
-    mids: Mutex<HashSet<String>>,
-    feed: tokio::sync::Mutex<Option<Feed>>,
-    feed_live: AtomicBool,
-    /// Whether the feed's subscription asked the runner to order its messages'
-    /// blocks (`block_order`), which each chat view it feeds is told
-    /// ([`DisplayHub`]'s `set_ordered`).
-    feed_ordered: AtomicBool,
+    /// The run the last head read found still running. Its `run_started` came
+    /// before the list followed the chat, so only the head names its stamps.
+    running: Mutex<list::RunNow>,
     /// Whether this module has a send path to this session. Without one, the apps'
     /// send refuses it, so replies say the app may not send whatever the runner grants.
     sendable: bool,
@@ -1584,15 +1510,15 @@ pub struct BrocaSource {
     /// its destination without asking the runner (see
     /// [`BrocaSource::held_prompt_answer`]).
     held_input: Mutex<Option<InputCapability>>,
-    /// Which messages this source has read ended their run, for `turnEnds`.
-    turn_ends: Mutex<turn_ends::TurnEnds>,
+    /// Which run each message read here belongs to.
+    runs: Mutex<runs::Runs>,
     /// Whether each turn read whole sent a `say` message (`turns`), kept for
     /// the chat.
     turns_said: Arc<Mutex<turns::TurnsSaid>>,
 }
 
 pub(crate) mod list;
-mod turn_ends;
+mod runs;
 mod turns;
 mod windows;
 
@@ -1642,7 +1568,7 @@ impl BrocaSource {
         // recorded as seen, or included in the reply or its cursors.
         rows.truncate(served);
         let entries = &entries[..served];
-        self.turn_ends.guard().note(entries);
+        self.runs.guard().note(entries);
         let call_pins = self.call_pins.guard().clone();
         if let Some(call_pins) = call_pins.get() {
             let calls: Vec<_> = rows
@@ -2086,16 +2012,8 @@ impl BrocaSource {
             binding_refresh: tokio::sync::Mutex::new(()),
             retired: AtomicBool::new(false),
             route,
-            changes: watch::channel(0).0,
-            display: broadcast::channel(256).0,
-            display_targets: Mutex::new(Vec::new()),
-            live: watch::channel(false).0,
             activity: Mutex::new(None),
-            running_stamps: Mutex::new(None),
-            mids: Mutex::new(HashSet::new()),
-            feed: tokio::sync::Mutex::new(None),
-            feed_live: AtomicBool::new(false),
-            feed_ordered: AtomicBool::new(false),
+            running: Mutex::default(),
             sendable,
             recorded: AtomicBool::new(true),
             describe: kept.describe,
@@ -2105,190 +2023,13 @@ impl BrocaSource {
             sizes: Mutex::default(),
             message_tool: Mutex::new(kept.tool),
             held_input: Mutex::default(),
-            turn_ends: Mutex::default(),
+            runs: Mutex::default(),
             turns_said: kept.turns,
         })
     }
 
-    pub fn feed_state(&self) -> watch::Receiver<bool> {
-        self.live.subscribe()
-    }
-
     pub fn network(&self) -> super::resolve::Network {
         self.resolved.guard().network
-    }
-
-    fn attach_display(&self, session: &str, hub: &Arc<DisplayHub>) {
-        let mut targets = self.display_targets.guard();
-        let hub = hub.runner(&self.runner());
-        let weak = Arc::downgrade(&hub);
-        if !targets
-            .iter()
-            .any(|(name, target)| name == session && target.ptr_eq(&weak))
-        {
-            targets.push((session.into(), weak));
-            // Before the view is made, by this call or by the feed's first event.
-            hub.set_ordered(session, self.feed_ordered.load(Ordering::Acquire));
-            if self.activity_feed_live() {
-                hub.attach(session);
-            }
-        }
-    }
-
-    /// The newest call still running in this session's live view, for the
-    /// session's `running` fact. `None` while no app watches the chat.
-    fn running_call(&self) -> Option<Value> {
-        self.display_targets
-            .guard()
-            .iter()
-            .filter_map(|(session, target)| target.upgrade()?.projection(session))
-            .find_map(|projection| projection.newest_running())
-    }
-
-    fn display_input(&self, input: DisplayInput) {
-        let _ = self.display.send(input.clone());
-        let mut targets = self.display_targets.guard();
-        targets.retain(|(session, target)| {
-            if let Some(hub) = target.upgrade() {
-                hub.ingest(session, input.clone());
-                true
-            } else {
-                false
-            }
-        });
-    }
-
-    pub async fn acquire(self: &Arc<Self>) -> Result<SubscriptionLease, ReadError> {
-        self.acquire_inner(None).await
-    }
-
-    async fn acquire_inner(
-        self: &Arc<Self>,
-        display: Option<(&str, &Arc<DisplayHub>)>,
-    ) -> Result<SubscriptionLease, ReadError> {
-        let mut feed = super::observe::step("feed_slot", self.feed.lock()).await;
-        if self.retired.load(Ordering::Acquire) {
-            return Err(ReadError::new(
-                "session_binding_changed",
-                format!(
-                    "Broca session {} has been retired",
-                    self.resolved.guard().reference.session
-                ),
-            ));
-        }
-        let events = self.display.subscribe();
-        if let Some(current) = feed
-            .as_ref()
-            .filter(|current| !current.task.is_finished() && self.feed_live.load(Ordering::Acquire))
-        {
-            if let Some((session, hub)) = display {
-                self.attach_display(session, hub);
-            }
-            current.users.send_modify(|users| *users += 1);
-            return Ok(SubscriptionLease {
-                source: self.clone(),
-                users: current.users.clone(),
-                events,
-            });
-        }
-        if let Some(old) = feed.take() {
-            old.task.abort();
-        }
-        let stream = self.open_stream().await?;
-        if let Some((session, hub)) = display {
-            self.attach_display(session, hub);
-        }
-        let (users, receiver) = watch::channel(1);
-        self.feed_live.store(true, Ordering::Release);
-        self.live.send_replace(true);
-        self.bump();
-        self.display_input(DisplayInput::Restart);
-        // Live reply words are held back by the word the plan ends a turn
-        // with, and can't wait for a plan read, so it's read now when no page
-        // read has yet, such as on a chat with no replies.
-        let kept = self.message_tool.guard().clone();
-        if kept.guard().is_none() {
-            let source = self.clone();
-            tokio::spawn(async move {
-                // Nothing waits on this read, so it may take as long as the
-                // runner does.
-                let _ = source.read_plan_facts(None).await;
-            });
-        }
-        // Events queued since the subscribe come after this, so a run that started or
-        // ended after the cold read still sets or clears the stamps in order.
-        let running = self.running_stamps.guard().clone();
-        if let Some((stamps, run_id)) = running {
-            self.display_input(DisplayInput::RunStart { stamps, run_id });
-        }
-        let task = tokio::spawn(pump(self.clone(), stream, receiver));
-        *feed = Some(Feed {
-            users: users.clone(),
-            task,
-        });
-        Ok(SubscriptionLease {
-            source: self.clone(),
-            users,
-            events,
-        })
-    }
-
-    /// Subscribe to the session's live events, then read its newest page.
-    async fn open_stream(&self) -> Result<Box<dyn EventStream>, ReadError> {
-        // A runner that names some messages only when storing them streams them
-        // under a `live_id` to a subscriber that asks; one that isn't asked holds
-        // their words until then. One declaring `block_order` announces each
-        // block of an ordered message, which only the apps' ordered feed uses;
-        // every other reader's frames stay as they were.
-        let describe = self.describe().await;
-        let declares = |group: &str| describe.as_ref().is_some_and(|d| d.declares(group));
-        let opt_ins = LiveOptIns {
-            live_ids: declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS),
-            block_order: declares(cortexkit_role_llm_runner::capabilities::BLOCK_ORDER),
-        };
-        // A runner declares ordering per harness (a host that can't order, such
-        // as Antigravity, doesn't), and can change it only across its own
-        // restart, which ends this subscription. The chat views this feed
-        // serves take the new subscription's mode before any of its events, so
-        // an ordered reader gets plain frames from one that doesn't order.
-        self.feed_ordered
-            .store(opt_ins.block_order, Ordering::Release);
-        for (session, target) in self.display_targets.guard().iter() {
-            if let Some(hub) = target.upgrade() {
-                hub.set_ordered(session, opt_ins.block_order);
-            }
-        }
-        let runner = self.runner();
-        let stream =
-            super::observe::remote(&runner, "session.subscribe", self.route.subscribe(opt_ins))
-                .await?;
-        // Attach before reading so control events committed during the cold read
-        // stay queued, rather than disappearing between the snapshot and attach.
-        self.newest(SOURCE_PAGE_LIMIT).await?;
-        Ok(stream)
-    }
-
-    /// Open the live feed again after the runner ended it while the chat goes
-    /// on ([`REATTACH`]), keeping the chat views it serves. Each takes a gap,
-    /// where events may have been missed: a message still being written is
-    /// withdrawn, one already answered stays until its stored message shows
-    /// it, and the runner reports the calls still running again.
-    async fn reopen_stream(&self) -> Result<Box<dyn EventStream>, ReadError> {
-        // The runner may describe itself differently now.
-        *self.describe.guard() = None;
-        let stream = self.open_stream().await?;
-        self.bump();
-        self.display_input(DisplayInput::Restart);
-        let running = self.running_stamps.guard().clone();
-        if let Some((stamps, run_id)) = running {
-            self.display_input(DisplayInput::RunStart { stamps, run_id });
-        }
-        Ok(stream)
-    }
-
-    fn bump(&self) {
-        self.changes
-            .send_modify(|revision| *revision = revision.wrapping_add(1));
     }
 
     async fn refresh_binding(&self) -> Result<(), ReadError> {
@@ -2318,8 +2059,7 @@ impl BrocaSource {
             // Recorded since it was read without a record: open it again through
             // Entorhinal, so it gains its folder, network facts and send path.
             if !self.recorded.load(Ordering::Acquire) {
-                self.retired.store(true, Ordering::Release);
-                self.lost();
+                self.retire();
                 return Err(ReadError::new(
                     "session_binding_changed",
                     format!("Broca session {} is now recorded", reference.session),
@@ -2328,47 +2068,21 @@ impl BrocaSource {
             let mut old = self.resolved.guard();
             if old.project_root != current.project_root || old.harness != current.harness {
                 drop(old);
-                self.retired.store(true, Ordering::Release);
-                self.lost();
+                self.retire();
                 return Err(ReadError::new(
                     "session_binding_changed",
                     format!("Broca session {} changed bind identity", reference.session),
                 ));
-            }
-            // A watch can outlive a network-plan change. Refresh its recorded policy
-            // and invalidate cache tokens even when Broca's transcript did not change.
-            if old.network != current.network || old.network_history != current.network_history {
-                self.bump();
             }
             *old = current;
         }
         Ok(())
     }
 
-    async fn retire(&self) {
+    /// The session is bound another way now: a new source reads it, and this one
+    /// refuses.
+    fn retire(&self) {
         self.retired.store(true, Ordering::Release);
-        let feed = self.feed.lock().await.take();
-        if let Some(feed) = feed {
-            feed.task.abort();
-            let _ = feed.task.await;
-        }
-        self.lost();
-    }
-
-    fn lost(&self) {
-        // The route this answer came from is gone; its replacement may describe
-        // itself differently.
-        *self.describe.guard() = None;
-        self.feed_live.store(false, Ordering::Release);
-        self.live.send_replace(false);
-        *self.activity.guard() = None;
-        self.display_input(DisplayInput::Restart);
-        for (session, target) in self.display_targets.guard().drain(..) {
-            if let Some(hub) = target.upgrade() {
-                hub.remove(&session);
-            }
-        }
-        self.bump();
     }
 
     async fn remote_read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
@@ -2411,36 +2125,18 @@ impl BrocaSource {
             .last_run_state
             .as_ref()
             .filter(|run| activity_for(Some(&run.state)) == Some("busy"));
-        let stamps = occipital_app_reader::display::RunStamps {
+        *self.running.guard() = running.map_or_else(list::RunNow::default, |run| list::RunNow {
+            turn: Some(run.run_id.clone()),
             rich_ui: meta
                 .last_run_rich_ui
                 .as_ref()
                 .and_then(|stamp| serde_json::to_value(stamp).ok())
                 .as_ref()
-                .and_then(occipital_app_reader::broca_entries::rich_ui),
+                .and_then(broca_entries::rich_ui),
             // The method in force for the running run as of the head (llm-runner
             // §4.3), so live words after an apply carry the applied method.
             reply_method: meta.last_run_reply_method.and_then(reply_method_name),
-        };
-        *self.running_stamps.guard() = running
-            .filter(|_| stamps != Default::default())
-            .map(|run| (stamps, Some(run.run_id.clone())));
-        // The contract's head is a durable snapshot, including the last run and
-        // transcript update time. Include rendering policy as well: changing it
-        // changes served rows even when the transcript itself is untouched.
-        let activity_token = {
-            let resolved = self.resolved.guard();
-            let policy: Vec<_> = resolved
-                .network_history
-                .iter()
-                .map(|change| json!([change.since_ms, change.network]))
-                .collect();
-            let facts = json!([meta, resolved.reference.session, resolved.network, policy]);
-            Some(format!(
-                "broca-activity-{:x}",
-                Sha256::digest(facts.to_string().as_bytes())
-            ))
-        };
+        });
         // A head without `sender` needs the capability declaration to tell no
         // grant from an older runner's silence, and a granted one to say whether
         // the runner takes "Send now". It's read once per session and cached;
@@ -2465,7 +2161,7 @@ impl BrocaSource {
         *self.held_input.guard() = Some(input.clone());
         // A rewrite can give an ordinal another message or none at all, so what
         // was noted under another history is dropped before this one's reads.
-        self.turn_ends
+        self.runs
             .guard()
             .history(meta.history_version, &meta.incarnation);
         Ok(Head {
@@ -2476,7 +2172,6 @@ impl BrocaSource {
             last_ordinal: meta.last_ordinal,
             history_version: Some(meta.history_version),
             incarnation: Some(meta.incarnation.clone()),
-            activity_token,
             input,
             model: meta.model.as_ref().map(app_model).transpose()?,
             fallback: meta.fallback.as_ref().map(fallback_value),
@@ -2498,7 +2193,6 @@ impl BrocaSource {
                 .transpose()?,
             sender,
             last_run_spend_limit: meta.last_run_spend_limit.as_ref().map(spend_limit_value),
-            running: self.running_call(),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
         })
@@ -2648,41 +2342,16 @@ impl BrocaSource {
         self.read_head().await
     }
 
-    /// A window with no entries, for a read that reaches before the first entry or
-    /// into an empty transcript.
-    fn empty_window(head: Head) -> Snapshot {
-        Snapshot {
-            rows: Vec::new(),
-            head,
-            head_after: None,
-            entries: Vec::new(),
-            pruned_reasoning: Vec::new(),
-            begins: None,
-            older: false,
-            newer: false,
-        }
-    }
-
     async fn anchor_entry(&self, head: &Head, anchor: &Anchor) -> Result<Option<Value>, ReadError> {
         let mid = match anchor {
             Anchor::Mid(mid) => mid.clone(),
-            Anchor::Cursor(cursor) => {
-                let cursor: Cursor = serde_json::from_str(cursor).map_err(|_| expired())?;
-                if Some(cursor.history_version) != head.history_version
-                    || Some(&cursor.incarnation) != head.incarnation.as_ref()
-                {
-                    return Err(expired());
-                }
-                cursor.mid
-            }
-            _ => return Ok(None),
+            Anchor::Ordinal(_) => return Ok(None),
         };
         let page = self.history_page(self.one_message(&mid).await).await?;
         if !page.agrees_with(head) {
             return Err(unstable());
         }
         let older = page.older.is_some();
-        let newer = page.newer.is_some();
         let snapshot = self
             .project_window(
                 head.clone(),
@@ -2690,7 +2359,6 @@ impl BrocaSource {
                 page.messages,
                 page.pruned_reasoning,
                 older,
-                newer,
             )
             .await?;
         snapshot
@@ -2701,257 +2369,6 @@ impl BrocaSource {
             .map(Some)
             .ok_or_else(expired)
     }
-
-    fn observe(&self, envelope: Value) -> bool {
-        if self.retired.load(Ordering::Acquire) {
-            return false;
-        }
-        // A frame that carries no live event, such as the OpenCode runner's send status
-        // (`runner_event: "send_accepted"`) or a run's held-call status (`unit: {type:
-        // status}`), is skipped and keeps the feed; a control one still wakes the
-        // transcript. A frame whose event is malformed still ends the feed.
-        if envelope.is_object() && !carries_live_event(&envelope) {
-            if envelope["kind"] == "control" {
-                self.bump();
-            }
-            return true;
-        }
-        let Some(mut normalized) = normalize(envelope) else {
-            return false;
-        };
-        // Off unless asked for (`CK_LOG=…,live=debug`): each live event as it
-        // arrives, by shape only, never its words.
-        if tracing::enabled!(target: "live", tracing::Level::DEBUG) {
-            let event = &normalized["event"];
-            let text = |member: &str| {
-                event
-                    .get(member)
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-            };
-            let words = ["delta", "text", "arguments_delta"]
-                .iter()
-                .map(|member| text(member).len())
-                .sum::<usize>();
-            let session = self.resolved.guard().reference.session.clone();
-            tracing::debug!(target: "live", %session, kind = %normalized["kind"].as_str().unwrap_or_default(),
-                event = %text("type"), mid = %text("mid"), live_id = %text("live_id"),
-                order = ?event.get("order").and_then(serde_json::Value::as_u64), bytes = words,
-                "live event received");
-        }
-        let event = &mut normalized["event"];
-        let name = event["type"].as_str().unwrap_or_default().to_string();
-        // A notice riding a tool result changes no message, so it neither wakes
-        // the transcript watches nor goes to the display hub that streams live
-        // text: it's kept for the notices read, and the notices watch says so.
-        if name == cortexkit_role_llm_runner::live::event_types::NOTICE_DELIVERED {
-            self.keep_notice(event);
-            return true;
-        }
-        // A message its host names only when storing it streams under the runner's
-        // `live_id` until then (`live_ids`), which `display_events::map` keys on.
-        let unstored =
-            event.get("mid").is_none() && event.get("live_id").is_some_and(Value::is_string);
-        if matches!(name.as_str(), "text_delta" | "reasoning_delta") && !unstored {
-            // An explicit runner mid can precede its durable message, including on
-            // attach replay. Only legacy provider ids need the known-transcript check;
-            // never infer their mapping from message order or a run id.
-            let id = event
-                .get("mid")
-                .or_else(|| event.get("message_id"))
-                .or_else(|| event.get("messageId"))
-                .or_else(|| event.get("messageID"))
-                .and_then(Value::as_str);
-            let matches_mid = event.get("mid").and_then(Value::as_str).is_some()
-                || id.is_some_and(|id| self.mids.guard().contains(id));
-            if !matches_mid {
-                return true;
-            }
-            event["mid"] = json!(id);
-            if event.get("delta").is_none() {
-                event["delta"] = event["text"].clone();
-            }
-        }
-        // A display `run_status` says the live run's state changed, such as a
-        // provider retry starting or ending (llm-runner 0.8.47). It carries no
-        // record of its own, so the chat's watches re-read the head, which is.
-        if normalized["kind"] == "display"
-            && name == cortexkit_role_llm_runner::live::event_types::RUN_STATUS
-        {
-            self.bump();
-        }
-        if normalized["kind"] == "control" {
-            if matches!(name.as_str(), "run_started" | "run_finished" | "run_paused") {
-                // A control event wakes the reader; only the next durable head
-                // can supply a timestamp, never the wall clock of this observer.
-                *self.activity.guard() = None;
-            }
-            self.bump();
-        }
-        if let Some(mut input) = display_events::map(&normalized) {
-            if input.tool_name() == Some(super::message_tool::SAY) {
-                input.mark_message_tool(self.kept_message_tool());
-            }
-            if matches!(
-                input,
-                DisplayInput::Delta {
-                    part_type: DisplayPartType::Text,
-                    ..
-                }
-            ) {
-                self.set_closing_word();
-            }
-            self.display_input(input);
-        }
-        true
-    }
-
-    /// Give every live view of this session the word its plan ends a turn
-    /// with, as last read, before reply words that may be held back by it.
-    fn set_closing_word(&self) {
-        let slot = self.message_tool.guard().clone();
-        let word = slot
-            .guard()
-            .as_ref()
-            .and_then(|(_, facts)| facts.turn_end_word.clone());
-        for (session, target) in self.display_targets.guard().iter() {
-            if let Some(hub) = target.upgrade() {
-                hub.set_closing_word(session, word.clone());
-            }
-        }
-    }
-
-    /// The tool the agent talks to the person through, as last read from its
-    /// plan however long ago: a live event can't wait for a plan read. The
-    /// live feed reads the plan as it opens when no answer is kept, and page
-    /// reads whose rows could end in a closing line keep it fresh. With
-    /// nothing read yet, a call's text isn't shown live, and its message
-    /// shows whole once stored.
-    fn kept_message_tool(&self) -> Option<&'static str> {
-        let slot = self.message_tool.guard().clone();
-        let tool = slot.guard().as_ref().and_then(|(_, facts)| facts.tool);
-        tool
-    }
-}
-
-impl Drop for BrocaSource {
-    fn drop(&mut self) {
-        if let Some(feed) = self.feed.get_mut().take() {
-            feed.task.abort();
-        }
-    }
-}
-
-pub struct SubscriptionLease {
-    source: Arc<BrocaSource>,
-    users: watch::Sender<usize>,
-    pub events: broadcast::Receiver<DisplayInput>,
-}
-
-impl SubscriptionLease {
-    pub fn source(&self) -> &Arc<BrocaSource> {
-        &self.source
-    }
-}
-
-impl Drop for SubscriptionLease {
-    fn drop(&mut self) {
-        self.users.send_modify(|users| *users -= 1);
-    }
-}
-
-/// How many times a minute a live feed the runner ended is opened again in
-/// place ([`REATTACH`]); past that it ends for its watchers instead.
-const REOPENS_PER_MINUTE: usize = 3;
-
-async fn pump(
-    source: Arc<BrocaSource>,
-    mut stream: Box<dyn EventStream>,
-    mut users: watch::Receiver<usize>,
-) {
-    let mut deadline = None;
-    let mut reopened: std::collections::VecDeque<tokio::time::Instant> = Default::default();
-    loop {
-        let count = *users.borrow_and_update();
-        if count == 0 {
-            deadline.get_or_insert_with(|| tokio::time::Instant::now() + SUBSCRIPTION_LINGER);
-        } else {
-            deadline = None;
-        }
-        // Why the feed ends, for the log: a feed that ends while apps watch
-        // leaves their live text without a source until one reopens it.
-        let mut reattach = false;
-        let mut ended: std::borrow::Cow<'static, str> = tokio::select! {
-            biased;
-            changed = users.changed() => { if changed.is_ok() { continue; } else { "no_watchers".into() } }
-            _ = async { match deadline { Some(at) => tokio::time::sleep_until(at).await, None => std::future::pending().await } } => "linger_elapsed".into(),
-            event = stream.next() => match event {
-                Ok(Some(event)) => {
-                    let kind = event_kind(&event);
-                    if source.observe(event) { continue; }
-                    format!("event_unreadable kind={kind}").into()
-                }
-                Ok(None) => "stream_ended".into(),
-                Err(error) => {
-                    reattach = error.code == REATTACH;
-                    format!("stream_failed code={} {}", error.code, error.message).into()
-                }
-            }
-        };
-        // Serialize linger expiry with acquisition so a reconnect at the deadline
-        // cannot receive a lease for a feed that is already being detached.
-        // Held through a reopen too, so a watch opening meanwhile joins the
-        // feed once it is live again rather than starting a second one.
-        let _feed = source.feed.lock().await;
-        if ended == "linger_elapsed" && *users.borrow() != 0 {
-            continue;
-        }
-        let reference = source.resolved.guard().reference.clone();
-        if reattach && *users.borrow() != 0 {
-            let now = tokio::time::Instant::now();
-            while reopened
-                .front()
-                .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
-            {
-                reopened.pop_front();
-            }
-            if reopened.len() < REOPENS_PER_MINUTE {
-                reopened.push_back(now);
-                match source.reopen_stream().await {
-                    Ok(next) => {
-                        tracing::info!(target: "app_reader", runner = %reference.runner,
-                            session = %reference.session, reason = %ended, "live subscription reopened");
-                        stream = next;
-                        continue;
-                    }
-                    Err(error) => {
-                        ended = format!(
-                            "{ended}; reopen failed code={} {}",
-                            error.code, error.message
-                        )
-                        .into();
-                    }
-                }
-            } else {
-                ended = format!("{ended}; reopened {REOPENS_PER_MINUTE} times this minute").into();
-            }
-        }
-        tracing::info!(target: "app_reader", runner = %reference.runner,
-            session = %reference.session, reason = %ended, "live subscription ended");
-        source.lost();
-        break;
-    }
-}
-
-/// A live frame's kind and event type, such as `display/text_delta`, naming
-/// what it is without any of its text.
-fn event_kind(envelope: &Value) -> String {
-    let kind = envelope["kind"].as_str().unwrap_or("?");
-    let event = envelope["event"]["type"]
-        .as_str()
-        .or_else(|| envelope["unit"]["type"].as_str())
-        .unwrap_or("?");
-    format!("{kind}/{event}")
 }
 
 #[derive(Deserialize)]
@@ -2963,8 +2380,6 @@ struct RawPage {
     next_from_ordinal: Option<u64>,
     #[serde(default)]
     older: Option<String>,
-    #[serde(default)]
-    newer: Option<String>,
     history_version: u64,
     incarnation: String,
     /// The shape of the page's messages when it isn't the runner's own
@@ -3015,48 +2430,11 @@ impl RawPage {
 struct Snapshot {
     rows: Vec<Row>,
     head: Head,
-    /// The head read after the window's entries, which showed `head`'s history
-    /// unchanged; `None` for a window read with no entries.
-    head_after: Option<Head>,
     entries: Vec<Value>,
     pruned_reasoning: Vec<PrunedReasoning>,
     /// The number of the first entry a numbered window covers.
     begins: Option<u64>,
     older: bool,
-    newer: bool,
-}
-
-/// A cursor binds the history it was served from: the history counter, which a
-/// rewrite raises, and the log's incarnation, which a compaction cut keeps and a
-/// recreated log changes. A cursor that doesn't decode, such as one served before
-/// runners numbered their entries from 1, reads as expired, and the app reloads.
-#[derive(Deserialize, Serialize)]
-struct Cursor {
-    mid: String,
-    after: bool,
-    history_version: u64,
-    incarnation: String,
-}
-
-impl Cursor {
-    /// A cursor at `mid` in the history `head` names; `None` for a head without
-    /// one, which no runner on this contract serves.
-    fn at(mid: &str, after: bool, head: &Head) -> Option<String> {
-        let cursor = Cursor {
-            mid: mid.into(),
-            after,
-            history_version: head.history_version?,
-            incarnation: head.incarnation.clone()?,
-        };
-        Some(encode_cursor(&cursor))
-    }
-}
-
-/// A cursor as the phone holds it. Its plain fields always serialize; were that
-/// ever to fail, the empty cursor reads back as expired and the phone reloads,
-/// rather than the read panicking.
-fn encode_cursor(cursor: &Cursor) -> String {
-    serde_json::to_string(cursor).unwrap_or_default()
 }
 
 /// Mark each row a module other than this one sent, from the runner's display
@@ -3149,156 +2527,72 @@ fn is_empty_system_row(display: &Value) -> bool {
 }
 
 impl Snapshot {
-    fn page(&self, mut start: usize, end: usize) -> HistoryPage {
-        if self.rows[start..end]
-            .iter()
-            .any(|row| row.ordinal.is_some())
-        {
-            // A history page must not mix unnumbered rows with numbered rows.
-            start += self.rows[start..end]
-                .iter()
-                .position(|row| row.ordinal.is_some())
-                .unwrap_or(0);
-        }
+    fn page(self) -> HistoryPage {
         HistoryPage {
-            rows: self.rows[start..end].to_vec(),
-            empty_before: self
-                .entries
-                .first()
-                .filter(|_| self.rows.is_empty() && self.older)
-                .and_then(|entry| entry["ordinal"].as_u64()),
+            older: self.older && !self.entries.is_empty(),
+            rows: self.rows,
             begins: self.begins,
-            older: ((start > 0 || self.older) && start < end).then(|| self.cursor(start, false)),
-            newer: ((end < self.rows.len() || self.newer) && end > start)
-                .then(|| self.cursor(end - 1, true)),
-            history_version: self.head.history_version,
-            incarnation: self.head.incarnation.clone(),
-            head_after: self.head_after.clone(),
         }
-    }
-
-    fn cursor(&self, index: usize, after: bool) -> String {
-        Cursor::at(&self.rows[index].mid, after, &self.head).unwrap_or_default()
     }
 }
 
-#[async_trait]
-impl TranscriptSource for BrocaSource {
-    fn recorded(&self) -> bool {
-        self.recorded.load(Ordering::Acquire)
-    }
-
-    fn harness(&self) -> &'static str {
-        match self.resolved.guard().harness.as_str() {
-            "opencode2" => "opencode2",
-            "claude-code" => "claude-code",
-            "pi" => "pi",
-            "antigravity" => "antigravity",
-            _ => "broca",
-        }
-    }
-    fn runner(&self) -> Option<String> {
-        Some(self.resolved.guard().reference.runner.clone())
-    }
-    async fn head(&self) -> Result<Head, ReadError> {
-        self.refresh_binding().await?;
-        self.read_head().await
-    }
-    async fn newest(&self, limit: u32) -> Result<HistoryPage, ReadError> {
-        let head = self.window_head().await?;
-        self.newest_from(&head, limit).await
-    }
-    async fn older(&self, anchor: &Anchor, limit: u32) -> Result<HistoryPage, ReadError> {
-        let head = self.window_head().await?;
-        self.older_from(&head, anchor, limit).await
-    }
-    async fn newest_from(&self, head: &Head, limit: u32) -> Result<HistoryPage, ReadError> {
-        let head = head.clone();
-        let snapshot = if let Some(last) = head.last_ordinal {
-            let end = last.saturating_add(1);
-            let from = end.saturating_sub(u64::from(limit)).max(FIRST_ORDINAL);
-            self.numbered_window(head, from, end, Start::Later).await?
-        } else {
-            Self::empty_window(head)
-        };
-        Ok(snapshot.page(0, snapshot.rows.len()))
-    }
-    async fn older_from(
+impl BrocaSource {
+    /// The newest `limit` messages of the history `head` names.
+    pub(crate) async fn newest_from(
         &self,
         head: &Head,
-        anchor: &Anchor,
         limit: u32,
     ) -> Result<HistoryPage, ReadError> {
-        if *anchor == Anchor::Newest {
-            return self.newest_from(head, limit).await;
-        }
-        let head = head.clone();
-        let after = match anchor {
-            Anchor::Cursor(cursor) => {
-                serde_json::from_str::<Cursor>(cursor)
-                    .map_err(|_| expired())?
-                    .after
-            }
-            _ => false,
-        };
-        let entry = self.anchor_entry(&head, anchor).await?;
-        let ordinal = match anchor {
-            Anchor::Ordinal(ordinal) => Some(*ordinal),
-            _ => entry.as_ref().and_then(|entry| entry["ordinal"].as_u64()),
-        };
-        // Every entry is numbered, so an anchor without an ordinal names no entry
-        // of this history.
-        let ordinal = ordinal.ok_or_else(expired)?;
-        let snapshot = if !after && ordinal <= FIRST_ORDINAL {
-            // Nothing is older than the first entry.
-            Self::empty_window(head)
-        } else {
-            let Some(last) = head.last_ordinal.filter(|last| ordinal <= *last) else {
-                return Err(expired());
-            };
-            let (from, end) = if after {
-                let from = ordinal.saturating_add(1);
-                (
-                    from,
-                    from.saturating_add(u64::from(limit))
-                        .min(last.saturating_add(1)),
-                )
-            } else {
-                (
-                    ordinal.saturating_sub(u64::from(limit)).max(FIRST_ORDINAL),
-                    ordinal,
-                )
-            };
-            // A page back may stop short of its start; one going on from a held
-            // message may not leave a gap after it.
-            let start = if after { Start::Exact } else { Start::Later };
-            self.numbered_window(head, from, end, start).await?
-        };
-        let start = usize::from(
-            after
-                && entry
-                    .as_ref()
-                    // Skip the after cursor's anchor by mid, even if client_message_id was added to the fresh page.
-                    .is_some_and(|entry| {
-                        snapshot
-                            .entries
-                            .first()
-                            .is_some_and(|first| first["mid"] == entry["mid"])
-                    }),
-        );
-        Ok(snapshot.page(start, snapshot.rows.len()))
+        let end = head
+            .last_ordinal
+            .map_or(FIRST_ORDINAL, |last| last.saturating_add(1));
+        self.before(head.clone(), end, limit).await
     }
-    async fn newer(&self, from_mid: &str, limit: u32) -> Result<HistoryPage, ReadError> {
+
+    /// The `limit` messages before number `end`.
+    pub(crate) async fn older(&self, end: u64, limit: u32) -> Result<HistoryPage, ReadError> {
         let head = self.window_head().await?;
-        let cursor = Cursor::at(from_mid, true, &head).ok_or_else(expired)?;
-        self.older(&Anchor::Cursor(cursor), limit).await
+        self.older_from(&head, end, limit).await
     }
-    async fn around(&self, mid: &str, limit: u32) -> Result<Option<Positioned>, ReadError> {
+
+    /// The `limit` messages before number `end` of the history `head` names.
+    pub(crate) async fn older_from(
+        &self,
+        head: &Head,
+        end: u64,
+        limit: u32,
+    ) -> Result<HistoryPage, ReadError> {
+        if end > FIRST_ORDINAL && head.last_ordinal.is_none_or(|last| end > last) {
+            return Err(expired());
+        }
+        self.before(head.clone(), end, limit).await
+    }
+
+    async fn before(&self, head: Head, end: u64, limit: u32) -> Result<HistoryPage, ReadError> {
+        if end <= FIRST_ORDINAL {
+            return Ok(HistoryPage::default());
+        }
+        let from = end.saturating_sub(u64::from(limit)).max(FIRST_ORDINAL);
+        // It may stop short of its start, where older messages can't be read.
+        let window = self.numbered_window(head, from, end, Start::Later).await?;
+        Ok(window.page())
+    }
+
+    /// The message `mid` with up to `limit` messages before it and after it.
+    /// `None` when the chat has no such message.
+    pub(crate) async fn around(
+        &self,
+        mid: &str,
+        limit: u32,
+    ) -> Result<Option<Positioned>, ReadError> {
         // The message is found by its id through the runner's history, one row.
         if self.describe().await.is_some_and(|describe| {
             !describe.declares("host_history") && !describe.declares("history_display")
         }) {
-            return Err(occipital_app_reader::source::unsupported("aroundMessageId"));
+            return Err(ReadError::new(
+                "unsupported",
+                "this runner can't look a message up by its id",
+            ));
         }
         let head = self.window_head().await?;
         let entry = match self.anchor_entry(&head, &Anchor::Mid(mid.into())).await {
@@ -3327,10 +2621,31 @@ impl TranscriptSource for BrocaSource {
             .numbered_window(head, from, end, Start::Before(ordinal))
             .await?;
         Ok(Some(Positioned {
-            page: snapshot.page(0, snapshot.rows.len()),
+            page: snapshot.page(),
             anchor: Some(ordinal),
             newest: Some(last),
         }))
+    }
+}
+
+#[async_trait]
+impl TranscriptSource for BrocaSource {
+    fn recorded(&self) -> bool {
+        self.recorded.load(Ordering::Acquire)
+    }
+
+    fn harness(&self) -> &'static str {
+        match self.resolved.guard().harness.as_str() {
+            "opencode2" => "opencode2",
+            "claude-code" => "claude-code",
+            "pi" => "pi",
+            "antigravity" => "antigravity",
+            _ => "broca",
+        }
+    }
+    async fn head(&self) -> Result<Head, ReadError> {
+        self.refresh_binding().await?;
+        self.read_head().await
     }
     async fn after(&self, ordinal: u64, limit: u32) -> Result<Positioned, ReadError> {
         let head = self.window_head().await?;
@@ -3338,16 +2653,7 @@ impl TranscriptSource for BrocaSource {
         let from = ordinal.saturating_add(1).max(FIRST_ORDINAL);
         let Some(last) = newest.filter(|last| from <= *last && limit > 0) else {
             return Ok(Positioned {
-                page: HistoryPage {
-                    rows: Vec::new(),
-                    older: None,
-                    empty_before: None,
-                    begins: None,
-                    newer: None,
-                    history_version: head.history_version,
-                    incarnation: head.incarnation.clone(),
-                    head_after: None,
-                },
+                page: HistoryPage::default(),
                 anchor: None,
                 newest,
             });
@@ -3357,7 +2663,7 @@ impl TranscriptSource for BrocaSource {
             .min(last.saturating_add(1));
         let snapshot = self.numbered_window(head, from, end, Start::Exact).await?;
         Ok(Positioned {
-            page: snapshot.page(0, snapshot.rows.len()),
+            page: snapshot.page(),
             anchor: None,
             newest,
         })
@@ -3412,142 +2718,6 @@ impl TranscriptSource for BrocaSource {
         row.display["network"] = json!(resolved.network_at(row.written_at));
         Ok(Some(row))
     }
-    async fn numbered_claim_anchor(&self, mid: &str) -> bool {
-        let request = self.one_message(mid).await.with_form(HistoryForm::Raw);
-        let Ok(request) = json_of(&request) else {
-            return false;
-        };
-        let Ok(value) = self.remote_read(ReadOp::History, request).await else {
-            return false;
-        };
-        let Ok(page) = serde_json::from_value::<RawPage>(value) else {
-            return false;
-        };
-        page.messages
-            .first()
-            .is_some_and(|entry| entry["mid"] == mid && entry["ordinal"].as_u64().is_some())
-    }
-
-    /// The wake rows among `rows` whose record holds the person's answer to
-    /// an ask, from the wake records prefrontal wrote before each wake. The
-    /// rows were read from this session, which named each one's send then.
-    /// Records that can't be read now answer none, so those rows stay out of
-    /// this read only.
-    async fn answered_asks(&self, rows: &[Row]) -> std::collections::HashSet<String> {
-        let wakes: Vec<&str> = rows
-            .iter()
-            .filter(|row| row.display.get("notice").is_some())
-            .map(|row| row.mid.as_str())
-            .collect();
-        let notices = self.notices.guard().clone();
-        let Some(notices) = notices.get().filter(|_| !wakes.is_empty()) else {
-            return std::collections::HashSet::new();
-        };
-        let reference = self.resolved.guard().reference.clone();
-        let records = notices
-            .wake_records(
-                &reference.runner,
-                &reference.session,
-                &json!({ "messageIds": wakes }),
-                None,
-            )
-            .await;
-        let Ok(records) = records else {
-            return std::collections::HashSet::new();
-        };
-        records["messages"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter(|(_, record)| {
-                record["items"]
-                    .as_array()
-                    .is_some_and(|items| items.iter().any(|item| item["kind"] == "ask_answer"))
-            })
-            .map(|(mid, _)| mid.clone())
-            .collect()
-    }
-    fn turn_ends(&self, rows: &HashSet<&str>, from: Option<&str>) -> Option<Vec<String>> {
-        self.turn_ends.guard().covering(rows, from)
-    }
-    /// The rows covered are the answer's own and, from `from` on, the run
-    /// ends this source noted: a turn with no run ids is named only on a row
-    /// the answer carries.
-    fn turn_said(
-        &self,
-        rows: &HashSet<&str>,
-        from: Option<&str>,
-    ) -> serde_json::Map<String, Value> {
-        let ends = self
-            .turn_ends
-            .guard()
-            .covering(rows, from)
-            .unwrap_or_default();
-        let covered = rows.iter().copied().chain(ends.iter().map(String::as_str));
-        self.turns_said.guard().named(covered)
-    }
-    fn changes(&self) -> watch::Receiver<u64> {
-        self.changes.subscribe()
-    }
-    fn activity(&self) -> Option<(&'static str, i64)> {
-        *self.activity.guard()
-    }
-    fn activity_feed_live(&self) -> bool {
-        self.feed_live.load(Ordering::Acquire)
-    }
-}
-
-/// The unit names older Broca builds sent in place of a typed live event, with the
-/// event type each stands for.
-const LEGACY_UNIT_EVENTS: [(&str, &str); 7] = [
-    ("TextDelta", "text_delta"),
-    ("ReasoningDelta", "reasoning_delta"),
-    ("DisplayGap", "display_gap"),
-    ("DisplayReset", "display_reset"),
-    ("RunStarted", "run_started"),
-    ("RunFinished", "run_finished"),
-    ("RunPaused", "run_paused"),
-];
-
-/// Whether a subscription frame carries a live event: a typed `event`, or, from an older
-/// Broca, a unit named for one. A unit of any other type (a run's held-call `status`,
-/// say) is a durable record with no live event, so it never reaches the display.
-fn carries_live_event(envelope: &Value) -> bool {
-    if envelope.get("event").is_some() {
-        return true;
-    }
-    let unit = &envelope["unit"];
-    let name = unit
-        .get("type")
-        .or_else(|| unit.get("kind"))
-        .and_then(Value::as_str);
-    LEGACY_UNIT_EVENTS
-        .iter()
-        .any(|(legacy, _)| Some(*legacy) == name)
-}
-
-fn normalize(mut envelope: Value) -> Option<Value> {
-    envelope.as_object()?;
-    if !carries_live_event(&envelope) {
-        return None;
-    }
-    if envelope.get("event").is_none() {
-        envelope["event"] = envelope["unit"].clone();
-    }
-    let event = &mut envelope["event"];
-    event.as_object()?;
-    let name = event
-        .get("type")
-        .or_else(|| event.get("kind"))
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let typed = LEGACY_UNIT_EVENTS
-        .iter()
-        .find(|(legacy, _)| *legacy == name)
-        .map_or(name, |(_, typed)| typed)
-        .to_owned();
-    event["type"] = json!(typed);
-    Some(envelope)
 }
 
 /// The media forms a read asks for. A default read renders each stored photo or

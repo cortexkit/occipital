@@ -2,7 +2,6 @@
 
 pub mod broca;
 pub mod chat_list;
-pub mod display_hub;
 mod message_tool;
 mod observe;
 pub mod resolve;
@@ -18,9 +17,8 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
 use occipital_app_reader::{
-    display::DisplayReadRequest,
-    page::PageRequest,
-    source::{ReadError, TranscriptReader, TranscriptSource},
+    page,
+    source::{ReadError, TranscriptSource},
     watches::{OpenRefusal, WatchRegistry, WatchRoute},
 };
 use serde_json::Value;
@@ -41,24 +39,14 @@ impl<T> Guard<T> for std::sync::Mutex<T> {
     }
 }
 
+/// One message read whole (`occipital_app_reader::page`).
 pub const TRANSCRIPT_PAGE: &str = "session.transcript_page";
-pub const TRANSCRIPT_WATCH: &str = "session.transcript_watch";
-pub const DISPLAY_READ: &str = "session.display_read";
-pub const DISPLAY_WATCH: &str = "session.display_watch";
 pub const DETAILS: &str = occipital_app_reader::details::OPERATION;
 /// An image in the chat: its thumbnail or its original bytes (`crate::media`).
 pub const MEDIA: &str = crate::media::OPERATION;
 /// The system text and tools the session's model is given (`crate::request_context`).
 pub const REQUEST_CONTEXT: &str = crate::request_context::OPERATION;
-pub const METHODS: [&str; 7] = [
-    TRANSCRIPT_PAGE,
-    TRANSCRIPT_WATCH,
-    DISPLAY_READ,
-    DISPLAY_WATCH,
-    DETAILS,
-    MEDIA,
-    REQUEST_CONTEXT,
-];
+pub const METHODS: [&str; 4] = [TRANSCRIPT_PAGE, DETAILS, MEDIA, REQUEST_CONTEXT];
 /// The apps' send keeps prefrontal's operation name, so the apps change only the module
 /// they address.
 pub const SEND: &str = occipital_app_reader::send::OPERATION;
@@ -72,35 +60,21 @@ pub const PROMOTE: &str = send::promote::OPERATION;
 pub const TAKE_BACK: &str = send::take_back::OPERATION;
 
 /// The tool display reads (`crate::display::app`): views by pin, templates by
-/// digest, a session's records, a call's detail and its declared reads, and
-/// the watch saying when to read records again; and the names models are
+/// digest, a call's detail and its declared reads; and the names models are
 /// shown by (`crate::display::model_names`). They are reads like the
 /// transcript's, admitted the same way.
-pub const DISPLAY_METHODS: [&str; 7] = [
+pub const DISPLAY_METHODS: [&str; 5] = [
     crate::display::app::VIEWS,
     crate::display::app::TEMPLATE,
-    crate::display::app::RECORDS,
     crate::display::app::DETAIL,
     crate::display::app::view_read::OPERATION,
-    crate::display::app::RECORDS_WATCH,
     crate::display::model_names::OPERATION,
-];
-
-/// The notices that rode a session's tool calls (`crate::notices`), the
-/// watch saying when one arrives, and the wake records of a session's
-/// messages (`crate::notices::wakes`). They are reads, so [`admit`] lets in
-/// the same callers as the transcript reads, the desktop app included.
-pub const NOTICE_METHODS: [&str; 3] = [
-    crate::notices::READ,
-    crate::notices::WATCH,
-    crate::notices::wakes::READ,
 ];
 
 pub fn operations() -> Vec<ManagementOperation> {
     METHODS
         .into_iter()
         .chain(DISPLAY_METHODS)
-        .chain(NOTICE_METHODS)
         .chain(chat_list::METHODS)
         .chain([crate::commands::LIST, crate::commands::PREVIEW])
         .chain(crate::removal::METHODS)
@@ -142,16 +116,7 @@ fn described(name: &str) -> Option<String> {
 }
 
 pub fn operation_delivery() -> BTreeMap<String, OperationDelivery> {
-    [
-        TRANSCRIPT_WATCH,
-        DISPLAY_WATCH,
-        crate::display::app::RECORDS_WATCH,
-        crate::notices::WATCH,
-        chat_list::WATCH,
-    ]
-    .into_iter()
-    .map(|name| (name.into(), OperationDelivery::WATCH))
-    .collect()
+    [(chat_list::WATCH.into(), OperationDelivery::WATCH)].into()
 }
 
 /// Where `upload.begin` sends a file the app wants in the prompt, from what
@@ -227,7 +192,6 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
     if desktop_app
         && (METHODS.contains(&method)
             || DISPLAY_METHODS.contains(&method)
-            || NOTICE_METHODS.contains(&method)
             || chat_list::METHODS.contains(&method)
             || crate::commands::METHODS.contains(&method)
             || crate::removal::METHODS.contains(&method))
@@ -398,16 +362,6 @@ pub trait SourceResolver: Send + Sync {
         Ok(())
     }
 
-    /// Validate placement before reading buffered live text, and select the runner that published it.
-    async fn display_runner(
-        &self,
-        session: &str,
-        harness: Option<&str>,
-    ) -> Result<String, ReadError> {
-        self.validate_session(session, harness).await?;
-        Ok("broca".into())
-    }
-
     async fn resolve(
         &self,
         session: &str,
@@ -515,20 +469,6 @@ pub trait SourceResolver: Send + Sync {
         Ok(PromptAnswer::Refused)
     }
 
-    async fn watch(
-        &self,
-        session: &str,
-        harness: Option<&str>,
-        _: Arc<display_hub::DisplayHub>,
-    ) -> Result<SourceWatch, ReadError> {
-        Ok(SourceWatch {
-            source: self.resolve(session, harness).await?,
-            display: None,
-            lease: None,
-            live: None,
-        })
-    }
-
     /// The session's source for the chat list, which follows its live events by
     /// itself (`chat_list`).
     async fn list_source(
@@ -555,16 +495,6 @@ pub trait SourceResolver: Send + Sync {
             "no session resolver is configured for tool display reads",
         ))
     }
-}
-
-/// The lease keeps the source subscription active until the device watch ends.
-#[derive(Default)]
-pub struct SourceWatch {
-    pub display: Option<Arc<display_hub::RunnerDisplay>>,
-    pub source: Option<Arc<dyn TranscriptSource>>,
-    pub lease: Option<Box<dyn Send>>,
-    /// Feed loss ends the device watch so its next subscription can attach afresh.
-    pub live: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
 struct UnwiredResolver;
@@ -594,8 +524,6 @@ impl send::SendTargets for UnwiredTargets {
 
 pub struct AppReader {
     resolver: Arc<dyn SourceResolver>,
-    reader: TranscriptReader,
-    pub display: Arc<display_hub::DisplayHub>,
     chats: chat_list::Chats,
     pub watches: Arc<WatchRegistry>,
     pub sends: Arc<send::Sender>,
@@ -649,8 +577,6 @@ impl AppReader {
     pub fn with_sender(resolver: Arc<dyn SourceResolver>, sends: Arc<send::Sender>) -> Self {
         Self {
             resolver,
-            reader: TranscriptReader::default(),
-            display: Arc::default(),
             chats: chat_list::Chats::default(),
             watches: Arc::default(),
             sends,
@@ -672,8 +598,8 @@ impl AppReader {
         }
     }
 
-    /// Serve `session.notices` and its watch from `notices`. The notices file
-    /// opens after the reader is built, so this is set later, once.
+    /// Show the notices kept in `notices`. The notices file opens after the
+    /// reader is built, so this is set later, once.
     pub fn set_notices(&self, notices: Arc<crate::notices::Notices>) {
         let _ = self.notices.set(notices);
     }
@@ -689,16 +615,6 @@ impl AppReader {
         }))
     }
 
-    pub(crate) fn notices(&self) -> Result<&Arc<crate::notices::Notices>, ReadError> {
-        self.notices.get().ok_or_else(|| {
-            ReadError::new(
-                "provider_unavailable",
-                "notices are unavailable: the notices file isn't open",
-            )
-            .with_detail(serde_json::json!({"retryable": true}))
-        })
-    }
-
     /// Serve `display.model_names` from `names`, once, and hold sends to the
     /// attachment limits it reads.
     pub fn set_model_names(&self, names: Arc<crate::display::model_names::ModelNames>) {
@@ -709,32 +625,7 @@ impl AppReader {
     /// Serve the tool display reads from `tool`. The display store opens
     /// after the reader is built, so this is set later, once.
     pub fn set_tool_display(&self, tool: Arc<crate::display::app::ToolDisplay>) {
-        self.forget_simple_rows_on_writes(&tool);
         let _ = self.tool_display.set(tool);
-    }
-
-    /// A record written for a call drops the kept Simple rows that draw it,
-    /// so a `say` whose record arrived after its row was kept is read again
-    /// with its reply, quote and media. Missed news drops every chat's rows.
-    fn forget_simple_rows_on_writes(&self, tool: &crate::display::app::ToolDisplay) {
-        use tokio::sync::broadcast::error::RecvError;
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        let mut hints = tool.hints().subscribe();
-        let tails = self.reader.simple_tails();
-        runtime.spawn(async move {
-            loop {
-                match hints.recv().await {
-                    Ok(crate::display::app::Hint::Write { call_key, .. }) => {
-                        tails.forget_call(&call_key);
-                    }
-                    Ok(_) => {}
-                    Err(RecvError::Lagged(_)) => tails.forget_all(),
-                    Err(RecvError::Closed) => return,
-                }
-            }
-        });
     }
 
     fn tool_display(&self) -> Result<&Arc<crate::display::app::ToolDisplay>, ReadError> {
@@ -809,13 +700,8 @@ impl AppReader {
             }
             _ => {
                 let reference = self.session_reference(&params).await?;
-                if method == crate::display::app::RECORDS {
-                    tool.records(&reference.runner, &reference.session, &params)
-                        .await
-                } else {
-                    tool.detail(&reference.runner, &reference.session, &params)
-                        .await
-                }
+                tool.detail(&reference.runner, &reference.session, &params)
+                    .await
             }
         }
     }
@@ -902,16 +788,6 @@ impl AppReader {
             .await
     }
 
-    async fn source(&self, params: &Value) -> Result<Option<Arc<dyn TranscriptSource>>, ReadError> {
-        let request = PageRequest::parse(params).map_err(ReadError::from)?;
-        observe::step(
-            "resolution",
-            self.resolver
-                .resolve(&request.session_id, request.requested_harness.as_deref()),
-        )
-        .await
-    }
-
     /// A request from no particular caller, as tests send them.
     #[cfg(test)]
     async fn read(&self, method: &str, params: Value) -> Result<Value, ReadError> {
@@ -937,30 +813,6 @@ impl AppReader {
                 )
             })?;
             return removal.serve(method, params).await;
-        }
-        if method == crate::notices::READ {
-            let notices = self.notices()?;
-            let reference = self.session_reference(&params).await?;
-            return notices
-                .read(
-                    &reference.runner,
-                    &reference.session,
-                    &params,
-                    self.notice_views(),
-                )
-                .await;
-        }
-        if method == crate::notices::wakes::READ {
-            let notices = self.notices()?;
-            let reference = self.session_reference(&params).await?;
-            return notices
-                .wake_records(
-                    &reference.runner,
-                    &reference.session,
-                    &params,
-                    self.notice_views(),
-                )
-                .await;
         }
         if method == STOP {
             return self.sends.stop(params).await.map_err(|refusal| ReadError {
@@ -1008,36 +860,6 @@ impl AppReader {
                     message: refusal.message,
                     detail: refusal.detail,
                 });
-        }
-        if method == DISPLAY_READ {
-            let request = DisplayReadRequest::parse(&params)
-                .map_err(|e| ReadError::new(e.code, e.message))?;
-            let harness = occipital_app_reader::page::optional_transcript_harness(&params)
-                .map_err(|e| ReadError::new(e.code, e.message))?;
-            let runner = observe::step(
-                "resolution",
-                self.resolver.display_runner(request.session, harness),
-            )
-            .await?;
-            let projection = self.display.runner(&runner).projection(request.session);
-            let mut reply =
-                serde_json::to_value(request.read(projection.as_deref())).map_err(|error| {
-                    ReadError::new(
-                        "internal",
-                        format!("cannot encode the display read: {error}"),
-                    )
-                })?;
-            // An ordered reader sends the ring back with its cursor, and draws
-            // the frames by the ring's mode.
-            if let (true, Some(projection), Some(object)) = (
-                request.accept_ordered_frames,
-                projection.as_deref(),
-                reply.as_object_mut(),
-            ) {
-                object.insert("ring".into(), serde_json::json!(projection.ring()));
-                object.insert("mode".into(), serde_json::json!(projection.mode()));
-            }
-            return Ok(reply);
         }
         if method == MEDIA {
             return observe::step(
@@ -1114,173 +936,26 @@ impl AppReader {
             self.sends.attach_queued(&mut reply, &request.session).await;
             return Ok(reply);
         }
-        // The reader owns typed claim refusals as well as malformed request errors.
-        let Ok(request) = PageRequest::parse(&params) else {
-            return self.reader.read(None, params).await;
-        };
-        let session = request.session_id.clone();
-        // The claim a reply for `turnEnds` or `turnSaid` answers, if any.
-        let turn_ends = (params[TURN_ENDS_OPT_IN] == true).then(|| params["claim"].clone());
-        let turn_said = (params[TURN_SAID_OPT_IN] == true).then(|| params["claim"].clone());
-        let source = self.source(&params).await?;
-        let mut reply = self.reader.read(source.as_deref(), params).await?;
-        // Every page reply carries the session's queued and unsent sends, whatever its
-        // verdict: a queued send changes nothing stored, so an `unchanged` claim is the
-        // only reply a polling phone gets while one waits.
-        self.sends.attach_queued(&mut reply, &session).await;
-        self.attach_live_ids(&mut reply, source.as_deref(), &session);
-        if let Some(claim) = turn_ends {
-            attach_turn_ends(&mut reply, source.as_deref(), &claim);
-        }
-        if let Some(claim) = turn_said {
-            attach_turn_said(&mut reply, source.as_deref(), &claim);
-        }
-        Ok(reply)
-    }
-
-    /// Add `liveIDs` to a transcript reply: for each row in the reply that the
-    /// chat showed live under a `live_id`, that `live_id` with the row's `mid`,
-    /// so the app puts the stored row in place of the live one. On the ordered
-    /// feed a `rekey` frame says the same, and whichever reaches the app first
-    /// joins them; on the other feeds nothing else does. It sits outside the rows, so the
-    /// page's version and the rows a claim compares don't change, and it is
-    /// absent when empty.
-    fn attach_live_ids(
-        &self,
-        reply: &mut Value,
-        source: Option<&dyn TranscriptSource>,
-        session: &str,
-    ) {
-        let rows = [
-            &reply["messages"],
-            &reply["newTurns"],
-            &reply["resync"]["messages"],
-            &reply["resync"]["newTurns"],
-        ];
-        let mids: std::collections::HashSet<&str> = rows
-            .iter()
-            .filter_map(|rows| rows.as_array())
-            .flatten()
-            .filter_map(|row| row["messageId"].as_str())
-            .collect();
-        let renames = source
-            .filter(|_| !mids.is_empty())
-            .and_then(TranscriptSource::runner)
-            .and_then(|runner| self.display.runner(&runner).projection(session))
-            .map(|projection| projection.live_ids(&mids))
-            .unwrap_or_default();
-        let Some(object) = reply.as_object_mut() else {
-            return;
-        };
-        object.remove(LIVE_IDS);
-        if !renames.is_empty() {
-            let renames = renames
-                .into_iter()
-                .map(|(live_id, mid)| serde_json::json!({"liveID": live_id, "messageID": mid}))
-                .collect();
-            object.insert(LIVE_IDS.into(), Value::Array(renames));
-        }
+        let request = page::MessageRequest::parse(&params)?;
+        let source = observe::step(
+            "resolution",
+            self.resolver
+                .resolve(&request.session, request.harness.as_deref()),
+        )
+        .await?
+        .ok_or_else(|| {
+            ReadError::new(
+                "session_unknown",
+                format!("no session '{}' is known to this daemon", request.session),
+            )
+        })?;
+        page::read(source.as_ref(), &request).await
     }
 }
-
-/// The opt-in an app sends on its transcript reads for `turnEnds`.
-const TURN_ENDS_OPT_IN: &str = "acceptTurnEnds";
-/// A transcript reply's list of the messages it covers that ended their run.
-const TURN_ENDS: &str = "turnEnds";
-/// The opt-in an app sends on its transcript reads for `turnSaid`.
-const TURN_SAID_OPT_IN: &str = "acceptTurnSaid";
-
-/// Add `turnEnds` to a transcript reply: the ids of the messages it covers
-/// that ended their run, oldest first, as the runner attributes them. A page
-/// covers its rows. A claim answer also covers every message it compared:
-/// from `vouchedFromMessageId` on, or for a `diverged` answer without one from
-/// `claim`'s held floor on. So an answer with no new rows still names a held
-/// message whose run has just ended. It sits outside the rows, so the page's
-/// version, what a claim compares and `heldCopy` don't change. It is absent
-/// when no covered message is attributed to a run: unknown, never none.
-fn attach_turn_ends(reply: &mut Value, source: Option<&dyn TranscriptSource>, claim: &Value) {
-    let ends = source.and_then(|source| covered_turn_ends(reply, source, claim));
-    let Some(object) = reply.as_object_mut() else {
-        return;
-    };
-    object.remove(TURN_ENDS);
-    if let Some(ends) = ends {
-        object.insert(TURN_ENDS.into(), serde_json::json!(ends));
-    }
-}
-
-/// The ends [`attach_turn_ends`] names for `reply`.
-fn covered_turn_ends(
-    reply: &Value,
-    source: &dyn TranscriptSource,
-    claim: &Value,
-) -> Option<Vec<String>> {
-    let (rows, from) = covered(reply, claim);
-    if rows.is_empty() && from.is_none() {
-        return None;
-    }
-    source.turn_ends(&rows, from)
-}
-
-/// The rows a transcript reply covers, and the message its claim answer
-/// compared from on: from `vouchedFromMessageId`, or for a `diverged` answer
-/// without one from `claim`'s held floor.
-fn covered<'a>(
-    reply: &'a Value,
-    claim: &'a Value,
-) -> (std::collections::HashSet<&'a str>, Option<&'a str>) {
-    let rows = [
-        &reply["messages"],
-        &reply["newTurns"],
-        &reply["resync"]["messages"],
-        &reply["resync"]["newTurns"],
-    ]
-    .into_iter()
-    .filter_map(|rows| rows.as_array())
-    .flatten()
-    .filter_map(|row| row["messageId"].as_str())
-    .collect();
-    let from = reply["vouchedFromMessageId"].as_str().or_else(|| {
-        (reply["claim"] == "diverged")
-            .then(|| claim["heldFloorMessageId"].as_str())
-            .flatten()
-    });
-    (rows, from)
-}
-
-/// Add `turnSaid` to a transcript reply (`occipital_app_reader::turns`): for
-/// each row it covers, as [`attach_turn_ends`] covers them, that ends a turn
-/// whose reply method is unknown and that Chat Views read whole, whether the
-/// turn sent a `say` message. It sits outside the rows, since a row becomes a
-/// turn's end in place when its run ends, so the page's version, what a
-/// claim compares and `heldCopy` don't change. It is absent when it names no
-/// row, and a row it doesn't name is undecided, never `false`.
-fn attach_turn_said(reply: &mut Value, source: Option<&dyn TranscriptSource>, claim: &Value) {
-    let said = source
-        .map(|source| {
-            let (rows, from) = covered(reply, claim);
-            source.turn_said(&rows, from)
-        })
-        .unwrap_or_default();
-    let Some(object) = reply.as_object_mut() else {
-        return;
-    };
-    object.remove(occipital_app_reader::turns::TURN_SAID);
-    if !said.is_empty() {
-        object.insert(
-            occipital_app_reader::turns::TURN_SAID.into(),
-            Value::Object(said),
-        );
-    }
-}
-/// A transcript reply's list of messages streamed under a `live_id`, for an app
-/// on the ordered feed.
-const LIVE_IDS: &str = "liveIDs";
 
 fn served(method: &str) -> bool {
     METHODS.contains(&method)
         || DISPLAY_METHODS.contains(&method)
-        || NOTICE_METHODS.contains(&method)
         || chat_list::METHODS.contains(&method)
         || method == SEND
         || method == STOP
@@ -1319,16 +994,7 @@ pub fn is_watch(body: &[u8]) -> bool {
     serde_json::from_slice::<Method<'_>>(body)
         .ok()
         .and_then(|head| head.method)
-        .is_some_and(|method| {
-            matches!(
-                method.as_ref(),
-                TRANSCRIPT_WATCH
-                    | DISPLAY_WATCH
-                    | crate::display::app::RECORDS_WATCH
-                    | crate::notices::WATCH
-                    | chat_list::WATCH
-            )
-        })
+        .is_some_and(|method| method == chat_list::WATCH)
 }
 
 /// An app operation a request carries: its method, its params, and for a framed
@@ -1516,15 +1182,7 @@ impl AppReader {
             }))
             .await;
         }
-        let records_watch = method == crate::display::app::RECORDS_WATCH;
-        let notices_watch = method == crate::notices::WATCH;
-        if !records_watch
-            && !notices_watch
-            && !matches!(
-                method.as_str(),
-                TRANSCRIPT_WATCH | DISPLAY_WATCH | chat_list::WATCH
-            )
-        {
+        if method != chat_list::WATCH {
             return Box::pin(route::serve_read(
                 self.clone(),
                 caller,
@@ -1553,39 +1211,9 @@ impl AppReader {
                 return refusal(code, message);
             }
         };
-        if method == chat_list::WATCH {
-            return Box::pin(chat_list::serve_watch(
-                self.clone(),
-                watch_caller(binding.as_ref()),
-                params,
-                exchange,
-                correlation,
-                slot,
-            ))
-            .await;
-        }
-        if records_watch {
-            return Box::pin(route::serve_records_watch(
-                self.clone(),
-                params,
-                exchange,
-                slot,
-            ))
-            .await;
-        }
-        if notices_watch {
-            return Box::pin(route::serve_notices_watch(
-                self.clone(),
-                params,
-                exchange,
-                slot,
-            ))
-            .await;
-        }
-        Box::pin(route::serve(
+        Box::pin(chat_list::serve_watch(
             self.clone(),
-            binding,
-            method,
+            watch_caller(binding.as_ref()),
             params,
             exchange,
             correlation,

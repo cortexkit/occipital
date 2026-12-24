@@ -55,21 +55,11 @@ pub(super) const TABLES: &str = "CREATE TABLE notice_records (
 CREATE INDEX notice_records_send ON notice_records (sender, send_id);
 CREATE INDEX notice_records_age ON notice_records (written_at_ms);";
 
-/// The request member that asks for notice records beside the wake records
-/// (`session.wake_records`) or the riding notices (`session.notices`). Without
-/// it, both replies stay as they were.
-pub const OPT_IN: &str = "acceptNoticeRecords";
-
 /// Whether `writer` serves the notice view whose qualified key is `key`: the
 /// join's last condition. When it does, the view's data schema, in the
 /// language's subset, which a pointed record's `data` must fit. The app reader
 /// answers it from the views kept beside the tool views.
 pub type ServesView = Arc<dyn Fn(&str, &str) -> Option<Schema> + Send + Sync>;
-
-/// Whether a read asked for notice records.
-pub(super) fn asked(params: &Value) -> bool {
-    params[OPT_IN] == Value::Bool(true)
-}
 
 impl NoticeStore {
     /// `sender`'s notice record for its send `send_id`, as a row in `session`

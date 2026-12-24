@@ -11,9 +11,8 @@
 //! that misses its writer's deadline is simply absent and the row draws its
 //! plain card.
 //!
-//! The apps ask by message id, for the rows they draw (`session.wake_records`),
-//! and a notice that rode a tool result gets its send's record in
-//! `session.notices`. A row names its send only through the runner's read
+//! The chat list asks by message id for the rows it shows, and a notice that
+//! rode a tool result gets its send's record beside it. A row names its send only through the runner's read
 //! facts (`sender` and `send_id`, llm-runner's `send_ids` group). So every page
 //! read reports which send each of its messages came from: remembered at once,
 //! so a records read right after the page finds it, and kept in the file, so
@@ -32,9 +31,6 @@ use subc_protocol::{ErrorBody, Principal};
 use super::{NoticeStore, Notices};
 use crate::display::store::now_ms;
 use cortexkit_store::StoreError;
-
-/// The apps' read of the wake records for some of a session's messages.
-pub const READ: &str = "session.wake_records";
 
 /// The most messages one read asks about: a page's worth, as for tool records.
 pub const MAX_MESSAGES: usize = crate::display::app::MAX_CALLS;
@@ -347,23 +343,18 @@ impl SendTable {
 }
 
 impl Notices {
-    /// `session.wake_records {messageIds}`: for each message of `runner`'s
-    /// `session` whose send has a record, the record as its writer wrote it.
-    /// A message with none is left out. A read that asks for notice records
-    /// (`acceptNoticeRecords`) also gets `notices`: for each message whose send
-    /// has a notice record its writer's view serves, as `serves` tells, or
-    /// whose wake points at one that qualifies (tool-display §8.4), the record
-    /// as the apps read it.
-    pub async fn wake_records(
+    /// For each of `mids` in `runner`'s `session` whose send has a record, the
+    /// record as its writer wrote it, in `messages`. In `notices`, for each
+    /// message whose send has a notice record its writer's view serves, as
+    /// `serves` tells, or whose wake points at one that qualifies (tool-display
+    /// §8.4), the record as the apps read it. A message with neither is left out.
+    pub(crate) async fn wake_records(
         &self,
         runner: &str,
         session: &str,
-        params: &Value,
+        mids: Vec<String>,
         serves: Option<super::notice_records::ServesView>,
     ) -> Result<Value, occipital_app_reader::source::ReadError> {
-        let mids = crate::display::app::ids(params, "messageIds", MAX_MESSAGES)?;
-        let asked = super::notice_records::asked(params);
-        let serves = serves.filter(|_| asked);
         let remembered: HashMap<String, SentBy> = {
             let sends = self
                 .sends
@@ -406,13 +397,7 @@ impl Notices {
                     messages.insert(mid, record);
                 }
             }
-            let mut reply = serde_json::json!({ "messages": messages });
-            // Asked for, the member is there even when empty, so an app can
-            // tell a build that reads notice records from one that doesn't.
-            if asked {
-                reply["notices"] = Value::Object(notices);
-            }
-            Ok(reply)
+            Ok(serde_json::json!({ "messages": messages, "notices": notices }))
         });
         read.await.map_err(|error| {
             occipital_app_reader::source::ReadError::new(

@@ -9,9 +9,9 @@
 //! fact of the message holding the call, and the runner's live stream sends
 //! `notice_delivered` when it rides. It usually lands seconds after its call's
 //! page was read, on a message the app already holds, and the page's version
-//! doesn't move for it. So the apps read notices beside pages: `session.notices`
-//! for the calls they show, and `session.notices_watch` to learn when one
-//! arrives.
+//! doesn't move for it. So the chat list (`crate::app_reader::chat_list`) reads
+//! notices beside pages, by call, and hears when one arrives
+//! ([`Notices::arrivals`]).
 //!
 //! Each notice is kept in `notices.db`, beside the store, by its runner, the
 //! carrying call's key, its sender and its send, so one seen twice is kept
@@ -41,11 +41,6 @@ use tokio::sync::{broadcast, mpsc};
 
 use crate::display::store::now_ms;
 use crate::store::OpenError;
-
-/// The apps' read of the notices that rode some of a session's calls.
-pub const READ: &str = "session.notices";
-/// The apps' watch saying which calls got a notice.
-pub const WATCH: &str = "session.notices_watch";
 
 /// The file, beside the store.
 pub const FILE: &str = "notices.db";
@@ -616,36 +611,20 @@ impl Notices {
         self.arrivals.subscribe()
     }
 
-    /// `session.notices {callKeys}`: for each call of `runner`'s `session`
-    /// that a notice rode, its notices as `{sender, text, deliveredAs}`, in
-    /// order, with `speaksFor: {agentId}` on one that carries another agent's
-    /// words and `wake` on one whose send has a wake record. A read that asks
-    /// for notice records (`acceptNoticeRecords`) also gets `noticeRecord` on
-    /// one whose send has a record its writer's view serves, as `serves`
-    /// tells, or whose wake points at one that qualifies (tool-display §8.4).
-    /// A call no notice rode is left out.
-    pub async fn read(
-        &self,
-        runner: &str,
-        session: &str,
-        params: &Value,
-        serves: Option<notice_records::ServesView>,
-    ) -> Result<Value, ReadError> {
-        self.of_calls(runner, session, params, serves, false).await
-    }
-
-    /// As [`Self::read`]. With `named`, each notice also carries `sendId`,
-    /// which with its sender names it in the chat list.
+    /// For each of `call_keys` in `runner`'s `session` that a notice rode, its
+    /// notices as `{sender, sendId, text, deliveredAs}`, in order, with
+    /// `speaksFor: {agentId}` on one that carries another agent's words, `wake`
+    /// on one whose send has a wake record, and `noticeRecord` on one whose send
+    /// has a record its writer's view serves, as `serves` tells, or whose wake
+    /// points at one that qualifies (tool-display §8.4). A call no notice rode
+    /// is left out.
     pub(crate) async fn of_calls(
         &self,
         runner: &str,
         session: &str,
-        params: &Value,
+        call_keys: Vec<String>,
         serves: Option<notice_records::ServesView>,
-        named: bool,
     ) -> Result<Value, ReadError> {
-        let call_keys = crate::display::app::ids(params, "callKeys", MAX_CALLS)?;
-        let serves = serves.filter(|_| notice_records::asked(params));
         let (store, runner, session) = (self.store.clone(), runner.to_owned(), session.to_owned());
         let read = tokio::task::spawn_blocking(move || {
             let mut calls = Map::new();
@@ -675,12 +654,10 @@ impl Notices {
                     };
                     let mut notice = json!({
                         "sender": kept.sender,
+                        "sendId": kept.send_id,
                         "text": kept.text,
                         "deliveredAs": kept.delivered_as,
                     });
-                    if named {
-                        notice["sendId"] = json!(kept.send_id);
-                    }
                     if let Some(agent) = kept.speaks_for {
                         notice["speaksFor"] = json!({ "agentId": agent });
                     }

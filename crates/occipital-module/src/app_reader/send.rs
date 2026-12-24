@@ -228,14 +228,6 @@ impl SendTarget for ObservedTarget {
     }
 }
 
-/// A send's late outcome, put on the session's transcript watches. Today the only
-/// one is a worker steer that expired before a run took it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LateOutcome {
-    pub session: String,
-    pub notice: Value,
-}
-
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 /// One lock per session and `clientMessageId`, dropped when no attempt holds it.
 type MessageLocks = HashMap<(String, String), Weak<tokio::sync::Mutex<()>>>;
@@ -252,7 +244,6 @@ pub struct Sender {
     uploads: Option<Arc<Uploads>>,
     clock: Clock,
     locks: Mutex<MessageLocks>,
-    late: broadcast::Sender<LateOutcome>,
     /// The session whose queued or unsent list just changed.
     queue_changed: broadcast::Sender<String>,
     /// Sends a task here follows, by session and runner `send_id`, each with the
@@ -325,7 +316,6 @@ impl Sender {
             uploads: None,
             clock,
             locks: Mutex::new(HashMap::new()),
-            late: broadcast::channel(64).0,
             queue_changed: broadcast::channel(64).0,
             following: Arc::default(),
             receipt_cursor: Mutex::default(),
@@ -364,13 +354,7 @@ impl Sender {
         let _ = self.moves.set(cuts);
     }
 
-    /// Late outcomes for every session; a transcript watch keeps those for its own.
-    pub fn late_outcomes(&self) -> broadcast::Receiver<LateOutcome> {
-        self.late.subscribe()
-    }
-
-    /// Each session whose queued or unsent list changed; a transcript watch keeps
-    /// those for its own.
+    /// Each session whose queued or unsent list changed.
     pub fn queue_changes(&self) -> broadcast::Receiver<String> {
         self.queue_changed.subscribe()
     }
@@ -1399,7 +1383,6 @@ impl Sender {
         }
         let following = self.following.clone();
         let receipts = self.receipts.clone();
-        let late = self.late.clone();
         let changed = self.queue_changed.clone();
         let clock = self.clock.clone();
         let notices_live = self.notices_live.clone();
@@ -1498,7 +1481,7 @@ impl Sender {
                         &session,
                         client_message_id.as_deref(),
                         end,
-                        expired.clone(),
+                        expired,
                         run_end,
                         now,
                     )
@@ -1506,13 +1489,6 @@ impl Sender {
                     {
                         if updated {
                             let _ = changed.send(session.clone());
-                        }
-                        if let Some(mut receipt) = expired {
-                            receipt["session"] = json!(session);
-                            let _ = late.send(LateOutcome {
-                                session: session.clone(),
-                                notice: json!({"sendOutcome":receipt}),
-                            });
                         }
                     }
                     break;
