@@ -2348,6 +2348,7 @@ mod carried_cards_samples;
 mod catalog_withdrawn_samples;
 mod chat_list_cases;
 mod chat_list_samples;
+mod chat_list_world;
 mod chat_not_readable_samples;
 mod claim_retry_samples;
 mod claude_code_pages;

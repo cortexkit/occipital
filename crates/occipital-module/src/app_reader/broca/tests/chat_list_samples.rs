@@ -60,7 +60,13 @@ async fn with_kept(app: &Arc<AppReader>, ask: &Value, kind: Kind, member: &str) 
 }
 
 /// Keeps prefrontal's record for a call, and the view that joins it.
-fn record(c: &super::simple_samples::Chat, tool: &str, digit: char, call: &str, body: Value) {
+pub(super) fn record(
+    c: &super::simple_samples::Chat,
+    tool: &str,
+    digit: char,
+    call: &str,
+    body: Value,
+) {
     use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
     let body = body.as_object().unwrap().clone();
     let fields = body

@@ -218,8 +218,32 @@ pub(super) struct Chat {
     pub(super) store: Arc<DisplayStore>,
     pub(super) notices: Arc<crate::notices::Notices>,
     pub(super) hints: tokio::sync::broadcast::Sender<crate::display::app::Hint>,
+    pins: crate::display::call_pins::CallPinSlot,
+    notice_slot: crate::notices::NoticeSlot,
     _dir: ScratchDir,
     _tasks: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Chat {
+    /// Another reader of the same runner and the same files, which knows
+    /// nothing yet: what the module is after a restart.
+    pub(super) fn reader(&self) -> Arc<super::super::super::AppReader> {
+        let app = Arc::new(super::super::super::AppReader::new(Arc::new(
+            BrocaSources::new(
+                Arc::new(Resolver::new(Arc::new(OneChat))),
+                Arc::new(OneRoute(self.route.clone())),
+            )
+            .with_call_pins(self.pins.clone())
+            .with_notices(self.notice_slot.clone()),
+        )));
+        app.set_notices(self.notices.clone());
+        app.set_tool_display(Arc::new(crate::display::app::ToolDisplay::new(
+            self.store.clone(),
+            None,
+            self.hints.clone(),
+        )));
+        app
+    }
 }
 
 pub(super) async fn chat(message_tool: bool, entries: Vec<Value>) -> Chat {
@@ -264,29 +288,19 @@ pub(super) async fn chat(message_tool: bool, entries: Vec<Value>) -> Chat {
     }
     *route.describe.lock().unwrap() = Some(describe_with(&groups));
     *route.plan_view.lock().unwrap() = Some(Ok(plan(message_tool)));
-    let app = Arc::new(super::super::super::AppReader::new(Arc::new(
-        BrocaSources::new(
-            Arc::new(Resolver::new(Arc::new(OneChat))),
-            Arc::new(OneRoute(route.clone())),
-        )
-        .with_call_pins(pins)
-        .with_notices(notice_slot),
-    )));
-    app.set_notices(notices.clone());
-    app.set_tool_display(Arc::new(crate::display::app::ToolDisplay::new(
-        store.clone(),
-        None,
-        hints.clone(),
-    )));
-    Chat {
-        app,
+    let mut chat = Chat {
+        app: Arc::default(),
         route,
         store,
         notices,
         hints,
+        pins,
+        notice_slot,
         _dir: dir,
         _tasks: vec![notices_task, pins_task],
-    }
+    };
+    chat.app = chat.reader();
+    chat
 }
 
 fn page(extra: Value) -> Value {
