@@ -7,9 +7,9 @@
 //! whole text under [`SAY_TEXT`], before arguments are cut to the page's size,
 //! the module attaches prefrontal's message record where one exists, and then
 //! settles every marked part with [`resolve`], by what the row itself says:
-//! into a `message` part, or back to a plain tool part. Today's plan never
-//! decides an old row, so messages an agent sent with `say` stay messages
-//! after its persona drops `say`.
+//! into a `message` part, or back to a plain tool part. Today's plan decides
+//! only a call that still runs, never an old row, so messages an agent sent
+//! with `say` stay messages after its persona drops `say`.
 
 use serde_json::{json, Map, Value};
 
@@ -102,11 +102,42 @@ pub fn any_marked<'a>(displays: impl IntoIterator<Item = &'a Value>) -> bool {
     })
 }
 
-/// Settle every marked part of one row's `display`.
+/// Whether a marked part of the row can be told only by the plan in force: its
+/// call hasn't been answered, the row's reply method isn't `say`, and no record
+/// is attached, since prefrontal writes one just before it answers.
+pub fn needs_plan(display: &Value) -> bool {
+    let parts = display["parts"].as_array().into_iter().flatten();
+    !says(display)
+        && parts
+            .filter_map(Value::as_object)
+            .any(|part| part.contains_key(SAY_TEXT) && !part.contains_key(SAY_RECORD) && runs(part))
+}
+
+/// Whether the row's recorded reply method is `say`.
+fn says(display: &Value) -> bool {
+    display
+        .get(crate::reply_method::REPLY_METHOD)
+        .and_then(crate::reply_method::method)
+        == Some(crate::reply_method::SAY)
+}
+
+/// Whether nothing says yet how the call of `part` ended.
+fn runs(part: &Map<String, Value>) -> bool {
+    ["outputBytes", "content", "isError", "unanswered"]
+        .iter()
+        .all(|end| !part.contains_key(*end))
+}
+
+/// Settle every marked part of one row's `display`. `planned` says whether the
+/// plan in force gives the agent prefrontal's `say`.
 ///
 /// A marked call is prefrontal's `say` when the row's recorded reply method
 /// is `say` ([`crate::reply_method`]), or when prefrontal's message record
-/// for the call is attached, which only prefrontal's `say` writes. Such a call
+/// for the call is attached, which only prefrontal's `say` writes. A call that
+/// still runs was made under the plan in force, so `planned` tells for it.
+/// Without that, an agent whose method is `text` or unknown would show its
+/// message as a tool card until prefrontal answers, which takes as long as
+/// prefrontal is away. Such a call
 /// becomes a `message` part once it's answered without an error: the person
 /// got a message. While it runs it's already a `message` part, marked
 /// [`PENDING`] and holding only its text: a runner stores a step once the
@@ -120,11 +151,8 @@ pub fn any_marked<'a>(displays: impl IntoIterator<Item = &'a Value>) -> bool {
 /// method is unknown or `text`, a `say` call with no record can't be told
 /// from another tool of that name. Message records are kept 180 days, so an
 /// unstamped row older than that shows its `say` calls as tool cards.
-pub fn resolve(display: &mut Value) {
-    let says = display
-        .get(crate::reply_method::REPLY_METHOD)
-        .and_then(crate::reply_method::method)
-        == Some(crate::reply_method::SAY);
+pub fn resolve(display: &mut Value, planned: bool) {
+    let says = says(display);
     let Some(parts) = display.get_mut("parts").and_then(Value::as_array_mut) else {
         return;
     };
@@ -138,7 +166,7 @@ pub fn resolve(display: &mut Value) {
         };
         let settings = fields.remove("saySettings");
         let record = fields.remove(SAY_RECORD);
-        if !says && record.is_none() {
+        if !says && record.is_none() && !(planned && runs(fields)) {
             continue;
         }
         let call_id = fields.get("callId").cloned();

@@ -9,6 +9,7 @@ use subc_protocol::Principal;
 
 use super::rows::tests::{exported, opened, seed, Opened};
 use super::*;
+use crate::chat_calls::{tests::Histories, READ_TRIES};
 
 /// One clock for every computer here, so a later step always reads later.
 fn tick() -> i64 {
@@ -35,6 +36,8 @@ struct Fleet {
     waiting: Mutex<Result<Option<String>, String>>,
     /// The code an unbound door read is refused with.
     refuse_unbound_read: Mutex<Option<String>>,
+    /// The chats' histories, as their runners hold them.
+    histories: Arc<Histories>,
 }
 
 impl Default for Fleet {
@@ -49,6 +52,7 @@ impl Default for Fleet {
             refuse_admit_at: Mutex::default(),
             waiting: Mutex::new(Ok(None)),
             refuse_unbound_read: Mutex::default(),
+            histories: Arc::default(),
         }
     }
 }
@@ -204,6 +208,7 @@ pub(crate) fn participant(dir: &ScratchDir) -> Arc<Moves> {
     Arc::new(Moves::new(
         cuts,
         Arc::new(Fleet::default()),
+        ChatCalls::new(Arc::new(Histories::default()), opened.display.clone()),
         Arc::new(Stores {
             display: opened.display.clone(),
             notices: opened.notices.clone(),
@@ -228,6 +233,7 @@ fn computer(name: &str, fleet: &Arc<Fleet>) -> Computer {
     let moves = Moves::new(
         cuts.clone(),
         fleet.clone(),
+        ChatCalls::new(fleet.histories.clone(), opened.display.clone()),
         Arc::new(Stores {
             display: opened.display.clone(),
             notices: opened.notices.clone(),
@@ -451,6 +457,101 @@ async fn a_move_carries_the_moved_sessions_rows_and_holds_their_sends() {
             .unwrap_err();
         assert_eq!(refused.0, "id_reused", "{other}");
     }
+}
+
+/// An agent worked on its own since an app last opened its chat, so nothing
+/// here says yet whose its newest call is. The move reads the chat and takes
+/// the call's records along.
+#[tokio::test]
+async fn a_move_carries_the_records_of_calls_no_app_read() {
+    let fleet = Arc::new(Fleet::default());
+    let source = computer("moves-unread", &fleet);
+    let receiver = computer("moves-unread-receiver", &fleet);
+    seed(&source.files(), "moved", "broca", "unread-call");
+    let whole = exported(&source.files(), "moved");
+    let pin = unread(&source, "unread-call");
+    assert!(exported(&source.files(), "moved").len() < whole.len());
+    fleet.histories.calls.lock().unwrap().insert(
+        "moved".into(),
+        vec![("broca".into(), "unread-call".into(), pin)],
+    );
+    let cut = cut_id(1);
+    fleet.moves(&cut, &[session("moved")]);
+    source.op("agent_data.prepare", &cut).await.unwrap();
+    receiver.op("agent_data.import", &cut).await.unwrap();
+    receiver.op("agent_data.activate", &cut).await.unwrap();
+    let tables = |rows: &[(String, Vec<rusqlite::types::Value>)]| {
+        rows.iter()
+            .map(|(table, _)| table.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        tables(&exported(&receiver.files(), "moved")),
+        tables(&whole)
+    );
+}
+
+/// A runner that can't answer now holds the move up before anything stands
+/// still, and the driver asks again. One that never can doesn't stop it: the
+/// agent moves without the records nothing says are its own.
+#[tokio::test]
+async fn a_history_that_cannot_be_read_holds_a_move_up_only_so_often() {
+    let fleet = Arc::new(Fleet::default());
+    let source = computer("moves-unreadable", &fleet);
+    seed(&source.files(), "moved", "broca", "moved-call");
+    let cut = cut_id(1);
+    fleet.moves(&cut, &[session("moved")]);
+    *fleet.histories.refuse.lock().unwrap() = vec!["provider_unavailable"; 50];
+    for _ in 1..READ_TRIES {
+        let refused = source.op("agent_data.prepare", &cut).await.unwrap_err();
+        assert_eq!(refused.0, "unavailable");
+        assert_eq!(source.cuts.hold("moved"), None);
+    }
+    source.op("agent_data.prepare", &cut).await.unwrap();
+    assert_eq!(source.cuts.hold("moved"), Some(Hold::Moving));
+
+    // A chat that isn't this module's to read never holds a move up.
+    let other = cut_id(2);
+    let elsewhere = computer("moves-not-readable", &fleet);
+    fleet.moves(&other, &[session("moved")]);
+    *fleet.histories.refuse.lock().unwrap() = vec!["chat_not_readable"; 2];
+    elsewhere.op("agent_data.prepare", &other).await.unwrap();
+}
+
+/// A very long chat takes longer to read than Entorhinal waits for an answer.
+/// It is told so in time, the reading goes on meanwhile, and nothing stands
+/// still until it is done.
+#[tokio::test(start_paused = true)]
+async fn a_long_chat_is_read_on_while_the_driver_asks_again() {
+    let fleet = Arc::new(Fleet::default());
+    let source = computer("moves-long-chat", &fleet);
+    seed(&source.files(), "moved", "broca", "moved-call");
+    let cut = cut_id(1);
+    fleet.moves(&cut, &[session("moved")]);
+    *fleet.histories.takes.lock().unwrap() = std::time::Duration::from_secs(40);
+    let refused = source.op("agent_data.prepare", &cut).await.unwrap_err();
+    assert_eq!(refused.0, "unavailable");
+    assert_eq!(source.cuts.hold("moved"), None);
+    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    source.op("agent_data.prepare", &cut).await.unwrap();
+    assert_eq!(source.cuts.hold("moved"), Some(Hold::Moving));
+}
+
+/// Forget whose `call` is, as if no app had read it. Answers its pin.
+fn unread(computer: &Computer, call: &str) -> String {
+    computer
+        .files()
+        .records
+        .with_conn_fenced(|tx| {
+            let pin = tx.query_row(
+                "SELECT pin FROM display_call_pins WHERE call_key = ?1",
+                [call],
+                |row| row.get(0),
+            )?;
+            tx.execute("DELETE FROM display_call_pins WHERE call_key = ?1", [call])?;
+            Ok(pin)
+        })
+        .unwrap()
 }
 
 /// The new computer's box id, as the driver names it in a release.

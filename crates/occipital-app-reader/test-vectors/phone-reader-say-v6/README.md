@@ -1,18 +1,12 @@
-# phone-reader-say-v5
+# phone-reader-say-v6
 
-This set replaces `phone-reader-say-v4`, which stays frozen. A `say` call still
-running is now already a `message` part, marked `pending: true` and holding
-only its text, at the call's place. v4 left it out of the row until it was
-answered, which took the message off the screen whenever a runner stored the
-step before its calls ran. Only `01-newest-page` and
-`04-newest-page-plan-without-say` change, in `m7`.
-
-What v4 said, still true:
-
-This set replaced `phone-reader-say-v3`, which stays frozen. Chat Views no
-longer draws a call named `say` as a message by the plan in force. It goes by
-what each reply recorded when it was written, so an agent's messages stay
-messages after its persona drops `say`, and a page never waits for the plan.
+This set replaces `phone-reader-say-v5`, which stays frozen under its tag. A
+`say` call that still runs, in a reply that records no `say` method, is now a
+`message` part as well when the plan in force gives the agent prefrontal's
+`say`. v5 drew it as a tool card until prefrontal's record came, which is just
+before the answer, so for as long as prefrontal was away. Only
+`06-newest-page-unknown-method` and `07-newest-page-with-records` change, in
+`m7`.
 
 An agent's `say` calls as the apps get them. An agent given prefrontal's `say`
 tool talks to the person through it, and each call's `text` is a message, drawn
@@ -25,7 +19,9 @@ reach the person (runner contract §9.28), and the row carries it as
 `replyMethod`: `"say"` or `"text"`, absent when unknown, as for every reply
 written before runners recorded it. A call named `say` is prefrontal's `say`
 when its row's method is `"say"`, or when prefrontal's message record for the
-call exists, which only prefrontal's `say` writes. Then:
+call exists, which only prefrontal's `say` writes. While the call still runs,
+the plan in force tells, too, since the call was made under it; it never
+decides a call that has ended. Then:
 
 - **Answered without an error:** the call's tool part is replaced, at the same
   place in the row, by a `message` part.
@@ -80,13 +76,15 @@ answers by `say` (`m2`, results in `m3` and `m4`); a second `say` fails (`m5`,
   Nothing changes: `m2` still ends with the `message` part.
 - `05-details-without-say`: the details on that plan, with no `messageTool`.
 - `06-newest-page-unknown-method`: the same chat from a runner that records no
-  method, with no message records. Nothing says a call named `say` is
-  prefrontal's, so every call is a tool card, `m7`'s still running.
+  method, with no message records. Nothing says that a call that ended was
+  prefrontal's `say`, so each is a tool card. `m7`'s still runs, and the plan
+  names `say`, so it's a pending message.
 - `07-newest-page-with-records` and `08-exact-read-with-records`: the chat with
   each call's key, from a runner that records no method, and prefrontal's
   records for two calls. The record alone makes each a message: the first
   carries a verified quote and media, and the second (`m8`) has no verified
-  quote. `m5` failed and `m7` has no record yet, so both stay tool cards.
+  quote. `m5` failed, so it stays a tool card. `m7` has no record yet, still
+  runs and is a pending message by the plan.
 
 These replies come from Occipital's real handlers, fed these runner entries and
 plans. Each `.json` file is the response body, `{"result": …}`, and each

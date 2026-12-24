@@ -27,7 +27,7 @@ fn row(outcome: Value) -> Value {
 fn an_answered_say_becomes_the_message() {
     let mut display = row(json!({"outputBytes": 4}));
     display[crate::reply_method::REPLY_METHOD] = json!("say");
-    resolve(&mut display);
+    resolve(&mut display, false);
     assert_eq!(
         display["parts"][1],
         json!({"type": "message", "partIndex": 1, "partKey": "1", "callId": "c1", "callKey": "ck_1",
@@ -49,7 +49,7 @@ fn the_message_keeps_its_order() {
     let mut display = row(json!({"outputBytes": 4}));
     display["parts"][1]["order"] = json!(3);
     display[crate::reply_method::REPLY_METHOD] = json!("say");
-    resolve(&mut display);
+    resolve(&mut display, false);
     assert_eq!(display["parts"][1]["type"], "message");
     assert_eq!(display["parts"][1]["order"], 3);
 }
@@ -64,7 +64,7 @@ fn without_the_method_or_a_record_a_say_stays_a_tool_card() {
         if let Some(method) = method {
             display[crate::reply_method::REPLY_METHOD] = json!(method);
         }
-        resolve(&mut display);
+        resolve(&mut display, false);
         assert_eq!(display["parts"][1]["type"], "tool", "{method:?}");
         assert!(!any_marked([&display]), "{method:?}");
         assert!(
@@ -88,7 +88,7 @@ fn a_failed_say_stays_a_tool_card() {
     ] {
         let mut display = row(outcome.clone());
         display[crate::reply_method::REPLY_METHOD] = json!("say");
-        resolve(&mut display);
+        resolve(&mut display, false);
         assert_eq!(display["parts"][1]["type"], "tool", "{outcome}");
         assert!(!any_marked([&display]), "{outcome}");
     }
@@ -102,7 +102,7 @@ fn a_running_say_is_a_pending_message() {
     let mut display = row(json!({"sayRecord": {"reply_to": "479640",
         "quote": "Did it pass?", "level": "attention"}}));
     display[crate::reply_method::REPLY_METHOD] = json!("say");
-    resolve(&mut display);
+    resolve(&mut display, false);
     assert_eq!(
         display["parts"][1],
         json!({"type": "message", "partIndex": 1, "partKey": "1", "callId": "c1", "callKey": "ck_1",
@@ -117,7 +117,7 @@ fn a_running_say_is_a_pending_message() {
     // Its answer turns the same part into the sent message.
     let mut display = row(json!({"outputBytes": 4}));
     display[crate::reply_method::REPLY_METHOD] = json!("say");
-    resolve(&mut display);
+    resolve(&mut display, false);
     assert_eq!(display["parts"][1]["callId"], "c1");
     assert!(display["parts"][1].get("pending").is_none());
 }
@@ -127,7 +127,7 @@ fn a_running_say_is_a_pending_message() {
 fn an_exact_read_s_answered_say_becomes_the_message() {
     let mut display = row(json!({"content": "sent", "isError": false}));
     display[crate::reply_method::REPLY_METHOD] = json!("say");
-    resolve(&mut display);
+    resolve(&mut display, false);
     assert_eq!(display["parts"][1]["type"], "message");
 }
 
@@ -143,7 +143,7 @@ fn bad_settings_are_left_out() {
     );
     let mut display = json!({"parts": [part]});
     display[crate::reply_method::REPLY_METHOD] = json!("say");
-    resolve(&mut display);
+    resolve(&mut display, false);
     assert_eq!(
         display["parts"][0],
         json!({"type": "message", "callId": "c", "text": "hi"})
@@ -174,7 +174,7 @@ fn the_record_joins_the_message() {
         if let Some(method) = method {
             display[crate::reply_method::REPLY_METHOD] = json!(method);
         }
-        resolve(&mut display);
+        resolve(&mut display, false);
         assert_eq!(display["parts"][1], message, "{method:?}");
         assert!(display["parts"][1].get(SAY_RECORD).is_none(), "{method:?}");
     }
@@ -192,4 +192,37 @@ fn only_a_say_with_text_is_marked() {
         mark(&mut part, name, &input);
         assert!(!any_marked([&json!({"parts": [part]})]), "{name} {input}");
     }
+}
+
+/// A row that records no reply method, or `text`, says nothing about its `say`
+/// call until prefrontal's record is there. While the call runs, the plan in
+/// force does; once it ended, the plan never decides.
+#[test]
+fn the_plan_decides_only_a_call_that_still_runs() {
+    let running = json!({"role": "assistant", "replyMethod": "text", "parts": [
+        {"type": "tool", "name": "say", "callId": "c1", "sayText": "On it."}]});
+    assert!(needs_plan(&running));
+    let kind = |mut display: serde_json::Value, planned: bool| {
+        resolve(&mut display, planned);
+        let part = &display["parts"][0];
+        (part["type"].clone(), part["pending"].clone())
+    };
+    assert_eq!(kind(running.clone(), true), (json!("message"), json!(true)));
+    assert_eq!(kind(running.clone(), false), (json!("tool"), json!(null)));
+    for end in [
+        json!({"outputBytes": 4}),
+        json!({"content": "sent"}),
+        json!({"unanswered": "interrupted"}),
+        json!({"outputBytes": 4, "isError": true}),
+    ] {
+        let mut ended = running.clone();
+        for (name, value) in end.as_object().unwrap() {
+            ended["parts"][0][name] = value.clone();
+        }
+        assert!(!needs_plan(&ended), "{ended}");
+        assert_eq!(kind(ended, true).0, json!("tool"));
+    }
+    let mut stamped = running;
+    stamped["replyMethod"] = json!("say");
+    assert!(!needs_plan(&stamped));
 }

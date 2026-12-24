@@ -45,6 +45,7 @@ use sha2::{Digest, Sha256};
 use subc_client_rs::HandlerOutcome;
 use subc_protocol::Principal;
 
+use crate::chat_calls::ChatCalls;
 use crate::display::daemon::CallFailure;
 use crate::display::store::DisplayStore;
 use crate::notices::NoticeStore;
@@ -190,9 +191,15 @@ impl Stores {
     }
 }
 
+/// How long one `prepare` waits for the moving chats to be read before it
+/// answers that they still are. Entorhinal gives a call 30 seconds and then
+/// asks again, after a pause that doubles each time; reading goes on meanwhile.
+const READ_FOR: std::time::Duration = std::time::Duration::from_secs(15);
+
 pub struct Moves {
     cuts: Arc<Cuts>,
     remote: Arc<dyn Remote>,
+    calls: Arc<ChatCalls>,
     stores: Arc<Stores>,
     clock: fn() -> i64,
     cut_locks: crate::key_locks::KeyLocks,
@@ -223,12 +230,14 @@ impl Moves {
     pub(crate) fn new(
         cuts: Arc<Cuts>,
         remote: Arc<dyn Remote>,
+        calls: Arc<ChatCalls>,
         stores: Arc<Stores>,
         clock: fn() -> i64,
     ) -> Self {
         Self {
             cuts,
             remote,
+            calls,
             stores,
             clock,
             cut_locks: Default::default(),
@@ -485,6 +494,8 @@ impl Moves {
                     }
                 }
                 let sessions = self.moved_sessions(cut_id, agent).await?;
+                // The long part of the reading, while the chats still go on.
+                self.name_calls(&sessions).await?;
                 // Hold new sends first, durably, so none lands after the rows
                 // are read.
                 let cut = Cut {
@@ -513,6 +524,8 @@ impl Moves {
                     detail: Some(json!({"retryable":true})),
                 });
             }
+            // What came since the chats were read above.
+            self.name_calls(&cut.sessions).await?;
             let path = self.cuts.stream_path(cut_id);
             let (stores, agent_id, moved) =
                 (self.stores.clone(), agent.to_owned(), cut.sessions.clone());
@@ -925,6 +938,17 @@ impl Moves {
         Ok(sessions.into_iter().collect())
     }
 
+    /// Learn every tool call of the moving chats, so that their records come
+    /// along, also those no app looked at.
+    async fn name_calls(&self, sessions: &[Session]) -> Result<(), Refusal> {
+        let named = self.calls.name(sessions, READ_FOR).await;
+        named.map_err(|error| Refusal {
+            code: "unavailable",
+            message: error.to_string(),
+            detail: Some(json!({"retryable": true})),
+        })
+    }
+
     /// Admit the stream through the door, resuming where it already ends. The
     /// door's `durableOffset` says it is safe on this computer, which is all a
     /// source needs: the stream leaves for the hub or the cloud only once the
@@ -967,7 +991,8 @@ impl Moves {
     }
 
     /// Where the door's copy of the stream ends now. A copy longer than the
-    /// stream, or one that differs from it, is never this cut's.
+    /// stream is never this cut's. The bytes aren't compared here: each cut
+    /// writes under a handle of its own, and the seal checks the digest.
     async fn door_end(&self, item: &Item) -> Result<u64, Refusal> {
         let offsets = self
             .remote

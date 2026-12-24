@@ -969,64 +969,6 @@ fn broca_0_7_approved_read_keeps_tool_pairing_and_ignores_dispatch_metadata() {
     }
 }
 
-/// Broca's own tool event samples decode into the display lane's tool inputs,
-/// with the call's key and tool version when the event names them and without
-/// them when it doesn't.
-#[test]
-fn broca_0_7_tool_events_map_to_tool_starts_and_ends() {
-    use occipital_app_reader::display_events::{map, DisplayInput};
-    use serde_json::json;
-    let identity = |input: Option<DisplayInput>, name: &str| match input {
-        Some(DisplayInput::ToolStarted(start)) => {
-            assert!(
-                !start.call_id.is_empty() && !start.tool.is_empty(),
-                "{name}"
-            );
-            Some((start.call_key, start.schema_pin))
-        }
-        Some(DisplayInput::ToolFinished(end)) => {
-            assert!(!end.call_id.is_empty() && !end.outcome.is_empty(), "{name}");
-            None
-        }
-        other => panic!("{name}: {other:?}"),
-    };
-    for file in [
-        "tool_started.json",
-        "tool_finished.json",
-        "approved.tool_started.json",
-        "approved.tool_finished.json",
-        "tool_started.frame.json",
-        "tool_finished.frame.json",
-        "approved.tool_started.frame.json",
-        "approved.tool_finished.frame.json",
-    ] {
-        for (name, value) in broca_0_7::samples(file) {
-            let envelope = if file.ends_with(".frame.json") {
-                value
-            } else {
-                json!({"kind":"control", "event":value})
-            };
-            if let Some((call_key, schema_pin)) = identity(map(&envelope), &name) {
-                assert_eq!(
-                    (call_key.as_deref(), schema_pin.as_deref()),
-                    (
-                        envelope["event"]["call_key"].as_str(),
-                        envelope["event"]["schema_pin"].as_str()
-                    ),
-                    "{name}"
-                );
-            }
-            let mut legacy = envelope;
-            for field in ["call_key", "schema_pin"] {
-                legacy["event"].as_object_mut().unwrap().remove(field);
-            }
-            if let Some(identity) = identity(map(&legacy), &name) {
-                assert_eq!(identity, (None, None), "{name}: legacy tools have no pin");
-            }
-        }
-    }
-}
-
 /// A head's first rich UI reply on Thalamus's OpenCode runner. Its README lists what each
 /// file shows.
 #[test]

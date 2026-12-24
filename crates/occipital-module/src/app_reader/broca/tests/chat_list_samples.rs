@@ -16,8 +16,13 @@ use subc_protocol::Principal;
 
 /// Compares with the kept file, or writes it when asked to.
 fn keep(name: &str, value: &Value) {
+    keep_in("chat-list-draft-6", name, value);
+}
+
+pub(super) fn keep_in(set: &str, name: &str, value: &Value) {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../occipital-app-reader/test-vectors/chat-list-draft-6");
+        .join("../occipital-app-reader/test-vectors")
+        .join(set);
     let path = folder.join(format!("{name}.json"));
     let text = serde_json::to_string_pretty(value).unwrap() + "\n";
     if std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some() {

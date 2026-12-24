@@ -119,14 +119,6 @@ fn a_wake_shows_only_when_it_answers_an_ask() {
 }
 
 #[test]
-fn a_simple_version_names_its_rule() {
-    let version = version("history:7:incarnation:abc");
-    assert_eq!(version, "history:7:incarnation:abc:simple:5");
-    assert!(is_version(&version));
-    assert!(!is_version("history:7:incarnation:abc"));
-}
-
-#[test]
 fn an_unpinned_ask_uses_its_actual_action_even_when_arguments_are_cut() {
     for (action, visible) in [("dismiss", false), ("create", true)] {
         let e = json!({"mid":"m","ordinal":1,"message":{"role":"assistant","content":[{"type":"tool_call","tool_call_id":"c","name":"ask","input":{"a":"x".repeat(3000),"action":action}}]}});

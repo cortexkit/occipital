@@ -28,6 +28,7 @@ pub mod base64;
 pub mod bus;
 pub mod catalog_drains;
 pub mod catalog_generation;
+mod chat_calls;
 pub mod commands;
 pub mod display;
 pub mod doctor;

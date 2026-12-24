@@ -256,7 +256,7 @@ impl BrocaSource {
         let earlier = entries.len();
         entries.extend(after.iter().cloned());
         let mut rows = self.rows(&entries, false, &[])?;
-        Self::settle_say(&mut rows);
+        self.settle_say(&mut rows).await;
         Ok(messages(&entries[..earlier], &rows))
     }
 }

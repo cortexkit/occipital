@@ -36,7 +36,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `serve.rs`: the module handler on `subc-client-rs`: opening the stores at HELLO_ACK, routing requests, watch pools, health, and the tool-provider route.
 - `manifest.rs`: the module manifest, capabilities and catalog.
 - `app_reader.rs`: the app operations' names, admission and dispatch.
-- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, pages, claims, live events, display facts). Despite the name it serves every runner. `broca/turns.rs` reads a turn back to decide `turnSaid`, and `broca/turn_ends.rs` notes which messages ended their run.
+- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, pages, claims, live events, display facts). Despite the name it serves every runner. `broca/turns.rs` reads a turn back to decide `turnSaid`, `broca/turn_ends.rs` notes which messages ended their run, and `broca/calls.rs` files every call of a chat under it for a move.
 - `app_reader/resolve.rs`: Entorhinal lookups and which harnesses each runner hosts.
 - `app_reader/route.rs`: each app request's path back to the app (the `Exchange`), and reads and watches run over it.
 - `app_reader/observe.rs`: read deadlines, request logging and the slow-request warning.
@@ -50,6 +50,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `notices/notice_records.rs`: notice records in the same file: the `display.write` notice kind and the records `session.wake_records` and `session.notices` add when an app asks.
 - `media.rs`: image reads and thumbnails. `media/video.rs`: video tiles, and the decode-only process (`--decode-frame`) that decodes a key frame.
 - `request_context.rs`: the plan's system text and tools, from the runner's `session.plan_view`.
+- `chat_calls.rs`: learning every tool call of whole chats before a move or a removal, by reading them.
 - `moves.rs`, `moves/`: Occipital's part in moving an agent to another computer, the agent-data participant: the rows a move carries (`rows.rs`), the stream they travel as (`payload.rs`), the calls to Entorhinal and Engram's session door (`remote.rs`), and each cut's step and the sends it holds (`state.rs`).
 - `removal.rs`, `removal/`: Occipital's part when the person removes a project: the preview and status operations, the reviews kept in `store.db`, counting and deleting a chat's rows by group (`rows.rs`), and the calls to Agents and Projects and Agent Coordination (`remote.rs`).
 - `commands.rs`: the person's commands: listing the modules that declare `user-commands/v1`, and relaying previews and runs with the caller's verified facts.

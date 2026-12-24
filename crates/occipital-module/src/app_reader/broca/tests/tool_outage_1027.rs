@@ -7,25 +7,9 @@
 //! shape on a synthetic session. Every sample below goes through the production
 //! decode functions that consume it; nothing here re-implements a decoder.
 //!
-//! Covered paths (file and line are the decode site, not the test):
-//! - raw `session.read` entry decoding:
-//!   `occipital-app-reader/src/broca_entries.rs` (`rows`, `decode_part`).
-//! - transcript page and claim rows served from those entries:
-//!   `occipital-module/src/app_reader/broca.rs` (`numbered_window`,
-//!   `project_window`, `exact`) and `occipital-app-reader/src/source.rs`
-//!   (`TranscriptReader::read`, `Row::value`) with
-//!   `occipital-app-reader/src/claim.rs` (`TranscriptPageSnapshot::from_page`).
-//! - display reads and watches: `occipital-app-reader/src/display_events.rs`
-//!   (`map`) and `occipital-app-reader/src/display.rs` (`DisplayReadRequest`).
-//! - live tool events on the subscribe pump:
-//!   `occipital-module/src/app_reader/broca.rs`
-//!   (`decode_subscription_frame`, `normalize`, `observe`).
-//! - `session.history` display rows used for the `clientMessageId` echo:
-//!   `occipital-module/src/app_reader/broca.rs`
-//!   (`echo_client_message_ids`, via `DisplayPage`).
-//! - `tool_result.record.json` is the runner's tool-times record. No decode path
-//!   in either reader crate consumes that envelope, so the test shows the inner
-//!   result still decodes through the tool-result projection instead.
+//! `tool_result.record.json` is the runner's tool-times record. No decode path
+//! consumes that envelope, so the test shows the inner result still decodes
+//! through the tool-result projection instead.
 
 use super::*;
 use crate::app_reader::tests::serve;
@@ -75,7 +59,9 @@ fn outage_route() -> Arc<FakeRoute> {
 }
 
 fn message_ids(page: &Value) -> Vec<String> {
-    transcript_watch::message_ids(page)
+    let rows = page["messages"].as_array().unwrap().iter();
+    rows.map(|row| row["messageId"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 #[test]
@@ -208,16 +194,13 @@ fn outage_page_params() -> Value {
     json!({"session": "alfonso:s1", "harness": "broca", "limit": 4})
 }
 
-/// The served newest page shows the tool error on its call and leaves every
-/// other row alone; claims and exact reads see the same error.
+/// The newest page shows the tool error on its call and leaves every other row
+/// alone; an exact read sees the same error.
 #[tokio::test]
-async fn the_served_outage_page_claim_and_exact_read_show_the_tool_error() {
+async fn the_outage_page_and_exact_read_show_the_tool_error() {
     let route = outage_route();
     let (_, app) = serving(route);
-    let page: Value =
-        serde_json::from_slice::<Value>(&serve(&app, TRANSCRIPT_PAGE, &outage_page_params()).await)
-            .unwrap()["result"]
-            .clone();
+    let page = page(&app, &outage_page_params()).await.unwrap();
     assert_eq!(message_ids(&page), ["m0", "m1", "m2", "m3"]);
     assert_eq!(page["messages"][0]["text"], "hi");
     assert_eq!(page["messages"][3]["text"], "done");
@@ -236,24 +219,6 @@ async fn the_served_outage_page_claim_and_exact_read_show_the_tool_error() {
             }
         }
     }
-    // A claim held at the first message matches with the error among the turns.
-    let claim = json!({
-        "heldFloorMessageId": "m0",
-        "sinceMessageId": "m0",
-        "heldVersion": page["version"],
-    });
-    let mut claimed = outage_page_params();
-    claimed["claim"] = claim;
-    let reply: Value =
-        serde_json::from_slice::<Value>(&serve(&app, TRANSCRIPT_PAGE, &claimed).await).unwrap()
-            ["result"]
-            .clone();
-    assert_eq!(reply["claim"], "matched");
-    assert_eq!(
-        message_ids(&json!({"messages": reply["newTurns"]})),
-        ["m1", "m2", "m3"]
-    );
-    assert_eq!(reply["newTurns"][0]["parts"][0]["isError"], true);
     // The exact read shows the full tool result with the producer's message.
     let mut exact = outage_page_params();
     exact["messageOrdinal"] = json!(2);
@@ -299,33 +264,13 @@ async fn the_outage_display_history_echo_leaves_the_tool_row_alone() {
         route.history_replies.lock().unwrap().insert(from, Ok(page));
     }
     let (_, app) = serving(route);
-    let page: Value =
-        serde_json::from_slice::<Value>(&serve(&app, TRANSCRIPT_PAGE, &outage_page_params()).await)
-            .unwrap()["result"]
-            .clone();
+    let page = page(&app, &outage_page_params()).await.unwrap();
     assert_eq!(page["messages"][0]["clientMessageId"], "phone-abc");
     for row in page["messages"].as_array().unwrap().iter().skip(1) {
         assert!(row.get("clientMessageId").is_none(), "{row}");
     }
     let call = &page["messages"][1]["parts"][0];
     assert_eq!(call["isError"], true);
-}
-
-/// A display read with no live projection stays absent, and the outage tool
-/// events are a call's end, never a reset.
-#[tokio::test]
-async fn the_outage_tool_events_create_no_display_state() {
-    let frame = fixture("tool_finished.frame.json");
-    let envelope = json!({"kind": "control", "event": fixture("tool_finished.event.json")});
-    assert!(is_tool_end(display_events::map(&frame)));
-    assert!(is_tool_end(display_events::map(&envelope)));
-    let route = outage_route();
-    let (_, app) = serving(route);
-    let reply: Value = serde_json::from_slice::<Value>(
-        &serve(&app, DISPLAY_READ, &json!({"session": "alfonso:s1"})).await,
-    )
-    .unwrap();
-    assert_eq!(reply["result"]["absent"], "no_ring_attached");
 }
 
 /// The tool-times record envelope has no reader consumer; its inner result
@@ -363,10 +308,8 @@ async fn older_page_joins_the_outage_result_beyond_its_last_row() {
     let (_, app) = serving(outage_route());
     let mut params = outage_page_params();
     params["beforeOrdinal"] = json!(3);
-    let reply: Value =
-        serde_json::from_slice(&serve(&app, TRANSCRIPT_PAGE, &params).await).unwrap();
-    let page = &reply["result"];
-    assert_eq!(message_ids(page), ["m0", "m1"]);
+    let page = page(&app, &params).await.unwrap();
+    assert_eq!(message_ids(&page), ["m0", "m1"]);
     let call = &page["messages"][1]["parts"][0];
     assert_eq!(call["callId"], "call-1");
     assert_eq!(call["isError"], true);

@@ -471,6 +471,22 @@ impl DisplayStore {
         })
     }
 
+    /// When the oldest record, completion or message kept was stored, in ms.
+    pub fn oldest_record_ms(&self) -> Result<Option<i64>, StoreError> {
+        self.records.with_conn(|conn| {
+            conn.query_row(
+                "SELECT MIN(at) FROM (
+                   SELECT MIN(stored_at_ms) AS at FROM display_writes WHERE kind = 'record'
+                   UNION ALL
+                   SELECT MIN(stored_at_ms) FROM display_writes WHERE kind = 'completion'
+                   UNION ALL
+                   SELECT MIN(stored_at_ms) FROM display_writes WHERE kind = 'message')",
+                [],
+                |row| row.get(0),
+            )
+        })
+    }
+
     /// Files known calls under the session they are seen in now: `(runner, call
     /// key, session)`. A call without a kept pin stays unknown.
     pub fn follow_calls(&self, calls: &[(String, String, String)]) -> Result<(), StoreError> {

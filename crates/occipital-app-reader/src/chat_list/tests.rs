@@ -366,7 +366,7 @@ fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
                 "content": [call("a", "bash"), call("b", "say"), call("c", "bash")]}});
         let row = rows(&[entry], false).unwrap().remove(0);
         let mut row = row;
-        crate::say::resolve(&mut row.display);
+        crate::say::resolve(&mut row.display, false);
         vec![Message {
             row,
             facts: Facts::default(),

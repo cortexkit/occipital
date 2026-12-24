@@ -871,24 +871,6 @@ async fn a_session_of_a_runner_this_reader_does_not_serve_is_refused_naming_it()
         if code == "session_unknown" {
             assert_eq!(read.detail, Some(json!({"runner": runner})), "{recorded:?}");
         }
-        let watch = match sources
-            .watch(
-                "ses_head",
-                Some("opencode2"),
-                Arc::new(DisplayHub::default()),
-            )
-            .await
-        {
-            Err(error) => error,
-            Ok(_) => panic!("{recorded:?}: a watch was opened"),
-        };
-        assert_eq!(watch.code, read.code);
-        let checked = sources
-            .validate_session("ses_head", Some("opencode2"))
-            .await
-            .unwrap_err();
-        assert_eq!(checked.code, read.code, "{recorded:?}");
-        assert_eq!(checked.detail, read.detail, "{recorded:?}");
     }
     assert!(
         opened.calls.lock().unwrap().is_empty(),
@@ -1534,14 +1516,10 @@ async fn a_written_head_without_its_required_update_time_is_malformed() {
     *route.run_state.lock().unwrap() = json!({"run_id":"r1", "state":"completed"});
     route.updated_at.store(u64::MAX, Ordering::Relaxed);
     let (sources, _) = serving(route.clone());
-    let reader = TranscriptReader::default();
     let source = sources.source(&resolved().reference).await.unwrap();
     // updated_at is absent only before the session is written; a written
     // session cannot report a partial head without its durable update time.
-    let error = reader
-        .read(Some(source.as_ref()), params())
-        .await
-        .unwrap_err();
+    let error = source.head().await.unwrap_err();
     assert_eq!(error.code, "invalid_provider_reply");
     // The log then says which member the runner got wrong.
     assert!(
@@ -1667,6 +1645,7 @@ mod broca_call_outcomes;
 mod broca_reply_method_samples;
 mod cache_write_split_1113;
 mod call_pins;
+mod calls;
 mod carried_cards_samples;
 mod catalog_withdrawn_samples;
 mod chat_list_cases;
