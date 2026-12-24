@@ -1,6 +1,6 @@
 # The chat list
 
-Chat Views serves a chat as one list of entries, finished: stored messages, the reply being written, tool calls with their records, notices, and messages that still wait. An app keeps the list by a short rule and draws it. It never joins two sources, compares texts or guesses what belongs together.
+Occipital, which the apps show to people as Chat Views, serves a chat as one list of entries, finished: stored messages, the reply being written, tool calls with their records, notices, and messages that still wait. An app keeps the list by a short rule and draws it. It never joins two sources, compares texts or guesses what belongs together.
 
 The Rust crate [`cortexkit-occipital-chat-list`](../crates/occipital-chat-list) holds the types and the rule. Apps use it directly or through the C interface.
 
@@ -65,7 +65,7 @@ One notice is one moment: what happens together comes together, so an app draws 
 2. What a stretch covers and doesn't bring is gone, if its `rev` is not above `asOf`.
 3. Draw only what lies in a stretch you hold and isn't withdrawn.
 4. Sort by `place`. Waiting messages stand below everything, then the app's own unsent ones.
-5. When a notice's `after` isn't the number you hold, or two signs of life are missing, open the watch again.
+5. A quiet chat still sends a notice every 20 seconds. When nothing has come for 45 seconds, or a notice's `after` isn't the number you hold, open the watch again.
 6. Under a new `log`, read around the entry at the top of the screen and change over in one step.
 
 A copy kept on disk is a set of stretches like any other, but its `chat` entry is never drawn.

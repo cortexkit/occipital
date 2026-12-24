@@ -753,8 +753,8 @@ impl OccipitalHandler {
     }
 
     /// Open the notices file beside the store and start keeping notices. A
-    /// file that can't be opened is logged, and `session.notices` is refused
-    /// from then on: chats are served without their notices.
+    /// file that can't be opened is logged, and
+    /// chats are served without their notices.
     fn open_notices(&self, ack: &ModuleHelloAckBody, store: &Store) {
         let opened = store::descriptor_from_ack(ack).and_then(|descriptor| {
             crate::notices::NoticeStore::open(&descriptor, store.data_root())

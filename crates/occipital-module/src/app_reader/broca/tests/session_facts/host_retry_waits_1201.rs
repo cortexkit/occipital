@@ -3,8 +3,7 @@
 //! Code). While a host retries a failed request itself, the run stays `active`
 //! and the head names the wait as `awaits {party: runner, reason, since_ms,
 //! next_ms, attempt}`, the shape Broca's retries have. Each reaches the apps as
-//! `lastRun.awaits` on the chat's details and on a transcript watch's notice,
-//! member for member, for the apps' "Retrying in N s" countdown.
+//! `lastRun.awaits` on the chat's details, member for member, for the apps' "Retrying in N s" countdown.
 
 use super::*;
 

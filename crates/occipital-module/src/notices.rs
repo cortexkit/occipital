@@ -56,8 +56,7 @@ pub(crate) const STEPS: &[&[&str]] = &[
 /// Its storage namespace, so its lease is its own.
 const NAMESPACE: &str = "notices";
 
-/// The most calls one `session.notices` asks about: a page's worth, as for
-/// tool records.
+/// The most calls whose notices one read asks about, as for tool records.
 pub const MAX_CALLS: usize = crate::display::app::MAX_CALLS;
 
 /// Each riding notice, by runner, call key and send (version 1's key). `position` is the
@@ -429,7 +428,7 @@ fn notice_key(notice: &Notice) -> QueuedKey {
 }
 
 /// A notice newly kept for a call of `runner`'s `session`, announced to the
-/// notices watches.
+/// chat's open list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arrived {
     pub runner: String,

@@ -1,8 +1,7 @@
 //! The sample set `phone-reader-run-awaits-v3`, for the apps' "Retrying in
 //! N s" countdown. It holds `phone-reader-run-awaits-v2`'s ten files byte for
 //! byte, then a runner's own retries, recorded by Broca: for each wait, the
-//! chat's details and the notice a transcript watch sends, both carrying the
-//! wait as `lastRun.awaits`. Its README says what each file shows.
+//! chat's details, carrying the wait as `lastRun.awaits`. Its README says what each file shows.
 
 use super::*;
 

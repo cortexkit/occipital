@@ -1,4 +1,4 @@
-//! Module-local capacity and route-lifetime bookkeeping for both app watches.
+//! Module-local capacity and route-lifetime bookkeeping for the apps' watches.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -7,9 +7,8 @@ use tokio::sync::watch;
 /// The most watches the module holds open, across every app and device
 /// together. Each holds a task and, while its chat is quiet, reads the runner's
 /// head every 30 s. The limit only stops a runaway client from holding
-/// everything, so it sits far above what the apps take: the desktop follows a
-/// chat with up to four watches (transcript, display, notices, tool records),
-/// and a page of eight chats takes 32, while the phone follows its open chat.
+/// everything, so it sits far above what the apps take: an app follows each chat
+/// it shows with one watch, and the desktop can show several.
 pub const MAX_OPEN_WATCHES: usize = 128;
 
 /// The most watches one route may hold open. The daemon lets a route have 32

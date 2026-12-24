@@ -522,7 +522,7 @@ async fn the_view_halves_samples_are_what_the_reader_serves() {
 /// `phone-reader-tool-tail-v7`: a command whose view declares its last output
 /// lines as a completion-only field (`completion_fields`, `text_lines`,
 /// tool-display 0.1.12). `display.views` serves the field in the view's
-/// `recordSchema`, and `session.tool_records` serves the completion with the
+/// `recordSchema`, and the call's record holds the completion with the
 /// lines as the provider wrote them, each with its text and optional tone.
 #[tokio::test]
 async fn the_tool_tail_samples_are_what_the_reader_serves() {

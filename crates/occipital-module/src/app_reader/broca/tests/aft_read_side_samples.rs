@@ -6,7 +6,7 @@
 //! records through `display.write` and the apps' record read, and each row and
 //! page is evaluated with the language library. A row must draw the title,
 //! second part and right end AFT's case names. The newest page,
-//! `display.views`, `session.tool_records` and each template's
+//! `display.views`, the calls' records and each template's
 //! `display.template` replies are the sample set `phone-reader-aft-read-side-v2`.
 
 use super::say_samples::{OneChat, OneRoute, SESSION};

@@ -919,8 +919,7 @@ async fn a_steer_the_run_never_takes_expires_and_is_listed_unsent() {
 /// A head send the runner accepted is listed as queued until its message is stored,
 /// and one the runner ended undelivered stays listed as unsent, with the reason,
 /// so the phone never shows an undelivered message as delivered. Each change is
-/// broadcast for the session; a transcript watch passes it on as a notice only when it
-/// opted in with `acceptQueuedSends`. Each listing and each settling is logged.
+/// broadcast for the session, so an open chat list shows it. Each listing and each settling is logged.
 #[tokio::test(start_paused = true)]
 async fn a_head_send_is_listed_until_delivered_or_listed_unsent() {
     let log = crate::test_tracing::Lines::default();

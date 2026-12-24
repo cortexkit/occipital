@@ -49,18 +49,13 @@ fn the_samples_keep_their_checksums() {
 
 /// Both heads decode as the contract's closed head type, and a chat whose
 /// head carries their storage-policy members reads the same newest page and
-/// details as the same chat without them, apart from the activity token,
-/// which digests the whole head.
+/// details as the same chat without them.
 #[tokio::test]
 async fn storage_policy_members_change_no_read() {
     let plain = read_only(&FakeRoute::new());
     let newest = json!({"session": "alfonso:s1", "harness": "broca"});
-    let without_token = |mut reply: Value| {
-        reply.as_object_mut().unwrap().remove("activityToken");
-        reply
-    };
-    let page_before = without_token(page(&plain, newest.clone()).await);
-    let details_before = without_token(details(&plain).await);
+    let page_before = page(&plain, newest.clone()).await;
+    let details_before = details(&plain).await;
     for name in ["head.json", "head-released.json"] {
         let head = body(RETENTION, name);
         super::super::head_meta(&head).unwrap_or_else(|error| panic!("{name}: {error:?}"));
@@ -75,12 +70,8 @@ async fn storage_policy_members_change_no_read() {
             }
         }
         let app = read_only(&route);
-        assert_eq!(
-            without_token(page(&app, newest.clone()).await),
-            page_before,
-            "{name}"
-        );
-        assert_eq!(without_token(details(&app).await), details_before, "{name}");
+        assert_eq!(page(&app, newest.clone()).await, page_before, "{name}");
+        assert_eq!(details(&app).await, details_before, "{name}");
     }
 }
 

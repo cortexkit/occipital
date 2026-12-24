@@ -69,8 +69,7 @@ async fn a_run_paused_for_a_restart_and_one_cut_three_times_read_as_the_runner_s
     assert!(last["error"].get("providerCode").is_none(), "{details}");
 }
 
-/// The sample set `phone-reader-restart-resume-v1`: the chat's details and a
-/// transcript watch's notice for a run paused for a restart, then for one a
+/// The sample set `phone-reader-restart-resume-v1`: the chat's details for a run paused for a restart, then for one a
 /// third cut ended. Its README says what each file shows.
 #[tokio::test]
 async fn the_restart_resume_samples_are_what_the_handlers_answer() {

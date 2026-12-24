@@ -1,7 +1,7 @@
 //! The fallback round in force on a chat (runner contract 0.10.29,
 //! `session.head` `fallback`): while another model answers in place of the
 //! plan's, the session facts carry the round as `fallback` beside `model`, on
-//! the chat's details, its newest page and a transcript watch's notices, so
+//! the chat's details and in the chat list's entry `chat`, so
 //! both apps show their "answering on a fallback model" indicator. The heads
 //! are the contract's own (`tests/data/llm-runner-head-fallback/`, copied
 //! unchanged from its `head-fallback.json`), and the sample set's idle round

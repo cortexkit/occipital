@@ -355,9 +355,6 @@ async fn the_phone_sees_the_same_session_with_or_without_tag_rows() {
 
         let newest = page(&tagged, &params()).await;
         let plain = page(&untagged, &params()).await;
-        // Both are digests of the head, which only `session.read` saw the tags through.
-        assert_eq!(newest["version"], plain["version"], "{name}");
-        assert_eq!(newest["activityToken"], plain["activityToken"], "{name}");
         assert_eq!(newest["messages"], plain["messages"], "{name} newest");
 
         assert_eq!(
