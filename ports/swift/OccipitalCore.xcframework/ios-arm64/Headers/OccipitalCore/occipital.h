@@ -217,6 +217,10 @@ typedef struct OccReply OccReply;
  * at a time. */
 typedef struct OccChatFold OccChatFold;
 
+/* One chat as an app holds it and draws it. One caller at a time; it may move
+ * between threads. */
+typedef struct OccChatFollow OccChatFollow;
+
 /* ------------------------------------------------------------------------
  * Text metrics callbacks
  * --------------------------------------------------------------------- */
@@ -614,6 +618,89 @@ int32_t occ_chat_fold_update(OccChatFold *fold, const char *change_json,
 
 /* Frees a fold. NULL does nothing. */
 void occ_chat_fold_free(OccChatFold *fold);
+
+/* ------------------------------------------------------------------------
+ * A chat
+ *
+ * What an app holds of one chat and what it asks for, by the rules of the
+ * cortexkit-occipital-chat-list crate. The app says what happened, and does
+ * what the answer says.
+ * --------------------------------------------------------------------- */
+
+/*
+ * A chat the app holds nothing of, or what it kept of it: `kept` from
+ * occ_chat_follow_keep. Bytes that another version of the library wrote read as
+ * nothing. `limits_json` is {"read", "ahead", "held"}, all in entries: how
+ * many one answer has at most, how near the screen's edge may come to what
+ * isn't held before it is asked for, and how many stay in memory. Free it with
+ * occ_chat_follow_free.
+ */
+int32_t occ_chat_follow_new(const uint8_t *kept, size_t len, const char *limits_json,
+                     OccChatFollow **out);
+
+/*
+ * Takes in what happened. `body` is what a notice or an answer brought, as it
+ * came, and `now_ms` a clock that goes on while the device sleeps.
+ * `event_json` is one of:
+ *
+ *   {"shows": {"view": "full"|"simple", "between"?: [id, id]}}
+ *              what the screen shows from now on: the first and the last entry
+ *              in sight. Without "between" it stands at the chat's end. For a
+ *              fold at the top, name the oldest entry under it, and for one at
+ *              the bottom the newest.
+ *   "leaves"   the chat isn't on the screen any more.
+ *   {"watch": bool}        whether the chat may have a watch.
+ *   {"connection": bool}   the app's connection came or went.
+ *   {"find": {"entry": id} or {"message": id}}   a place to go to.
+ *   {"notice": ask}        a watch sent `body`. The first is its opening.
+ *   {"ended": {"ask", "failure"?}}    a watch ended, or never opened.
+ *   {"answer": ask}        a read was answered with `body`.
+ *   {"failed": {"ask", "failure"}}    a read failed.
+ *   "tick"     the time that "wakeAtMs" named has come.
+ *
+ * A failure is {"refused": {"code", "message", "detail"?}}, "routeDead" or
+ * {"other": a line for the log}.
+ *
+ * *out is {"drop"?, "asks"?, "found"?, "wakeAtMs"?, "log"?, "drawing"?}:
+ *
+ *   "drop"      asks nobody needs any more: close these watches.
+ *   "asks"      [{"ask", "need", "watch", "method", "members"}], most needed
+ *               first ("need" is onScreen, near or later). Call `method` with
+ *               the members and the chat's own session and harness.
+ *   "found"     what became of the last "find": {"here": id}, "gone" or
+ *               {"failed": failure}.
+ *   "wakeAtMs"  send "tick" at this time. It replaces the one before.
+ *   "log"       lines for the app's log.
+ *   "drawing"   {"view", "cut"?, "runs", "chat"?, "trouble"?, "refused"?},
+ *               when something is to be drawn:
+ *
+ *     "view"    the view the rows are in. After a change it stays the old one
+ *               until the new one is held.
+ *     "cut"     {"from", "gone", "rows"}: "gone" of the app's rows, from the
+ *               row "from" on, become "rows". A row is {"entry": entry},
+ *               {"same": i} (the old row i as it is) or {"same": i, "more":
+ *               text} (the old row i with these words behind its text).
+ *               Absent when no row looks different.
+ *     "runs"    [{"rows", "old", "stretch"}]: the rows from the first to the
+ *               last, in runs with something missing between them.
+ *     "chat"    the entry of the chat's own state, when it changed.
+ *     "trouble" the failure for which nothing new comes at the moment.
+ *     "refused" the failure that says no app may read the chat.
+ */
+int32_t occ_chat_follow_handle(OccChatFollow *chat, const char *event_json,
+                        const uint8_t *body, size_t len, uint64_t now_ms,
+                        char **out);
+
+/*
+ * What to keep of the chat on disk: the newest entries, at most
+ * `most_entries` and at most about `most_bytes`. Empty when there is nothing
+ * to keep.
+ */
+int32_t occ_chat_follow_keep(OccChatFollow *chat, size_t most_entries, size_t most_bytes,
+                      char **out);
+
+/* Frees a chat. NULL does nothing. */
+void occ_chat_follow_free(OccChatFollow *chat);
 
 /* ------------------------------------------------------------------------
  * Strings
