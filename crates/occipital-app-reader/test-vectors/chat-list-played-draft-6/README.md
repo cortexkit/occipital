@@ -1,4 +1,4 @@
-# chat-list-draft-1
+# chat-list-played-draft-6
 
 A draft: names can still change, the shape can't.
 

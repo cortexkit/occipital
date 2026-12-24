@@ -9,11 +9,17 @@ use crate::testing::{c, call, json};
 /// Recordings of Chat Views' own answers: an opening, the notices after it and
 /// the entries a screen has at the end.
 const CHATS: [&str; 5] = [
-    include_str!("../../../occipital-app-reader/test-vectors/chat-list-draft-1/anthropic.json"),
-    include_str!("../../../occipital-app-reader/test-vectors/chat-list-draft-1/claude-code.json"),
-    include_str!("../../../occipital-app-reader/test-vectors/chat-list-draft-1/gemini.json"),
-    include_str!("../../../occipital-app-reader/test-vectors/chat-list-draft-1/opencode2.json"),
-    include_str!("../../../occipital-app-reader/test-vectors/chat-list-draft-1/pi.json"),
+    include_str!(
+        "../../../occipital-app-reader/test-vectors/chat-list-played-draft-6/anthropic.json"
+    ),
+    include_str!(
+        "../../../occipital-app-reader/test-vectors/chat-list-played-draft-6/claude-code.json"
+    ),
+    include_str!("../../../occipital-app-reader/test-vectors/chat-list-played-draft-6/gemini.json"),
+    include_str!(
+        "../../../occipital-app-reader/test-vectors/chat-list-played-draft-6/opencode2.json"
+    ),
+    include_str!("../../../occipital-app-reader/test-vectors/chat-list-played-draft-6/pi.json"),
 ];
 const LIMITS: &str = r#"{"read": 30, "ahead": 20, "held": 400}"#;
 

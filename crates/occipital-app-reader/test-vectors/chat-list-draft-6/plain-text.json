@@ -58,6 +58,7 @@
         "inputTruncatedFields": [],
         "outputBytes": 9,
         "partIndex": 1,
+        "resultMessage": "m3",
         "rode": 1,
         "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
         "startedAtMs": 2100,
@@ -167,6 +168,7 @@
         "callId": "call_read",
         "outputBytes": 7,
         "partIndex": 1,
+        "resultMessage": "m7",
         "step": {
           "completedAtMs": 6000,
           "replyMethod": "text"

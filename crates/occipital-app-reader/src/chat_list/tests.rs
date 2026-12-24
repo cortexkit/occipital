@@ -285,7 +285,8 @@ fn every_recording_gives_every_app_the_same_list() {
 /// first one, each notice, and what stands on the screen in the end.
 #[test]
 fn the_apps_samples_are_what_the_list_says() {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test-vectors/chat-list-draft-1");
+    let folder =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test-vectors/chat-list-played-draft-6");
     for recording in Recording::all() {
         let mut list = ChatList::new("log".into(), 100);
         list.last(recording.before());

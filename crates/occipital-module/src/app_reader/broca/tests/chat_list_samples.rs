@@ -1,4 +1,4 @@
-//! `chat-list-draft-5`: one chat with every kind of entry, as
+//! `chat-list-draft-6`: one chat with every kind of entry, as
 //! `session.chat_read` answers it in both views, and the chat's own state in
 //! each case an app draws. Synthetic throughout.
 
@@ -17,7 +17,7 @@ use subc_protocol::Principal;
 /// Compares with the kept file, or writes it when asked to.
 fn keep(name: &str, value: &Value) {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../occipital-app-reader/test-vectors/chat-list-draft-5");
+        .join("../occipital-app-reader/test-vectors/chat-list-draft-6");
     let path = folder.join(format!("{name}.json"));
     let text = serde_json::to_string_pretty(value).unwrap() + "\n";
     if std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some() {

@@ -1094,15 +1094,15 @@ fn a_scroll_step_and_a_sign_of_life_sort_nothing() {
 #[test]
 fn a_recorded_chat_ends_with_its_screen() {
     let chats = [
-        fixture!("chat-list-draft-1/anthropic.json"),
-        fixture!("chat-list-draft-1/antigravity.json"),
-        fixture!("chat-list-draft-1/claude-code.json"),
-        fixture!("chat-list-draft-1/gemini.json"),
-        fixture!("chat-list-draft-1/openai-chat.json"),
-        fixture!("chat-list-draft-1/openai-responses-no-summary.json"),
-        fixture!("chat-list-draft-1/openai-responses.json"),
-        fixture!("chat-list-draft-1/opencode2.json"),
-        fixture!("chat-list-draft-1/pi.json"),
+        fixture!("chat-list-played-draft-6/anthropic.json"),
+        fixture!("chat-list-played-draft-6/antigravity.json"),
+        fixture!("chat-list-played-draft-6/claude-code.json"),
+        fixture!("chat-list-played-draft-6/gemini.json"),
+        fixture!("chat-list-played-draft-6/openai-chat.json"),
+        fixture!("chat-list-played-draft-6/openai-responses-no-summary.json"),
+        fixture!("chat-list-played-draft-6/openai-responses.json"),
+        fixture!("chat-list-played-draft-6/opencode2.json"),
+        fixture!("chat-list-played-draft-6/pi.json"),
     ];
     for chat in chats {
         let chat: Value = serde_json::from_str(chat).unwrap();
@@ -1127,7 +1127,7 @@ fn a_recorded_chat_ends_with_its_screen() {
 /// Also when Chat Views can't reach the runner, the watch stands and says so.
 #[test]
 fn what_the_chat_says_of_itself_is_no_failure() {
-    let states = fixture!("chat-list-draft-5/chat-states.json");
+    let states = fixture!("chat-list-draft-6/chat-states.json");
     let states: Map<String, Value> = serde_json::from_str(states).unwrap();
     let mut bench = Bench::shown(5, LIMITS);
     let id = bench.watch().id;
@@ -1155,10 +1155,10 @@ fn what_the_chat_says_of_itself_is_no_failure() {
 #[test]
 fn a_recorded_chat_with_every_kind_of_entry_is_held_as_it_came() {
     for (chat, view) in [
-        (fixture!("chat-list-draft-5/every-kind.json"), View::Full),
-        (fixture!("chat-list-draft-5/plain-text.json"), View::Full),
+        (fixture!("chat-list-draft-6/every-kind.json"), View::Full),
+        (fixture!("chat-list-draft-6/plain-text.json"), View::Full),
         (
-            fixture!("chat-list-draft-5/every-kind-simple.json"),
+            fixture!("chat-list-draft-6/every-kind-simple.json"),
             View::Simple,
         ),
     ] {

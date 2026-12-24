@@ -130,6 +130,7 @@
             "inputTruncatedFields": [],
             "outputBytes": 14,
             "partIndex": 1,
+            "resultMessage": "step-2",
             "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
             "startedAtMs": 1798051458901,
             "step": {
@@ -410,6 +411,7 @@
             "inputTruncatedFields": [],
             "outputBytes": 14,
             "partIndex": 1,
+            "resultMessage": "step-6",
             "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
             "startedAtMs": 1798051459690,
             "step": {
@@ -569,6 +571,7 @@
         "inputTruncatedFields": [],
         "outputBytes": 14,
         "partIndex": 1,
+        "resultMessage": "step-2",
         "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
         "startedAtMs": 1798051458901,
         "step": {
@@ -675,6 +678,7 @@
         "inputTruncatedFields": [],
         "outputBytes": 14,
         "partIndex": 1,
+        "resultMessage": "step-6",
         "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
         "startedAtMs": 1798051459690,
         "step": {

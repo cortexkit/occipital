@@ -188,6 +188,7 @@
         "callKey": "ck_say",
         "level": "chat",
         "partIndex": 2,
+        "resultMessage": "m7",
         "richUi": {
           "catalogDigest": "4e256f56bf6a6f69d85f0bd9a101fd53637784fd76f7e8c53447069fd1dd77f5",
           "dialect": "1.0"
@@ -235,6 +236,7 @@
           "durationMs": 200,
           "outcome": "success"
         },
+        "resultMessage": "m7",
         "schemaPin": "tp1:ask:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
         "startedAtMs": 6100,
         "step": {
@@ -268,6 +270,7 @@
         "isError": true,
         "outputBytes": 6,
         "partIndex": 4,
+        "resultMessage": "m7",
         "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
         "startedAtMs": 6100,
         "step": {
@@ -309,6 +312,7 @@
           "state": "sent",
           "toAgent": "agent_a1a1a1a1a1a1a1a1"
         },
+        "resultMessage": "m7",
         "schemaPin": "tp1:peer_send:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:1",
         "startedAtMs": 6100,
         "step": {
