@@ -3002,13 +3002,13 @@ fn the_account_wait_v2_refusals_are_what_the_send_answers() {
     }
 }
 
-/// The published synthetic refusals in `phone-reader-runner-refused-v1` are exactly what
-/// this mapping answers for those runner refusals.
+/// The refusals in `synthetic-send-answers` are exactly what this mapping answers for
+/// those runner refusals.
 #[test]
-fn the_published_runner_refused_samples_match_the_mapping() {
+fn runner_refusals_are_mapped_as_written_down() {
     let published = |name: &str| -> Value {
         let path = format!(
-            "{}/../occipital-app-reader/test-vectors/phone-reader-runner-refused-v1/{name}",
+            "{}/tests/data/synthetic-send-answers/{name}",
             env!("CARGO_MANIFEST_DIR")
         );
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
@@ -3016,19 +3016,19 @@ fn the_published_runner_refused_samples_match_the_mapping() {
     let unavailable = "a required plan item could not be fetched";
     for (name, code, message, detail) in [
         (
-            "06-runner-refused-transient.synthetic.json",
+            "runner-refused-transient.json",
             "fetch_unavailable",
             unavailable,
             json!({"provider": "aft", "reason": "timeout"}),
         ),
         (
-            "07-runner-refused-transient-wait.synthetic.json",
+            "runner-refused-transient-wait.json",
             "fetch_unavailable",
             unavailable,
             json!({"provider": "aft", "reason": "timeout", "retry_after_secs": 1.5}),
         ),
         (
-            "08-runner-refused-final.synthetic.json",
+            "runner-refused-final.json",
             "session_ended",
             "plan_stale",
             Value::Null,

@@ -11,7 +11,6 @@ use crate::app_reader::{TRANSCRIPT_PAGE, TRANSCRIPT_WATCH};
 use occipital_app_reader::broca_entries::{CALL_ID, PART_INDEX, PART_KEY};
 
 const KEYS: &str = "phone-reader-broca-v4-keys";
-const V1: &str = "../occipital-app-reader/test-vectors/phone-reader-broca-v1";
 
 /// Resolves whichever session it is asked for, with no network history, so every
 /// row without a write time reads `unknown`.
@@ -225,158 +224,26 @@ async fn a_message_keeps_its_part_identities_across_rereads_and_a_fresh_reader()
     assert_eq!(identities(row(&after, "m41"))[3].1, json!(5));
 }
 
-/// The stored session behind the `phone-reader-broca-v1` recording, rebuilt from
-/// the rows it served: each shown text and tool call becomes the stored block it
-/// was decoded from, and each call's result, of the recorded `outputBytes`, is
-/// stored in the tool message that follows it. `m0` and `m1` are older than both
-/// recorded pages, so their content is never shown. The recording was served
-/// when runners numbered entries from 0, and the session is served as a runner
-/// on the current contract serves it (`current_contract`), from 1.
-fn recorded_session() -> Vec<Value> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(V1);
-    let page = |name: &str| parse(&std::fs::read(root.join(name)).unwrap());
-    let mut rows = page("02-page-older.reply.json")["result"]["messages"]
-        .as_array()
-        .unwrap()
-        .clone();
-    rows.extend(
-        page("01-page-newest.reply.json")["result"]["messages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .cloned(),
-    );
-    let mut entries = vec![
-        json!({"mid":"m0", "ordinal":0, "message":{"role":"user", "content":[
-            {"type":"text", "text":"Throwaway session for transcript-reader samples."}]}}),
-        json!({"mid":"m1", "ordinal":1, "message":{"role":"assistant", "content":[
-            {"type":"text", "text":"Starting."}]}}),
-    ];
-    entries.extend(stored_entries(rows));
-    let entries = current_contract(json!(entries));
-    entries.as_array().unwrap().clone()
-}
-
-fn stored_entries(rows: Vec<Value>) -> Vec<Value> {
-    let mut entries = Vec::new();
-    let mut results = Vec::new();
-    for row in rows {
-        let mid = row["messageId"].as_str().unwrap();
-        let content: Vec<Value> = if row["role"] == "tool" {
-            std::mem::take(&mut results)
-        } else {
-            row["parts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .enumerate()
-                .map(|(at, part)| match part["type"].as_str().unwrap() {
-                    "text" => json!({"type":"text", "text":part["text"]}),
-                    "tool" => {
-                        let id = format!("call_{mid}_{at}");
-                        let bytes = part["outputBytes"].as_u64().unwrap() as usize;
-                        results.push(json!({"type":"tool_result", "tool_call_id":id,
-                            "output":"r".repeat(bytes)}));
-                        let input: Value =
-                            serde_json::from_str(part["arguments"].as_str().unwrap()).unwrap();
-                        json!({"type":"tool_call", "tool_call_id":id, "tool_name":part["tool"], "input":input})
-                    }
-                    other => panic!("v1 rows hold no {other} part"),
-                })
-                .collect()
-        };
-        let mut entry = json!({"mid":mid, "ordinal":row["ordinal"],
-            "message":{"role":row["role"], "content":content}});
-        // The phone recording preserves Broca's written_at as createdAtMs.
-        if let Some(at) = row.get("createdAtMs") {
-            entry["written_at"] = at.clone();
-        }
-        entries.push(entry);
-    }
-    assert!(results.is_empty(), "every recorded call has its result");
-    entries
-}
-
-/// The recorded session's head: history counter 0 on the recorded log, idle
-/// since the recorded activity time, and no attachments.
-fn recorded_route() -> Arc<FakeRoute> {
-    let route = FakeRoute::new();
-    *route.entries.lock().unwrap() = recorded_session();
-    route.history.store(0, Ordering::Relaxed);
-    *route.incarnation.lock().unwrap() = "b1e99ee9-edce-4f82-9b7d-0f8d60beb737".into();
-    route.updated_at.store(1_792_756_846_572, Ordering::Relaxed);
-    *route.run_state.lock().unwrap() = json!({"run_id":"r1", "state":"completed"});
-    let mut head = route.head_extra.lock().unwrap();
-    head.insert("first_ordinal".into(), json!(1));
-    head.insert("input".into(), json!({"attachments":"no"}));
-    drop(head);
-    route
-}
-
+/// The time a reply was stored is its completion time. Where the runner stored
+/// none, it's unknown.
 #[tokio::test]
-async fn recorded_assistant_write_time_is_its_completion_time_on_the_page() {
-    let recorded = parse(include_bytes!(
-        "../../../../../occipital-app-reader/test-vectors/phone-reader-broca-sends-v1/11-older-page.json"
-    ));
-    // The last call's result is outside the recorded page. Replay the complete
-    // call/result pairs and the user steer before that call.
-    let rows = recorded["result"]["messages"].as_array().unwrap()[..5].to_vec();
-    let route = FakeRoute::new();
-    *route.entries.lock().unwrap() = stored_entries(rows.clone());
-    route
-        .head_extra
-        .lock()
-        .unwrap()
-        .insert("first_ordinal".into(), json!(8));
-    let reply = parse(
-        &serve(
-            &reader(&route),
-            TRANSCRIPT_PAGE,
-            &json!({"session":"alfonso:s1", "harness":"broca", "limit":5}),
-        )
-        .await,
-    );
-    assert_eq!(reply["result"]["messages"].as_array().unwrap().len(), 5);
-    let assistant = row(&reply, "m10");
-    assert_eq!(assistant["completedAtMs"], 1_792_938_364_557_i64);
-    assert_eq!(assistant["createdAtMs"], 1_792_938_364_557_i64);
-    for recorded in rows {
-        let served = row(&reply, recorded["messageId"].as_str().unwrap());
-        assert_eq!(served["createdAtMs"], recorded["createdAtMs"]);
-        assert!(served.get("completion").is_none());
-        if served["role"] == "assistant" {
-            assert_eq!(served["completedAtMs"], recorded["createdAtMs"]);
-        } else {
-            assert!(served.get("completedAtMs").is_none());
-        }
+async fn a_reply_is_complete_when_it_was_stored() {
+    let route = keys_route();
+    for entry in route.entries.lock().unwrap().iter_mut().take(2) {
+        entry["written_at"] = json!(1_792_938_364_557_i64);
     }
-    assert_eq!(row(&reply, "m12")["role"], "user");
-    assert_eq!(row(&reply, "m9")["role"], "tool");
-}
-
-#[tokio::test]
-async fn recorded_assistants_without_write_time_have_unknown_completion_on_the_page() {
-    let route = recorded_route();
-    let reply = parse(
-        &serve(
-            &reader(&route),
-            TRANSCRIPT_PAGE,
-            &json!({"session":"alfonso:s1", "harness":"broca", "limit":12}),
-        )
-        .await,
-    );
-    let rows = reply["result"]["messages"].as_array().unwrap();
-    assert_eq!(rows.len(), 10);
-    assert_eq!(row(&reply, "m4")["completion"], "unknown");
-    for row in rows {
-        assert!(row.get("createdAtMs").is_none());
-        assert!(row.get("completedAtMs").is_none());
-        if row["role"] == "assistant" {
-            assert_eq!(row["completion"], "unknown");
-        } else {
-            assert!(row.get("completion").is_none());
-        }
+    let reply = parse(&serve(&reader(&route), TRANSCRIPT_PAGE, &keys_params()).await);
+    let stored = row(&reply, "m41");
+    assert_eq!(stored["createdAtMs"], 1_792_938_364_557_i64, "{stored}");
+    assert_eq!(stored["completedAtMs"], 1_792_938_364_557_i64, "{stored}");
+    assert!(stored.get("completion").is_none(), "{stored}");
+    let unknown = row(&reply, "m43");
+    assert!(unknown.get("completedAtMs").is_none(), "{unknown}");
+    assert_eq!(unknown["completion"], "unknown", "{unknown}");
+    for (mid, role) in [("m40", "user"), ("m42", "tool")] {
+        let other = row(&reply, mid);
+        assert_eq!(other["role"], role);
+        assert!(other.get("completedAtMs").is_none(), "{other}");
+        assert!(other.get("completion").is_none(), "{other}");
     }
-    assert_eq!(row(&reply, "m0")["role"], "user");
-    assert_eq!(row(&reply, "m5")["role"], "tool");
 }

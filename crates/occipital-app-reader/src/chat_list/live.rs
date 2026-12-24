@@ -575,7 +575,11 @@ impl Live {
                     content.insert("callId".into(), json!(call));
                     content.insert("tool".into(), json!(tool));
                     content.extend(known.cloned().unwrap_or_default());
-                    if Some(tool.as_str()) == self.message_tool.as_deref() {
+                    // One that failed told the person nothing: it's a call, as its
+                    // stored row will say.
+                    let failed =
+                        known.is_some_and(|known| known.get("isError") == Some(&json!(true)));
+                    if Some(tool.as_str()) == self.message_tool.as_deref() && !failed {
                         (Kind::Say, words)
                     } else if stopped {
                         // It never ran.

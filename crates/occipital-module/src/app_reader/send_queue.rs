@@ -618,7 +618,7 @@ mod tests {
         let published: Value = serde_json::from_slice(
             &std::fs::read(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../occipital-app-reader/test-vectors/phone-reader-queued-sends-v1/10-unsent-entries.synthetic.json"
+                "/tests/data/synthetic-send-answers/unsent-entries.json"
             ))
             .unwrap(),
         )

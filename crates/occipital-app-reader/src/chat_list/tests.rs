@@ -848,6 +848,40 @@ fn a_closed_message_keeps_the_names_of_its_entries() {
     }
 }
 
+/// A message whose call fails leaves the screen as a message at once, and is
+/// the failed call its stored row will be. One that succeeds stays.
+#[test]
+fn a_message_whose_call_fails_is_a_failed_call() {
+    for (outcome, kind, state) in [
+        ("ok", Kind::Say, State::Writing),
+        ("error", Kind::Call, State::Failed),
+    ] {
+        let mut live = live::Live::default();
+        live.message_tool = Some("say".into());
+        let words = json!({"text": "This message is refused."}).to_string();
+        for event in [
+            json!({"kind": "display", "event": {"type": "tool_input_delta", "mid": "m5",
+                "part": "0", "tool_call_id": "c", "tool_name": "say", "delta": words}}),
+            json!({"kind": "control", "event": {"type": "tool_started", "mid": "m5",
+                "tool_call_id": "c", "name": "say", "arguments": words, "started_at": 10}}),
+        ] {
+            live.take(&event, 0);
+            assert_eq!(live.entries()[0].kind, Kind::Say);
+        }
+        live.take(
+            &json!({"kind": "control", "event": {"type": "tool_finished", "mid": "m5",
+                "tool_call_id": "c", "outcome": outcome, "output_bytes": 7, "finished_at": 20}}),
+            0,
+        );
+        let entries = live.entries();
+        assert_eq!(
+            (entries[0].kind, entries[0].state),
+            (kind, state),
+            "{outcome}"
+        );
+    }
+}
+
 /// A call to `ask` can also look an ask up or dismiss it, which its arguments
 /// say. A page can leave them out, and the entry still tells the two apart.
 #[test]
