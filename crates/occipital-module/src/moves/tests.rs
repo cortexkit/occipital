@@ -9,6 +9,7 @@ use subc_protocol::Principal;
 
 use super::rows::tests::{exported, opened, seed, Opened};
 use super::*;
+use crate::chat_calls::{tests::Histories, READ_TRIES};
 
 /// One clock for every computer here, so a later step always reads later.
 fn tick() -> i64 {
@@ -35,57 +36,8 @@ struct Fleet {
     waiting: Mutex<Result<Option<String>, String>>,
     /// The code an unbound door read is refused with.
     refuse_unbound_read: Mutex<Option<String>>,
-    /// The calls each session's history holds.
-    calls: Mutex<HashMap<String, Vec<HeldCall>>>,
-    /// How each of the next reads of a history is refused.
-    refuse_history: Mutex<Vec<&'static str>>,
-    /// How long the next read of a history takes.
-    history_takes: Mutex<std::time::Duration>,
-}
-
-/// A call in a history: the runner that minted its key, the key and its pin.
-type HeldCall = (String, String, String);
-
-/// The histories of `Fleet`, read into one computer's display store.
-#[derive(Default)]
-struct Histories {
-    display: Option<Arc<DisplayStore>>,
-    fleet: Option<Arc<Fleet>>,
-}
-
-#[async_trait::async_trait]
-impl Chats for Histories {
-    async fn name_calls(
-        &self,
-        session: &Session,
-        _: i64,
-        _: &mut NamedCalls,
-    ) -> Result<(), ReadError> {
-        let (Some(display), Some(fleet)) = (&self.display, &self.fleet) else {
-            return Ok(());
-        };
-        let takes = std::mem::take(&mut *fleet.history_takes.lock().unwrap());
-        tokio::time::sleep(takes).await;
-        if let Some(code) = fleet.refuse_history.lock().unwrap().pop() {
-            return Err(ReadError::new(code, "no history now"));
-        }
-        let calls = fleet.calls.lock().unwrap();
-        let named: Vec<_> = calls
-            .get(&session.session)
-            .into_iter()
-            .flatten()
-            .map(|(runner, key, pin)| {
-                (
-                    runner.clone(),
-                    key.clone(),
-                    session.session.clone(),
-                    pin.clone(),
-                )
-            })
-            .collect();
-        display.keep_call_pins(&named, 1).unwrap();
-        Ok(())
-    }
+    /// The chats' histories, as their runners hold them.
+    histories: Arc<Histories>,
 }
 
 impl Default for Fleet {
@@ -100,9 +52,7 @@ impl Default for Fleet {
             refuse_admit_at: Mutex::default(),
             waiting: Mutex::new(Ok(None)),
             refuse_unbound_read: Mutex::default(),
-            calls: Mutex::default(),
-            refuse_history: Mutex::default(),
-            history_takes: Mutex::default(),
+            histories: Arc::default(),
         }
     }
 }
@@ -258,7 +208,7 @@ pub(crate) fn participant(dir: &ScratchDir) -> Arc<Moves> {
     Arc::new(Moves::new(
         cuts,
         Arc::new(Fleet::default()),
-        Arc::new(Histories::default()),
+        ChatCalls::new(Arc::new(Histories::default()), opened.display.clone()),
         Arc::new(Stores {
             display: opened.display.clone(),
             notices: opened.notices.clone(),
@@ -283,10 +233,7 @@ fn computer(name: &str, fleet: &Arc<Fleet>) -> Computer {
     let moves = Moves::new(
         cuts.clone(),
         fleet.clone(),
-        Arc::new(Histories {
-            display: Some(opened.display.clone()),
-            fleet: Some(fleet.clone()),
-        }),
+        ChatCalls::new(fleet.histories.clone(), opened.display.clone()),
         Arc::new(Stores {
             display: opened.display.clone(),
             notices: opened.notices.clone(),
@@ -524,7 +471,7 @@ async fn a_move_carries_the_records_of_calls_no_app_read() {
     let whole = exported(&source.files(), "moved");
     let pin = unread(&source, "unread-call");
     assert!(exported(&source.files(), "moved").len() < whole.len());
-    fleet.calls.lock().unwrap().insert(
+    fleet.histories.calls.lock().unwrap().insert(
         "moved".into(),
         vec![("broca".into(), "unread-call".into(), pin)],
     );
@@ -554,7 +501,7 @@ async fn a_history_that_cannot_be_read_holds_a_move_up_only_so_often() {
     seed(&source.files(), "moved", "broca", "moved-call");
     let cut = cut_id(1);
     fleet.moves(&cut, &[session("moved")]);
-    *fleet.refuse_history.lock().unwrap() = vec!["provider_unavailable"; 50];
+    *fleet.histories.refuse.lock().unwrap() = vec!["provider_unavailable"; 50];
     for _ in 1..READ_TRIES {
         let refused = source.op("agent_data.prepare", &cut).await.unwrap_err();
         assert_eq!(refused.0, "unavailable");
@@ -567,7 +514,7 @@ async fn a_history_that_cannot_be_read_holds_a_move_up_only_so_often() {
     let other = cut_id(2);
     let elsewhere = computer("moves-not-readable", &fleet);
     fleet.moves(&other, &[session("moved")]);
-    *fleet.refuse_history.lock().unwrap() = vec!["chat_not_readable"; 2];
+    *fleet.histories.refuse.lock().unwrap() = vec!["chat_not_readable"; 2];
     elsewhere.op("agent_data.prepare", &other).await.unwrap();
 }
 
@@ -581,7 +528,7 @@ async fn a_long_chat_is_read_on_while_the_driver_asks_again() {
     seed(&source.files(), "moved", "broca", "moved-call");
     let cut = cut_id(1);
     fleet.moves(&cut, &[session("moved")]);
-    *fleet.history_takes.lock().unwrap() = std::time::Duration::from_secs(40);
+    *fleet.histories.takes.lock().unwrap() = std::time::Duration::from_secs(40);
     let refused = source.op("agent_data.prepare", &cut).await.unwrap_err();
     assert_eq!(refused.0, "unavailable");
     assert_eq!(source.cuts.hold("moved"), None);

@@ -8,6 +8,7 @@ use rusqlite::types::Value as Sql;
 
 use super::remote::{Receipt, Settled};
 use super::*;
+use crate::chat_calls::tests::Histories;
 use crate::display::daemon::CallFailure;
 use crate::moves::rows::tests::{opened, seed, Opened};
 
@@ -62,6 +63,7 @@ pub(super) struct Chats {
     _dir: ScratchDir,
     pub(super) opened: Opened,
     pub(super) fake: Arc<Fake>,
+    histories: Arc<Histories>,
     pub(super) removal: Arc<Removal>,
 }
 
@@ -75,6 +77,7 @@ pub(super) fn chats() -> Chats {
     migrate(&opened.shared).unwrap();
     seed(&opened.files(), "ses-a", "broca", "call-a");
     seed(&opened.files(), "ses-b", "broca", "call-b");
+    let histories = Arc::new(Histories::default());
     let fake = Arc::new(Fake::default());
     *fake.computer.lock().unwrap() = Some(COMPUTER.into());
     let removal = Removal::new(
@@ -84,12 +87,14 @@ pub(super) fn chats() -> Chats {
             store: opened.shared.clone(),
         }),
         fake.clone(),
+        ChatCalls::new(histories.clone(), opened.display.clone()),
         now,
     );
     Chats {
         _dir: dir,
         opened,
         fake,
+        histories,
         removal,
     }
 }
@@ -210,6 +215,59 @@ async fn a_preview_counts_each_group_and_answers_its_review() {
     at(11);
     let again = c.preview(&["ses-a", "ses-b"]).await;
     assert_ne!(again["reviewDigest"], answer["reviewDigest"]);
+}
+
+/// No app ever read the only call of `ses-a`, so nothing here says yet whose
+/// its card is. The preview reads the chat, counts the card and its output,
+/// and the removal deletes both.
+#[tokio::test]
+async fn a_chat_no_app_read_loses_its_cards_too() {
+    let chats = chats();
+    let known = chats.preview(&["ses-a"]).await;
+    let files = chats.opened.files();
+    let pin: String = files
+        .records
+        .with_conn_fenced(|tx| {
+            let pin = tx.query_row(
+                "SELECT pin FROM display_call_pins WHERE call_key = 'call-a'",
+                [],
+                |row| row.get(0),
+            )?;
+            tx.execute(
+                "DELETE FROM display_call_pins WHERE call_key = 'call-a'",
+                [],
+            )?;
+            Ok(pin)
+        })
+        .unwrap();
+    chats
+        .histories
+        .calls
+        .lock()
+        .unwrap()
+        .insert("ses-a".into(), vec![("broca".into(), "call-a".into(), pin)]);
+    let preview = chats.preview(&["ses-a"]).await;
+    assert_eq!(preview["groups"], known["groups"]);
+    let digest = preview["reviewDigest"].as_str().unwrap();
+    chats.receipt("rm-1", digest, &[DISPLAY]);
+    chats.settle("rm-1", done_chats(&["ses-a"]));
+    chats.removal.pass().await.unwrap();
+    let left = "SELECT count(*) FROM display_writes WHERE call_key = 'call-a'";
+    assert_eq!(chats.count(files.records, left), 0);
+    assert_eq!(chats.count(files.details, left), 0);
+}
+
+/// Chats that can't all be read yet aren't counted yet either: a number that
+/// leaves cards out would be confirmed as the whole.
+#[tokio::test(start_paused = true)]
+async fn a_preview_waits_until_its_chats_are_read() {
+    let chats = chats();
+    *chats.histories.takes.lock().unwrap() = Duration::from_secs(40);
+    let ask = json!({"projectId": PROJECT, "chats": [chat("ses-a")]});
+    let refused = chats.removal.serve(PREVIEW, ask.clone()).await.unwrap_err();
+    assert_eq!(refused.code, "provider_unavailable");
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    chats.removal.serve(PREVIEW, ask).await.unwrap();
 }
 
 #[tokio::test]

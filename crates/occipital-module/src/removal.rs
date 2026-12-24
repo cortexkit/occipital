@@ -36,7 +36,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::chat_calls::ChatCalls;
 use crate::display::daemon::CallFailure;
+use crate::moves::payload::Session;
 
 pub(crate) use remote::{DaemonRemote, Remote};
 pub(crate) use rows::{DisplayCounts, Queued, SendCounts};
@@ -54,6 +56,10 @@ pub const SEND_RECORDS: &str = "send_records";
 /// The most chats one preview takes; the desktop blocks a larger selection.
 pub const MAX_CHATS: usize = 1_000;
 const MAX_ID_BYTES: usize = 256;
+
+/// How long a preview waits for the chats to be read before it answers that it
+/// can't count yet. The reading goes on, so asking again soon succeeds.
+const READ_FOR: Duration = Duration::from_secs(15);
 
 /// How long a preview stays usable without a receipt naming it, and how long
 /// a removal whose chats Agent Coordination hasn't settled is waited for.
@@ -178,6 +184,7 @@ struct RunAnswer {
 pub struct Removal {
     stores: Arc<crate::moves::Stores>,
     remote: Arc<dyn Remote>,
+    calls: Arc<ChatCalls>,
     clock: fn() -> i64,
     wake: tokio::sync::Notify,
     /// Only one pass works at a time.
@@ -188,11 +195,13 @@ impl Removal {
     pub(crate) fn new(
         stores: Arc<crate::moves::Stores>,
         remote: Arc<dyn Remote>,
+        calls: Arc<ChatCalls>,
         clock: fn() -> i64,
     ) -> Arc<Self> {
         Arc::new(Self {
             stores,
             remote,
+            calls,
             clock,
             wake: tokio::sync::Notify::new(),
             pass: tokio::sync::Mutex::new(()),
@@ -222,6 +231,21 @@ impl Removal {
                     "this computer's id isn't known yet; try again shortly",
                 )
             })?;
+        // The chats can be read only now: once the person has confirmed, Agent
+        // Coordination deletes them, and nothing says any more whose the cards
+        // are of the calls no app read.
+        let read: Vec<Session> = chats
+            .iter()
+            .map(|chat| Session {
+                runner: chat.runner.clone(),
+                harness: chat.harness.clone(),
+                session: chat.session_id.clone(),
+            })
+            .collect();
+        self.calls
+            .name(&read, READ_FOR)
+            .await
+            .map_err(|error| ReadError::new("provider_unavailable", error.to_string()))?;
         let reviewed_at_ms = (self.clock)();
         let sessions: BTreeSet<String> = chats.iter().map(|c| c.session_id.clone()).collect();
         let stores = self.stores.clone();

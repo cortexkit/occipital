@@ -35,18 +35,17 @@ pub(crate) mod remote;
 pub(crate) mod rows;
 pub mod state;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use cortexkit_store::SqliteStore;
 use occipital_app_reader::send::SendRefusal;
-use occipital_app_reader::source::ReadError;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use subc_client_rs::HandlerOutcome;
 use subc_protocol::Principal;
 
-use crate::app_reader::broca::NamedCalls;
+use crate::chat_calls::ChatCalls;
 use crate::display::daemon::CallFailure;
 use crate::display::store::DisplayStore;
 use crate::notices::NoticeStore;
@@ -133,38 +132,6 @@ pub(crate) fn runner_held(detail: Option<&Value>) -> RunnerHeld {
     }
 }
 
-/// Learn the calls of one chat. Another run that is still reading it is waited
-/// for, and leaves only what came since.
-async fn name_calls_of(
-    chats: Arc<dyn Chats>,
-    naming: Arc<Namings>,
-    session: Session,
-    oldest: i64,
-) -> Result<(), Refusal> {
-    let naming = {
-        let mut naming = naming.lock().unwrap_or_else(|held| held.into_inner());
-        naming.entry(session.clone()).or_default().clone()
-    };
-    let mut naming = naming.lock().await;
-    let Err(error) = chats.name_calls(&session, oldest, &mut naming.named).await else {
-        naming.failed = 0;
-        return Ok(());
-    };
-    // A chat that isn't there, or isn't this module's to read, was never
-    // drawn by it either.
-    let gone = ["session_unknown", "chat_not_readable", "unsupported"].contains(&error.code);
-    naming.failed += 1;
-    if !gone && naming.failed < READ_TRIES {
-        return Err(unavailable(format!(
-            "a chat's tool calls can't be read now: {}",
-            error.message
-        )));
-    }
-    tracing::warn!(session = %session.session, code = error.code, message = %error.message,
-        "a chat's tool calls can't be read, so only the records known to be its own move");
-    Ok(())
-}
-
 /// Whether `id` is 32 lowercase hex digits, the shape of a box or archive id.
 fn is_hex_id(id: &str) -> bool {
     id.len() == 32
@@ -224,72 +191,15 @@ impl Stores {
     }
 }
 
-/// Learns which tool calls belong to a chat, by reading it.
-#[async_trait::async_trait]
-pub(crate) trait Chats: Send + Sync {
-    /// File every call of `session` under it in the display store, back to the
-    /// messages from when the oldest record was stored (`oldest`, in ms).
-    /// `named` keeps how far that got.
-    async fn name_calls(
-        &self,
-        session: &Session,
-        oldest: i64,
-        named: &mut NamedCalls,
-    ) -> Result<(), ReadError>;
-}
-
-/// Reads chats as the apps do, through the runner that hosts each.
-pub(crate) struct AppChats {
-    pub app: Arc<crate::app_reader::AppReader>,
-    pub display: Arc<DisplayStore>,
-}
-
-#[async_trait::async_trait]
-impl Chats for AppChats {
-    async fn name_calls(
-        &self,
-        session: &Session,
-        oldest: i64,
-        named: &mut NamedCalls,
-    ) -> Result<(), ReadError> {
-        let reference = crate::app_reader::resolve::SessionRef {
-            runner: session.runner.clone(),
-            session: session.session.clone(),
-        };
-        self.app
-            .resolver()
-            .name_calls(&reference, oldest, named, &self.display)
-            .await
-    }
-}
-
-/// How far one chat's calls were named, and how often reading it failed.
-#[derive(Default)]
-struct Naming {
-    named: NamedCalls,
-    failed: u32,
-}
-
-type Namings = std::sync::Mutex<BTreeMap<Session, Arc<tokio::sync::Mutex<Naming>>>>;
-
 /// How long one `prepare` waits for the moving chats to be read before it
 /// answers that they still are. Entorhinal gives a call 30 seconds and then
 /// asks again, after a pause that doubles each time; reading goes on meanwhile.
 const READ_FOR: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// How often a chat that can't be read holds a move up. After that the agent
-/// moves with the records that are known to be its own. The others are only how
-/// its chat shows those calls; the chat itself is the runner's to move.
-const READ_TRIES: u32 = 5;
-
-/// How many chats are read at once.
-const READ_AT_ONCE: usize = 4;
-
 pub struct Moves {
     cuts: Arc<Cuts>,
     remote: Arc<dyn Remote>,
-    chats: Arc<dyn Chats>,
-    naming: Arc<Namings>,
+    calls: Arc<ChatCalls>,
     stores: Arc<Stores>,
     clock: fn() -> i64,
     cut_locks: crate::key_locks::KeyLocks,
@@ -320,15 +230,14 @@ impl Moves {
     pub(crate) fn new(
         cuts: Arc<Cuts>,
         remote: Arc<dyn Remote>,
-        chats: Arc<dyn Chats>,
+        calls: Arc<ChatCalls>,
         stores: Arc<Stores>,
         clock: fn() -> i64,
     ) -> Self {
         Self {
             cuts,
             remote,
-            chats,
-            naming: Default::default(),
+            calls,
             stores,
             clock,
             cut_locks: Default::default(),
@@ -1029,34 +938,15 @@ impl Moves {
         Ok(sessions.into_iter().collect())
     }
 
-    /// Learn every tool call of the moving chats. A tool's record names its
-    /// call and not the chat, and otherwise only a page an app read says whose
-    /// it is, so the records of calls no app looked at would stay behind.
+    /// Learn every tool call of the moving chats, so that their records come
+    /// along, also those no app looked at.
     async fn name_calls(&self, sessions: &[Session]) -> Result<(), Refusal> {
-        use futures_util::StreamExt;
-        let display = self.stores.display.clone();
-        let oldest = tokio::task::spawn_blocking(move || display.oldest_record_ms())
-            .await
-            .map_err(unavailable)?
-            .map_err(unavailable)?;
-        let Some(oldest) = oldest else {
-            return Ok(());
-        };
-        let (chats, naming) = (self.chats.clone(), self.naming.clone());
-        let reads = futures_util::stream::iter(sessions.to_vec())
-            .map(move |session| name_calls_of(chats.clone(), naming.clone(), session, oldest))
-            .buffer_unordered(READ_AT_ONCE)
-            .collect::<Vec<_>>();
-        // A task of its own, so that it goes on after this call has answered.
-        // The next call's waits for each chat until this one is done with it.
-        match tokio::time::timeout(READ_FOR, tokio::spawn(reads)).await {
-            Ok(read) => read.map_err(unavailable)?.into_iter().collect(),
-            Err(_) => Err(Refusal {
-                code: "unavailable",
-                message: "still reading which tool calls belong to the agent's chats".into(),
-                detail: Some(json!({"retryable": true})),
-            }),
-        }
+        let named = self.calls.name(sessions, READ_FOR).await;
+        named.map_err(|error| Refusal {
+            code: "unavailable",
+            message: error.to_string(),
+            detail: Some(json!({"retryable": true})),
+        })
     }
 
     /// Admit the stream through the door, resuming where it already ends. The

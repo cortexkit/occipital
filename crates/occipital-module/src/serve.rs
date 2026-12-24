@@ -239,6 +239,7 @@ pub struct OccipitalHandler {
     /// The agent-data participant, once the stores it copies are open.
     cuts: OnceLock<Arc<crate::moves::state::Cuts>>,
     moves: OnceLock<Arc<crate::moves::Moves>>,
+    chat_calls: OnceLock<Arc<crate::chat_calls::ChatCalls>>,
     consumer: Option<Consumer>,
     /// The connection to other modules, made from `consumer` when first needed.
     daemon_calls: OnceLock<Arc<crate::display::daemon::DaemonCalls>>,
@@ -281,6 +282,7 @@ impl OccipitalHandler {
             notice_store: OnceLock::new(),
             cuts: OnceLock::new(),
             moves: OnceLock::new(),
+            chat_calls: OnceLock::new(),
             consumer,
             daemon_calls: OnceLock::new(),
             bus_parts: Mutex::new(None),
@@ -871,10 +873,7 @@ impl OccipitalHandler {
         let moves = crate::moves::Moves::new(
             cuts,
             Arc::new(crate::moves::remote::DaemonRemote(calls)),
-            Arc::new(crate::moves::AppChats {
-                app: app.clone(),
-                display: display.clone(),
-            }),
+            self.chat_calls(app, display),
             Arc::new(crate::moves::Stores {
                 display: display.clone(),
                 notices: notices.clone(),
@@ -883,6 +882,17 @@ impl OccipitalHandler {
             crate::display::store::now_ms,
         );
         let _ = self.moves.set(Arc::new(moves));
+    }
+
+    /// What learns the tool calls of whole chats, one for moves and removals.
+    fn chat_calls(
+        &self,
+        app: &Arc<AppReader>,
+        display: &Arc<crate::display::store::DisplayStore>,
+    ) -> Arc<crate::chat_calls::ChatCalls> {
+        self.chat_calls
+            .get_or_init(|| crate::chat_calls::ChatCalls::new(app.clone(), display.clone()))
+            .clone()
     }
 
     /// Serve a project removal's part here once the display and notices files
@@ -905,6 +915,7 @@ impl OccipitalHandler {
                 store: store.shared(),
             }),
             Arc::new(crate::removal::DaemonRemote(calls)),
+            self.chat_calls(app, display),
             crate::display::store::now_ms,
         );
         app.set_removal(removal.clone());
