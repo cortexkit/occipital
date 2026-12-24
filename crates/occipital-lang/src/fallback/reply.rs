@@ -96,19 +96,29 @@ pub(crate) fn plain_text(
     output.finish(&input, true)
 }
 
+/// Writes a catalog text form with its placeholders' values. A value the tag
+/// doesn't have takes the colon beside it along, so a box without a title
+/// doesn't read as ": its words".
 fn text_form(output: &mut Output, template: &str, fields: &[(&str, &str)]) {
     let mut rest = template;
     while let Some(start) = rest.find('{') {
-        output.write(&rest[..start]);
         let Some(end) = rest[start..].find('}').map(|end| start + end) else {
-            output.write(&rest[start..]);
+            output.write(rest);
             return;
         };
         let key = &rest[start + 1..end];
         let mut after = &rest[end + 1..];
-        if let Some((_, value)) = fields.iter().find(|(name, _)| *name == key) {
+        let value = fields.iter().find(|(name, _)| *name == key);
+        let counts = key == "n" || key == "N";
+        let mut before = &rest[..start];
+        if value.is_none() && !counts {
+            before = before.strip_suffix(": ").unwrap_or(before);
+            after = after.strip_prefix(": ").unwrap_or(after);
+        }
+        output.write(before);
+        if let Some((_, value)) = value {
             output.write(value);
-        } else if key == "n" || key == "N" {
+        } else if counts {
             // A count the reply doesn't know, because the data it counts hasn't
             // loaded: the noun after it says so instead of a made-up 0
             // ("places not loaded").

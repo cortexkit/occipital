@@ -50,7 +50,7 @@
  *   doesn't hold: the same export with a table as its rows (header first,
  *   cells tab-separated, at most 200 rows) and a badge as its bare label. A
  *   provisional revision's "plain_text" is empty, and its "readable_text" is
- *   the words streamed so far, one block per line. In a provisional
+ *   the words streamed so far, an empty line between blocks. In a provisional
  *   revision's tree each component also has "key", the byte offset where its
  *   tag starts in the reply, which stays the same while its body grows, and
  *   "open", true while it is a block whose closing tag hasn't arrived; its
