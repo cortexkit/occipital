@@ -2385,6 +2385,7 @@ mod live_reattach_samples;
 mod media_limit_error_1203;
 mod model_fallback_1113;
 mod moved_calls;
+mod moved_chat_samples;
 mod not_delivered_samples;
 pub(crate) mod not_delivered_step2_1116;
 mod notice_records_samples;
