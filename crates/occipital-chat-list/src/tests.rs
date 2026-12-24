@@ -511,3 +511,56 @@ fn a_copy_holds_the_newest_entries_that_fit() {
     }
     assert!(held.keep(3, one - 1).is_empty());
 }
+
+/// The app asked for a name, the watch brought the entry, and only then comes
+/// the answer that the chat never had it.
+#[test]
+fn a_late_never_seen_takes_nothing_newer_away() {
+    let mut held = Held::new();
+    held.opened(&three(1));
+    let never_seen = Answer {
+        log: "a".into(),
+        as_of: 1,
+        never_seen: vec!["e".into()],
+        ..Answer::default()
+    };
+    let mut sent = Entry::new("e", Kind::Person);
+    (sent.place, sent.rev) = ("e".into(), 2);
+    let notice = Answer {
+        log: "a".into(),
+        as_of: 2,
+        after: Some(1),
+        entries: vec![sent],
+        ..Answer::default()
+    };
+    assert_eq!(held.noticed(&notice), Taken::Done);
+    assert_eq!(held.read(&never_seen, held.openings()), Taken::Done);
+    assert!(held.entry("e").is_some());
+    // The chat has been told since that it's gone.
+    let newer = Answer {
+        as_of: 2,
+        ..never_seen
+    };
+    held.read(&newer, held.openings());
+    assert!(held.entry("e").is_none());
+}
+
+/// An older answer doesn't know that an entry is there again, nor that this
+/// app needs it.
+#[test]
+fn an_older_answer_leaves_a_newer_wish() {
+    let mut held = Held::new();
+    held.opened(&three(1));
+    held.noticed(&Answer {
+        log: "a".into(),
+        as_of: 5,
+        after: Some(1),
+        growth: vec![Growth::new("d", 5, 4, "more")],
+        ..Answer::default()
+    });
+    assert_eq!(held.wanted().collect::<Vec<_>>(), ["d"]);
+    let mut older = three(3);
+    older.entries.pop();
+    held.read(&older, held.openings());
+    assert_eq!(held.wanted().collect::<Vec<_>>(), ["d"]);
+}

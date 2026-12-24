@@ -427,7 +427,7 @@ impl Held {
                     || named.contains(id.as_str())
                     || !stretch.covers(&entry.place)
                     || (answer.view == View::Simple && !entry.simple);
-                if !stays {
+                if !stays && wanted.get(id).is_some_and(|rev| *rev <= answer.as_of) {
                     wanted.remove(id);
                 }
                 stays
@@ -438,8 +438,18 @@ impl Held {
             }
         }
         for id in &answer.never_seen {
-            self.wanted.remove(id);
-            self.entries.remove(id);
+            // The watch may have brought it since: the answer only knows what
+            // was there when it was given.
+            if self.wanted.get(id).is_some_and(|rev| *rev <= answer.as_of) {
+                self.wanted.remove(id);
+            }
+            if self
+                .entries
+                .get(id)
+                .is_some_and(|own| own.rev <= answer.as_of)
+            {
+                self.entries.remove(id);
+            }
         }
     }
 }
