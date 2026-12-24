@@ -3221,13 +3221,30 @@ fn mark_module_messages(rows: &mut [Row], entries: &[Value]) {
             continue;
         };
         mark_sender(&mut row.display, entry);
+        let changed_by = changed_by(entry).filter(|_| row.display["role"] == "user");
+        if let Some(modules) = &changed_by {
+            row.display["changedBy"] = modules.clone();
+        }
         // Several messages a host stored in this one, each with its own sender.
+        // Which of them was changed isn't said, so each names who changed one.
         let joined = row.display.get_mut(JOINED).and_then(Value::as_array_mut);
         for own in joined.into_iter().flatten() {
             let from = own[FROM].take();
             mark_sender(own, &from);
+            if let Some(modules) = &changed_by {
+                own["changedBy"] = modules.clone();
+            }
         }
     }
+}
+
+/// The modules that changed the person's message before the model got it, in
+/// their order (llm-runner §11.2, `changed_by`). The person had allowed each
+/// of them to. The apps say so beside the message.
+fn changed_by(entry: &Value) -> Option<Value> {
+    let modules = entry["changed_by"].as_array()?;
+    let named = !modules.is_empty() && modules.iter().all(|module| module.is_string());
+    named.then(|| json!(modules))
 }
 
 /// Marks one row by the facts `from` of the send that made it.
