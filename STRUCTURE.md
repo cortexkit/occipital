@@ -17,6 +17,7 @@ crates/
   occipital-files/       no-replace move, file identity and free space, for placing uploads
   occipital-video/       a video's header facts and its first key frame, decoded (VideoToolbox on macOS, OpenH264 elsewhere)
 ports/swift/             OccipitalCore.xcframework (built, committed) and the OccipitalKit sources
+docs/chat-list.md        what the chat list serves and the rule an app keeps it by
 docs/module/occipital.md the module's page for the documentation site, attached to each release
 Package.swift            the OccipitalKit Swift package
 .cargo/config.toml       Windows builds link the C runtime statically

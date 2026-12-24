@@ -102,7 +102,8 @@ The apps reach these operations through Callosum, and the desktop app directly:
 entries: stored messages, the step being written, calls with their records,
 notices, waiting messages and the chat's own state. The crate
 `cortexkit-occipital-chat-list` holds the types and the rule an app keeps them
-by, and its README describes both calls. With `view: "simple"` only the entries
+by, and [the chat list](../../docs/chat-list.md) describes the entries and the
+calls. With `view: "simple"` only the entries
 of the apps' Simple view come. The sample sets `chat-list-draft-*` show every
 kind of entry.
 
@@ -366,7 +367,8 @@ turn-scoped system note; a page read's form replaces one a live event left at
 its default. They are not
 tool records: no tool provider writes them. Engram backs up `notices.db`,
 since a runner may prune its own record of a notice. Notices are kept 180
-days.
+days. A module that fronts voice calls is the exception: its notice records
+hold what was said on a call, and stay for as long as the file does.
 
 A wake record says what a wake held, so the apps draw it as chips. The waking
 module writes it before the send, with `display.write` and `kind: "wake"` on

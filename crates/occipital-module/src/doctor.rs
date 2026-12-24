@@ -200,12 +200,9 @@ fn ahead(folder: &Path, file: &'static str) -> Option<(&'static str, String, Str
     if user > known {
         return Some((file, user.to_string(), known.to_string()));
     }
-    if file != STORE_FILE {
-        return None;
-    }
-    // The main store also keeps a version for each table group it migrates.
+    // A file also keeps a version for each table group it migrates.
     for (namespace, version) in namespace_versions(&conn)? {
-        let known = known_namespaces()
+        let known = known_namespaces(file)
             .iter()
             .find(|(name, _)| *name == namespace)
             .map(|(_, known)| *known);
@@ -232,14 +229,23 @@ fn known_version(file: &str) -> i64 {
     }
 }
 
-/// Each table group the main store migrates, and the newest version of it
-/// this build knows.
-fn known_namespaces() -> [(&'static str, i64); 8] {
+/// Each table group migrated in `file`, and the newest version of it this
+/// build knows.
+fn known_namespaces(file: &str) -> Vec<(&'static str, i64)> {
     use crate::app_reader::{send_queue, send_retry, send_store, send_words, uploads};
     let length = |migrations: &[cortexkit_store::Migration]| {
         i64::try_from(migrations.len()).unwrap_or(i64::MAX)
     };
-    [
+    if file == crate::notices::FILE {
+        return vec![(
+            crate::notices::KEPT_NAMESPACE,
+            length(crate::notices::KEPT_MIGRATIONS),
+        )];
+    }
+    if file != STORE_FILE {
+        return Vec::new();
+    }
+    vec![
         (send_store::NAMESPACE, length(send_store::MIGRATIONS)),
         (
             send_store::RUN_NAMESPACE,
@@ -263,7 +269,7 @@ fn known_namespaces() -> [(&'static str, i64); 8] {
     ]
 }
 
-/// Each table group's newest recorded version in the main store
+/// Each table group's newest recorded version in a file
 /// (`cortexkit-store` keeps them in `cortexkit_schema_version`).
 fn namespace_versions(conn: &rusqlite::Connection) -> Option<Vec<(String, i64)>> {
     let exists: bool = conn
