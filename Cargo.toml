@@ -2,6 +2,7 @@
 members = [
     "crates/occipital-chat-list",
     "crates/occipital-lang",
+    "crates/occipital-blocks",
     "crates/occipital-registry",
     "crates/occipital-module",
     "crates/occipital-ffi",

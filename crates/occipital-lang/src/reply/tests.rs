@@ -1062,3 +1062,28 @@ fn an_open_tag_replies_cant_hold_as_a_block_draws_only_its_body() {
         )]
     );
 }
+
+/// A long stored reply of many short lists keeps its components. Its tree has
+/// more nodes than a program's may have.
+#[test]
+fn a_long_stored_reply_of_many_lists_keeps_its_components() {
+    let mut source = String::from("<Badge text=\"first\" />\n\n");
+    for section in 0..200 {
+        source.push_str(&format!(
+            "## Part {section}\n\n- one **bold**\n- two `code`\n- three\n\n"
+        ));
+    }
+    source.push_str("<Badge text=\"last\" />\n");
+    let stored = finish(source.as_bytes());
+    assert_eq!(streamed_props(&stored.tree).len(), 2);
+    assert!(!stored.tree.blocks.is_empty());
+}
+
+/// Code indented into a list item stays there when the reply is stored, as it
+/// did while the reply was written.
+#[test]
+fn code_in_a_list_item_stays_in_its_list() {
+    let source = "1. one\n\n   ```sh\n   ls\n   ```\n\n2. two\n";
+    let stored = finish(source.as_bytes());
+    assert_eq!(stored.tree.blocks.len(), 1, "{:?}", stored.tree.blocks);
+}

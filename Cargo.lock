@@ -588,6 +588,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cortexkit-occipital-blocks"
+version = "0.1.0"
+dependencies = [
+ "cortexkit-rich-ui-syntax",
+ "pulldown-cmark",
+]
+
+[[package]]
 name = "cortexkit-occipital-chat-list"
 version = "0.1.0"
 dependencies = [
@@ -597,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-lang"
-version = "0.1.30"
+version = "0.1.31"
 dependencies = [
  "allocation-counter",
  "cortexkit-rich-ui-syntax",
@@ -636,9 +644,9 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-rich-ui-syntax"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e82e05be85534be746c3892f13dae65a6cb266a8656af95619fcc2e9eccf94b5"
+checksum = "ad1ccbf025027cb7c2e8dbe02518ec6918c104a792026d4ae9422e346264747d"
 dependencies = [
  "pulldown-cmark",
 ]

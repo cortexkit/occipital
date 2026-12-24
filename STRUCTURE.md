@@ -12,6 +12,7 @@ crates/
   occipital-ffi/         the C interface apps embed, with its round-trip vectors
   occipital-registry/    the tool template contract and the occipital-check command (cortexkit-occipital-registry)
   occipital-refs/        issue, pull request and @agent mentions for links and chips, no dependencies (cortexkit-occipital-refs)
+  occipital-blocks/      Markdown of replies and documents as blocks of styled text, also while a reply grows (cortexkit-occipital-blocks)
   occipital-chat-list/   a chat as one list: its form on the wire and the rule an app keeps it by (cortexkit-occipital-chat-list)
   occipital-files/       no-replace move, file identity and free space, for placing uploads
   occipital-video/       a video's header facts and its first key frame, decoded (VideoToolbox on macOS, OpenH264 elsewhere)
