@@ -185,16 +185,14 @@ already a `message` part, marked `pending: true` and holding only its text,
 since a runner may store the step before its calls run. Prefrontal's record
 isn't there yet then, so in a reply that records no `say` method the plan in
 force tells whose call it is. One that failed stays
-a tool card. The sample set `phone-reader-say-v6` shows each case, and
-`phone-reader-say-pending-v1` one Model Runner turn on both watches.
+a tool card. The sample set `phone-reader-say-v6` shows each case.
 
 A runner declaring `call_outcomes` (runner contract §4.7.2) records how each
 call ended before it says so live, so a call's part shows its end, and a `say`
 is sent or a failed card, while a slower call of the same step still runs and
 none of the step's results are stored. The call's output joins with its stored
 result; until then an exact read of the call has no `content` and the row says
-so in `fullContentUnavailable`. `phone-reader-call-outcomes-v1` is the same
-turn from such a runner.
+so in `fullContentUnavailable`.
 
 Such an agent has already said everything through `say` when its turn ends,
 yet it must end the turn with some text, and its plan tells it which one word
@@ -208,8 +206,7 @@ is cut the same way. Live, a trailing line that could still become one is held
 back from every display feed until the next words, a call or a later block
 rule it out. A line holding the word among other words, a `say` message, and
 every reply while the plan names no word are left as they are.
-`phone-reader-closing-word-v4` shows each case; it replaces
-`phone-reader-turn-end-v1`, whose `endsTurn` mark is no longer sent.
+`phone-reader-closing-word-v4` shows each case.
 
 An image a chat references is read with `session.media`: a thumbnail Occipital
 makes from the runner's bytes (at most 1024 pixels on its longest side, upright),
@@ -283,7 +280,7 @@ or a Stop. Any other runner's session is refused `session_unknown`, naming that
 runner. A session whose plan doesn't let Occipital read it (the runner refuses
 `scope_owner_mismatch`) is refused `chat_not_readable` on every read and watch,
 with no detail, so the app stops reading it and says it can't be shown
-(`phone-reader-chat-not-readable-v1`).
+(`phone-reader-chat-not-readable-v2`).
 
 Watches wait in their own pool of handler slots, so open chats never hold up
 reads and sends. Each watch ends with a stream end when the app cancels it,
