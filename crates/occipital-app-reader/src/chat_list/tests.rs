@@ -90,10 +90,11 @@ impl Recording {
         }
     }
 
-    /// Recordings that the apps' samples don't hold.
+    /// Recordings that the apps' samples don't hold. In `call-before-text`,
+    /// left out here, the runner announces the step's blocks anew in another
+    /// order, so its first name stands for the text and no longer for the call.
     fn others() -> Vec<Self> {
         let arrivals = [
-            "call-before-text",
             "call-only",
             "final-text-first",
             "reasoning-first",

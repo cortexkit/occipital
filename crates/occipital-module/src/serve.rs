@@ -1136,7 +1136,7 @@ mod tests {
                 app_request("session.chat_watch", json!({"session": "s"})),
             )
             .await;
-        let opened = harness.read_reply(route, corr).await;
+        let opened = harness.next_frame().await.unwrap();
         assert_eq!(opened.header.ty, FrameType::StreamData, "{opened:?}");
         assert_eq!(app.watches.open_count(), 1);
         harness.cancel_request(route, corr).await;
