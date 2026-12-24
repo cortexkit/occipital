@@ -29,9 +29,12 @@
 //!    time, and nothing for a chat that no screen shows. When what a screen
 //!    shows after an answer still leaves something to ask in that direction,
 //!    the next read there asks for twice as many entries, up to 200. It begins
-//!    at [`Limits::read`] again as soon as a [`Sees`] leaves nothing to ask
-//!    there. An app can draw hundreds of tool calls as one line, and would
-//!    otherwise ask once for every thirty of them.
+//!    at [`Limits::read`] again as soon as a [`Sees`] that says something else
+//!    than the last one leaves nothing to ask there. An app can draw hundreds of
+//!    tool calls as one line, and would otherwise ask once for every thirty of
+//!    them. For the same reason a screen at the chat's end names what it has in
+//!    sight, like any other: that many entries are held there doesn't mean that
+//!    they fill it. Only below such a screen nothing is asked for.
 //! 6. **Going somewhere** ([`Event::Find`]) reads around that place. The hole
 //!    between it and the rest stays until the reader comes near, and closes
 //!    from the side they come from.
@@ -129,9 +132,13 @@ pub struct Limits {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sees {
     pub view: View,
-    /// The names of the first and the last entry in sight. `None` when the
-    /// screen stands at the chat's end, which it also does before it has shown
-    /// anything.
+    /// It stands at the chat's end and goes along when more comes. What it names
+    /// in [`Self::between`] is only read if it is missing: it doesn't hold the
+    /// screen there.
+    pub at_end: bool,
+    /// The names of the first and the last entry in sight. `None` before the
+    /// screen has shown any. It then counts as one at the chat's end, whatever
+    /// [`Self::at_end`] says.
     ///
     /// When the first line in sight is a fold, the first is the oldest entry
     /// under it, and when the last line is one, the last is the newest entry
@@ -353,9 +360,8 @@ impl Limits {
         self.ahead.max(1)
     }
 
-    /// What is held at the chat's end for a screen that stands there. It
-    /// doesn't say how much it shows, so that is taken to be up to an answer's
-    /// worth.
+    /// What is held at the chat's end for a screen that stands there and hasn't
+    /// said yet how much it shows. That is taken to be up to an answer's worth.
     fn page(&self) -> usize {
         self.ahead().max(self.read() as usize)
     }
@@ -451,6 +457,8 @@ impl Follow {
 
     pub fn handle(&mut self, event: Event, now: Millis) -> Output {
         let mut out = Output::default();
+        // A screen that says something else than before. An app can say again
+        // what a screen shows after each drawing.
         let mut moved = None;
         // Neither leaving nor coming back changes what is drawn: who does both
         // at once finds what stood there.
@@ -476,17 +484,22 @@ impl Follow {
                 let window = match self.screens.entry(screen) {
                     btree_map::Entry::Occupied(window) => {
                         let window = window.into_mut();
-                        window.shows(sees);
+                        if window.shows(sees) {
+                            moved = Some(screen);
+                        }
                         window
                     }
-                    btree_map::Entry::Vacant(new) => new.insert(Window::new(sees)),
+                    btree_map::Entry::Vacant(new) => {
+                        moved = Some(screen);
+                        new.insert(Window::new(sees))
+                    }
                 };
                 // The next answer may take away what the screen names.
                 window.find(&self.held);
-                moved = Some(screen);
             }
             Event::Leaves(screen) => {
-                self.stays = self.screens.remove(&screen).or(self.stays.take());
+                let left = self.screens.remove(&screen).map(Window::left);
+                self.stays = left.or(self.stays.take());
                 if self.screens.is_empty() {
                     self.find = None;
                     self.drop_reads(&mut out);
@@ -803,7 +816,7 @@ impl Follow {
             let first = window.between.as_ref().map(|(first, _)| &first.id);
             let is_it = matches!(target, Target::Entry(id) if Some(id) == first);
             if is_it && window.places().is_none() {
-                window.between = None;
+                window.goes_to_the_end();
             }
         }
     }
@@ -830,6 +843,7 @@ impl Follow {
             Some(id) => {
                 let sees = Sees {
                     view,
+                    at_end: false,
                     between: Some((id.clone(), id.clone())),
                 };
                 let mut window = Window::new(sees);
@@ -847,8 +861,8 @@ impl Follow {
     /* ------------------------------------------------------- what to do now */
 
     /// Everything that is asked for is asked for here, after every event, by
-    /// what is held and what the screens show. `moved` is a screen that has just
-    /// said what it shows, and `same` that what is drawn has to stay as it is.
+    /// what is held and what the screens show. `moved` is a screen that shows
+    /// something else now, and `same` that what is drawn has to stay as it is.
     fn settle(&mut self, moved: Option<Screen>, same: bool, now: Millis, out: &mut Output) {
         if self.allowed && self.connected {
             self.keep_the_watch(now, out);
@@ -929,8 +943,17 @@ impl Follow {
             self.held.takes_over();
         }
         for (window, between) in self.screens.values_mut().zip(moves) {
+            if window.at_end {
+                window.begins_anew();
+                continue;
+            }
             let view = window.view;
-            *window = Window::new(Sees { view, between });
+            let at_end = between.is_none();
+            *window = Window::new(Sees {
+                view,
+                at_end,
+                between,
+            });
         }
         // Its places are the old log's.
         self.stays = None;

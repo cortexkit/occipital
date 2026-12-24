@@ -1,0 +1,4059 @@
+{
+  "full": [
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1798038144814,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-TURN-1",
+                  "type": "text"
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-TURN-1"
+            },
+            "id": "msg_2a36cc721001aMkNHwu2ycVghA",
+            "kind": "arrival",
+            "message": "msg_2a36cc721001aMkNHwu2ycVghA",
+            "ordinal": 29,
+            "place": "0000000029.00000",
+            "rev": 32,
+            "turn": "run_43c97c53746ac0a0ca1ec0b7"
+          },
+          {
+            "atMs": 1798038144868,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038145114,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36cc734001ugKXlh98CMZMjg#0",
+            "kind": "passage",
+            "message": "msg_2a36cc734001ugKXlh98CMZMjg",
+            "ordinal": 30,
+            "part": "0",
+            "place": "0000000030.00000",
+            "rev": 33,
+            "turn": "run_43c97c53746ac0a0ca1ec0b7"
+          },
+          {
+            "atMs": 1798038145366,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-TURN-2",
+                  "type": "text"
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-TURN-2"
+            },
+            "id": "msg_2a36cc94b00147RAs0N1xS5uaC",
+            "kind": "arrival",
+            "message": "msg_2a36cc94b00147RAs0N1xS5uaC",
+            "ordinal": 31,
+            "place": "0000000031.00000",
+            "rev": 34,
+            "turn": "run_743e109e4f938f60b6e20c2d"
+          },
+          {
+            "atMs": 1798038145396,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038145424,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36cc959001zbDjKwR0qBD3Rn#0",
+            "kind": "passage",
+            "message": "msg_2a36cc959001zbDjKwR0qBD3Rn",
+            "ordinal": 32,
+            "part": "0",
+            "place": "0000000032.00000",
+            "rev": 35,
+            "turn": "run_743e109e4f938f60b6e20c2d"
+          },
+          {
+            "atMs": 1798038145675,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-RECORDED-1 EACH_TOOL",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-RECORDED-1 EACH_TOOL"
+            },
+            "id": "typed-1",
+            "kind": "arrival",
+            "message": "msg_2a36cca7f001V1mM57ou2sA66h",
+            "ordinal": 33,
+            "place": "0000000033.00000",
+            "rev": 36,
+            "turn": "run_d52bb743e2abd26ac253c452"
+          },
+          {
+            "atMs": 1798038145703,
+            "content": {
+              "arguments": "{\"command\":\"printf EACH_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_each",
+              "callKey": "msg_2a36cca8e001127Mx7I3fnFaBJ/call_each",
+              "finishedAtMs": 1798038145781,
+              "input": {
+                "command": "printf EACH_TOOL",
+                "description": "Print a probe marker"
+              },
+              "inputTruncatedFields": [],
+              "outputBytes": 13,
+              "partIndex": 0,
+              "schemaPin": "tp1:bash:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "startedAtMs": 1798038145716,
+              "step": {
+                "completedAtMs": 1798038145791,
+                "replyMethod": "say"
+              },
+              "tool": "bash"
+            },
+            "id": "msg_2a36cca8e001127Mx7I3fnFaBJ#0",
+            "kind": "call",
+            "message": "msg_2a36cca8e001127Mx7I3fnFaBJ",
+            "ordinal": 34,
+            "part": "0",
+            "place": "0000000034.00000",
+            "rev": 37,
+            "turn": "run_d52bb743e2abd26ac253c452"
+          },
+          {
+            "atMs": 1798038145796,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038145816,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36ccb03001IPpr8LIWaxPMS1#0",
+            "kind": "passage",
+            "message": "msg_2a36ccb03001IPpr8LIWaxPMS1",
+            "ordinal": 35,
+            "part": "0",
+            "place": "0000000035.00000",
+            "rev": 38,
+            "turn": "run_d52bb743e2abd26ac253c452"
+          },
+          {
+            "atMs": 1798038146065,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-RECORDED-2 EDIT_TURN",
+                  "type": "text"
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-RECORDED-2 EDIT_TURN"
+            },
+            "id": "msg_2a36ccc06001eAtMTH3zy1963R",
+            "kind": "arrival",
+            "message": "msg_2a36ccc06001eAtMTH3zy1963R",
+            "ordinal": 36,
+            "place": "0000000036.00000",
+            "rev": 39,
+            "turn": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          {
+            "atMs": 1798038146070,
+            "content": {
+              "arguments": "{\"filePath\":\"notes.txt\",\"newString\":\"final\",\"oldString\":\"draft\"}",
+              "argumentsTruncated": false,
+              "callId": "call_edit",
+              "callKey": "msg_2a36ccc15001JSs37CBqAkysG1/call_edit",
+              "finishedAtMs": 1798038146092,
+              "input": {
+                "filePath": "notes.txt",
+                "newString": "final",
+                "oldString": "draft"
+              },
+              "inputTruncatedFields": [],
+              "isError": true,
+              "outputBytes": 14,
+              "partIndex": 0,
+              "schemaPin": "tp1:edit:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "startedAtMs": 1798038146086,
+              "step": {
+                "completedAtMs": 1798038146101,
+                "replyMethod": "say"
+              },
+              "tool": "edit"
+            },
+            "id": "msg_2a36ccc15001JSs37CBqAkysG1#0",
+            "kind": "call",
+            "message": "msg_2a36ccc15001JSs37CBqAkysG1",
+            "ordinal": 37,
+            "part": "0",
+            "place": "0000000037.00000",
+            "rev": 40,
+            "state": "failed",
+            "turn": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          {
+            "atMs": 1798038146107,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038146129,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36ccc3a001Zqwx5K6tvBK5Vc#0",
+            "kind": "passage",
+            "message": "msg_2a36ccc3a001Zqwx5K6tvBK5Vc",
+            "ordinal": 38,
+            "part": "0",
+            "place": "0000000038.00000",
+            "rev": 41,
+            "turn": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          {
+            "atMs": 1798038146375,
+            "content": {
+              "network": "unknown",
+              "notice": {
+                "deliveredAs": "idle_start",
+                "sender": "report-module"
+              },
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-RECORDED-3",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-RECORDED-3"
+            },
+            "id": "msg_2a36ccd29001ih44I6YFlSPD94",
+            "kind": "arrival",
+            "message": "msg_2a36ccd29001ih44I6YFlSPD94",
+            "ordinal": 39,
+            "place": "0000000039.00000",
+            "rev": 42,
+            "turn": "run_6fd37c024cc92162a213eb5f"
+          },
+          {
+            "atMs": 1798038146379,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038146397,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36ccd4a0018z9mJC3pRXHjtR#0",
+            "kind": "passage",
+            "message": "msg_2a36ccd4a0018z9mJC3pRXHjtR",
+            "ordinal": 40,
+            "part": "0",
+            "place": "0000000040.00000",
+            "rev": 43,
+            "turn": "run_6fd37c024cc92162a213eb5f"
+          },
+          {
+            "content": {
+              "activity": {
+                "atMs": 5000,
+                "state": "idle"
+              },
+              "attachments": {
+                "maxFiles": 4,
+                "maxImages": 4
+              },
+              "harness": "opencode2",
+              "incarnation": "inc_f17bf5d17daa4286b9fc5d1e428c89e0",
+              "lastRun": {
+                "runId": "fixture-run",
+                "state": "completed"
+              }
+            },
+            "id": "chat",
+            "kind": "chat",
+            "place": "~~",
+            "rev": 44,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "from": "0000000029.00000"
+          }
+        ],
+        "view": "full"
+      },
+      "params": {
+        "count": 12,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "full"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000024,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000024
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448818000rder0000000024#k1",
+            "kind": "passage",
+            "message": "msg_19e70448818000rder0000000024",
+            "ordinal": 18,
+            "part": "1",
+            "place": "0000000018.00001",
+            "rev": 20,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000026,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-18",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-18"
+            },
+            "id": "msg_19e7044881a000rder0000000026",
+            "kind": "person",
+            "message": "msg_19e7044881a000rder0000000026",
+            "ordinal": 19,
+            "place": "0000000019.00000",
+            "rev": 21,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000027,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000027
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881b000rder0000000027#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881b000rder0000000027",
+            "ordinal": 20,
+            "part": "0",
+            "place": "0000000020.00001",
+            "rev": 22,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000029,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-20",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-20"
+            },
+            "id": "msg_19e7044881d000rder0000000029",
+            "kind": "person",
+            "message": "msg_19e7044881d000rder0000000029",
+            "ordinal": 21,
+            "place": "0000000021.00000",
+            "rev": 23,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000030,
+            "content": {
+              "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_probe",
+              "callKey": "msg_19e7044881e000rder0000000030/call_probe",
+              "finishedAtMs": 1798038143676,
+              "isError": true,
+              "outputBytes": 17,
+              "partIndex": 0,
+              "startedAtMs": 1798038143672,
+              "step": {
+                "completedAtMs": 1780000000030
+              },
+              "tool": "bash",
+              "unanswered": "denied"
+            },
+            "id": "msg_19e7044881e000rder0000000030#ccall_probe",
+            "kind": "call",
+            "message": "msg_19e7044881e000rder0000000030",
+            "ordinal": 22,
+            "part": "0",
+            "place": "0000000022.00002",
+            "rev": 24,
+            "state": "failed"
+          },
+          {
+            "atMs": 1780000000031,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000031
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881f000rder0000000031#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881f000rder0000000031",
+            "ordinal": 23,
+            "part": "0",
+            "place": "0000000023.00001",
+            "rev": 25,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000033,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-23",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-23"
+            },
+            "id": "msg_19e70448821000rder0000000033",
+            "kind": "person",
+            "message": "msg_19e70448821000rder0000000033",
+            "ordinal": 24,
+            "place": "0000000024.00000",
+            "rev": 26,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000034
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448822000rder0000000034#k0",
+            "kind": "passage",
+            "message": "msg_19e70448822000rder0000000034",
+            "ordinal": 25,
+            "part": "0",
+            "place": "0000000025.00001",
+            "rev": 27,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-FIRST-OF-TWO",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-FIRST-OF-TWO"
+            },
+            "id": "msg_19e70448822000rder0000000034a",
+            "kind": "person",
+            "message": "msg_19e70448822000rder0000000034a",
+            "ordinal": 26,
+            "place": "0000000026.00000",
+            "rev": 28,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000036,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-25",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-25"
+            },
+            "id": "msg_19e70448824000rder0000000036",
+            "kind": "person",
+            "message": "msg_19e70448824000rder0000000036",
+            "ordinal": 27,
+            "place": "0000000027.00000",
+            "rev": 29,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000037,
+            "content": {
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000037
+              },
+              "text": "Weigh the request before answering it."
+            },
+            "id": "msg_19e70448825000rder0000000037#k0",
+            "kind": "thinking",
+            "message": "msg_19e70448825000rder0000000037",
+            "ordinal": 28,
+            "part": "0",
+            "place": "0000000028.00000",
+            "rev": 30
+          },
+          {
+            "atMs": 1780000000037,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000037
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448825000rder0000000037#k1",
+            "kind": "passage",
+            "message": "msg_19e70448825000rder0000000037",
+            "ordinal": 28,
+            "part": "1",
+            "place": "0000000028.00001",
+            "rev": 31,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000029.00000",
+            "from": "0000000018.00001"
+          }
+        ],
+        "view": "full"
+      },
+      "params": {
+        "before": "0000000029.00000",
+        "count": 12,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "full"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000010,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-7",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-7"
+            },
+            "id": "msg_19e7044880a000rder0000000010",
+            "kind": "person",
+            "message": "msg_19e7044880a000rder0000000010",
+            "ordinal": 8,
+            "place": "0000000008.00000",
+            "rev": 8,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Weigh the request before answering it."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k0",
+            "kind": "thinking",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "0",
+            "place": "0000000009.00000",
+            "rev": 9
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k1",
+            "kind": "passage",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "1",
+            "place": "0000000009.00001",
+            "rev": 10,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000013,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-9",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-9"
+            },
+            "id": "msg_19e7044880d000rder0000000013",
+            "kind": "person",
+            "message": "msg_19e7044880d000rder0000000013",
+            "ordinal": 10,
+            "place": "0000000010.00000",
+            "rev": 11,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000014,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000014
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044880e000rder0000000014#k0",
+            "kind": "passage",
+            "message": "msg_19e7044880e000rder0000000014",
+            "ordinal": 11,
+            "part": "0",
+            "place": "0000000011.00001",
+            "rev": 12,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000016,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-11",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-11"
+            },
+            "id": "msg_19e70448810000rder0000000016",
+            "kind": "person",
+            "message": "msg_19e70448810000rder0000000016",
+            "ordinal": 12,
+            "place": "0000000012.00000",
+            "rev": 13,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000017,
+            "content": {
+              "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_probe",
+              "callKey": "msg_19e70448811000rder0000000017/call_probe",
+              "finishedAtMs": 1798038143676,
+              "isError": true,
+              "outputBytes": 17,
+              "partIndex": 0,
+              "startedAtMs": 1798038143672,
+              "step": {
+                "completedAtMs": 1780000000017
+              },
+              "tool": "bash",
+              "unanswered": "denied"
+            },
+            "id": "msg_19e70448811000rder0000000017#ccall_probe",
+            "kind": "call",
+            "message": "msg_19e70448811000rder0000000017",
+            "ordinal": 13,
+            "part": "0",
+            "place": "0000000013.00002",
+            "rev": 14,
+            "state": "failed"
+          },
+          {
+            "atMs": 1780000000018,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000018
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448812000rder0000000018#k0",
+            "kind": "passage",
+            "message": "msg_19e70448812000rder0000000018",
+            "ordinal": 14,
+            "part": "0",
+            "place": "0000000014.00001",
+            "rev": 15,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000020,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-14",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-14"
+            },
+            "id": "msg_19e70448814000rder0000000020",
+            "kind": "person",
+            "message": "msg_19e70448814000rder0000000020",
+            "ordinal": 15,
+            "place": "0000000015.00000",
+            "rev": 16,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000021,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000021
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448815000rder0000000021#k0",
+            "kind": "passage",
+            "message": "msg_19e70448815000rder0000000021",
+            "ordinal": 16,
+            "part": "0",
+            "place": "0000000016.00001",
+            "rev": 17,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000023,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-16",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-16"
+            },
+            "id": "msg_19e70448817000rder0000000023",
+            "kind": "person",
+            "message": "msg_19e70448817000rder0000000023",
+            "ordinal": 17,
+            "place": "0000000017.00000",
+            "rev": 18,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000024,
+            "content": {
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000024
+              },
+              "text": "Weigh the request before answering it."
+            },
+            "id": "msg_19e70448818000rder0000000024#k0",
+            "kind": "thinking",
+            "message": "msg_19e70448818000rder0000000024",
+            "ordinal": 18,
+            "part": "0",
+            "place": "0000000018.00000",
+            "rev": 19
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000018.00001",
+            "from": "0000000008.00000"
+          }
+        ],
+        "view": "full"
+      },
+      "params": {
+        "before": "0000000018.00001",
+        "count": 12,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "full"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000000,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-0",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-0"
+            },
+            "id": "msg_19e70448800000rder0000000000",
+            "kind": "person",
+            "message": "msg_19e70448800000rder0000000000",
+            "ordinal": 1,
+            "place": "0000000001.00000",
+            "rev": 1,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000001,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000001
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448801000rder0000000001#k0",
+            "kind": "passage",
+            "message": "msg_19e70448801000rder0000000001",
+            "ordinal": 2,
+            "part": "0",
+            "place": "0000000002.00001",
+            "rev": 2,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000003,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-2",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-2"
+            },
+            "id": "msg_19e70448803000rder0000000003",
+            "kind": "person",
+            "message": "msg_19e70448803000rder0000000003",
+            "ordinal": 3,
+            "place": "0000000003.00000",
+            "rev": 3,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000004,
+            "content": {
+              "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_probe",
+              "callKey": "msg_19e70448804000rder0000000004/call_probe",
+              "finishedAtMs": 1798038143676,
+              "isError": true,
+              "outputBytes": 17,
+              "partIndex": 0,
+              "startedAtMs": 1798038143672,
+              "step": {
+                "completedAtMs": 1780000000004
+              },
+              "tool": "bash",
+              "unanswered": "denied"
+            },
+            "id": "msg_19e70448804000rder0000000004#ccall_probe",
+            "kind": "call",
+            "message": "msg_19e70448804000rder0000000004",
+            "ordinal": 4,
+            "part": "0",
+            "place": "0000000004.00002",
+            "rev": 4,
+            "state": "failed"
+          },
+          {
+            "atMs": 1780000000005,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000005
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448805000rder0000000005#k0",
+            "kind": "passage",
+            "message": "msg_19e70448805000rder0000000005",
+            "ordinal": 5,
+            "part": "0",
+            "place": "0000000005.00001",
+            "rev": 5,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000007,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-5",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-5"
+            },
+            "id": "msg_19e70448807000rder0000000007",
+            "kind": "person",
+            "message": "msg_19e70448807000rder0000000007",
+            "ordinal": 6,
+            "place": "0000000006.00000",
+            "rev": 6,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000008,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000008
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448808000rder0000000008#k0",
+            "kind": "passage",
+            "message": "msg_19e70448808000rder0000000008",
+            "ordinal": 7,
+            "part": "0",
+            "place": "0000000007.00001",
+            "rev": 7,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000008.00000"
+          }
+        ],
+        "view": "full"
+      },
+      "params": {
+        "before": "0000000008.00000",
+        "count": 12,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "full"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000000,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-0",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-0"
+            },
+            "id": "msg_19e70448800000rder0000000000",
+            "kind": "person",
+            "message": "msg_19e70448800000rder0000000000",
+            "ordinal": 1,
+            "place": "0000000001.00000",
+            "rev": 1,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000001,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000001
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448801000rder0000000001#k0",
+            "kind": "passage",
+            "message": "msg_19e70448801000rder0000000001",
+            "ordinal": 2,
+            "part": "0",
+            "place": "0000000002.00001",
+            "rev": 2,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000003,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-2",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-2"
+            },
+            "id": "msg_19e70448803000rder0000000003",
+            "kind": "person",
+            "message": "msg_19e70448803000rder0000000003",
+            "ordinal": 3,
+            "place": "0000000003.00000",
+            "rev": 3,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000004,
+            "content": {
+              "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_probe",
+              "callKey": "msg_19e70448804000rder0000000004/call_probe",
+              "finishedAtMs": 1798038143676,
+              "isError": true,
+              "outputBytes": 17,
+              "partIndex": 0,
+              "startedAtMs": 1798038143672,
+              "step": {
+                "completedAtMs": 1780000000004
+              },
+              "tool": "bash",
+              "unanswered": "denied"
+            },
+            "id": "msg_19e70448804000rder0000000004#ccall_probe",
+            "kind": "call",
+            "message": "msg_19e70448804000rder0000000004",
+            "ordinal": 4,
+            "part": "0",
+            "place": "0000000004.00002",
+            "rev": 4,
+            "state": "failed"
+          },
+          {
+            "atMs": 1780000000005,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000005
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448805000rder0000000005#k0",
+            "kind": "passage",
+            "message": "msg_19e70448805000rder0000000005",
+            "ordinal": 5,
+            "part": "0",
+            "place": "0000000005.00001",
+            "rev": 5,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000007,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-5",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-5"
+            },
+            "id": "msg_19e70448807000rder0000000007",
+            "kind": "person",
+            "message": "msg_19e70448807000rder0000000007",
+            "ordinal": 6,
+            "place": "0000000006.00000",
+            "rev": 6,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000008,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000008
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448808000rder0000000008#k0",
+            "kind": "passage",
+            "message": "msg_19e70448808000rder0000000008",
+            "ordinal": 7,
+            "part": "0",
+            "place": "0000000007.00001",
+            "rev": 7,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000010,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-7",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-7"
+            },
+            "id": "msg_19e7044880a000rder0000000010",
+            "kind": "person",
+            "message": "msg_19e7044880a000rder0000000010",
+            "ordinal": 8,
+            "place": "0000000008.00000",
+            "rev": 8,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Weigh the request before answering it."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k0",
+            "kind": "thinking",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "0",
+            "place": "0000000009.00000",
+            "rev": 9
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k1",
+            "kind": "passage",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "1",
+            "place": "0000000009.00001",
+            "rev": 10,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000013,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-9",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-9"
+            },
+            "id": "msg_19e7044880d000rder0000000013",
+            "kind": "person",
+            "message": "msg_19e7044880d000rder0000000013",
+            "ordinal": 10,
+            "place": "0000000010.00000",
+            "rev": 11,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000014,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000014
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044880e000rder0000000014#k0",
+            "kind": "passage",
+            "message": "msg_19e7044880e000rder0000000014",
+            "ordinal": 11,
+            "part": "0",
+            "place": "0000000011.00001",
+            "rev": 12,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000016,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-11",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-11"
+            },
+            "id": "msg_19e70448810000rder0000000016",
+            "kind": "person",
+            "message": "msg_19e70448810000rder0000000016",
+            "ordinal": 12,
+            "place": "0000000012.00000",
+            "rev": 13,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000017,
+            "content": {
+              "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_probe",
+              "callKey": "msg_19e70448811000rder0000000017/call_probe",
+              "finishedAtMs": 1798038143676,
+              "isError": true,
+              "outputBytes": 17,
+              "partIndex": 0,
+              "startedAtMs": 1798038143672,
+              "step": {
+                "completedAtMs": 1780000000017
+              },
+              "tool": "bash",
+              "unanswered": "denied"
+            },
+            "id": "msg_19e70448811000rder0000000017#ccall_probe",
+            "kind": "call",
+            "message": "msg_19e70448811000rder0000000017",
+            "ordinal": 13,
+            "part": "0",
+            "place": "0000000013.00002",
+            "rev": 14,
+            "state": "failed"
+          },
+          {
+            "atMs": 1780000000018,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000018
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448812000rder0000000018#k0",
+            "kind": "passage",
+            "message": "msg_19e70448812000rder0000000018",
+            "ordinal": 14,
+            "part": "0",
+            "place": "0000000014.00001",
+            "rev": 15,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000020,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-14",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-14"
+            },
+            "id": "msg_19e70448814000rder0000000020",
+            "kind": "person",
+            "message": "msg_19e70448814000rder0000000020",
+            "ordinal": 15,
+            "place": "0000000015.00000",
+            "rev": 16,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000021,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000021
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448815000rder0000000021#k0",
+            "kind": "passage",
+            "message": "msg_19e70448815000rder0000000021",
+            "ordinal": 16,
+            "part": "0",
+            "place": "0000000016.00001",
+            "rev": 17,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000023,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-16",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-16"
+            },
+            "id": "msg_19e70448817000rder0000000023",
+            "kind": "person",
+            "message": "msg_19e70448817000rder0000000023",
+            "ordinal": 17,
+            "place": "0000000017.00000",
+            "rev": 18,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000024,
+            "content": {
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000024
+              },
+              "text": "Weigh the request before answering it."
+            },
+            "id": "msg_19e70448818000rder0000000024#k0",
+            "kind": "thinking",
+            "message": "msg_19e70448818000rder0000000024",
+            "ordinal": 18,
+            "part": "0",
+            "place": "0000000018.00000",
+            "rev": 19
+          },
+          {
+            "atMs": 1780000000024,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000024
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448818000rder0000000024#k1",
+            "kind": "passage",
+            "message": "msg_19e70448818000rder0000000024",
+            "ordinal": 18,
+            "part": "1",
+            "place": "0000000018.00001",
+            "rev": 20,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000026,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-18",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-18"
+            },
+            "id": "msg_19e7044881a000rder0000000026",
+            "kind": "person",
+            "message": "msg_19e7044881a000rder0000000026",
+            "ordinal": 19,
+            "place": "0000000019.00000",
+            "rev": 21,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000027,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000027
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881b000rder0000000027#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881b000rder0000000027",
+            "ordinal": 20,
+            "part": "0",
+            "place": "0000000020.00001",
+            "rev": 22,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000029,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-20",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-20"
+            },
+            "id": "msg_19e7044881d000rder0000000029",
+            "kind": "person",
+            "message": "msg_19e7044881d000rder0000000029",
+            "ordinal": 21,
+            "place": "0000000021.00000",
+            "rev": 23,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000030,
+            "content": {
+              "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_probe",
+              "callKey": "msg_19e7044881e000rder0000000030/call_probe",
+              "finishedAtMs": 1798038143676,
+              "isError": true,
+              "outputBytes": 17,
+              "partIndex": 0,
+              "startedAtMs": 1798038143672,
+              "step": {
+                "completedAtMs": 1780000000030
+              },
+              "tool": "bash",
+              "unanswered": "denied"
+            },
+            "id": "msg_19e7044881e000rder0000000030#ccall_probe",
+            "kind": "call",
+            "message": "msg_19e7044881e000rder0000000030",
+            "ordinal": 22,
+            "part": "0",
+            "place": "0000000022.00002",
+            "rev": 24,
+            "state": "failed"
+          },
+          {
+            "atMs": 1780000000031,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000031
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881f000rder0000000031#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881f000rder0000000031",
+            "ordinal": 23,
+            "part": "0",
+            "place": "0000000023.00001",
+            "rev": 25,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000033,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-23",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-23"
+            },
+            "id": "msg_19e70448821000rder0000000033",
+            "kind": "person",
+            "message": "msg_19e70448821000rder0000000033",
+            "ordinal": 24,
+            "place": "0000000024.00000",
+            "rev": 26,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000034
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448822000rder0000000034#k0",
+            "kind": "passage",
+            "message": "msg_19e70448822000rder0000000034",
+            "ordinal": 25,
+            "part": "0",
+            "place": "0000000025.00001",
+            "rev": 27,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-FIRST-OF-TWO",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-FIRST-OF-TWO"
+            },
+            "id": "msg_19e70448822000rder0000000034a",
+            "kind": "person",
+            "message": "msg_19e70448822000rder0000000034a",
+            "ordinal": 26,
+            "place": "0000000026.00000",
+            "rev": 28,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000036,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-25",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-25"
+            },
+            "id": "msg_19e70448824000rder0000000036",
+            "kind": "person",
+            "message": "msg_19e70448824000rder0000000036",
+            "ordinal": 27,
+            "place": "0000000027.00000",
+            "rev": 29,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000037,
+            "content": {
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000037
+              },
+              "text": "Weigh the request before answering it."
+            },
+            "id": "msg_19e70448825000rder0000000037#k0",
+            "kind": "thinking",
+            "message": "msg_19e70448825000rder0000000037",
+            "ordinal": 28,
+            "part": "0",
+            "place": "0000000028.00000",
+            "rev": 30
+          },
+          {
+            "atMs": 1780000000037,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000037
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448825000rder0000000037#k1",
+            "kind": "passage",
+            "message": "msg_19e70448825000rder0000000037",
+            "ordinal": 28,
+            "part": "1",
+            "place": "0000000028.00001",
+            "rev": 31,
+            "simple": true
+          },
+          {
+            "atMs": 1798038144814,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-TURN-1",
+                  "type": "text"
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-TURN-1"
+            },
+            "id": "msg_2a36cc721001aMkNHwu2ycVghA",
+            "kind": "arrival",
+            "message": "msg_2a36cc721001aMkNHwu2ycVghA",
+            "ordinal": 29,
+            "place": "0000000029.00000",
+            "rev": 32,
+            "turn": "run_43c97c53746ac0a0ca1ec0b7"
+          },
+          {
+            "atMs": 1798038144868,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038145114,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36cc734001ugKXlh98CMZMjg#0",
+            "kind": "passage",
+            "message": "msg_2a36cc734001ugKXlh98CMZMjg",
+            "ordinal": 30,
+            "part": "0",
+            "place": "0000000030.00000",
+            "rev": 33,
+            "turn": "run_43c97c53746ac0a0ca1ec0b7"
+          },
+          {
+            "atMs": 1798038145366,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-TURN-2",
+                  "type": "text"
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-TURN-2"
+            },
+            "id": "msg_2a36cc94b00147RAs0N1xS5uaC",
+            "kind": "arrival",
+            "message": "msg_2a36cc94b00147RAs0N1xS5uaC",
+            "ordinal": 31,
+            "place": "0000000031.00000",
+            "rev": 34,
+            "turn": "run_743e109e4f938f60b6e20c2d"
+          },
+          {
+            "atMs": 1798038145396,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038145424,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36cc959001zbDjKwR0qBD3Rn#0",
+            "kind": "passage",
+            "message": "msg_2a36cc959001zbDjKwR0qBD3Rn",
+            "ordinal": 32,
+            "part": "0",
+            "place": "0000000032.00000",
+            "rev": 35,
+            "turn": "run_743e109e4f938f60b6e20c2d"
+          },
+          {
+            "atMs": 1798038145675,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-RECORDED-1 EACH_TOOL",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-RECORDED-1 EACH_TOOL"
+            },
+            "id": "typed-1",
+            "kind": "arrival",
+            "message": "msg_2a36cca7f001V1mM57ou2sA66h",
+            "ordinal": 33,
+            "place": "0000000033.00000",
+            "rev": 36,
+            "turn": "run_d52bb743e2abd26ac253c452"
+          },
+          {
+            "atMs": 1798038145703,
+            "content": {
+              "arguments": "{\"command\":\"printf EACH_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_each",
+              "callKey": "msg_2a36cca8e001127Mx7I3fnFaBJ/call_each",
+              "finishedAtMs": 1798038145781,
+              "input": {
+                "command": "printf EACH_TOOL",
+                "description": "Print a probe marker"
+              },
+              "inputTruncatedFields": [],
+              "outputBytes": 13,
+              "partIndex": 0,
+              "schemaPin": "tp1:bash:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "startedAtMs": 1798038145716,
+              "step": {
+                "completedAtMs": 1798038145791,
+                "replyMethod": "say"
+              },
+              "tool": "bash"
+            },
+            "id": "msg_2a36cca8e001127Mx7I3fnFaBJ#0",
+            "kind": "call",
+            "message": "msg_2a36cca8e001127Mx7I3fnFaBJ",
+            "ordinal": 34,
+            "part": "0",
+            "place": "0000000034.00000",
+            "rev": 37,
+            "turn": "run_d52bb743e2abd26ac253c452"
+          },
+          {
+            "atMs": 1798038145796,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038145816,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36ccb03001IPpr8LIWaxPMS1#0",
+            "kind": "passage",
+            "message": "msg_2a36ccb03001IPpr8LIWaxPMS1",
+            "ordinal": 35,
+            "part": "0",
+            "place": "0000000035.00000",
+            "rev": 38,
+            "turn": "run_d52bb743e2abd26ac253c452"
+          },
+          {
+            "atMs": 1798038146065,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-RECORDED-2 EDIT_TURN",
+                  "type": "text"
+                }
+              ],
+              "sentBy": {
+                "module": "prefrontal-core"
+              },
+              "text": "SOURCE-RECORDED-2 EDIT_TURN"
+            },
+            "id": "msg_2a36ccc06001eAtMTH3zy1963R",
+            "kind": "arrival",
+            "message": "msg_2a36ccc06001eAtMTH3zy1963R",
+            "ordinal": 36,
+            "place": "0000000036.00000",
+            "rev": 39,
+            "turn": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          {
+            "atMs": 1798038146070,
+            "content": {
+              "arguments": "{\"filePath\":\"notes.txt\",\"newString\":\"final\",\"oldString\":\"draft\"}",
+              "argumentsTruncated": false,
+              "callId": "call_edit",
+              "callKey": "msg_2a36ccc15001JSs37CBqAkysG1/call_edit",
+              "finishedAtMs": 1798038146092,
+              "input": {
+                "filePath": "notes.txt",
+                "newString": "final",
+                "oldString": "draft"
+              },
+              "inputTruncatedFields": [],
+              "isError": true,
+              "outputBytes": 14,
+              "partIndex": 0,
+              "schemaPin": "tp1:edit:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "startedAtMs": 1798038146086,
+              "step": {
+                "completedAtMs": 1798038146101,
+                "replyMethod": "say"
+              },
+              "tool": "edit"
+            },
+            "id": "msg_2a36ccc15001JSs37CBqAkysG1#0",
+            "kind": "call",
+            "message": "msg_2a36ccc15001JSs37CBqAkysG1",
+            "ordinal": 37,
+            "part": "0",
+            "place": "0000000037.00000",
+            "rev": 40,
+            "state": "failed",
+            "turn": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          {
+            "atMs": 1798038146107,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038146129,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36ccc3a001Zqwx5K6tvBK5Vc#0",
+            "kind": "passage",
+            "message": "msg_2a36ccc3a001Zqwx5K6tvBK5Vc",
+            "ordinal": 38,
+            "part": "0",
+            "place": "0000000038.00000",
+            "rev": 41,
+            "turn": "run_f49cfa0e666e9ed79bd84b53"
+          },
+          {
+            "atMs": 1798038146375,
+            "content": {
+              "network": "unknown",
+              "notice": {
+                "deliveredAs": "idle_start",
+                "sender": "report-module"
+              },
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-RECORDED-3",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-RECORDED-3"
+            },
+            "id": "msg_2a36ccd29001ih44I6YFlSPD94",
+            "kind": "arrival",
+            "message": "msg_2a36ccd29001ih44I6YFlSPD94",
+            "ordinal": 39,
+            "place": "0000000039.00000",
+            "rev": 42,
+            "turn": "run_6fd37c024cc92162a213eb5f"
+          },
+          {
+            "atMs": 1798038146379,
+            "content": {
+              "network": "unknown",
+              "partIndex": 0,
+              "richUi": {
+                "catalogDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "dialect": "1.0"
+              },
+              "step": {
+                "completedAtMs": 1798038146397,
+                "replyMethod": "say"
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_2a36ccd4a0018z9mJC3pRXHjtR#0",
+            "kind": "passage",
+            "message": "msg_2a36ccd4a0018z9mJC3pRXHjtR",
+            "ordinal": 40,
+            "part": "0",
+            "place": "0000000040.00000",
+            "rev": 43,
+            "turn": "run_6fd37c024cc92162a213eb5f"
+          },
+          {
+            "content": {
+              "activity": {
+                "atMs": 5000,
+                "state": "idle"
+              },
+              "attachments": {
+                "maxFiles": 4,
+                "maxImages": 4
+              },
+              "harness": "opencode2",
+              "incarnation": "inc_f17bf5d17daa4286b9fc5d1e428c89e0",
+              "lastRun": {
+                "runId": "fixture-run",
+                "state": "completed"
+              }
+            },
+            "id": "chat",
+            "kind": "chat",
+            "place": "~~",
+            "rev": 44,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {}
+        ],
+        "view": "full"
+      },
+      "params": {
+        "count": 200,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "full"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000000,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-0",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-0"
+            },
+            "id": "msg_19e70448800000rder0000000000",
+            "kind": "person",
+            "message": "msg_19e70448800000rder0000000000",
+            "ordinal": 1,
+            "place": "0000000001.00000",
+            "rev": 1,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000001,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000001
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448801000rder0000000001#k0",
+            "kind": "passage",
+            "message": "msg_19e70448801000rder0000000001",
+            "ordinal": 2,
+            "part": "0",
+            "place": "0000000002.00001",
+            "rev": 2,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000003,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-2",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-2"
+            },
+            "id": "msg_19e70448803000rder0000000003",
+            "kind": "person",
+            "message": "msg_19e70448803000rder0000000003",
+            "ordinal": 3,
+            "place": "0000000003.00000",
+            "rev": 3,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000004,
+            "content": {
+              "arguments": "{\"command\":\"printf PROBE_TOOL\",\"description\":\"Print a probe marker\"}",
+              "argumentsTruncated": false,
+              "callId": "call_probe",
+              "callKey": "msg_19e70448804000rder0000000004/call_probe",
+              "finishedAtMs": 1798038143676,
+              "isError": true,
+              "outputBytes": 17,
+              "partIndex": 0,
+              "startedAtMs": 1798038143672,
+              "step": {
+                "completedAtMs": 1780000000004
+              },
+              "tool": "bash",
+              "unanswered": "denied"
+            },
+            "id": "msg_19e70448804000rder0000000004#ccall_probe",
+            "kind": "call",
+            "message": "msg_19e70448804000rder0000000004",
+            "ordinal": 4,
+            "part": "0",
+            "place": "0000000004.00002",
+            "rev": 4,
+            "state": "failed"
+          },
+          {
+            "atMs": 1780000000005,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000005
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448805000rder0000000005#k0",
+            "kind": "passage",
+            "message": "msg_19e70448805000rder0000000005",
+            "ordinal": 5,
+            "part": "0",
+            "place": "0000000005.00001",
+            "rev": 5,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000007,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-5",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-5"
+            },
+            "id": "msg_19e70448807000rder0000000007",
+            "kind": "person",
+            "message": "msg_19e70448807000rder0000000007",
+            "ordinal": 6,
+            "place": "0000000006.00000",
+            "rev": 6,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000008,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000008
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448808000rder0000000008#k0",
+            "kind": "passage",
+            "message": "msg_19e70448808000rder0000000008",
+            "ordinal": 7,
+            "part": "0",
+            "place": "0000000007.00001",
+            "rev": 7,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000010,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-7",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-7"
+            },
+            "id": "msg_19e7044880a000rder0000000010",
+            "kind": "person",
+            "message": "msg_19e7044880a000rder0000000010",
+            "ordinal": 8,
+            "place": "0000000008.00000",
+            "rev": 8,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Weigh the request before answering it."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k0",
+            "kind": "thinking",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "0",
+            "place": "0000000009.00000",
+            "rev": 9
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k1",
+            "kind": "passage",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "1",
+            "place": "0000000009.00001",
+            "rev": 10,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000013,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-9",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-9"
+            },
+            "id": "msg_19e7044880d000rder0000000013",
+            "kind": "person",
+            "message": "msg_19e7044880d000rder0000000013",
+            "ordinal": 10,
+            "place": "0000000010.00000",
+            "rev": 11,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000014,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000014
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044880e000rder0000000014#k0",
+            "kind": "passage",
+            "message": "msg_19e7044880e000rder0000000014",
+            "ordinal": 11,
+            "part": "0",
+            "place": "0000000011.00001",
+            "rev": 12,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000012.00000"
+          }
+        ],
+        "view": "full"
+      },
+      "params": {
+        "around": "msg_19e70448800000rder0000000000",
+        "count": 12,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "full"
+      }
+    }
+  ],
+  "simple": [
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000034
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448822000rder0000000034#k0",
+            "kind": "passage",
+            "message": "msg_19e70448822000rder0000000034",
+            "ordinal": 25,
+            "part": "0",
+            "place": "0000000025.00001",
+            "rev": 27,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-FIRST-OF-TWO",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-FIRST-OF-TWO"
+            },
+            "id": "msg_19e70448822000rder0000000034a",
+            "kind": "person",
+            "message": "msg_19e70448822000rder0000000034a",
+            "ordinal": 26,
+            "place": "0000000026.00000",
+            "rev": 28,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000036,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-25",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-25"
+            },
+            "id": "msg_19e70448824000rder0000000036",
+            "kind": "person",
+            "message": "msg_19e70448824000rder0000000036",
+            "ordinal": 27,
+            "place": "0000000027.00000",
+            "rev": 29,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000037,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000037
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448825000rder0000000037#k1",
+            "kind": "passage",
+            "message": "msg_19e70448825000rder0000000037",
+            "ordinal": 28,
+            "part": "1",
+            "place": "0000000028.00001",
+            "rev": 31,
+            "simple": true
+          },
+          {
+            "content": {
+              "activity": {
+                "atMs": 5000,
+                "state": "idle"
+              },
+              "attachments": {
+                "maxFiles": 4,
+                "maxImages": 4
+              },
+              "harness": "opencode2",
+              "incarnation": "inc_f17bf5d17daa4286b9fc5d1e428c89e0",
+              "lastRun": {
+                "runId": "fixture-run",
+                "state": "completed"
+              }
+            },
+            "id": "chat",
+            "kind": "chat",
+            "place": "~~",
+            "rev": 44,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "from": "0000000025.00001"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000027,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000027
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881b000rder0000000027#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881b000rder0000000027",
+            "ordinal": 20,
+            "part": "0",
+            "place": "0000000020.00001",
+            "rev": 22,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000029,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-20",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-20"
+            },
+            "id": "msg_19e7044881d000rder0000000029",
+            "kind": "person",
+            "message": "msg_19e7044881d000rder0000000029",
+            "ordinal": 21,
+            "place": "0000000021.00000",
+            "rev": 23,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000031,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000031
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881f000rder0000000031#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881f000rder0000000031",
+            "ordinal": 23,
+            "part": "0",
+            "place": "0000000023.00001",
+            "rev": 25,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000033,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-23",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-23"
+            },
+            "id": "msg_19e70448821000rder0000000033",
+            "kind": "person",
+            "message": "msg_19e70448821000rder0000000033",
+            "ordinal": 24,
+            "place": "0000000024.00000",
+            "rev": 26,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000025.00001",
+            "from": "0000000020.00001"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "before": "0000000025.00001",
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000021,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000021
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448815000rder0000000021#k0",
+            "kind": "passage",
+            "message": "msg_19e70448815000rder0000000021",
+            "ordinal": 16,
+            "part": "0",
+            "place": "0000000016.00001",
+            "rev": 17,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000023,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-16",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-16"
+            },
+            "id": "msg_19e70448817000rder0000000023",
+            "kind": "person",
+            "message": "msg_19e70448817000rder0000000023",
+            "ordinal": 17,
+            "place": "0000000017.00000",
+            "rev": 18,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000024,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000024
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448818000rder0000000024#k1",
+            "kind": "passage",
+            "message": "msg_19e70448818000rder0000000024",
+            "ordinal": 18,
+            "part": "1",
+            "place": "0000000018.00001",
+            "rev": 20,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000026,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-18",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-18"
+            },
+            "id": "msg_19e7044881a000rder0000000026",
+            "kind": "person",
+            "message": "msg_19e7044881a000rder0000000026",
+            "ordinal": 19,
+            "place": "0000000019.00000",
+            "rev": 21,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000020.00001",
+            "from": "0000000016.00001"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "before": "0000000020.00001",
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000014,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000014
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044880e000rder0000000014#k0",
+            "kind": "passage",
+            "message": "msg_19e7044880e000rder0000000014",
+            "ordinal": 11,
+            "part": "0",
+            "place": "0000000011.00001",
+            "rev": 12,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000016,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-11",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-11"
+            },
+            "id": "msg_19e70448810000rder0000000016",
+            "kind": "person",
+            "message": "msg_19e70448810000rder0000000016",
+            "ordinal": 12,
+            "place": "0000000012.00000",
+            "rev": 13,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000018,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000018
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448812000rder0000000018#k0",
+            "kind": "passage",
+            "message": "msg_19e70448812000rder0000000018",
+            "ordinal": 14,
+            "part": "0",
+            "place": "0000000014.00001",
+            "rev": 15,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000020,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-14",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-14"
+            },
+            "id": "msg_19e70448814000rder0000000020",
+            "kind": "person",
+            "message": "msg_19e70448814000rder0000000020",
+            "ordinal": 15,
+            "place": "0000000015.00000",
+            "rev": 16,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000016.00001",
+            "from": "0000000011.00001"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "before": "0000000016.00001",
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000008,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000008
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448808000rder0000000008#k0",
+            "kind": "passage",
+            "message": "msg_19e70448808000rder0000000008",
+            "ordinal": 7,
+            "part": "0",
+            "place": "0000000007.00001",
+            "rev": 7,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000010,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-7",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-7"
+            },
+            "id": "msg_19e7044880a000rder0000000010",
+            "kind": "person",
+            "message": "msg_19e7044880a000rder0000000010",
+            "ordinal": 8,
+            "place": "0000000008.00000",
+            "rev": 8,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k1",
+            "kind": "passage",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "1",
+            "place": "0000000009.00001",
+            "rev": 10,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000013,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-9",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-9"
+            },
+            "id": "msg_19e7044880d000rder0000000013",
+            "kind": "person",
+            "message": "msg_19e7044880d000rder0000000013",
+            "ordinal": 10,
+            "place": "0000000010.00000",
+            "rev": 11,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000011.00001",
+            "from": "0000000007.00001"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "before": "0000000011.00001",
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000001,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000001
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448801000rder0000000001#k0",
+            "kind": "passage",
+            "message": "msg_19e70448801000rder0000000001",
+            "ordinal": 2,
+            "part": "0",
+            "place": "0000000002.00001",
+            "rev": 2,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000003,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-2",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-2"
+            },
+            "id": "msg_19e70448803000rder0000000003",
+            "kind": "person",
+            "message": "msg_19e70448803000rder0000000003",
+            "ordinal": 3,
+            "place": "0000000003.00000",
+            "rev": 3,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000005,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000005
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448805000rder0000000005#k0",
+            "kind": "passage",
+            "message": "msg_19e70448805000rder0000000005",
+            "ordinal": 5,
+            "part": "0",
+            "place": "0000000005.00001",
+            "rev": 5,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000007,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-5",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-5"
+            },
+            "id": "msg_19e70448807000rder0000000007",
+            "kind": "person",
+            "message": "msg_19e70448807000rder0000000007",
+            "ordinal": 6,
+            "place": "0000000006.00000",
+            "rev": 6,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000007.00001",
+            "from": "0000000002.00001"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "before": "0000000007.00001",
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000000,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-0",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-0"
+            },
+            "id": "msg_19e70448800000rder0000000000",
+            "kind": "person",
+            "message": "msg_19e70448800000rder0000000000",
+            "ordinal": 1,
+            "place": "0000000001.00000",
+            "rev": 1,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000002.00001"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "before": "0000000002.00001",
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000000,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-0",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-0"
+            },
+            "id": "msg_19e70448800000rder0000000000",
+            "kind": "person",
+            "message": "msg_19e70448800000rder0000000000",
+            "ordinal": 1,
+            "place": "0000000001.00000",
+            "rev": 1,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000001,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000001
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448801000rder0000000001#k0",
+            "kind": "passage",
+            "message": "msg_19e70448801000rder0000000001",
+            "ordinal": 2,
+            "part": "0",
+            "place": "0000000002.00001",
+            "rev": 2,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000003,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-2",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-2"
+            },
+            "id": "msg_19e70448803000rder0000000003",
+            "kind": "person",
+            "message": "msg_19e70448803000rder0000000003",
+            "ordinal": 3,
+            "place": "0000000003.00000",
+            "rev": 3,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000005,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000005
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448805000rder0000000005#k0",
+            "kind": "passage",
+            "message": "msg_19e70448805000rder0000000005",
+            "ordinal": 5,
+            "part": "0",
+            "place": "0000000005.00001",
+            "rev": 5,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000007,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-5",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-5"
+            },
+            "id": "msg_19e70448807000rder0000000007",
+            "kind": "person",
+            "message": "msg_19e70448807000rder0000000007",
+            "ordinal": 6,
+            "place": "0000000006.00000",
+            "rev": 6,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000008,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000008
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448808000rder0000000008#k0",
+            "kind": "passage",
+            "message": "msg_19e70448808000rder0000000008",
+            "ordinal": 7,
+            "part": "0",
+            "place": "0000000007.00001",
+            "rev": 7,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000010,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-7",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-7"
+            },
+            "id": "msg_19e7044880a000rder0000000010",
+            "kind": "person",
+            "message": "msg_19e7044880a000rder0000000010",
+            "ordinal": 8,
+            "place": "0000000008.00000",
+            "rev": 8,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000011,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000011
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e7044880b000rder0000000011#k1",
+            "kind": "passage",
+            "message": "msg_19e7044880b000rder0000000011",
+            "ordinal": 9,
+            "part": "1",
+            "place": "0000000009.00001",
+            "rev": 10,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000013,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-9",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-9"
+            },
+            "id": "msg_19e7044880d000rder0000000013",
+            "kind": "person",
+            "message": "msg_19e7044880d000rder0000000013",
+            "ordinal": 10,
+            "place": "0000000010.00000",
+            "rev": 11,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000014,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000014
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044880e000rder0000000014#k0",
+            "kind": "passage",
+            "message": "msg_19e7044880e000rder0000000014",
+            "ordinal": 11,
+            "part": "0",
+            "place": "0000000011.00001",
+            "rev": 12,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000016,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-11",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-11"
+            },
+            "id": "msg_19e70448810000rder0000000016",
+            "kind": "person",
+            "message": "msg_19e70448810000rder0000000016",
+            "ordinal": 12,
+            "place": "0000000012.00000",
+            "rev": 13,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000018,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000018
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448812000rder0000000018#k0",
+            "kind": "passage",
+            "message": "msg_19e70448812000rder0000000018",
+            "ordinal": 14,
+            "part": "0",
+            "place": "0000000014.00001",
+            "rev": 15,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000020,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-14",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-14"
+            },
+            "id": "msg_19e70448814000rder0000000020",
+            "kind": "person",
+            "message": "msg_19e70448814000rder0000000020",
+            "ordinal": 15,
+            "place": "0000000015.00000",
+            "rev": 16,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000021,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000021
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448815000rder0000000021#k0",
+            "kind": "passage",
+            "message": "msg_19e70448815000rder0000000021",
+            "ordinal": 16,
+            "part": "0",
+            "place": "0000000016.00001",
+            "rev": 17,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000023,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-16",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-16"
+            },
+            "id": "msg_19e70448817000rder0000000023",
+            "kind": "person",
+            "message": "msg_19e70448817000rder0000000023",
+            "ordinal": 17,
+            "place": "0000000017.00000",
+            "rev": 18,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000024,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000024
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448818000rder0000000024#k1",
+            "kind": "passage",
+            "message": "msg_19e70448818000rder0000000024",
+            "ordinal": 18,
+            "part": "1",
+            "place": "0000000018.00001",
+            "rev": 20,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000026,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-18",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-18"
+            },
+            "id": "msg_19e7044881a000rder0000000026",
+            "kind": "person",
+            "message": "msg_19e7044881a000rder0000000026",
+            "ordinal": 19,
+            "place": "0000000019.00000",
+            "rev": 21,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000027,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000027
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881b000rder0000000027#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881b000rder0000000027",
+            "ordinal": 20,
+            "part": "0",
+            "place": "0000000020.00001",
+            "rev": 22,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000029,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-20",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-20"
+            },
+            "id": "msg_19e7044881d000rder0000000029",
+            "kind": "person",
+            "message": "msg_19e7044881d000rder0000000029",
+            "ordinal": 21,
+            "place": "0000000021.00000",
+            "rev": 23,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000031,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000031
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e7044881f000rder0000000031#k0",
+            "kind": "passage",
+            "message": "msg_19e7044881f000rder0000000031",
+            "ordinal": 23,
+            "part": "0",
+            "place": "0000000023.00001",
+            "rev": 25,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000033,
+            "content": {
+              "files": [
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "width": 1
+                }
+              ],
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-23",
+                  "type": "text"
+                },
+                {
+                  "byteCount": 70,
+                  "height": 1,
+                  "mime": "image/png",
+                  "partIndex": 1,
+                  "partKey": "1",
+                  "sha256": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+                  "type": "file",
+                  "width": 1
+                }
+              ],
+              "text": "SOURCE-PROMPT-23"
+            },
+            "id": "msg_19e70448821000rder0000000033",
+            "kind": "person",
+            "message": "msg_19e70448821000rder0000000033",
+            "ordinal": 24,
+            "place": "0000000024.00000",
+            "rev": 26,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000034
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448822000rder0000000034#k0",
+            "kind": "passage",
+            "message": "msg_19e70448822000rder0000000034",
+            "ordinal": 25,
+            "part": "0",
+            "place": "0000000025.00001",
+            "rev": 27,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000034,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-FIRST-OF-TWO",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-FIRST-OF-TWO"
+            },
+            "id": "msg_19e70448822000rder0000000034a",
+            "kind": "person",
+            "message": "msg_19e70448822000rder0000000034a",
+            "ordinal": 26,
+            "place": "0000000026.00000",
+            "rev": 28,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000036,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-25",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-25"
+            },
+            "id": "msg_19e70448824000rder0000000036",
+            "kind": "person",
+            "message": "msg_19e70448824000rder0000000036",
+            "ordinal": 27,
+            "place": "0000000027.00000",
+            "rev": 29,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000037,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 1,
+              "step": {
+                "completedAtMs": 1780000000037
+              },
+              "text": "Thought it through."
+            },
+            "id": "msg_19e70448825000rder0000000037#k1",
+            "kind": "passage",
+            "message": "msg_19e70448825000rder0000000037",
+            "ordinal": 28,
+            "part": "1",
+            "place": "0000000028.00001",
+            "rev": 31,
+            "simple": true
+          },
+          {
+            "content": {
+              "activity": {
+                "atMs": 5000,
+                "state": "idle"
+              },
+              "attachments": {
+                "maxFiles": 4,
+                "maxImages": 4
+              },
+              "harness": "opencode2",
+              "incarnation": "inc_f17bf5d17daa4286b9fc5d1e428c89e0",
+              "lastRun": {
+                "runId": "fixture-run",
+                "state": "completed"
+              }
+            },
+            "id": "chat",
+            "kind": "chat",
+            "place": "~~",
+            "rev": 44,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {}
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "count": 200,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    },
+    {
+      "answer": {
+        "asOf": 44,
+        "atMs": 1797940800000,
+        "entries": [
+          {
+            "atMs": 1780000000000,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-0",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-0"
+            },
+            "id": "msg_19e70448800000rder0000000000",
+            "kind": "person",
+            "message": "msg_19e70448800000rder0000000000",
+            "ordinal": 1,
+            "place": "0000000001.00000",
+            "rev": 1,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000001,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000001
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448801000rder0000000001#k0",
+            "kind": "passage",
+            "message": "msg_19e70448801000rder0000000001",
+            "ordinal": 2,
+            "part": "0",
+            "place": "0000000002.00001",
+            "rev": 2,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000003,
+            "content": {
+              "network": "unknown",
+              "parts": [
+                {
+                  "partIndex": 0,
+                  "partKey": "0",
+                  "text": "SOURCE-PROMPT-2",
+                  "type": "text"
+                }
+              ],
+              "text": "SOURCE-PROMPT-2"
+            },
+            "id": "msg_19e70448803000rder0000000003",
+            "kind": "person",
+            "message": "msg_19e70448803000rder0000000003",
+            "ordinal": 3,
+            "place": "0000000003.00000",
+            "rev": 3,
+            "simple": true
+          },
+          {
+            "atMs": 1780000000005,
+            "content": {
+              "final": true,
+              "network": "unknown",
+              "partIndex": 0,
+              "step": {
+                "completedAtMs": 1780000000005
+              },
+              "text": "PROBE_DONE"
+            },
+            "id": "msg_19e70448805000rder0000000005#k0",
+            "kind": "passage",
+            "message": "msg_19e70448805000rder0000000005",
+            "ordinal": 5,
+            "part": "0",
+            "place": "0000000005.00001",
+            "rev": 5,
+            "simple": true
+          }
+        ],
+        "log": "inc_f17bf5d17daa4286b9fc5d1e428c89e0:0",
+        "stretches": [
+          {
+            "before": "0000000006.00000"
+          }
+        ],
+        "view": "simple"
+      },
+      "params": {
+        "around": "msg_19e70448800000rder0000000000",
+        "count": 4,
+        "harness": "opencode2",
+        "session": "ses_1",
+        "view": "simple"
+      }
+    }
+  ]
+}

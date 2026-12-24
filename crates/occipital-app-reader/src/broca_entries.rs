@@ -55,7 +55,9 @@ use cortexkit_role_llm_runner::attribution::{self, Attribution, HostFrame};
 use cortexkit_role_llm_runner::display::{
     self, DisplayPart, DisplayRow, ModelFallback, ProjectionError, ProjectionFacts, RunnerEntry,
 };
-use cortexkit_role_llm_runner::read::{HostPart, JoinedSend, ReadMessage, ReplyModel};
+use cortexkit_role_llm_runner::read::{
+    DisplayReasoning, HostPart, JoinedSend, ReadMessage, ReplyModel,
+};
 use cortexkit_role_llm_runner::serializer_profile;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -228,6 +230,40 @@ impl Entry {
             .find(|fact| Some(fact.part.as_str()) == served)
             .or_else(|| self.part_orders.iter().find(|fact| fact.part == key))
             .map(|fact| fact.order)
+    }
+
+    /// The order of thinking served beside the reply, found by its own key.
+    fn order_beside(&self, key: &str) -> Option<u32> {
+        let mut orders = self.part_orders.iter();
+        orders.find(|fact| fact.part == key).map(|fact| fact.order)
+    }
+
+    /// Gives thinking served beside the reply the order it was announced with
+    /// live, so that it keeps its place when the reply is stored. The runner
+    /// lists orders for stored blocks only and leaves a hole where the thinking
+    /// stood. Where a hole doesn't have exactly the blocks' size, nobody can say
+    /// which order is whose, and the reply loses its orders: an app takes a
+    /// reply's parts either by their orders or as they stand.
+    fn order_reasoning_beside(&mut self, blocks: &[DisplayReasoning]) {
+        if self.part_orders.is_empty() {
+            return;
+        }
+        let mut filled = Vec::new();
+        for blocks in blocks.chunk_by(|one, next| one.before == next.before) {
+            let at = blocks[0].before as usize;
+            let above = at.checked_sub(1).and_then(|at| self.part_orders.get(at));
+            let first = above.map_or(0, |above| above.order + 1);
+            let below = self.part_orders.get(at);
+            if below.is_some_and(|below| (below.order - first) as usize != blocks.len()) {
+                self.part_orders.clear();
+                return;
+            }
+            filled.extend(blocks.iter().zip(first..).map(|(block, order)| PartOrder {
+                part: block.part.clone(),
+                order,
+            }));
+        }
+        self.part_orders.extend(filled);
     }
 
     /// Keep `part_orders` only as the contract allows them (llm-runner §4.2):
@@ -1007,8 +1043,8 @@ pub fn display_rows(
 /// contract's own projection places it. A fact that breaks the contract reads as
 /// absent.
 ///
-/// Such a reply loses its `part_orders`: these blocks have none, and an app
-/// takes a reply's parts either by their orders or as they stand.
+/// `part_orders` lists stored blocks only, so these get the orders it leaves
+/// out where they stand (see [`Entry::order_reasoning_beside`]).
 fn add_reasoning_beside(raw: &Value, entry: &mut Entry, parts: &mut Vec<Decoded>) {
     if raw.get("display_reasoning").is_none() || entry.message.role != "assistant" {
         return;
@@ -1023,7 +1059,7 @@ fn add_reasoning_beside(raw: &Value, entry: &mut Entry, parts: &mut Vec<Decoded>
     if blocks.is_empty() {
         return;
     }
-    entry.part_orders.clear();
+    entry.order_reasoning_beside(&blocks);
     let mut shown = 0;
     for block in blocks {
         let before = block.before as usize;
@@ -1784,7 +1820,11 @@ fn project(
         }
         // The order announced for the block live, so an app replaces that
         // live block with this part in place.
-        if let Some(order) = message.entry.order_of(stored, &decoded.key) {
+        let order = match decoded.part {
+            Part::ReasoningBeside(_) => message.entry.order_beside(&decoded.key),
+            _ => message.entry.order_of(stored, &decoded.key),
+        };
+        if let Some(order) = order {
             value[ORDER] = json!(order);
         }
         parts.push(value);
@@ -2280,7 +2320,8 @@ mod tests {
 
     /// Thinking served beside a reply stands where the reply had it, whichever
     /// shape the reply's row has, and where the contract's own projection puts
-    /// it. It names no stored position, and the reply's orders go with it.
+    /// it. It names no stored position. Without a hole for it, the reply's orders
+    /// go with it.
     #[test]
     fn a_reply_shows_the_reasoning_served_beside_it() {
         let beside = json!([
@@ -2367,6 +2408,36 @@ mod tests {
             assert_eq!(parts.len(), 2, "{broken}");
             assert_eq!(parts[1][ORDER], 1, "{broken}");
         }
+    }
+
+    /// Thinking served beside a reply has the order the runner left out for it,
+    /// under which it was announced live.
+    #[test]
+    fn reasoning_beside_a_reply_fills_the_hole_it_left() {
+        let orders = |stored: [u32; 2], before: &[u32]| -> Vec<Option<u64>> {
+            let beside: Vec<Value> = before
+                .iter()
+                .enumerate()
+                .map(|(n, at)| json!({"part": format!("t{n}"), "before": at, "text": "Hm."}))
+                .collect();
+            let reply = json!({"mid": "m1", "ordinal": 1, "display_reasoning": beside,
+                "part_orders": [{"part": "0", "order": stored[0]},
+                    {"part": "1", "order": stored[1]}],
+                "message": {"id": "m1", "kind": "model", "role": "model", "status": 1,
+                    "createdAt": 1, "finishedAt": 2, "parts": [{"text": "I read it."},
+                        {"functionCall": {"id": "c1", "name": "read", "args": {}}}]}});
+            let rows = display_rows(&[reply], false, DisplayProfile::Antigravity, &[]);
+            let parts = rows.unwrap().remove(0).display["parts"].clone();
+            let parts = parts.as_array().unwrap().iter();
+            parts.map(|part| part[ORDER].as_u64()).collect()
+        };
+        let all = |orders: &[u64]| orders.iter().copied().map(Some).collect::<Vec<_>>();
+        assert_eq!(orders([1, 2], &[0]), all(&[0, 1, 2]));
+        assert_eq!(orders([2, 4], &[0, 0, 1]), all(&[0, 1, 2, 3, 4]));
+        assert_eq!(orders([0, 1], &[2]), all(&[0, 1, 2]));
+        // No hole, or one of another size: nobody can say which is whose.
+        assert_eq!(orders([0, 1], &[0]), [None; 3]);
+        assert_eq!(orders([2, 3], &[0]), [None; 3]);
     }
 
     /// A reply stored from an ordered message gives each part the order

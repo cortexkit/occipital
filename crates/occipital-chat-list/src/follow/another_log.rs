@@ -54,7 +54,7 @@ impl Next {
             let of = short_end(shape, view, limits);
             (None, of.map(ask))
         };
-        let Some((first, _)) = &window.between else {
+        let (Some((first, _)), false) = (&window.between, window.at_end) else {
             return at_the_end();
         };
 

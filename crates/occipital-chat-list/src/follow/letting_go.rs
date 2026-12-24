@@ -57,8 +57,13 @@ pub(super) fn farthest<'a>(
     // from them.
     keep(view, None);
     for window in windows {
-        if window.between.is_none() || window.places().is_some() {
-            keep(window.view, window.places());
+        // One at the end may not have said yet what it shows since the newest
+        // entries came.
+        if window.at_end {
+            keep(window.view, None);
+        }
+        if let Some(places) = window.places() {
+            keep(window.view, Some(places));
         }
     }
 

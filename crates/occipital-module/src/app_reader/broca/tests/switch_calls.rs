@@ -8,6 +8,7 @@
 //! ones come as closed rows and newer ones as the new harness's own.
 
 use super::*;
+use occipital_chat_list::{Answer, Held, Taken, View};
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -88,7 +89,8 @@ impl BrocaRoute for Recorded {
     }
 
     async fn subscribe(&self, _: LiveOptIns) -> Result<Box<dyn EventStream>, ReadError> {
-        panic!("a page read subscribed")
+        // The recording has no live events.
+        Ok(Box::new(super::moved_chat_samples::Nothing))
     }
 }
 
@@ -116,11 +118,15 @@ impl Entorhinal for Hosted {
     }
 }
 
-async fn page(harness: &'static str, names: &[&str], extra: Value) -> Value {
-    let app = crate::app_reader::AppReader::new(Arc::new(BrocaSources::new(
+fn app(harness: &'static str, names: &[&str]) -> crate::app_reader::AppReader {
+    crate::app_reader::AppReader::new(Arc::new(BrocaSources::new(
         Arc::new(Resolver::new(Arc::new(Hosted(harness)))),
         Arc::new(Route(Arc::new(Recorded::new(names)))),
-    )));
+    )))
+}
+
+async fn page(harness: &'static str, names: &[&str], extra: Value) -> Value {
+    let app = app(harness, names);
     let mut params = json!({"session":"ses_1", "harness":harness,
         "acceptTurnEnds":true, "acceptTurnSaid":true});
     for (name, value) in extra.as_object().unwrap() {
@@ -301,4 +307,103 @@ async fn a_chat_reads_the_same_after_a_switch_and_back() {
     assert!(last
         .iter()
         .any(|row| row["notice"]["sender"] == "report-module"));
+}
+
+/// An app's reads of the chat's list in `view`, a few entries at a time: the
+/// newest ones, page by page back to the chat's beginning, then a jump to its
+/// first message in an app that holds only the end. What the app holds
+/// afterwards is the whole chat, each entry once.
+async fn read_back(stage: &Stage, view: &str) -> Vec<Value> {
+    let app = Arc::new(app(stage.harness, stage.pages));
+    let seen = match view {
+        "simple" => View::Simple,
+        _ => View::Full,
+    };
+    let count = match view {
+        "simple" => 4,
+        _ => 12,
+    };
+    let mut told = Vec::new();
+    let mut read = async |more: Value| {
+        let mut ask = json!({"session": "ses_1", "harness": stage.harness, "view": view,
+            "count": count});
+        for (name, value) in more.as_object().unwrap() {
+            ask[name] = value.clone();
+        }
+        let answer = crate::app_reader::chat_list::read(&app, &ask)
+            .await
+            .unwrap();
+        told.push(json!({"params": ask, "answer": answer}));
+        serde_json::from_value::<Answer>(answer).unwrap()
+    };
+    let mut held = Held::new();
+    let newest = read(json!({})).await;
+    assert_eq!(held.opened(&newest), Taken::Done);
+    let mut end = Held::new();
+    end.opened(&newest);
+    loop {
+        let runs = held.runs(seen);
+        assert_eq!(runs.len(), 1, "{view}");
+        let Some(from) = runs[0].stretch.from.clone() else {
+            break;
+        };
+        let older = read(json!({"before": from})).await;
+        assert_eq!(held.read(&older, held.openings()), Taken::Done);
+    }
+    let whole = read(json!({"count": 200})).await;
+    assert!(whole.stretches[0].from.is_none(), "{view}");
+    let runs = held.runs(seen);
+    let mut shown: Vec<&str> = whole
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str())
+        .collect();
+    shown.retain(|id| *id != "chat");
+    let paged: Vec<&str> = runs[0]
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str())
+        .collect();
+    assert_eq!(paged, shown, "{view}");
+
+    let first = &whole.entries[0];
+    let jump = read(json!({"around": first.id})).await;
+    assert_eq!(end.read(&jump, end.openings()), Taken::Done);
+    assert!(end.runs(seen)[0]
+        .entries
+        .iter()
+        .any(|entry| entry.id == first.id));
+    told
+}
+
+/// The sample set `chat-list-switched-v1`: how the list answers an app that
+/// reads one chat before its harness changed, after it, and once it's back.
+#[tokio::test]
+async fn an_app_reads_a_switched_chat_back_to_its_beginning() {
+    let names = ["1-before", "2-switched", "3-back"];
+    for (stage, name) in THERE_AND_BACK.iter().zip(names) {
+        let mut kept = json!({"full": read_back(stage, "full").await,
+            "simple": read_back(stage, "simple").await});
+        for view in ["full", "simple"] {
+            let told = kept[view].as_array_mut().unwrap();
+            let versions = told.iter().flat_map(|one| {
+                one["answer"]["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|entry| &entry["rev"])
+            });
+            let least = versions.filter_map(Value::as_u64).min().unwrap();
+            for one in told {
+                let answer = &mut one["answer"];
+                let from_one = |n: &Value| json!(n.as_u64().unwrap() - least + 1);
+                answer["asOf"] = from_one(&answer["asOf"]);
+                answer["atMs"] = json!(1_797_940_800_000_u64);
+                for entry in answer["entries"].as_array_mut().unwrap() {
+                    entry["rev"] = from_one(&entry["rev"]);
+                }
+            }
+        }
+        super::chat_list_samples::keep_in("chat-list-switched-v1", name, &kept);
+    }
 }

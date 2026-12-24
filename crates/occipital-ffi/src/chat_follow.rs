@@ -46,6 +46,8 @@ struct LimitsJson {
 enum EventJson {
     Shows {
         view: View,
+        #[serde(default, rename = "atEnd")]
+        at_end: bool,
         #[serde(default)]
         between: Option<(String, String)>,
     },
@@ -374,7 +376,18 @@ pub unsafe extern "C" fn occ_chat_follow_handle(
             )
         };
         let event = match event {
-            EventJson::Shows { view, between } => Event::Shows(SCREEN, Sees { view, between }),
+            EventJson::Shows {
+                view,
+                at_end,
+                between,
+            } => Event::Shows(
+                SCREEN,
+                Sees {
+                    view,
+                    at_end,
+                    between,
+                },
+            ),
             EventJson::Leaves => Event::Leaves(SCREEN),
             EventJson::Watch(may) => Event::Watch(may),
             EventJson::Connection(is_there) => Event::Connection(is_there),

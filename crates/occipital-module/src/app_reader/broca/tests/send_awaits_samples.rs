@@ -45,8 +45,18 @@ fn thalamus(name: &str) -> Value {
     serde_json::from_slice(&std::fs::read(thalamus_data().join(name)).unwrap()).unwrap()
 }
 
-/// A runner that answers each send with its recorded drain reply, and each
-/// status check with whatever `status` holds.
+/// One of Model Runner's recorded replies about a message that waits while the
+/// credential vault restarts (`tests/data/broca-vault-wait-v1/`), its `result`.
+fn vault_wait(name: &str) -> Value {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/broca-vault-wait-v1")
+        .join(name);
+    serde_json::from_slice::<Value>(&std::fs::read(path).unwrap()).unwrap()["result"].clone()
+}
+
+/// A runner that answers each send with its recorded reply, each status
+/// check with whatever `status` holds, and says how the one recorded run that
+/// never started ended.
 struct Recorded {
     reference: SessionRef,
     send: Value,
@@ -68,6 +78,7 @@ impl SendTarget for Recorded {
             "role.describe" => Ok(json!({"capabilities": ["send_status"]})),
             "session.send" => Ok(self.send.clone()),
             "session.send_status" => Ok(self.status.lock().unwrap().clone()),
+            "run.status" => Ok(vault_wait("ended.run_status.json")),
             other => Err(RunnerError::Unreachable(format!(
                 "not in this test: {other}"
             ))),
@@ -255,4 +266,79 @@ async fn the_send_awaits_v2_samples_are_what_the_reader_serves() {
     );
     served.keep("05-page-updating-thalamus", &page("opencode2"), reply);
     served.check();
+}
+
+/// A message that waits while the credential vault restarts says so on the
+/// chat's list, with the time at which its runner gives up. After that it's
+/// listed unsent with the reason, and its chat's last run says the same.
+#[tokio::test]
+async fn a_message_that_waits_for_the_credential_vault_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let runner = Arc::new(Recorded {
+        reference: SessionRef {
+            runner: BROCA_RUNNER_MODULE_ID.into(),
+            session: "ses_head".into(),
+        },
+        send: vault_wait("waiting.session_send.json"),
+        status: Mutex::new(vault_wait("waiting.session_send_status.json")),
+    });
+    let (app, sender) = chat(BROCA_RUNNER_MODULE_ID, "broca", runner.clone(), dir.path());
+    let sent =
+        crate::app_reader::tests::serve(&app, crate::app_reader::SEND, &send("broca")["params"])
+            .await;
+    let sent = super::served_samples::decoded(&sent)["result"].clone();
+    assert_eq!(sent["ok"], true, "{sent}");
+
+    let ask = json!({"session": "ses_head", "harness": "broca"});
+    let listed = || async {
+        let list = crate::app_reader::chat_list::read(&app, &ask)
+            .await
+            .unwrap();
+        let entries = list["entries"].as_array().unwrap();
+        entries
+            .iter()
+            .find(|entry| entry["id"] == "c-first")
+            .cloned()
+            .unwrap()
+    };
+    let entry = listed().await;
+    assert_eq!(entry["state"], "waiting", "{entry}");
+    let wait = json!({"party": "runner", "reason": "credential_vault_unavailable",
+        "sinceMs": 1_800_000_000_000_u64, "deadlineMs": 1_800_000_300_000_u64});
+    assert_eq!(entry["content"]["awaits"], wait, "{entry}");
+
+    *runner.status.lock().unwrap() = vault_wait("ended.session_send_status.json");
+    assert!(sender.nudge(sent["effectId"].as_str().unwrap()));
+    let mut entry = listed().await;
+    for _ in 0..1_000 {
+        if entry["state"] != "waiting" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        entry = listed().await;
+    }
+    assert_eq!(entry["state"], "refused", "{entry}");
+    let why = &entry["content"];
+    assert_eq!(why["reason"], "credential_vault_unavailable", "{entry}");
+    assert_eq!(why["runnerCode"], "credential_vault_unavailable", "{entry}");
+    assert!(why.get("awaits").is_none(), "{entry}");
+
+    let head = vault_wait("ended.session_head.json");
+    super::session_facts::assert_last_run_phone_bytes(
+        head["last_run_state"].clone(),
+        Some(head["last_run_error"].clone()),
+        r#"{"awaits":{"party":"caller","sinceMs":1800000300000},"error":{"class":"credential_vault_unavailable","providerCode":"credential_vault_unavailable"},"reason":"error","runId":"sample-waiting-run","state":"error"}"#,
+    )
+    .await;
+}
+
+#[test]
+fn the_vault_wait_samples_keep_their_checksums() {
+    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-vault-wait-v1");
+    let sums = std::fs::read_to_string(data.join("SHA256SUMS")).unwrap();
+    for line in sums.lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(data.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
 }

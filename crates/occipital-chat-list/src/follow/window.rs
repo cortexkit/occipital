@@ -26,7 +26,9 @@ impl Question {
 #[derive(Debug)]
 pub(super) struct Window {
     pub(super) view: View,
-    /// The first and the last entry in sight. `None` at the chat's end.
+    /// It stands at the chat's end. So does one that names nothing.
+    pub(super) at_end: bool,
+    /// The first and the last entry in sight, once the screen has shown any.
     pub(super) between: Option<(Spot, Spot)>,
     up: Side,
     down: Side,
@@ -94,18 +96,28 @@ impl Window {
             .map(|(first, last)| (Spot::new(first), Spot::new(last)));
         Self {
             view: sees.view,
+            at_end: sees.at_end || between.is_none(),
             between,
             up: Side::default(),
             down: Side::default(),
         }
     }
 
-    /// The screen shows something else now, or has moved.
-    pub(super) fn shows(&mut self, sees: Sees) {
-        self.view = sees.view;
+    /// What the screen shows from now on. Says whether that is anything else than
+    /// before.
+    pub(super) fn shows(&mut self, sees: Sees) -> bool {
+        let at_end = sees.at_end || sees.between.is_none();
+        let is_same = match (&self.between, &sees.between) {
+            (Some((top, bottom)), Some((first, last))) => top.id == *first && bottom.id == *last,
+            (had, has) => had.is_none() && has.is_none(),
+        };
+        if is_same && (self.view, self.at_end) == (sees.view, at_end) {
+            return false;
+        }
+        (self.view, self.at_end) = (sees.view, at_end);
         let Some((first, last)) = sees.between else {
             self.between = None;
-            return;
+            return true;
         };
         match &mut self.between {
             Some((top, bottom)) => {
@@ -117,6 +129,33 @@ impl Window {
             }
             None => self.between = Some((Spot::new(first), Spot::new(last))),
         }
+        true
+    }
+
+    pub(super) fn goes_to_the_end(&mut self) {
+        self.at_end = true;
+        self.between = None;
+    }
+
+    /// The list of another log is drawn from now on, in which entries have other
+    /// places. This is for a screen at the end, which goes to the end of that
+    /// list. What it named still counts: the app may find the same entries there,
+    /// and then has nothing new to say.
+    pub(super) fn begins_anew(&mut self) {
+        *self = Self::new(Sees {
+            view: self.view,
+            at_end: self.at_end,
+            between: self.between.take().map(|(top, bottom)| (top.id, bottom.id)),
+        });
+    }
+
+    /// The screen has left. Whoever comes back to the chat's end finds the end of
+    /// that time there, not what was in sight before.
+    pub(super) fn left(mut self) -> Self {
+        if self.at_end {
+            self.between = None;
+        }
+        self
     }
 
     /// Notes where the entries stand that the screen named.
@@ -127,8 +166,8 @@ impl Window {
         }
     }
 
-    /// From which place to which the screen shows the chat. `None` at the
-    /// chat's end, and for entries that were never held.
+    /// From which place to which the screen shows the chat. `None` for one that
+    /// names nothing, and for entries that were never held.
     pub(super) fn places(&self) -> Option<(&str, &str)> {
         let (first, last) = self.between.as_ref()?;
         let (first, last) = (first.place.as_deref(), last.place.as_deref());
@@ -145,8 +184,8 @@ impl Window {
         }
     }
 
-    /// Adds what is missing for this screen. `moved` says that the app has just
-    /// named what it shows.
+    /// Adds what is missing for this screen. `moved` says that it shows something
+    /// else since the last event.
     pub(super) fn missing(
         &mut self,
         shape: &Shape,
@@ -165,7 +204,9 @@ impl Window {
                 Some(piece) => {
                     if let Some(end) = &piece.stretch.before {
                         let in_sight = end.as_str() <= bottom;
-                        if in_sight || piece.is_short_below(bottom) {
+                        // A screen at the end goes on to what is below by itself,
+                        // and that is held.
+                        if in_sight || (!self.at_end && piece.is_short_below(bottom)) {
                             let need = match in_sight {
                                 true => Need::OnScreen,
                                 false => Need::Near,
@@ -179,7 +220,14 @@ impl Window {
                     }
                 }
             }
-        } else if let Some((first, _)) = &self.between {
+            // The last thing in sight isn't the chat's last one if nothing is
+            // held below the gap that follows it. In the Simple view that is so
+            // when the newest entries are all work.
+            let end = pieces.last().filter(|end| self.at_end && end.entries == 0);
+            if let (Some(_), None) = (end, &down) {
+                down = short_end(shape, view, limits).map(|of| (Need::OnScreen, of));
+            }
+        } else if let (Some((first, _)), false) = (&self.between, self.at_end) {
             questions.push(Question {
                 need: Need::OnScreen,
                 view,
@@ -201,7 +249,9 @@ impl Window {
 }
 
 /// What to ask for when the chat's end is held with less above it than a
-/// screen may show that stands there.
+/// screen may show that stands there. Only for one that hasn't said yet what it
+/// shows, or where nothing at all is held that it could name: how many entries
+/// fill a screen depends on how the app draws them.
 pub(super) fn short_end(shape: &Shape, view: View, limits: Limits) -> Option<Of> {
     let end = shape.pieces(view).last()?;
     let is_end = end.stretch.before.is_none() && !end.old;
