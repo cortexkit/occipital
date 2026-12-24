@@ -3,8 +3,8 @@ use cortexkit_store::{Isolation, StorageBackend, StorageDescriptor};
 use cortexkit_test_support::ScratchDir;
 
 /// A data folder holding the four stores as this build leaves them once
-/// stopped, with no `-wal` or `-shm` beside them: the main store with every
-/// table group serving migrates (`crate::serve`'s `start_app_reader`).
+/// stopped by itself: the main store with every table group serving migrates
+/// (`crate::serve`'s `start_app_reader`).
 fn seeded(name: &str) -> (ScratchDir, PathBuf) {
     let dir = ScratchDir::new(name);
     let folder = dir.path().join("cortexkit").join("occipital");
@@ -25,10 +25,17 @@ fn seeded(name: &str) -> (ScratchDir, PathBuf) {
         let _display = crate::display::store::DisplayStore::open(&descriptor, &folder).unwrap();
         let _notices = crate::notices::NoticeStore::open(&descriptor, &folder).unwrap();
     }
-    for file in FILES {
-        assert!(!held(&folder, file), "{file} is still held");
-    }
     (dir, folder)
+}
+
+/// Every file in the folder with what it holds.
+fn contents(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let entries = std::fs::read_dir(folder).unwrap();
+    let paths = entries.map(|entry| entry.unwrap().path());
+    let files = paths.filter(|path| path.is_file());
+    files
+        .map(|path| (path.clone(), std::fs::read(&path).unwrap()))
+        .collect()
 }
 
 fn ids(findings: &[Finding]) -> Vec<&str> {
@@ -57,16 +64,47 @@ fn a_folder_with_no_store_has_not_started() {
     assert_eq!(ids(&found), ["store.missing"]);
 }
 
-/// A file the running module holds is skipped, and a check of the others
-/// goes on.
+/// A module that was ended, or that won't start, leaves the newest changes in the
+/// `-wal` file. The check reads them there and leaves every file as it is.
 #[test]
-fn a_held_store_is_skipped() {
-    let (_dir, folder) = seeded("doctor-held");
-    std::fs::write(folder.join("display.db-wal"), b"").unwrap();
-    set_user_version(&folder.join(crate::notices::FILE), 99);
+fn a_store_that_was_left_open_is_read_with_its_newest_changes() {
+    let (_dir, folder) = seeded("doctor-ended");
+    let left_open = |file: &str, sql: &str| {
+        let conn = rusqlite::Connection::open(folder.join(file)).unwrap();
+        let keeps_log = rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE;
+        conn.set_db_config(keeps_log, true).unwrap();
+        conn.execute_batch(sql).unwrap();
+        drop(conn);
+        let log = std::fs::metadata(folder.join(format!("{file}-wal"))).unwrap();
+        assert!(log.len() > 0, "{file}");
+    };
+    left_open(crate::notices::FILE, "CREATE TABLE of_today (word TEXT)");
+    let before = contents(&folder);
+    assert_eq!(ids(&findings_in(&folder, Mode::Full).unwrap()), [""; 0]);
+    assert!(contents(&folder) == before, "a file changed");
+
+    left_open(crate::notices::FILE, "PRAGMA user_version = 99");
+    let before = contents(&folder);
     let found = findings_in(&folder, Mode::Quick).unwrap();
-    assert_eq!(ids(&found), ["store.in_use", "store.newer_than_program"]);
-    assert_eq!(found[0].evidence()[0].value(), &EvidenceValue::Count(1));
+    assert_eq!(ids(&found), ["store.newer_than_program"]);
+    assert!(contents(&folder) == before, "a file changed");
+}
+
+/// The stores that weren't read come together under their finding's id, since a
+/// check's output has each id once.
+#[test]
+fn stores_that_were_not_read_are_named_once() {
+    let unread = [
+        ("store.db", NotRead::InUse),
+        ("display.db", NotRead::InterruptedWrite),
+        ("notices.db", NotRead::InUse),
+        ("display-details.db", NotRead::LogNeedsWrite),
+    ]
+    .map(|(file, reason)| (std::env::temp_dir().join(file), reason));
+    let found = skipped(&unread).unwrap();
+    assert_eq!(ids(&found), ["store.in_use", "store.not_checked"]);
+    assert_eq!(found[0].evidence()[0].value(), &EvidenceValue::Count(2));
+    assert_eq!(found[1].evidence()[1].value(), &EvidenceValue::Count(2));
 }
 
 /// A file at a version this build doesn't know, or a table group of the main
@@ -103,7 +141,9 @@ fn a_store_ahead_of_this_build_is_named() {
                 .unwrap();
             }
         }
+        let before = contents(&folder);
         let found = findings_in(&folder, Mode::Quick).unwrap();
+        assert!(contents(&folder) == before, "{case}: a file changed");
         assert_eq!(ids(&found), ["store.newer_than_program"], "{case}");
         let evidence = found[0].evidence();
         assert_eq!(
@@ -114,10 +154,6 @@ fn a_store_ahead_of_this_build_is_named() {
             },
             "{case}"
         );
-        // No file was written beside a store the check read.
-        for file in FILES {
-            assert!(!held(&folder, file), "{case}: {file}");
-        }
     }
 }
 
@@ -163,53 +199,18 @@ fn the_full_check_names_a_damaged_store() {
 }
 
 /// A path with characters SQLite's URI form gives a meaning still names the
-/// file. (`?` would be one too, but Windows refuses it in a file name.)
+/// file, also by its canonical path, which is verbatim (`\\?\C:\…`) on Windows.
+/// (`?` would be one too, but Windows refuses it in a file name.)
 #[test]
 fn an_unusual_folder_name_still_opens() {
     let dir = ScratchDir::new("doctor-uri");
     let folder = dir.path().join("data # % x");
     std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join(STORE_FILE);
-    set_user_version(&path, 7);
-    let version: i64 = immutable(&path)
-        .unwrap()
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 7);
-}
-
-/// A canonical Windows path is verbatim (`\\?\C:\…`); SQLite's URI takes the
-/// drive path, and a share path keeps its `//`.
-#[cfg(windows)]
-#[test]
-fn a_verbatim_windows_path_becomes_a_drive_uri() {
-    assert_eq!(
-        immutable_uri(Path::new(r"\\?\C:\Users\a b\store.db")),
-        "file:/C:/Users/a%20b/store.db?immutable=1"
-    );
-    assert_eq!(
-        immutable_uri(Path::new(r"C:\data # %\store.db")),
-        "file:/C:/data%20%23%20%25/store.db?immutable=1"
-    );
-    assert_eq!(
-        immutable_uri(Path::new(r"\\?\UNC\server\share\store.db")),
-        "file:////server/share/store.db?immutable=1"
-    );
-}
-
-/// The same folder opened by its canonical path, verbatim on Windows.
-#[test]
-fn a_canonical_folder_still_opens() {
-    let dir = ScratchDir::new("doctor-canonical");
-    let folder = dir.path().join("data # % x");
-    std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join(STORE_FILE);
-    set_user_version(&path, 7);
-    let version: i64 = immutable(&path.canonicalize().unwrap())
-        .unwrap()
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 7);
+    set_user_version(&folder.join(STORE_FILE), 99);
+    for folder in [folder.clone(), folder.canonicalize().unwrap()] {
+        let found = findings_in(&folder, Mode::Quick).unwrap();
+        assert_eq!(ids(&found), ["store.newer_than_program"]);
+    }
 }
 
 /// The format number a release names for `file`, which moves with every

@@ -1,17 +1,19 @@
 //! `ck-occipital doctor`: Chat Views checks its own data on disk for
 //! `ck doctor` (`doctor/v1`, served by `cortexkit-doctor`).
 //!
-//! Every check only reads. A store file the running module holds (its `-wal`
-//! or `-shm` file is there) is skipped as `store.in_use`; one it doesn't is
-//! opened immutable, so not even SQLite's read mark is written. No finding has
-//! a fix: each sentence says what the person does. The process runs without
-//! the daemon, with only `XDG_DATA_HOME` and `XDG_CONFIG_HOME` set, and Chat
-//! Views has no settings file, so only the data folder is read.
+//! Every check only reads. The operating system says whether the module runs
+//! and holds its stores; then they're skipped as `store.in_use`. The `-wal` and
+//! `-shm` files beside a store don't say it, since a module that was ended
+//! leaves them behind. No finding has a fix: each sentence says what the person
+//! does. The process runs without the daemon, with only `XDG_DATA_HOME` and
+//! `XDG_CONFIG_HOME` set, and Chat Views has no settings file, so only the data
+//! folder is read.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cortexkit_doctor::module::{self, CheckError, FixOutcome, FixRefusal, PreflightError};
+use cortexkit_doctor::store::{NotRead, Store, READ_PRAGMAS};
 use cortexkit_doctor::{
     Evidence, EvidenceValue, Finding, FindingId, Fix, Mode, PathCategory, Severity,
 };
@@ -62,23 +64,21 @@ pub(crate) fn findings_in(folder: &Path, mode: Mode) -> Result<Vec<Finding>, Che
         )?]);
     }
     let mut findings = Vec::new();
-    let (in_use, idle): (Vec<&'static str>, Vec<&'static str>) = FILES
-        .iter()
-        .copied()
-        .filter(|file| folder.join(file).is_file())
-        .partition(|file| held(folder, file));
-    if !in_use.is_empty() {
-        findings.push(finding(
-            "store.in_use",
-            Severity::Info,
-            "Chat Views' stores are in use, so this check skipped them.",
-            vec![evidence(
-                "files",
-                EvidenceValue::Count(in_use.len() as u64),
-            )?],
-        )?);
+    let mut stores = Vec::new();
+    let mut unread: Vec<(PathBuf, NotRead)> = Vec::new();
+    for file in FILES {
+        let path = folder.join(file);
+        match inspect(&path, file, mode) {
+            Ok(None) => {}
+            Ok(Some(store)) => stores.push(store),
+            Err(reason) => unread.push((path, reason)),
+        }
     }
-    if let Some((file, found, known)) = idle.iter().find_map(|file| ahead(folder, file)) {
+    findings.extend(skipped(&unread)?);
+    if let Some((file, (found, known))) = stores
+        .iter()
+        .find_map(|store| Some((store.file, store.ahead.clone()?)))
+    {
         findings.push(finding(
             "store.newer_than_program",
             Severity::Error,
@@ -114,9 +114,7 @@ pub(crate) fn findings_in(folder: &Path, mode: Mode) -> Result<Vec<Finding>, Che
             )?);
         }
     }
-    if mode == Mode::Full {
-        findings.extend(integrity(folder, &idle)?);
-    }
+    findings.extend(integrity(folder, &stores)?);
     Ok(findings)
 }
 
@@ -125,28 +123,86 @@ fn check(mode: Mode) -> Result<Vec<Finding>, CheckError> {
     findings_in(&data_folder(), mode)
 }
 
-/// Whether the running module holds `file`: SQLite keeps its write-ahead log
-/// and shared memory beside a file it has open, and even a read-only reader
-/// in that mode can write to the shared memory.
-fn held(folder: &Path, file: &str) -> bool {
-    ["-wal", "-shm"]
-        .iter()
-        .any(|suffix| folder.join(format!("{file}{suffix}")).exists())
+/// What a check read from one store file.
+struct Inspected {
+    file: &'static str,
+    /// The version it was written at and the newest this build knows, when the
+    /// file is ahead.
+    ahead: Option<(String, String)>,
+    /// A code naming what the integrity check found, in the full mode only.
+    /// SQLite's own text can name tables and values, so it never leaves the
+    /// process.
+    problem: Option<&'static str>,
 }
 
-/// The integrity findings for the idle files: the backed-up stores in one, and
-/// the tool output store, which isn't backed up, in its own.
-fn integrity(folder: &Path, idle: &[&'static str]) -> Result<Vec<Finding>, CheckError> {
+/// Reads `path` if nobody has it in use, changing nothing. `None` when there is
+/// no such file.
+fn inspect(path: &Path, file: &'static str, mode: Mode) -> Result<Option<Inspected>, NotRead> {
+    Store::new(path).read(|uri| {
+        let conn = read_only(uri);
+        let problem = || {
+            let conn = conn.as_ref().ok()?;
+            let answer = conn.query_row("PRAGMA quick_check(1)", [], |row| row.get(0));
+            answer.ok().map(|found: String| match found.as_str() {
+                "ok" => None,
+                _ => Some("integrity_problem"),
+            })
+        };
+        Inspected {
+            file,
+            // A file that can't be read is the integrity check's to name.
+            ahead: conn.as_ref().ok().and_then(|conn| ahead(conn, file)),
+            problem: match mode {
+                Mode::Full => problem().unwrap_or(Some("unreadable")),
+                Mode::Quick => None,
+            },
+        }
+    })
+}
+
+/// The stores that weren't read, in at most one finding for each id: finding ids
+/// are unique in a check's output.
+fn skipped(unread: &[(PathBuf, NotRead)]) -> Result<Vec<Finding>, CheckError> {
+    let mut findings: Vec<Finding> = Vec::new();
+    for (path, reason) in unread {
+        let named = reason.finding();
+        if findings.iter().any(|finding| finding.id() == named.id()) {
+            continue;
+        }
+        let with_id = |(_, other): &&(PathBuf, NotRead)| other.finding().id() == named.id();
+        let count = unread.iter().filter(with_id).count();
+        findings.push(match reason {
+            NotRead::InUse => finding(
+                named.id().as_str(),
+                Severity::Info,
+                "Chat Views' stores are in use, so this check skipped them.",
+                vec![evidence("files", EvidenceValue::Count(count as u64))?],
+            )?,
+            _ => finding(
+                named.id().as_str(),
+                Severity::Info,
+                named.summary(),
+                vec![
+                    path_evidence("file", path)?,
+                    evidence("files", EvidenceValue::Count(count as u64))?,
+                ],
+            )?,
+        });
+    }
+    Ok(findings)
+}
+
+/// The integrity findings: the backed-up stores in one, and the tool output
+/// store, which isn't backed up, in its own.
+fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckError> {
     let mut findings = Vec::new();
-    let damaged = |file: &&'static str| -> Option<(&'static str, String)> {
-        let problem = quick_check(&folder.join(file))?;
-        Some((*file, problem))
+    let damaged = |is_details: bool| {
+        stores
+            .iter()
+            .filter(|store| (store.file == crate::display::store::DETAILS_FILE) == is_details)
+            .find_map(|store| Some((store.file, store.problem?)))
     };
-    if let Some((file, problem)) = idle
-        .iter()
-        .filter(|file| **file != crate::display::store::DETAILS_FILE)
-        .find_map(damaged)
-    {
+    if let Some((file, problem)) = damaged(false) {
         findings.push(finding(
             "store.corrupt",
             Severity::Error,
@@ -154,65 +210,41 @@ fn integrity(folder: &Path, idle: &[&'static str]) -> Result<Vec<Finding>, Check
              Restore in Alfonso Desktop.",
             vec![
                 path_evidence("file", &folder.join(file))?,
-                evidence("problem", EvidenceValue::Code(problem))?,
+                evidence("problem", EvidenceValue::Code(problem.into()))?,
             ],
         )?);
     }
-    if let Some((_, problem)) = idle
-        .iter()
-        .filter(|file| **file == crate::display::store::DETAILS_FILE)
-        .find_map(damaged)
-    {
+    if let Some((_, problem)) = damaged(true) {
         findings.push(finding(
             "details.corrupt",
             Severity::Error,
             "Chat Views' store of tool output failed its integrity check. It isn't backed up, \
              so send a doctor report.",
-            vec![evidence("problem", EvidenceValue::Code(problem))?],
+            vec![evidence("problem", EvidenceValue::Code(problem.into()))?],
         )?);
     }
     Ok(findings)
 }
 
-/// SQLite's integrity check of `path`, opened immutable: `None` when it
-/// passes, else a code naming the first problem. SQLite's own text can name
-/// tables and values, so it never leaves the process.
-fn quick_check(path: &Path) -> Option<String> {
-    let checked = immutable(path).and_then(|conn| {
-        conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0))
-    });
-    match checked {
-        Ok(result) if result == "ok" => None,
-        Ok(_) => Some("integrity_problem".into()),
-        Err(_) => Some("unreadable".into()),
-    }
-}
-
-/// The version `file` was written at and the newest this build knows, when
-/// the file is ahead; a file that can't be read is the integrity check's. A
-/// table group's version reads `<group>.<version>`.
-fn ahead(folder: &Path, file: &'static str) -> Option<(&'static str, String, String)> {
-    let conn = immutable(&folder.join(file)).ok()?;
+/// The version `file` was written at and the newest this build knows, when the
+/// file is ahead. A table group's version reads `<group>.<version>`.
+fn ahead(conn: &rusqlite::Connection, file: &str) -> Option<(String, String)> {
     let user: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .ok()?;
     let known = known_version(file);
     if user > known {
-        return Some((file, user.to_string(), known.to_string()));
+        return Some((user.to_string(), known.to_string()));
     }
     // A file also keeps a version for each table group it migrates.
-    for (namespace, version) in namespace_versions(&conn)? {
+    for (namespace, version) in namespace_versions(conn)? {
+        // A group this build doesn't know was added by a newer one.
         let known = known_namespaces(file)
             .iter()
             .find(|(name, _)| *name == namespace)
-            .map(|(_, known)| *known);
-        match known {
-            Some(known) if version <= known => {}
-            // A group this build doesn't know was added by a newer one.
-            Some(known) => {
-                return Some((file, format!("{namespace}.{version}"), known.to_string()))
-            }
-            None => return Some((file, format!("{namespace}.{version}"), "0".into())),
+            .map_or(0, |(_, known)| *known);
+        if version > known {
+            return Some((format!("{namespace}.{version}"), known.to_string()));
         }
     }
     None
@@ -291,45 +323,15 @@ fn namespace_versions(conn: &rusqlite::Connection) -> Option<Vec<(String, i64)>>
     rows.collect::<Result<_, _>>().ok()
 }
 
-/// `path` opened read-only and immutable: SQLite reads it as it is, writing
-/// nothing beside it.
-fn immutable(path: &Path) -> rusqlite::Result<rusqlite::Connection> {
-    use rusqlite::OpenFlags;
-    rusqlite::Connection::open_with_flags(
-        immutable_uri(path),
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
-    )
-}
-
-/// A SQLite URI for `path`, opened immutable. Every byte outside the plain
-/// path characters is escaped, so a folder named with `#`, `?` or `%` still
-/// names the file. On Windows a verbatim path (`\\?\C:\…`, which a
-/// canonical path is) loses its prefix, a drive path takes a leading `/`, and
-/// a share path keeps its `//`.
-fn immutable_uri(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    let mut uri = String::from("file:");
-    let path = if cfg!(windows) {
-        let plain = match text.strip_prefix(r"\\?\UNC\") {
-            Some(share) => format!(r"\\{share}"),
-            None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned(),
-        };
-        let plain = plain.replace('\\', "/");
-        uri.push_str(if plain.starts_with("//") { "//" } else { "/" });
-        plain
-    } else {
-        text.into_owned()
-    };
-    for byte in path.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' | b':' => {
-                uri.push(char::from(byte))
-            }
-            _ => uri.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    uri.push_str("?immutable=1");
-    uri
+/// The store at the URI that [`Store::read`] gives, set up as it asks.
+fn read_only(uri: &str) -> rusqlite::Result<rusqlite::Connection> {
+    use rusqlite::{config::DbConfig, OpenFlags};
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI;
+    let conn = rusqlite::Connection::open_with_flags(uri, flags)?;
+    // Otherwise closing the connection could move the log into the store.
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+    conn.execute_batch(READ_PRAGMAS)?;
+    Ok(conn)
 }
 
 fn finding(

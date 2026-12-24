@@ -48,7 +48,7 @@ cortexkit-bus-naming = "=0.5.1"
 # The fleet log: one file a day in the module's data folder, filtered by CK_LOG.
 cortexkit-log = "0.3.8"
 # `ck-occipital doctor`: the doctor/v1 helper that serves `ck doctor`.
-cortexkit-doctor = "0.4.2"
+cortexkit-doctor = "0.7.1"
 cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
 cortexkit-role-agent-data = "=0.5.2"
@@ -108,8 +108,8 @@ cortexkit-role-tool-provider = { version = "=0.15.41", features = ["test-vectors
 cortexkit-role-llm-runner = { version = "=0.10.72", features = ["test-vectors"] }
 tempfile = "3"
 # The doctor/v1 rules every adopter passes, and the log-template manifest check.
-cortexkit-doctor-conformance = "0.4.2"
-cortexkit-log-manifest = "=0.3.1"
+cortexkit-doctor-conformance = "0.7.1"
+cortexkit-log-manifest = "=0.3.5"
 tokio = { version = "1", features = ["test-util"] }
 # For building the NATS client's events in the log policy test.
 tracing-core = "0.1"
