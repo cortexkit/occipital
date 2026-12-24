@@ -548,6 +548,11 @@ fn quick_folder_of(
 /// session.
 const QUICK_FOLDER: &str = "quick_session.folder";
 
+fn quick_folder_request(reference: &SessionRef, harness: &str) -> Value {
+    json!({"method": QUICK_FOLDER, "params": {"runner": reference.runner, "harness": harness,
+        "session": reference.session}})
+}
+
 /// Calls and streams to the runners. Every one is made as this module,
 /// `reserved:occipital`: the daemon client proves it on each connection (by
 /// the connection's registration claim, or else the launch nonce), so no call
@@ -582,8 +587,6 @@ impl BrocaRoutes for DaemonRoutes {
         reference: &SessionRef,
         harness: &str,
     ) -> Result<Option<std::path::PathBuf>, ReadError> {
-        let params = json!({"runner": reference.runner, "harness": harness,
-            "session": reference.session});
         let answer = self
             .calls
             .call(
@@ -591,7 +594,7 @@ impl BrocaRoutes for DaemonRoutes {
                     module_id: PREFRONTAL.into(),
                 },
                 subc_protocol::BindIdentity::new(crate::MODULE_ID, "quick session files"),
-                json!({"method": QUICK_FOLDER, "params": params})
+                quick_folder_request(reference, harness)
                     .to_string()
                     .into_bytes(),
                 CallOptions::default(),

@@ -1694,6 +1694,54 @@ fn prefrontals_answer_names_a_folder_or_none() {
     }
 }
 
+/// Prefrontal's own recorded exchanges
+/// (`tests/data/prefrontal-quick-session-folder-v1/`): this module asks as it
+/// was asked there, and reads a project's folder, a session's own one, and no
+/// such session.
+#[test]
+fn prefrontals_recorded_folders_are_read() {
+    let recorded = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/prefrontal-quick-session-folder-v1/folder.json"
+    ));
+    let recorded: Vec<Value> = serde_json::from_str(recorded).unwrap();
+    let mut read = Vec::new();
+    for exchange in recorded {
+        let params = &exchange["request"]["params"];
+        let reference = SessionRef {
+            runner: params["runner"].as_str().unwrap().into(),
+            session: params["session"].as_str().unwrap().into(),
+        };
+        let harness = params["harness"].as_str().unwrap();
+        assert_eq!(
+            super::quick_folder_request(&reference, harness),
+            exchange["request"]
+        );
+        let mut reply = exchange["reply"].clone();
+        let answer = match exchange["frame"].as_str().unwrap() {
+            "error" => Err(super::CallError::Module(
+                serde_json::from_value(reply).unwrap(),
+            )),
+            _ => {
+                // The recording's paths, as this computer writes absolute ones.
+                let folder = reply["result"]["folder"].as_str().unwrap();
+                reply["result"]["folder"] = json!(crate::test_paths::absolute(folder));
+                Ok(reply.to_string().into_bytes())
+            }
+        };
+        read.push(super::quick_folder_of(answer).unwrap());
+    }
+    let folder = |path: &str| Some(crate::test_paths::absolute(path).into());
+    assert_eq!(
+        read,
+        [
+            folder("/Projects/Second"),
+            folder("/Example/worktrees/quick-sessions/qs_open-without-project"),
+            None
+        ]
+    );
+}
+
 /// A runner that finds a session's name under more than one project refuses
 /// it, and the app hears that the chat can't be found, not to wait and retry.
 #[test]
