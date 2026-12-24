@@ -170,7 +170,7 @@ async fn a_moved_call_keeps_its_tool_row_and_notices() {
 
     let new = json!({"session": "alfonso:s1", "harness": "broca", "callKeys": ["ck_ls"]});
     let records = after
-        .read(crate::display::app::RECORDS, new.clone())
+        .read(crate::app_reader::broca::tests::RECORDS, new.clone())
         .await
         .unwrap();
     assert_eq!(
@@ -180,7 +180,10 @@ async fn a_moved_call_keeps_its_tool_row_and_notices() {
     );
     let mut read = None;
     for _ in 0..1_000 {
-        let found = after.read(crate::notices::READ, new.clone()).await.unwrap();
+        let found = after
+            .read(crate::app_reader::broca::tests::NOTICES, new.clone())
+            .await
+            .unwrap();
         if found["calls"].get("ck_ls").is_some() {
             read = Some(found);
             break;
@@ -194,7 +197,10 @@ async fn a_moved_call_keeps_its_tool_row_and_notices() {
     );
     // The old session no longer holds the call or its notice.
     let gone = json!({"session": "ses_head", "harness": "opencode2", "callKeys": ["ck_ls"]});
-    for method in [crate::display::app::RECORDS, crate::notices::READ] {
+    for method in [
+        crate::app_reader::broca::tests::RECORDS,
+        crate::app_reader::broca::tests::NOTICES,
+    ] {
         assert_eq!(
             before.read(method, gone.clone()).await.unwrap()["calls"],
             json!({}),

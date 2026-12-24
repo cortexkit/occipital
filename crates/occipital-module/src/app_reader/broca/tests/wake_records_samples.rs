@@ -208,7 +208,7 @@ async fn the_wake_records_samples_are_what_the_reader_serves() {
     // and the moved row's from its first session. The row whose send has no
     // record, and the person's own, are left out.
     let ids = json!(["msg_1", "msg_3", "msg_4", "msg_5", "msg_6"]);
-    let records_request = request(crate::notices::wakes::READ, "messageIds", ids);
+    let records_request = request(crate::app_reader::broca::tests::WAKES, "messageIds", ids);
     let records = served.read(2, &records_request).await;
     assert_eq!(
         decoded(&records)["result"],
@@ -217,7 +217,11 @@ async fn the_wake_records_samples_are_what_the_reader_serves() {
     served.keep("02-wake-records", &records_request, records);
 
     // 03: the wake that rode the call's result carries its record.
-    let notices_request = request(crate::notices::READ, "callKeys", json!(["ck_one"]));
+    let notices_request = request(
+        crate::app_reader::broca::tests::NOTICES,
+        "callKeys",
+        json!(["ck_one"]),
+    );
     let mut read = Vec::new();
     for corr in 3..1_000 {
         read = served.read(corr, &notices_request).await;
@@ -298,7 +302,7 @@ async fn the_wake_ask_answer_samples_are_what_the_reader_serves() {
         "params": {"session": SESSION, "harness": "opencode2", "limit": 50}});
     let reply = served.read(1, &page).await;
     served.keep("01-page", &page, reply);
-    let request = json!({"method": crate::notices::wakes::READ,
+    let request = json!({"method": crate::app_reader::broca::tests::WAKES,
         "params": {"session": SESSION, "harness": "opencode2", "messageIds": ["msg_1"]}});
     let records = served.read(2, &request).await;
     assert_eq!(

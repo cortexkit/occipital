@@ -241,15 +241,9 @@ async fn identity_case(folder: &str, set: &'static str) -> Vec<Value> {
     // The live watch, while the two calls run.
     let frames: Vec<Value> =
         serde_json::from_value(recorded_in(folder, "live-tool-frames.json")).unwrap();
-    let watched = super::host_chat::watch_case_on(
-        &mut served,
-        &route,
-        "antigravity",
-        "live",
-        1,
-        &frames,
-    )
-    .await;
+    let watched =
+        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &frames)
+            .await;
     let tool: Vec<Value> = watched
         .iter()
         .flat_map(|body| {
@@ -373,15 +367,9 @@ async fn a_message_sent_while_an_antigravity_call_runs_stands_in_its_run() {
 
     let events: Vec<Value> =
         serde_json::from_value(answer("session-subscribe.reply.json")).unwrap();
-    let watched = super::host_chat::watch_case_on(
-        &mut served,
-        &route,
-        "antigravity",
-        "live",
-        1,
-        &events,
-    )
-    .await;
+    let watched =
+        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
+            .await;
     let frames: Vec<Value> = watched
         .iter()
         .flat_map(|body| {
@@ -478,15 +466,9 @@ async fn a_watch_gets_every_word_of_two_antigravity_turns() {
     let (app, route) = plain_chat("antigravity");
     // Never checked against files: the tagged sets already show these shapes.
     let mut served = Served::new("two-antigravity-turns", app);
-    let watched = super::host_chat::watch_case_on(
-        &mut served,
-        &route,
-        "antigravity",
-        "live",
-        1,
-        &events,
-    )
-    .await;
+    let watched =
+        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
+            .await;
     let mut words: Vec<(String, String)> = Vec::new();
     let mut order: Vec<String> = Vec::new();
     for body in &watched {
@@ -568,15 +550,9 @@ async fn an_antigravity_reply_shows_its_thinking_live_and_stored() {
     let (app, route) = plain_chat("antigravity");
     // Never checked against files: the tagged sets already show these shapes.
     let mut served = Served::new("antigravity-thinking", app);
-    let watched = super::host_chat::watch_case_on(
-        &mut served,
-        &route,
-        "antigravity",
-        "live",
-        1,
-        &events,
-    )
-    .await;
+    let watched =
+        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
+            .await;
     let mut live: std::collections::BTreeMap<(String, String), String> = Default::default();
     for body in &watched {
         for sequenced in decoded(body)["frames"].as_array().into_iter().flatten() {

@@ -267,7 +267,7 @@ async fn serve_set(set: &'static str) {
     // points at qualifies.
     let ids: Vec<&str> = cases.iter().skip(1).map(|case| case.mid).collect();
     let asked = request(
-        crate::notices::wakes::READ,
+        crate::app_reader::broca::tests::WAKES,
         json!({"messageIds": ids, "acceptNoticeRecords": true}),
     );
     let records = served_set.read(2, &asked).await;
@@ -290,14 +290,17 @@ async fn serve_set(set: &'static str) {
 
     // 03: the same read without the opt-in: prefrontal's cards only, as
     // today's apps decode it.
-    let plain = request(crate::notices::wakes::READ, json!({"messageIds": ids}));
+    let plain = request(
+        crate::app_reader::broca::tests::WAKES,
+        json!({"messageIds": ids}),
+    );
     let records = served_set.read(3, &plain).await;
     assert_eq!(decoded(&records)["result"], json!({"messages": wakes}));
     served_set.keep("03-wake-records-without-opt-in", &plain, records);
 
     // 04: the wake that rode the call's result, with AFT's card.
     let riding = request(
-        crate::notices::READ,
+        crate::app_reader::broca::tests::NOTICES,
         json!({"callKeys": ["ck_one"], "acceptNoticeRecords": true}),
     );
     let mut read = Vec::new();

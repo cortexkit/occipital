@@ -1,8 +1,8 @@
 mod held;
 mod host_chat;
-mod phone_app;
 mod mc_tool_views_samples;
 mod media_1030;
+mod phone_app;
 mod provider_fallback_1028;
 mod pruned_reasoning;
 mod rich_ui;
@@ -1110,6 +1110,43 @@ impl BrocaRoutes for Routes {
     }
 }
 
+/// The kept records of some calls, and the notices beside calls and messages,
+/// which the chat list reads for its entries. No app asks for them by name.
+pub(crate) const RECORDS: &str = "a test's read of call records";
+pub(crate) const NOTICES: &str = "a test's read of notices";
+pub(crate) const WAKES: &str = "a test's read of wake records";
+
+impl AppReader {
+    /// A request from no particular caller. One for a page of messages, records
+    /// or notices is answered with what the chat list reads.
+    pub(crate) async fn read(&self, method: &str, params: Value) -> Result<Value, ReadError> {
+        let names = |member: &str| -> Vec<String> {
+            let names = params[member].as_array().into_iter().flatten();
+            names.filter_map(Value::as_str).map(Into::into).collect()
+        };
+        if method == super::super::TRANSCRIPT_PAGE && params.get("messageOrdinal").is_none() {
+            return page(self, &params).await;
+        }
+        if ![RECORDS, NOTICES, WAKES].contains(&method) {
+            return self.read_as(None, method, params).await;
+        }
+        let of = self.session_reference(&params).await?;
+        let (runner, session) = (&of.runner, &of.session);
+        let views = self.notice_views();
+        if method == RECORDS {
+            let tool = self.tool_display.get().unwrap();
+            return tool.records(runner, session, names("callKeys")).await;
+        }
+        let notices = self.notices.get().unwrap();
+        if method == NOTICES {
+            let calls = names("callKeys");
+            return notices.of_calls(runner, session, calls, views).await;
+        }
+        let mids = names("messageIds");
+        notices.wake_records(runner, session, mids, views).await
+    }
+}
+
 /// The newest `limit` messages as `source` reads them for the chat list.
 async fn newest(source: &BrocaSource, limit: u32) -> Result<HistoryPage, ReadError> {
     let head = source.head().await?;
@@ -1674,4 +1711,3 @@ pub(crate) fn recovery_chat(
     }
     (app, say_samples::SESSION)
 }
-

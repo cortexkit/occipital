@@ -319,7 +319,7 @@ async fn the_notice_records_samples_are_what_the_reader_serves() {
     // record, so both are left out and draw the folded notice.
     let ids = json!(["msg_1", "msg_3", "msg_4", "msg_5", "msg_6", "msg_7", "msg_8", "msg_9"]);
     let asked = request(
-        crate::notices::wakes::READ,
+        crate::app_reader::broca::tests::WAKES,
         json!({"messageIds": ids, "acceptNoticeRecords": true}),
     );
     let records = served.read(2, &asked).await;
@@ -334,14 +334,17 @@ async fn the_notice_records_samples_are_what_the_reader_serves() {
     served.keep("02-wake-records-with-notices", &asked, records);
 
     // 03: without the opt-in the reply is the one older apps decode.
-    let plain = request(crate::notices::wakes::READ, json!({"messageIds": ids}));
+    let plain = request(
+        crate::app_reader::broca::tests::WAKES,
+        json!({"messageIds": ids}),
+    );
     let reply = served.read(3, &plain).await;
     assert_eq!(decoded(&reply)["result"], json!({"messages": {}}));
     served.keep("03-wake-records-without-opt-in", &plain, reply);
 
     // 04: the notice that rode the call's result carries its send's record.
     let riding = request(
-        crate::notices::READ,
+        crate::app_reader::broca::tests::NOTICES,
         json!({"callKeys": ["ck_one"], "acceptNoticeRecords": true}),
     );
     let mut read = Vec::new();

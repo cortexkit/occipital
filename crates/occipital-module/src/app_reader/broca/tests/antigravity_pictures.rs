@@ -160,15 +160,9 @@ async fn the_live_words_around_the_pictures_all_arrive() {
     let mut served = Served::new("thalamus-antigravity-pictures", app);
     let events: Vec<Value> =
         serde_json::from_value(answer("session-subscribe.reply.json")).unwrap();
-    let watched = super::host_chat::watch_case_on(
-        &mut served,
-        &route,
-        "antigravity",
-        "live",
-        1,
-        &events,
-    )
-    .await;
+    let watched =
+        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
+            .await;
     let frames = watched.iter().flat_map(|body| {
         let frames = decoded(body)["frames"].as_array().cloned();
         frames.unwrap_or_default()

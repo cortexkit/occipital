@@ -198,7 +198,7 @@ async fn an_imported_call_keeps_its_pin_times_and_record() {
         let mut records = Value::Null;
         for _ in 0..1_000 {
             records = app
-                .read(crate::display::app::RECORDS, ask.clone())
+                .read(crate::app_reader::broca::tests::RECORDS, ask.clone())
                 .await
                 .unwrap();
             if records["calls"][pinned].get("record").is_some() {
@@ -320,7 +320,10 @@ async fn an_imported_call_keeps_its_key_and_its_riding_notice() {
         let ask = json!({"session": "alfonso:s1", "harness": "broca", "callKeys": [keys[0]]});
         let mut read = Value::Null;
         for _ in 0..1_000 {
-            read = app.read(crate::notices::READ, ask.clone()).await.unwrap();
+            read = app
+                .read(crate::app_reader::broca::tests::NOTICES, ask.clone())
+                .await
+                .unwrap();
             if read["calls"].get(keys[0]).is_some() {
                 break;
             }

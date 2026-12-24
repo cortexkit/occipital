@@ -624,7 +624,7 @@ async fn the_simple_view_samples_are_what_the_reader_serves() {
     let records = served
         .read(
             "13-ask-records",
-            json!({"method": crate::display::app::RECORDS, "params": {"session": SESSION,
+            json!({"method": crate::app_reader::broca::tests::RECORDS, "params": {"session": SESSION,
                 "harness": "broca", "callKeys": ["ck_ask_open", "ck_ask_done"]}}),
         )
         .await;
@@ -987,7 +987,7 @@ async fn the_hand_off_samples_are_what_the_reader_serves() {
     assert_eq!(marked, ["m3", "m7"]);
 
     // 03: the hand-offs' records: the first joins, the second has none.
-    let records = json!({"method": crate::notices::wakes::READ, "params": {"session": SESSION,
+    let records = json!({"method": crate::app_reader::broca::tests::WAKES, "params": {"session": SESSION,
         "harness": "broca", "messageIds": ["m3", "m7"], "acceptNoticeRecords": true}});
     let read = served.read("03-hand-off-records", records).await;
     assert_eq!(

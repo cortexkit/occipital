@@ -542,10 +542,7 @@ async fn say_calls_never_wait_for_the_plan() {
         session: SESSION.into(),
     };
     let source = sources.source(&reference).await.unwrap();
-    let page = TranscriptReader::default()
-        .read(Some(source.as_ref()), json!({"session": SESSION}))
-        .await
-        .unwrap();
+    let page = page_of(&source, json!({"session": SESSION})).await.unwrap();
     assert_eq!(kinds(&page, "m2"), ["text", "tool", "message"], "{page}");
     // Only `session.details` asks the plan, and names no tool while it can't.
     assert_eq!(source.message_tool().await, None);
@@ -576,9 +573,6 @@ async fn an_unread_description_isnt_taken_for_a_runner_without_plans() {
 
     *route.describe.lock().unwrap() = described;
     *route.plan_view.lock().unwrap() = None;
-    let page = TranscriptReader::default()
-        .read(Some(source.as_ref()), json!({"session": SESSION}))
-        .await
-        .unwrap();
+    let page = page_of(&source, json!({"session": SESSION})).await.unwrap();
     assert_eq!(kinds(&page, "m2"), ["text", "tool", "tool"], "{page}");
 }

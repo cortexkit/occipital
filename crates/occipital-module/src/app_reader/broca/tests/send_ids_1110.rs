@@ -173,7 +173,11 @@ async fn a_broca_row_finds_the_wake_record_of_its_send() {
         .collect();
     assert_eq!(ids.len(), 15);
 
-    let records_request = request(crate::notices::wakes::READ, "messageIds", json!(ids));
+    let records_request = request(
+        crate::app_reader::broca::tests::WAKES,
+        "messageIds",
+        json!(ids),
+    );
     let records = served.read(2, &records_request).await;
     assert_eq!(
         decoded(&records)["result"],

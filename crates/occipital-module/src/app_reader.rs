@@ -788,12 +788,6 @@ impl AppReader {
             .await
     }
 
-    /// A request from no particular caller, as tests send them.
-    #[cfg(test)]
-    async fn read(&self, method: &str, params: Value) -> Result<Value, ReadError> {
-        self.read_as(None, method, params).await
-    }
-
     /// Answer one request from `caller`, the route's admitted caller. Only a send
     /// reads it: the files a send names must be uploads the same device opened.
     async fn read_as(

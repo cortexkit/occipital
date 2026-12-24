@@ -399,7 +399,8 @@ async fn the_claude_code_samples_are_what_the_reader_serves() {
         }
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
-    let mut read = json!({"method": crate::notices::READ, "params": session.clone()});
+    let mut read =
+        json!({"method": crate::app_reader::broca::tests::NOTICES, "params": session.clone()});
     read["params"]["callKeys"] = json!([RIDDEN_CALL]);
     let notes = served.read(51, &read).await;
     assert_eq!(

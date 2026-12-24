@@ -54,7 +54,7 @@ async fn read(name: &str) -> (Vec<Value>, Value) {
     let mut told = json!({"calls": {}});
     for _ in 0..200 {
         told = app
-            .read(crate::notices::READ, params.clone())
+            .read(crate::app_reader::broca::tests::NOTICES, params.clone())
             .await
             .unwrap();
         if told["calls"]

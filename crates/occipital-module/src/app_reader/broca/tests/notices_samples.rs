@@ -104,7 +104,7 @@ async fn the_notices_samples_are_what_the_reader_serves() {
     // 02: one notice on the first call, two from different modules on the
     // second in delivery order, and the third call, which none rode, left out.
     let read_request = request(
-        crate::notices::READ,
+        crate::app_reader::broca::tests::NOTICES,
         json!({"callKeys": ["ck_one", "ck_two", "ck_three"]}),
     );
     let read = served.read(2, &read_request).await;
@@ -141,7 +141,10 @@ async fn the_notices_samples_are_what_the_reader_serves() {
     served.keep("04-notices-watch-hint", &watch_request, hint);
 
     // 05: read again, the third call has the notice that arrived.
-    let again_request = request(crate::notices::READ, json!({"callKeys": ["ck_three"]}));
+    let again_request = request(
+        crate::app_reader::broca::tests::NOTICES,
+        json!({"callKeys": ["ck_three"]}),
+    );
     let again = served.read(5, &again_request).await;
     assert_eq!(
         calls(&again),
@@ -281,7 +284,8 @@ async fn the_notices_v2_samples_are_what_the_reader_serves() {
     }
 
     // 02: a peer message that rode the call names the agent it speaks for.
-    let mut read_request = json!({"method": crate::notices::READ, "params": session});
+    let mut read_request =
+        json!({"method": crate::app_reader::broca::tests::NOTICES, "params": session});
     read_request["params"]["callKeys"] = json!(["ck_one"]);
     let read = served.read(2, &read_request).await;
     assert_eq!(
@@ -393,7 +397,7 @@ async fn the_notices_v3_samples_are_what_the_reader_serves() {
 
     // 02: a ride under the first call and a turn note after the second.
     let read_request = request(
-        crate::notices::READ,
+        crate::app_reader::broca::tests::NOTICES,
         json!({"callKeys": ["ck_one", "ck_two"]}),
     );
     let read = served.read(2, &read_request).await;
@@ -435,7 +439,7 @@ async fn the_notices_v3_samples_are_what_the_reader_serves() {
 
     // 06: the named note reads as a turn note; the unnamed one as a ride.
     let live_request = request(
-        crate::notices::READ,
+        crate::app_reader::broca::tests::NOTICES,
         json!({"callKeys": ["ck_three", "ck_four"]}),
     );
     let live = served.read(6, &live_request).await;
@@ -457,7 +461,10 @@ async fn the_notices_v3_samples_are_what_the_reader_serves() {
     served.keep("08-notices-watch-hint-corrected", &watch_request, corrected);
 
     // 09: read again, the fourth note is a turn note.
-    let fixed_request = request(crate::notices::READ, json!({"callKeys": ["ck_four"]}));
+    let fixed_request = request(
+        crate::app_reader::broca::tests::NOTICES,
+        json!({"callKeys": ["ck_four"]}),
+    );
     let fixed = served.read(9, &fixed_request).await;
     assert_eq!(
         calls(&fixed),

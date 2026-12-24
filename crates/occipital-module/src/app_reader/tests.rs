@@ -283,7 +283,7 @@ fn the_request_future_holds_no_operation_state_inline() {
 }
 
 /// The frame the SDK writes for a handler's outcome.
-fn terminal(key: (u16, u32, u64), outcome: HandlerOutcome) -> Frame {
+pub(crate) fn terminal(key: (u16, u32, u64), outcome: HandlerOutcome) -> Frame {
     match outcome {
         HandlerOutcome::Response(body) => reply_frame(key, FrameType::Response, body),
         HandlerOutcome::Error { code, message } => reply_frame(

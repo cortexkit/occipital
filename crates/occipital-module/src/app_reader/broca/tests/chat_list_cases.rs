@@ -8,7 +8,7 @@ use occipital_chat_list::{Answer, Entry, Held, Kind, State, Taken, View};
 use serde_json::{json, Value};
 use subc_protocol::FrameType;
 
-use super::event_cases::{control, message, words, App, HERE};
+use super::phone_app::{control, message, words, App, HERE};
 use crate::app_reader::chat_list::{READ, WATCH};
 use std::sync::atomic::Ordering;
 

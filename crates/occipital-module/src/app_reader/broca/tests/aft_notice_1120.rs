@@ -304,7 +304,7 @@ async fn aft_s_notices_reach_the_apps_with_aft_s_own_views() {
     // 02: every notice row's record, each joined on AFT's own view.
     let ids: Vec<String> = (2..=KINDS.len()).map(|n| format!("msg_{n}")).collect();
     let asked = request(
-        crate::notices::wakes::READ,
+        crate::app_reader::broca::tests::WAKES,
         json!({"messageIds": ids, "acceptNoticeRecords": true}),
     );
     let records = served_set.read(2, &asked).await;
@@ -322,7 +322,7 @@ async fn aft_s_notices_reach_the_apps_with_aft_s_own_views() {
 
     // 03: the reminder that rode the call's result.
     let riding = request(
-        crate::notices::READ,
+        crate::app_reader::broca::tests::NOTICES,
         json!({"callKeys": ["ck_one"], "acceptNoticeRecords": true}),
     );
     let mut read = Vec::new();
