@@ -223,11 +223,16 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
     // 07: the call's detail read is its live output so far, with its `seq`.
     let detail_request = session(DETAIL, json!({"callKey": CALL}));
     let live = served.read(7, &detail_request).await;
-    assert_eq!(
-        decoded(&live)["result"],
-        json!({"live": {"seq": 2, "output": "running 12 tests\ntest a ... ok\n"}})
-    );
+    assert_eq!(decoded(&live)["result"], decoded_live());
     served.keep("07-detail-live", &detail_request, live);
+    // A page that shows this output already names its `seq`.
+    for (at, after, expected) in [(71, 2, json!({"unchanged": true})), (72, 1, decoded_live())] {
+        let request = session(DETAIL, json!({"callKey": CALL, "after": after}));
+        assert_eq!(
+            decoded(&served.read(at, &request).await)["result"],
+            expected
+        );
+    }
 
     // 08 and 09: the command ends; its record replaces the start record.
     let record = json!({"durationMs": 61_200, "outcome": "success", "exitCode": 0,
@@ -269,4 +274,8 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
     served.keep("11-detail", &detail_request, detail);
     served.cancel(3);
     served.check();
+}
+
+fn decoded_live() -> Value {
+    json!({"live": {"seq": 2, "output": "running 12 tests\ntest a ... ok\n"}})
 }

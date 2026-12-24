@@ -455,6 +455,9 @@ impl ToolDisplay {
     /// otherwise its live output as `live`, with the `seq` it was written
     /// under, when its writer sent any (tool-display §4.1). That includes the
     /// last body kept for a call whose writer never wrote a detail.
+    ///
+    /// An open page of a running call asks once a second. With `after`, the
+    /// `seq` it shows, it gets `{unchanged: true}` while there is no newer one.
     pub async fn detail(
         self: &Arc<Self>,
         runner: &str,
@@ -462,11 +465,19 @@ impl ToolDisplay {
         params: &Value,
     ) -> Result<Value, ReadError> {
         let call_key = id(params, "callKey")?;
+        let after = params["after"].as_u64();
         let (this, runner, session) = (self.clone(), runner.to_owned(), session.to_owned());
         blocking(move || {
             let joined = this.join(&runner, &session, &call_key, true)?;
             Ok(match joined.map(|joined| (joined.detail, joined.live)) {
                 Some((Some(detail), _)) => json!({ "detail": detail }),
+                Some((None, Some(live)))
+                    if after
+                        .zip(live["seq"].as_u64())
+                        .is_some_and(|(after, seq)| seq <= after) =>
+                {
+                    json!({ "unchanged": true })
+                }
                 Some((None, Some(live))) => json!({ "live": live }),
                 _ => json!({}),
             })

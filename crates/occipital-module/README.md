@@ -135,7 +135,8 @@ the same `order`. Without the opt-in the frames are as before.
 While a tool call runs, `session.tool_records` serves its provider's start
 record as `start` until its record arrives, and `session.tool_detail` serves
 what the call has produced so far as `live`, with its `seq`, until its detail
-arrives. `session.tool_records_watch` with `acceptLive: true` adds a notice
+arrives; asked with `after`, a `seq` the app shows already, it answers
+`unchanged` while there is nothing newer. `session.tool_records_watch` with `acceptLive: true` adds a notice
 `{callKey, liveSeq}` when that output grows. `phone-reader-tool-live-v2` shows
 every case.
 
