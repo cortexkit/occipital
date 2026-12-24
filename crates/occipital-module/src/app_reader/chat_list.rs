@@ -42,6 +42,10 @@ const PAGE: u32 = 100;
 /// How many messages a read further back looks through at most for the entries
 /// it was asked for. The Simple view shows few of a busy chat's.
 const LOOK_BACK: u64 = 1_000;
+/// How a call that isn't held here is looked for by its key: so many messages
+/// at once, and so many times at most. A runner can't look for a key itself.
+const SEARCH_PAGE: u32 = 500;
+const SEARCH_PAGES: usize = 10;
 /// Words are told at most this often.
 const WORDS: Duration = Duration::from_millis(100);
 /// What arrives within this time is told as one change.
@@ -796,6 +800,8 @@ pub(super) async fn read(app: &Arc<AppReader>, params: &Value) -> Result<Value, 
         named(app, chat, &ids).await
     } else if let Some(around) = params["around"].as_str() {
         around_name(app, chat, &asked, around).await?
+    } else if let Some(key) = params["aroundCall"].as_str() {
+        around_call(app, chat, &asked, key).await?
     } else if let Some(after) = params["after"].as_str() {
         below(app, chat, &asked, after).await?
     } else {
@@ -904,32 +910,89 @@ async fn around_name(
         .await?;
     let mid = name.split_once('#').map_or(name, |(mid, _)| mid);
     let half = u32::try_from(asked.count / 2).unwrap_or(PAGE).clamp(1, 50);
-    let unknown = |list: &mut ChatList| {
-        let mut answer = list.nothing(asked.view);
-        answer.never_seen.push(name.to_owned());
-        answer
-    };
+    let unknown = || never_seen(chat, asked.view, name);
     let Some(found) = source.around(mid, half).await? else {
-        return chat.change_silently(unknown).ok_or_else(stopped);
+        return unknown();
     };
-    let ordinals: Vec<u64> = found
-        .page
-        .rows
-        .iter()
-        .filter_map(|row| row.ordinal)
-        .collect();
-    let (Some(from), Some(to)) = (ordinals.first().copied(), ordinals.last().copied()) else {
-        return chat.change_silently(unknown).ok_or_else(stopped);
-    };
+    if found.page.rows.iter().all(|row| row.ordinal.is_none()) {
+        return unknown();
+    }
     let start = found.page.older.is_none() && found.page.empty_before.is_none();
-    let (messages, calls) = messages(app, &source, &chat.key, found.page.rows).await;
+    island(app, chat, &source, asked.view, found.page.rows, start).await
+}
+
+/// These rows as a stretch of their own. `start` says that nothing stands
+/// before them.
+async fn island(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    source: &Arc<BrocaSource>,
+    view: View,
+    rows: Vec<Row>,
+    start: bool,
+) -> Result<Answer, ReadError> {
+    let mut ordinals = rows.iter().filter_map(|row| row.ordinal);
+    let from = ordinals.next().unwrap_or_default();
+    let to = ordinals.next_back().unwrap_or(from);
+    let (messages, calls) = messages(app, source, &chat.key, rows).await;
     chat.change_silently(|list| {
         for (key, facts) in calls {
             list.call(key, facts);
         }
-        list.island(&messages, from, to, start, asked.view)
+        list.island(&messages, from, to, start, view)
     })
     .ok_or_else(stopped)
+}
+
+fn never_seen(chat: &Chat, view: View, name: &str) -> Result<Answer, ReadError> {
+    chat.change_silently(|list| {
+        let mut answer = list.nothing(view);
+        answer.never_seen.push(name.to_owned());
+        answer
+    })
+    .ok_or_else(stopped)
+}
+
+/// The entries around the call `key`, which is all that an alert knows of the
+/// place it came from. Such a call is mostly among the newest messages.
+async fn around_call(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    asked: &Asked,
+    key: &str,
+) -> Result<Answer, ReadError> {
+    let (held, mut oldest) = chat
+        .change_silently(|list| (list.call_entry(key), list.oldest()))
+        .ok_or_else(stopped)?;
+    if let Some(name) = held {
+        return around_name(app, chat, asked, &name).await;
+    }
+    let source = app
+        .resolver
+        .list_source(&chat.session, chat.harness.as_deref())
+        .await?;
+    for _ in 0..SEARCH_PAGES {
+        let Some(before) = oldest.filter(|oldest| *oldest > 1) else {
+            return never_seen(chat, asked.view, key);
+        };
+        let page = source.older(&Anchor::Ordinal(before), SEARCH_PAGE).await?;
+        let found = page.rows.iter().rposition(|row| {
+            let mut parts = row.display["parts"].as_array().into_iter().flatten();
+            parts.any(|part| part["callKey"] == key)
+        });
+        if let Some(at) = found {
+            let half = (asked.count / 2).clamp(1, 50);
+            let from = at.saturating_sub(half);
+            let start = from == 0 && page.older.is_none() && page.empty_before.is_none();
+            let rows = page.rows.into_iter().skip(from).take(2 * half + 1);
+            return island(app, chat, &source, asked.view, rows.collect(), start).await;
+        }
+        oldest = Some(before.saturating_sub(u64::from(SEARCH_PAGE)).max(1));
+    }
+    Err(ReadError::new(
+        "message_unknown",
+        "no such call is among the chat's newer messages",
+    ))
 }
 
 /// The entries of these names. One that isn't held is looked up by the message

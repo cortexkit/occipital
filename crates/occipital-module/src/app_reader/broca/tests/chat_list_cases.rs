@@ -350,3 +350,38 @@ async fn taking_back_a_refused_message() {
     let words = app.receipts.words(HERE, 1).unwrap();
     assert_eq!(words.keys().collect::<Vec<_>>(), ["c-waits"]);
 }
+
+/// An alert knows only the key of the call that sent it. The read finds it
+/// among what is held and far above, and says when the chat has no such call.
+#[tokio::test]
+async fn going_to_a_call_by_its_key() {
+    let mut app = App::new("chat-list");
+    let calls = |ordinal: u64| {
+        let id = format!("call_{ordinal}");
+        let mut entry = message(ordinal, "assistant", "Working.");
+        entry["message"]["content"] = json!([{"type": "tool_call", "tool_call_id": id,
+            "tool_name": "bash", "input": {"command": "ls"}}]);
+        entry["tool_times"] = json!([{"tool_call_id": id, "started_at": 1, "finished_at": 2,
+            "call_key": format!("ck_{ordinal}")}]);
+        entry
+    };
+    *app.places.here.route.entries.lock().unwrap() = (1..=900)
+        .map(|ordinal| match ordinal {
+            40 | 890 => calls(ordinal),
+            _ => message(ordinal, "assistant", &format!("Line {ordinal}")),
+        })
+        .collect();
+    for (key, ordinal) in [("ck_890", 890), ("ck_40", 40)] {
+        let request = app.request(READ, json!({"aroundCall": key, "count": 10}));
+        let (_, reply) = app.ask(request).await;
+        assert!(reply["result"].is_object(), "{key}: {reply}");
+        let answer: Answer = serde_json::from_value(reply["result"].clone()).unwrap();
+        let mut entries = answer.entries.iter();
+        let call = entries.find(|entry| entry.content.get("callKey") == Some(&json!(key)));
+        assert_eq!(call.unwrap().ordinal, Some(ordinal));
+        assert_eq!(answer.stretches.len(), 1);
+    }
+    let request = app.request(READ, json!({"aroundCall": "ck_none"}));
+    let (_, reply) = app.ask(request).await;
+    assert_eq!(reply["result"]["neverSeen"], json!(["ck_none"]));
+}

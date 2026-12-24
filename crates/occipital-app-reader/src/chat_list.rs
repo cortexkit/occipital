@@ -273,6 +273,16 @@ impl ChatList {
         self.withdrawn.clear();
     }
 
+    /// The entry of the call `key`, by name.
+    pub fn call_entry(&self, key: &str) -> Option<String> {
+        let mut entries = self.told.values();
+        let is_it = |entry: &&Entry| {
+            matches!(entry.kind, Kind::Call | Kind::Say)
+                && entry.content.get("callKey").and_then(Value::as_str) == Some(key)
+        };
+        entries.find(is_it).map(|entry| entry.id.clone())
+    }
+
     /// Whether the message is held here.
     pub fn holds(&self, mid: &str) -> bool {
         self.messages.values().any(|message| message.row.mid == mid)
