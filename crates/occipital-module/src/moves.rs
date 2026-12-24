@@ -967,7 +967,8 @@ impl Moves {
     }
 
     /// Where the door's copy of the stream ends now. A copy longer than the
-    /// stream, or one that differs from it, is never this cut's.
+    /// stream is never this cut's. The bytes aren't compared here: each cut
+    /// writes under a handle of its own, and the seal checks the digest.
     async fn door_end(&self, item: &Item) -> Result<u64, Refusal> {
         let offsets = self
             .remote

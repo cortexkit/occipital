@@ -35,11 +35,13 @@ pub struct Revision {
     pub diagnostics: Vec<Diagnostic>,
     /// The §11.3 plain text.
     pub plain_text: DisplayText,
-    /// The reply as plain text for an app that doesn't hold its catalog (a
-    /// reply stamped with a retired digest): the plain text with a table as
-    /// its rows (header first, cells tab-separated, at most 200 rows) and a
-    /// badge as its bare label. A provisional revision carries the words
-    /// streamed so far, one block per line.
+    /// The reply for an app that doesn't hold its catalog (a reply stamped
+    /// with a retired digest): its own Markdown source with each display tag
+    /// replaced by its words, a table as its rows (header first, cells
+    /// tab-separated, at most 200 rows) and a badge as its bare label. An app
+    /// draws it as a reply without display tags, not as plain text. A
+    /// provisional revision carries the words streamed so far, one block per
+    /// line.
     pub readable_text: DisplayText,
     state_hash: String,
     _retention: Arc<Retention>,
