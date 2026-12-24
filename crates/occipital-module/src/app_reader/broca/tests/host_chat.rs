@@ -1,6 +1,7 @@
 //! A chat that a given harness hosts, on a runner that says it orders its
 //! blocks or doesn't, and a recorded answer served as its history.
 
+use super::say_samples::{OneRoute, SESSION};
 use super::*;
 
 /// Entorhinal's record of the one chat, which Thalamus hosts as `harness`.
@@ -64,4 +65,15 @@ pub(super) fn plain_chat(
         "live_ids",
     ]));
     (app, route)
+}
+
+/// A `role.describe` answer that declares what every chat here is read with,
+/// and `block_order`.
+fn ordered_describe() -> Value {
+    describe_with(&[
+        "live_events",
+        "read_display_facts",
+        "live_ids",
+        "block_order",
+    ])
 }

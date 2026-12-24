@@ -144,9 +144,8 @@ async fn operation(app: Arc<AppReader>, method: &str, session: &str) -> Frame {
     if method == app_reader::SEND {
         params["text"] = json!("hello");
         params["clientMessageId"] = json!("phone-1");
-    } else if method == app_reader::TRANSCRIPT_WATCH {
-        params["claim"] =
-            json!({"heldFloorMessageId":"m20", "sinceMessageId":"m22", "heldVersion":"history:7"});
+    } else if method == app_reader::TRANSCRIPT_PAGE {
+        params["messageOrdinal"] = json!(1);
     }
     let request = Frame::build(
         FrameType::Request,
@@ -213,9 +212,8 @@ async fn held_session_refuses_reads_and_watches_before_opening_routes() {
         let app = Arc::new(AppReader::new(sources));
         for method in [
             app_reader::TRANSCRIPT_PAGE,
-            app_reader::DISPLAY_READ,
-            app_reader::TRANSCRIPT_WATCH,
-            app_reader::DISPLAY_WATCH,
+            app_reader::chat_list::READ,
+            app_reader::chat_list::WATCH,
         ] {
             assert_held(&operation(app.clone(), method, &session).await);
             assert_unopened(&routes);
@@ -274,7 +272,7 @@ async fn open_session_without_held_on_keeps_reads_watches_and_send_working() {
         let app = Arc::new(AppReader::with_sender(sources, sender));
         for method in [
             app_reader::TRANSCRIPT_PAGE,
-            app_reader::DISPLAY_READ,
+            app_reader::chat_list::READ,
             app_reader::SEND,
         ] {
             let reply = operation(app.clone(), method, &session).await;
@@ -290,7 +288,7 @@ async fn open_session_without_held_on_keeps_reads_watches_and_send_working() {
             .get(&session, "phone-1", now_ms())
             .unwrap()
             .is_some());
-        for method in [app_reader::TRANSCRIPT_WATCH, app_reader::DISPLAY_WATCH] {
+        for method in [app_reader::chat_list::WATCH] {
             let reply = operation(app.clone(), method, &session).await;
             assert_eq!(
                 reply.header.ty,
@@ -336,9 +334,8 @@ async fn malformed_held_on_is_an_invalid_reply_in_both_lookup_paths() {
             ));
             for method in [
                 app_reader::TRANSCRIPT_PAGE,
-                app_reader::DISPLAY_READ,
-                app_reader::TRANSCRIPT_WATCH,
-                app_reader::DISPLAY_WATCH,
+                app_reader::chat_list::READ,
+                app_reader::chat_list::WATCH,
                 app_reader::SEND,
             ] {
                 let reply = operation(app.clone(), method, &reference.session).await;

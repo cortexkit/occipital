@@ -79,10 +79,8 @@ async fn the_carrier_stays_on_pages_and_answers_its_call() {
         let page: RawPage = serde_json::from_value(result(side, "session.read.facts")).unwrap();
         let route = FakeRoute::new();
         *route.entries.lock().unwrap() = page.messages;
-        let newest = BrocaSource::new(resolved(), route)
-            .newest(20)
-            .await
-            .unwrap();
+        let source = BrocaSource::new(resolved(), route);
+        let newest = newest(&source, 20).await.unwrap();
         let mids: Vec<_> = newest.rows.iter().map(|row| row.mid.as_str()).collect();
         assert_eq!(mids, ["m0", "m1", "m2", "m3"], "{side}");
         let call = &newest.rows[1].display["parts"][0];
@@ -140,19 +138,13 @@ fn the_notices_come_from_the_fact_alone() {
 async fn the_live_frames_keep_the_feed_and_deliver_the_notice() {
     for side in SIDES {
         let frames = body(side, "subscribe.envelope");
-        let source = BrocaSource::new(resolved(), FakeRoute::new());
-        for (index, frame) in frames.as_array().unwrap().iter().enumerate() {
-            let bytes = serde_json::to_vec(frame).unwrap();
-            let frame = decode_subscription_frame(&bytes)
-                .unwrap_or_else(|error| panic!("{side}:{index}: {error:?}"));
-            if let Some(normalized) = normalize(frame.clone()) {
-                let _ = display_events::map(&normalized);
-            }
-            assert!(
-                source.observe(frame),
-                "{side}:{index} ended the subscription"
-            );
-        }
+        let frames: Vec<Value> = frames
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|frame| decode_subscription_frame(&serde_json::to_vec(frame).unwrap()).unwrap())
+            .collect();
+        stays_open(side, &frames);
     }
 
     let dir = ScratchDir::new("occipital-broca-notice-writer");
@@ -167,7 +159,7 @@ async fn the_live_frames_keep_the_feed_and_deliver_the_notice() {
     let delivered = body("after", "notice_delivered.frame");
     let call_key = delivered["event"]["call_key"].as_str().unwrap().to_owned();
     let frame = decode_subscription_frame(&serde_json::to_vec(&delivered).unwrap()).unwrap();
-    assert!(source.observe(frame));
+    source.keep_notice(&frame["event"]);
     let mut kept = Vec::new();
     for _ in 0..1_000 {
         kept = file.for_call("broca", "alfonso:s1", &call_key).unwrap();

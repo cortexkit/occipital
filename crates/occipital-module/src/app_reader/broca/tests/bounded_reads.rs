@@ -407,7 +407,7 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn concurrent_page_and_watch_finish_after_a_slow_describe() {
+async fn concurrent_reads_finish_after_a_slow_describe() {
     // These routes are in-memory futures. CPU spent projecting large fake rows
     // must not consume the budget that detects an unreleased notification gate.
     let route = StrictRoute::new(151);
@@ -421,18 +421,15 @@ async fn concurrent_page_and_watch_finish_after_a_slow_describe() {
     let page_app = app.clone();
     let page_params = params.clone();
     let page = tokio::spawn(async move {
-        crate::app_reader::tests::serve(&page_app, crate::app_reader::TRANSCRIPT_PAGE, &page_params)
-            .await
+        crate::app_reader::tests::serve(&page_app, crate::app_reader::DETAILS, &page_params).await
     });
     tokio::time::timeout(Duration::from_secs(3), route.describe_started.notified())
         .await
         .unwrap();
-    let mut params = params;
-    params["claim"] = json!({"heldFloorMessageId":"m145", "sinceMessageId":"m149", "heldVersion":"history:7:incarnation:inc-a"});
     let second = tokio::spawn(async move {
         crate::app_reader::tests::serve_on_channel(
             &app,
-            crate::app_reader::TRANSCRIPT_WATCH,
+            crate::app_reader::chat_list::READ,
             &params,
             2,
         )
@@ -538,7 +535,7 @@ impl Entorhinal for SlowLookup {
 }
 
 #[tokio::test(start_paused = true)]
-async fn concurrent_page_and_watch_finish_after_a_slow_binding_lookup() {
+async fn concurrent_reads_finish_after_a_slow_binding_lookup() {
     // The resolver and source use only Tokio gates, so wall-clock load must not
     // decide whether the shared binding lock was released.
     let route = StrictRoute::new(151);
@@ -556,18 +553,15 @@ async fn concurrent_page_and_watch_finish_after_a_slow_binding_lookup() {
     let page_app = app.clone();
     let page_params = params.clone();
     let page = tokio::spawn(async move {
-        crate::app_reader::tests::serve(&page_app, crate::app_reader::TRANSCRIPT_PAGE, &page_params)
-            .await
+        crate::app_reader::tests::serve(&page_app, crate::app_reader::DETAILS, &page_params).await
     });
     tokio::time::timeout(Duration::from_secs(3), lookup.started.notified())
         .await
         .unwrap();
-    let mut params = params;
-    params["claim"] = json!({"heldFloorMessageId":"m145", "sinceMessageId":"m149", "heldVersion":"history:7:incarnation:inc-a"});
     let watch = tokio::spawn(async move {
         crate::app_reader::tests::serve_on_channel(
             &app,
-            crate::app_reader::TRANSCRIPT_WATCH,
+            crate::app_reader::chat_list::READ,
             &params,
             2,
         )
@@ -636,16 +630,15 @@ async fn history_before_a_cut_pages_back_to_the_first_entry() {
             .map(|row| row.mid.clone())
             .collect::<Vec<_>>()
     };
-    let page = source.newest(4).await.unwrap();
+    let head = source.head().await.unwrap();
+    let page = source.newest_from(&head, 4).await.unwrap();
     assert_eq!(page.rows[0].mid, "m5");
-    let older = source
-        .older(&Anchor::Cursor(page.older.unwrap()), 2)
-        .await
-        .unwrap();
+    assert!(page.older);
+    let older = source.older_from(&head, 5, 2).await.unwrap();
     assert_eq!(mids(&older), ["m3", "m4"]);
-    let oldest = source.older(&Anchor::Ordinal(3), 2).await.unwrap();
+    let oldest = source.older_from(&head, 3, 2).await.unwrap();
     assert_eq!(mids(&oldest), ["m1", "m2"]);
-    assert!(oldest.older.is_none());
+    assert!(!oldest.older);
     let exact = source.exact(&Anchor::Ordinal(1)).await.unwrap().unwrap();
     assert_eq!(exact.mid, "m1");
     assert_eq!(exact.ordinal, Some(1));
@@ -673,41 +666,6 @@ async fn reader_window_cost_does_not_grow_with_the_transcript() {
             newest["messages"][3]["clientMessageId"],
             format!("phone-{count}")
         );
-        let mut claim = request.clone();
-        claim["claim"] = json!({"heldFloorMessageId":format!("m{}", count - 3),
-            "sinceMessageId":format!("m{}", count - 1), "heldVersion":newest["version"]});
-        let matched = app
-            .read(crate::app_reader::TRANSCRIPT_PAGE, claim)
-            .await
-            .unwrap();
-        assert_eq!(matched["claim"], "matched");
-        assert_eq!(matched["newTurns"][0]["messageId"], format!("m{count}"));
-        let anchors = |route: &FakeRoute| {
-            route
-                .calls
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|call| {
-                    call["method"] == "session.history" && call["params"]["form"] == "raw"
-                })
-                .count()
-        };
-        assert_eq!(
-            anchors(&route),
-            0,
-            "an anchor on the newest page needs no lookup"
-        );
-        let mut gap = request.clone();
-        gap["claim"] = json!({"heldFloorMessageId":format!("m{}", count - 20),
-            "sinceMessageId":format!("m{}", count - 19), "heldVersion":newest["version"]});
-        gap["acceptClaims"] = json!(["outside_window"]);
-        let gap = app
-            .read(crate::app_reader::TRANSCRIPT_PAGE, gap)
-            .await
-            .unwrap();
-        assert_eq!(gap["claim"], "outside_window");
-        assert_eq!(anchors(&route), 1, "a gap gets one bounded anchor lookup");
         let mut older = request;
         older["beforeOrdinal"] = json!(count - 3);
         let older = app

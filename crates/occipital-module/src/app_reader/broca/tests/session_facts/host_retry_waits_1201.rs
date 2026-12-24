@@ -46,17 +46,6 @@ async fn each_host_s_retry_wait_reaches_the_apps_as_last_run_awaits() {
         );
         assert_eq!(details["result"]["lastRun"], expected, "{host}");
 
-        let newest = page(&app, params()).await;
-        let watch = json!({"method": crate::app_reader::TRANSCRIPT_WATCH,
-            "params": claim(&newest, "m20", "m21")});
-        served.send(corr + 2, &watch).await;
-        let (_, notice) = served.next(corr + 2, Duration::from_secs(5)).await.unwrap();
-        let notice = super::super::served_samples::decoded(&notice);
-        assert_eq!(
-            notice.get("result").unwrap_or(&notice)["lastRun"],
-            expected,
-            "{host}: {notice}"
-        );
-        served.cancel(corr + 2);
+        assert_eq!(chat_entry(&app).await["lastRun"], expected, "{host}");
     }
 }

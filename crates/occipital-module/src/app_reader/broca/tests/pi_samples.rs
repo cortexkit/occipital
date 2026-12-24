@@ -83,12 +83,5 @@ async fn the_pi_samples_are_what_the_reader_serves() {
     );
     served.keep("02-pi-exact-read", &exact_request, exact);
 
-    // 03: a display read before any watch attached the session's live text: the
-    // session is found under Pi's runner, and nothing is held for it yet.
-    let display_request = request(super::super::super::DISPLAY_READ, json!({}));
-    let display = served.read(3, &display_request).await;
-    assert!(decoded(&display)["result"].get("absent").is_some());
-    served.keep("03-pi-display-read", &display_request, display);
-
     served.check();
 }

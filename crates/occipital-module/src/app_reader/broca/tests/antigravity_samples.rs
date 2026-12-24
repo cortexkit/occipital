@@ -238,50 +238,29 @@ async fn identity_case(folder: &str, set: &'static str) -> Vec<Value> {
     *route.describe.lock().unwrap() = Some(describe);
     let mut served = Served::new(set, app.clone());
 
-    // The live watch, while the two calls run.
+    // Live, while the two calls run.
     let frames: Vec<Value> =
         serde_json::from_value(recorded_in(folder, "live-tool-frames.json")).unwrap();
-    let watched =
-        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &frames)
-            .await;
-    let tool: Vec<Value> = watched
-        .iter()
-        .flat_map(|body| {
-            decoded(body)["frames"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
-        })
-        .map(|sequenced| sequenced["frame"].clone())
-        .filter(|frame| frame["kind"] == "tool")
-        .collect();
-    let seen: Vec<(&str, &str, bool)> = tool
-        .iter()
-        .map(|frame| {
-            (
-                frame["callKey"].as_str().unwrap_or_default(),
-                frame["phase"].as_str().unwrap_or_default(),
-                frame["isError"] == true,
-            )
-        })
-        .collect();
+    let live = calls_drawn(&played(&mut Live::default(), &frames));
     let (answered, failed) = (
         times[0]["call_key"].as_str().unwrap(),
         times[1]["call_key"].as_str().unwrap(),
     );
+    let ends: Vec<(&Value, &Value)> = live
+        .iter()
+        .map(|call| (&call["callKey"], &call["state"]))
+        .collect();
     assert_eq!(
-        seen,
+        ends,
         [
-            (answered, "running", false),
-            (answered, "answered", false),
-            (failed, "running", false),
-            (failed, "answered", true),
+            (&json!(answered), &json!("done")),
+            (&json!(failed), &json!("failed")),
         ],
-        "{tool:?}"
+        "{live:?}"
     );
-    for (frame, time) in tool.iter().skip(1).step_by(2).zip(&times) {
-        assert_eq!(frame["startedAtMs"], time["started_at"], "{frame}");
-        assert_eq!(frame["finishedAtMs"], time["finished_at"], "{frame}");
+    for (call, time) in live.iter().zip(&times) {
+        assert_eq!(call["startedAtMs"], time["started_at"], "{call}");
+        assert_eq!(call["finishedAtMs"], time["finished_at"], "{call}");
     }
 
     // The stored chat: each call with its key and times.
@@ -367,40 +346,13 @@ async fn a_message_sent_while_an_antigravity_call_runs_stands_in_its_run() {
 
     let events: Vec<Value> =
         serde_json::from_value(answer("session-subscribe.reply.json")).unwrap();
-    let watched =
-        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
-            .await;
-    let frames: Vec<Value> = watched
-        .iter()
-        .flat_map(|body| {
-            decoded(body)["frames"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
-        })
-        .map(|sequenced| sequenced["frame"].clone())
-        .collect();
-    let seen: Vec<String> = frames
-        .iter()
-        .map(|frame| {
-            let of = |name: &str| frame[name].as_str().unwrap_or("-").to_owned();
-            match frame["kind"].as_str().unwrap() {
-                "display" => format!("{} {}", of("messageID"), of("chunk")),
-                "tool" => format!("{} {} {}", of("messageID"), of("tool"), of("phase")),
-                kind => kind.to_owned(),
-            }
-        })
-        .collect();
     assert_eq!(
-        seen,
+        drawn(&played(&mut Live::default(), &events)),
         [
-            "step-1 I will echo the sample text.",
-            "step-1 echo running",
-            "step-1 echo answered",
-            "step-5 Stand-in final response.",
-            "display_end",
-        ],
-        "{frames:?}"
+            "step-1 passage I will echo the sample text.",
+            "step-1 call echo done",
+            "step-5 passage Stand-in final response.",
+        ]
     );
 
     store(&route, &answer("session-read.reply.json"));
@@ -453,82 +405,44 @@ fn the_antigravity_two_turn_samples_keep_their_checksums() {
     keeps_checksums(TWO_TURNS, "4171a79024d3ef2f", 7);
 }
 
-/// Every word of both turns reaches a watch, under the message that stores it,
-/// and none of the second turn arrives before the first has ended. A reply
-/// after a call starts live with two line breaks that its stored text lacks.
+/// Every word of both turns shows live, under the message that stores it, and
+/// in the order it is stored. A reply after a call starts live with two line
+/// breaks that its stored text lacks.
 #[tokio::test(start_paused = true)]
-async fn a_watch_gets_every_word_of_two_antigravity_turns() {
+async fn every_word_of_two_antigravity_turns_shows() {
     let events: Vec<Value> = serde_json::from_value(recorded_in(
         TWO_TURNS,
         "session-subscribe-two-turns.reply.json",
     ))
     .unwrap();
-    let (app, route) = plain_chat("antigravity");
-    // Never checked against files: the tagged sets already show these shapes.
-    let mut served = Served::new("two-antigravity-turns", app);
-    let watched =
-        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
-            .await;
-    let mut words: Vec<(String, String)> = Vec::new();
-    let mut order: Vec<String> = Vec::new();
-    for body in &watched {
-        let notice = decoded(body);
-        for sequenced in notice["frames"].as_array().into_iter().flatten() {
-            let frame = &sequenced["frame"];
-            let of = |name: &str| frame[name].as_str().unwrap_or("-").to_owned();
-            match frame["kind"].as_str().unwrap() {
-                "display" => {
-                    let message = of("messageID");
-                    match words.last_mut() {
-                        Some((last, text)) if *last == message => text.push_str(&of("chunk")),
-                        _ => {
-                            order.push(message.clone());
-                            words.push((message, of("chunk")));
-                        }
-                    }
-                }
-                "tool" => order.push(format!("{} {}", of("messageID"), of("phase"))),
-                // Each step's words end with one, and so does the turn.
-                "display_end" => {}
-                kind => panic!("{kind}: {frame}"),
-            }
-        }
-    }
-    assert_eq!(
-        order,
-        [
-            "step-1",
-            "step-1 running",
-            "step-3",
-            "step-1 answered",
-            "step-5",
-            "step-5 running",
-            "step-5 answered",
-            "step-7",
-        ]
-    );
+    let live = drawn(&played(&mut Live::default(), &events));
 
     let mut read = recorded_in(TWO_TURNS, "session-read-compact.reply.json");
     if let Some(result) = read.get("result") {
         read = result.clone();
     }
+    let (app, route) = plain_chat("antigravity");
     store(&route, &read);
-    let page = served
-        .read(
-            2,
-            &json!({"method": super::super::super::TRANSCRIPT_PAGE,
-                "params": {"session": SESSION, "harness": "antigravity", "limit": 20}}),
-        )
-        .await;
-    let page = decoded(&page);
-    let rows = page["result"]["messages"].as_array().unwrap();
-    for (message, text) in &words {
-        let stored = rows
-            .iter()
-            .find(|row| row["messageId"] == message.as_str())
-            .unwrap_or_else(|| panic!("{message}: {page}"));
-        assert_eq!(stored["text"], text.trim_start_matches('\n'), "{message}");
+    let page = super::page(
+        &app,
+        &json!({"session": SESSION, "harness": "antigravity", "limit": 20}),
+    );
+    let page = page.await.unwrap();
+    let rows = page["messages"].as_array().unwrap();
+    let mut order: Vec<&str> = Vec::new();
+    for line in &live {
+        let (message, rest) = line.split_once(' ').unwrap();
+        order.push(message);
+        if let Some(text) = rest.strip_prefix("passage ") {
+            let stored = rows
+                .iter()
+                .find(|row| row["messageId"] == message)
+                .unwrap_or_else(|| panic!("{message}: {page}"));
+            assert_eq!(stored["text"], text.trim_start_matches('\n'), "{message}");
+        }
     }
+    order.dedup();
+    assert_eq!(order, ["step-1", "step-3", "step-5", "step-7"], "{live:?}");
 }
 
 /// Two turns whose second one begins with the model's thinking
@@ -540,37 +454,24 @@ fn the_antigravity_thinking_samples_keep_their_checksums() {
     keeps_checksums(THINKING, "0c92ad70affa4ee6", 9);
 }
 
-/// The thinking a watch gets as it is written is what stands before the
-/// reply's words once it is stored, which Antigravity keeps beside the message.
+/// The thinking shown as it is written is what stands before the reply's words
+/// once it is stored, which Antigravity keeps beside the message.
 #[tokio::test(start_paused = true)]
 async fn an_antigravity_reply_shows_its_thinking_live_and_stored() {
     let recorded = |name: &str| recorded_in(THINKING, name);
     let events: Vec<Value> =
         serde_json::from_value(recorded("session-subscribe-two-turns.reply.json")).unwrap();
+    let live = drawn(&played(&mut Live::default(), &events));
     let (app, route) = plain_chat("antigravity");
-    // Never checked against files: the tagged sets already show these shapes.
-    let mut served = Served::new("antigravity-thinking", app);
-    let watched =
-        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
-            .await;
-    let mut live: std::collections::BTreeMap<(String, String), String> = Default::default();
-    for body in &watched {
-        for sequenced in decoded(body)["frames"].as_array().into_iter().flatten() {
-            let frame = &sequenced["frame"];
-            if frame["kind"] == "display" {
-                let of = |name: &str| frame[name].as_str().unwrap_or("-").to_owned();
-                let words = live.entry((of("messageID"), of("partType"))).or_default();
-                words.push_str(&of("chunk"));
-            }
-        }
-    }
     let read = recorded("session-read-facts.reply.json");
     store(&route, read.get("result").unwrap_or(&read));
-    let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-        "params": {"session": SESSION, "harness": "antigravity", "limit": 20}});
-    let page = decoded(&served.read(2, &page).await);
+    let page = super::page(
+        &app,
+        &json!({"session": SESSION, "harness": "antigravity", "limit": 20}),
+    );
+    let page = page.await.unwrap();
     let mut thought = 0;
-    for row in page["result"]["messages"].as_array().unwrap() {
+    for row in page["messages"].as_array().unwrap() {
         let parts = row["parts"].as_array().unwrap();
         for (at, part) in parts.iter().enumerate() {
             if part["type"] != "reasoning" {
@@ -578,9 +479,9 @@ async fn an_antigravity_reply_shows_its_thinking_live_and_stored() {
             }
             thought += 1;
             assert_eq!(at, 0, "{row}");
-            let message = row["messageId"].as_str().unwrap().to_owned();
-            let live = &live[&(message, "reasoning".to_owned())];
-            assert_eq!(part["text"], live.as_str(), "{row}");
+            let (message, text) = (row["messageId"].as_str(), part["text"].as_str());
+            let line = format!("{} thinking {}", message.unwrap(), text.unwrap());
+            assert!(live.contains(&line), "{line}: {live:?}");
         }
     }
     assert_eq!(thought, 1, "{page}");

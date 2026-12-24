@@ -51,13 +51,13 @@ async fn the_chat_not_readable_samples_are_what_the_reader_serves() {
             json!({"session": "ses_head", "messageOrdinal": 1}),
         ),
         (
-            "04-transcript-watch",
-            super::super::super::TRANSCRIPT_WATCH,
+            "04-chat-watch",
+            super::super::super::chat_list::WATCH,
             session.clone(),
         ),
         (
-            "05-display-watch",
-            super::super::super::DISPLAY_WATCH,
+            "05-chat-read",
+            super::super::super::chat_list::READ,
             session.clone(),
         ),
     ];

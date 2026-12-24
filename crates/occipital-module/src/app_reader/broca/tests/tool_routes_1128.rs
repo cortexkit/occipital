@@ -60,10 +60,8 @@ async fn rows_of(read: Value) -> Vec<Value> {
     let page: RawPage = serde_json::from_value(read).unwrap();
     let route = FakeRoute::new();
     *route.entries.lock().unwrap() = page.messages;
-    let newest = BrocaSource::new(resolved(), route)
-        .newest(20)
-        .await
-        .unwrap();
+    let source = BrocaSource::new(resolved(), route);
+    let newest = newest(&source, 20).await.unwrap();
     newest
         .rows
         .iter()

@@ -8,7 +8,6 @@
 //! `phone-reader-reply-method-broca-v1`.
 
 use super::host_chat::store;
-use super::reply_method_samples::{attached, notices, words};
 use super::say_samples::{chat_of, SESSION};
 use super::served_samples::{decoded, Served};
 use super::*;
@@ -110,45 +109,22 @@ async fn model_runner_reply_methods_read_and_stream_as_recorded() {
     );
     served.keep("01-newest-page", &page, reply);
 
-    // 02: a display watch from before the run. The run starts under `say`;
-    // the owner's plan switches it to `text` between steps and then drops
-    // it, and each step's words carry the method in force when they began.
-    let watch = json!({"method": super::super::super::DISPLAY_WATCH,
-        "params": {"session": SESSION, "harness": "broca",
-            "acceptToolFrames": true, "acceptMessageFrames": true}});
-    served.keep_file(
-        "02-watch-01-session.display_watch.request.json",
-        watch.to_string().into_bytes(),
-    );
-    *route.run_state.lock().unwrap() = Value::Null;
-    served.send(2, &watch).await;
-    let mut heard = notices(&mut served, 2).await;
-    attached(&route, 1).await;
+    served.check();
+
+    // Live: the run starts under `say`; the owner's plan switches it to `text`
+    // between steps and then drops it, and each step's words carry the method
+    // in force when they began.
     let frames =
         std::fs::read_to_string(data().join("session.subscribe.live.frames.jsonl")).unwrap();
-    for line in frames.lines() {
-        let frame: Value = serde_json::from_str(line).unwrap();
-        if frame["event"]["type"] == "run_started" {
-            *route.run_state.lock().unwrap() =
-                json!({"run_id": frame["event"]["run_id"], "state": "active"});
-        }
-        route.emit(frame).await;
-        heard.extend(notices(&mut served, 2).await);
-    }
-    let said = words(&heard);
-    assert!(!said.is_empty(), "{heard:?}");
-    let methods: Vec<&str> = said
-        .iter()
-        .map(|word| word.rsplit(' ').next().unwrap())
+    let frames: Vec<Value> = frames
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert!(
-        methods.contains(&"text") && methods.last() == Some(&"-"),
-        "{said:?}"
-    );
-    assert!(!methods.contains(&"say"), "{said:?}");
-    for (at, body) in heard.iter().enumerate() {
-        served.keep_file(&format!("02-watch-{:02}-notice.json", at + 2), body.clone());
-    }
-    served.cancel(2);
-    served.check();
+    let mut methods: Vec<Value> = played(&mut Live::default(), &frames)
+        .iter()
+        .filter(|entry| entry["kind"] == "passage")
+        .map(|entry| entry["step"]["replyMethod"].clone())
+        .collect();
+    methods.dedup();
+    assert_eq!(methods, [json!("text"), Value::Null]);
 }

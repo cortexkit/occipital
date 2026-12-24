@@ -20,7 +20,7 @@ use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::reserved;
 use super::*;
-use crate::display::app::{ToolDisplay, DETAIL, RECORDS, TEMPLATE, VIEWS};
+use crate::display::app::{ToolDisplay, DETAIL, TEMPLATE, VIEWS};
 use crate::display::store::DisplayStore;
 use crate::display::views::{ModuleFacts, Providers};
 use cortexkit_role_tool_provider::catalog::CatalogTool;

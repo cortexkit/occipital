@@ -10,13 +10,12 @@
 
 use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
-use super::tool_display_samples::{input_schema, pin, reserved, template};
+use super::tool_display_samples::{input_schema, pin, reserved, template, told};
 use super::*;
-use crate::display::app::{ToolDisplay, DETAIL, RECORDS, RECORDS_WATCH, TEMPLATE, VIEWS};
+use crate::display::app::{ToolDisplay, DETAIL, TEMPLATE, VIEWS};
 use crate::display::store::{DisplayStore, ViewState};
 use cortexkit_role_tool_provider::views::{RecordSchema, ViewManifest};
 use cortexkit_test_support::ScratchDir;
-use subc_protocol::FrameType;
 
 const SET: &str = "phone-reader-tool-live-v2";
 const CALL: &str = "ck_test";
@@ -154,25 +153,16 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
         served.keep(name, &template_request, template);
     }
 
-    // 03: a watch that reads live output says it is listening.
-    let watch_request = session(RECORDS_WATCH, json!({"acceptLive": true}));
-    served.send(3, &watch_request).await;
-    let (ty, open) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(ty, FrameType::StreamData);
-    assert_eq!(decoded(&open), json!({"callKeys": []}));
-    served.keep("03-watch-open", &watch_request, open);
-
-    // 04: the provider's start record arrives, and the watch names the call.
+    // The provider's start record arrives, and the call is named.
+    let mut named = hints.subscribe();
     let start = json!({"description": "Run the module tests"});
     assert_eq!(
         write(&store, &hints, "start", start.clone()).await,
         json!({"result": "stored"})
     );
-    let (_, started) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&started), json!({"callKeys": [CALL]}));
-    served.keep("04-watch-start", &watch_request, started);
+    assert_eq!(told(&mut named), CALL);
 
-    // 05: while the call has no record, its start record is served as `start`.
+    // While the call has no record, its start record is served as `start`.
     let records_request = session(RECORDS, json!({"callKeys": [CALL]}));
     let records = served.read(5, &records_request).await;
     let call = &decoded(&records)["result"]["calls"][CALL];
@@ -181,15 +171,7 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
     assert_eq!(call["detail"], false, "{call}");
     served.keep("05-records-running", &records_request, records);
 
-    // 06: live output arrives twice inside one gathering window, and the
-    // watch names only the newest `seq`. A watch that doesn't ask for live
-    // output hears nothing of it. That watch opens only now: `Served::next`
-    // reads one request's frames and drops others', so two watches told of
-    // the same write would race for each other's notices.
-    let plain_request = session(RECORDS_WATCH, json!({}));
-    served.send(4, &plain_request).await;
-    let (_, plain_open) = served.next(4, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&plain_open), json!({"callKeys": []}));
+    // Live output arrives twice.
     for (seq, output) in [
         (1, "running 12 tests\n"),
         (2, "running 12 tests\ntest a ... ok\n"),
@@ -205,21 +187,6 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
             json!({"result": "stored"})
         );
     }
-    // On a slow machine the second write can miss the window, and the watch
-    // then names `seq` 1 first. It always names the newest in the end.
-    let grown = loop {
-        let (_, grown) = served.next(3, Duration::from_secs(5)).await.unwrap();
-        match decoded(&grown)["liveSeq"].as_u64() {
-            Some(2) => break grown,
-            Some(1) => continue,
-            _ => panic!("{}", String::from_utf8_lossy(&grown)),
-        }
-    };
-    assert_eq!(decoded(&grown), json!({"callKey": CALL, "liveSeq": 2}));
-    served.keep("06-watch-live", &watch_request, grown);
-    assert!(served.next(4, Duration::from_millis(600)).await.is_none());
-    served.cancel(4);
-
     // 07: the call's detail read is its live output so far, with its `seq`.
     let detail_request = session(DETAIL, json!({"callKey": CALL}));
     let live = served.read(7, &detail_request).await;
@@ -234,23 +201,20 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
         );
     }
 
-    // 08 and 09: the command ends; its record replaces the start record.
+    // The command ends; its record replaces the start record.
     let record = json!({"durationMs": 61_200, "outcome": "success", "exitCode": 0,
         "description": "Run the module tests"});
     assert_eq!(
         write(&store, &hints, "record", record.clone()).await,
         json!({"result": "stored"})
     );
-    let (_, ended) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&ended), json!({"callKeys": [CALL]}));
-    served.keep("08-watch-record", &watch_request, ended);
     let records = served.read(9, &records_request).await;
     let call = &decoded(&records)["result"]["calls"][CALL];
     assert_eq!(call["record"], record, "{call}");
     assert!(call.get("start").is_none(), "{call}");
     served.keep("09-records-ended", &records_request, records);
 
-    // 10 and 11: the detail takes the live output's place. A live write that
+    // 11: the detail takes the live output's place. A live write that
     // arrives late is answered `already_stored`, kept nowhere and announced
     // to no one.
     let output = "running 12 tests\ntest a ... ok\ntest result: ok. 12 passed\n";
@@ -258,21 +222,18 @@ async fn the_tool_live_samples_are_what_the_reader_serves() {
         write(&store, &hints, "detail", json!({"output": output})).await,
         json!({"result": "stored"})
     );
-    let (_, detailed) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&detailed), json!({"callKeys": [CALL]}));
-    served.keep("10-watch-detail", &watch_request, detailed);
+    let mut named = hints.subscribe();
     assert_eq!(
         write(&store, &hints, "live", json!({"seq": 3, "output": output})).await,
         json!({"result": "already_stored"})
     );
-    assert!(served.next(3, Duration::from_millis(600)).await.is_none());
+    assert!(named.try_recv().is_err());
     let detail = served.read(11, &detail_request).await;
     assert_eq!(
         decoded(&detail)["result"],
         json!({"detail": {"output": output}})
     );
     served.keep("11-detail", &detail_request, detail);
-    served.cancel(3);
     served.check();
 }
 

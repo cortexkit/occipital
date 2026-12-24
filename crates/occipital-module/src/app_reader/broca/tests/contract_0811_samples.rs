@@ -227,13 +227,7 @@ fn frames(side: &str) -> Vec<Value> {
 #[tokio::test]
 async fn broca_0811_live_frames_keep_the_feed_and_deliver_the_notice() {
     for side in ["before", "after", "before-denied", "after-denied"] {
-        let source = BrocaSource::new(resolved(), FakeRoute::new());
-        for (index, frame) in frames(side).into_iter().enumerate() {
-            if let Some(normalized) = normalize(frame.clone()) {
-                let _ = display_events::map(&normalized);
-            }
-            assert!(source.observe(frame), "{side}:{index} ended the feed");
-        }
+        stays_open(side, &frames(side));
     }
 
     let dir = ScratchDir::new("occipital-broca-0811-notice");
@@ -246,7 +240,7 @@ async fn broca_0811_live_frames_keep_the_feed_and_deliver_the_notice() {
     let source = BrocaSource::new(resolved(), FakeRoute::new());
     *source.notices.guard() = slot;
     for frame in frames("after") {
-        assert!(source.observe(frame));
+        source.keep_notice(&frame["event"]);
     }
     let mut kept = Vec::new();
     for _ in 0..1_000 {
@@ -276,7 +270,7 @@ async fn a_tool_result_that_carried_a_notice_stays_on_pages() {
     let route = FakeRoute::new();
     *route.entries.lock().unwrap() = page.messages;
     let source = BrocaSource::new(resolved(), route);
-    let newest = source.newest(20).await.unwrap();
+    let newest = newest(&source, 20).await.unwrap();
     let kept: Vec<_> = newest.rows.iter().map(|row| row.mid.as_str()).collect();
     assert_eq!(kept, ["m0", "m1", "m2", "m3"]);
     let call = &newest.rows[1].display["parts"][0];
@@ -285,7 +279,7 @@ async fn a_tool_result_that_carried_a_notice_stays_on_pages() {
         call["outputBytes"].as_u64().is_some_and(|bytes| bytes > 0),
         "{call}"
     );
-    let cut = source.newest(2).await.unwrap();
+    let cut = newest(&source, 2).await.unwrap();
     let kept: Vec<_> = cut.rows.iter().map(|row| row.mid.as_str()).collect();
     assert_eq!(kept, ["m2", "m3"], "{kept:?}");
 }

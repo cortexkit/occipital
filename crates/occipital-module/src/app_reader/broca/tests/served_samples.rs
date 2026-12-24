@@ -9,18 +9,22 @@
 //! changes: a reader change that alters its bytes needs a new set under a new
 //! name.
 //!
-//! A request for a page of messages, which no app sends, is answered with what
-//! the chat list reads its entries from ([`super::page`]), and never kept as a
-//! file: it lets a test look at the rows a runner's recording becomes.
+//! A request for a page of messages, or for the records and notices beside them,
+//! which no app sends, is answered with what the chat list reads its entries
+//! from ([`super::RECORDS`]), and never kept as a file: it lets a test look at
+//! the rows and cards a runner's or a provider's recording becomes.
 
 use super::*;
 use std::path::PathBuf;
 use subc_protocol::{BindIdentity, Flags, Frame, FrameType, Principal, Priority};
 
-/// Whether `request` asks for a page of messages, not for one whole message.
-fn is_page(request: &Value) -> bool {
-    request["method"] == super::super::super::TRANSCRIPT_PAGE
-        && request["params"].get("messageOrdinal").is_none()
+/// Whether only a test can send `request`: one for a page of messages, not for
+/// one whole message, or for the records and notices beside them.
+fn is_ours(request: &Value) -> bool {
+    let method = request["method"].as_str().unwrap_or_default();
+    [super::RECORDS, super::NOTICES, super::WAKES].contains(&method)
+        || method == super::super::super::TRANSCRIPT_PAGE
+            && request["params"].get("messageOrdinal").is_none()
 }
 
 fn sample_sets() -> PathBuf {
@@ -94,8 +98,9 @@ impl Served {
     /// Send `request` with `payload` after it, as an upload's piece travels
     /// beside its request.
     pub(crate) async fn send_with(&mut self, corr: u64, request: &Value, payload: Option<Vec<u8>>) {
-        if is_page(request) {
-            let outcome = match super::page(&self.app, &request["params"]).await {
+        if is_ours(request) {
+            let method = request["method"].as_str().unwrap();
+            let outcome = match self.app.read(method, request["params"].clone()).await {
                 Ok(page) => super::super::super::route::result_outcome(page),
                 Err(error) => super::super::super::route::error_outcome(&error),
             };
@@ -181,7 +186,7 @@ impl Served {
     /// Keep `reply` as the sample `name`, beside the request that produced it,
     /// unless no app sends such a request.
     pub(crate) fn keep(&mut self, name: &str, request: &Value, reply: Vec<u8>) {
-        if is_page(request) {
+        if is_ours(request) {
             return;
         }
         self.files.push((

@@ -196,40 +196,37 @@ fn sent(session: &str, mid: &str, send_id: &str) -> Sent {
     }
 }
 
-/// A wake records read that asks for notice records gets each row's record,
-/// only when its writer serves the record's view; one that doesn't ask gets
-/// the reply it always got.
+/// The one message these tests ask about.
+fn mids() -> Vec<String> {
+    vec!["m1".into()]
+}
+
+/// A row gets its notice record only when the record's writer serves its view.
 #[tokio::test]
-async fn a_row_gets_its_record_only_when_asked_and_its_writer_serves_the_view() {
+async fn a_row_gets_its_record_only_when_its_writer_serves_the_view() {
     let dir = ScratchDir::new("occipital-notice-rows");
     let (_main, notices) = started(&dir);
     let case = &vectors()["cases"][0];
     stored(&notices, &case["write"]).await.unwrap();
     notices.sent(vec![sent("session-example", "m1", "send-finished")]);
-    let read = |params: Value, serves: Option<ServesView>| {
+    let read = |serves: Option<ServesView>| {
         let notices = notices.clone();
         async move {
             notices
-                .wake_records("example-runner", "session-example", &params, serves)
+                .wake_records("example-runner", "session-example", mids(), serves)
                 .await
                 .unwrap()
         }
     };
-    let asked = json!({"messageIds": ["m1"], "acceptNoticeRecords": true});
     assert_eq!(
-        read(asked.clone(), Some(serving(true))).await,
+        read(Some(serving(true))).await,
         json!({"messages": {}, "notices": {"m1": case["served"]}})
     );
     // A view its writer doesn't serve joins nothing, and the row draws the
     // folded notice.
     assert_eq!(
-        read(asked, Some(serving(false))).await,
+        read(Some(serving(false))).await,
         json!({"messages": {}, "notices": {}})
-    );
-    // Without the opt-in the reply is the one older apps decode.
-    assert_eq!(
-        read(json!({"messageIds": ["m1"]}), Some(serving(true))).await,
-        json!({"messages": {}})
     );
 }
 
@@ -243,10 +240,9 @@ async fn a_moved_row_takes_its_send_s_only_record() {
     let write = vectors()["cases"][0]["write"].clone();
     stored(&notices, &write).await.unwrap();
     notices.sent(vec![sent("moved-here", "m1", "send-finished")]);
-    let asked = json!({"messageIds": ["m1"], "acceptNoticeRecords": true});
     let read = || async {
         notices
-            .wake_records("example-runner", "moved-here", &asked, Some(serving(true)))
+            .wake_records("example-runner", "moved-here", mids(), Some(serving(true)))
             .await
             .unwrap()["notices"]
             .clone()
@@ -257,10 +253,9 @@ async fn a_moved_row_takes_its_send_s_only_record() {
     assert_eq!(read().await, json!({}));
 }
 
-/// A notice that rode a tool result gets its send's record on a
-/// `session.notices` read that asks for it, beside the notice text.
+/// A notice that rode a tool result gets its send's record beside its text.
 #[tokio::test]
-async fn a_riding_notice_gets_its_record_when_asked() {
+async fn a_riding_notice_gets_its_record() {
     let dir = ScratchDir::new("occipital-notice-riding");
     let (_main, notices) = started(&dir);
     let case = &vectors()["cases"][0];
@@ -281,26 +276,18 @@ async fn a_riding_notice_gets_its_record_when_asked() {
         .await
         .unwrap()
         .unwrap();
-    let read = |params: Value| {
-        let notices = notices.clone();
-        async move {
-            notices
-                .read(
-                    "example-runner",
-                    "session-example",
-                    &params,
-                    Some(serving(true)),
-                )
-                .await
-                .unwrap()["calls"]["call-1"][0]
-                .clone()
-        }
-    };
-    let asked = read(json!({"callKeys": ["call-1"], "acceptNoticeRecords": true})).await;
+    let read = notices
+        .of_calls(
+            "example-runner",
+            "session-example",
+            vec!["call-1".into()],
+            Some(serving(true)),
+        )
+        .await
+        .unwrap();
+    let asked = &read["calls"]["call-1"][0];
     assert_eq!(asked["noticeRecord"], case["served"]);
     assert_eq!(asked["text"], "Build example finished.");
-    let plain = read(json!({"callKeys": ["call-1"]})).await;
-    assert!(plain.get("noticeRecord").is_none(), "{plain}");
 }
 
 /// The module that wakes the agent in the pointer tests, as prefrontal does.
@@ -354,16 +341,15 @@ async fn woken_by(dir: &ScratchDir, wake: Value) -> (crate::store::Store, Arc<No
 }
 
 async fn records_of(notices: &Arc<Notices>, serves: ServesView) -> Value {
-    let asked = json!({"messageIds": ["m1"], "acceptNoticeRecords": true});
     notices
-        .wake_records("example-runner", "session-example", &asked, Some(serves))
+        .wake_records("example-runner", "session-example", mids(), Some(serves))
         .await
         .unwrap()
 }
 
 /// A wake that points at a notice record its writer stored under a record id
 /// it never sent gives its row that record, beside the wake record, which
-/// stays the fallback; without the opt-in the reply is unchanged.
+/// stays the fallback.
 #[tokio::test]
 async fn a_wake_s_row_takes_the_record_its_wake_points_at() {
     let dir = ScratchDir::new("occipital-notice-pointer");
@@ -374,16 +360,6 @@ async fn a_wake_s_row_takes_the_record_its_wake_points_at() {
         records_of(&notices, serving(true)).await,
         json!({"messages": {"m1": wake}, "notices": {"m1": record["served"]}})
     );
-    let plain = notices
-        .wake_records(
-            "example-runner",
-            "session-example",
-            &json!({"messageIds": ["m1"]}),
-            Some(serving(true)),
-        )
-        .await
-        .unwrap();
-    assert_eq!(plain, json!({"messages": {"m1": wake}}));
 }
 
 /// Every way the pointed record fails to qualify leaves the row with the
@@ -478,10 +454,10 @@ async fn a_riding_wake_gets_the_record_its_wake_points_at() {
         .unwrap()
         .unwrap();
     let read = notices
-        .read(
+        .of_calls(
             "example-runner",
             "session-example",
-            &json!({"callKeys": ["call-1"], "acceptNoticeRecords": true}),
+            vec!["call-1".into()],
             Some(serving(true)),
         )
         .await

@@ -1330,7 +1330,7 @@ mod tests {
             tokio::sync::broadcast::channel(4).0,
         ));
         let result = display
-            .records("broca", "chat", &json!({"callKeys":["call"]}))
+            .records("broca", "chat", vec!["call".into()])
             .await
             .unwrap();
         assert_eq!(result["calls"]["call"], json!({"detail":true}));
@@ -1412,7 +1412,9 @@ mod tests {
             .records(
                 "broca",
                 "chat",
-                &json!({"callKeys": ["undeclared", "wrong-kind", "no-outcome", "completion"]}),
+                ["undeclared", "wrong-kind", "no-outcome", "completion"]
+                    .map(str::to_owned)
+                    .to_vec(),
             )
             .await
             .unwrap();

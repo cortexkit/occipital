@@ -83,10 +83,11 @@ async fn entries_before_the_models_first_ordinal_stay_readable() {
             .map(|row| row.mid.clone())
             .collect::<Vec<_>>()
     };
-    let newest = source.newest(3).await.unwrap();
+    let head = source.head().await.unwrap();
+    let newest = source.newest_from(&head, 3).await.unwrap();
     assert_eq!(mids(&newest), ["m1", "m2", "m3"]);
-    assert!(newest.older.is_none(), "m1 is the first entry");
-    let page_back = source.older(&Anchor::Ordinal(3), 5).await.unwrap();
+    assert!(!newest.older, "m1 is the first entry");
+    let page_back = source.older_from(&head, 3, 5).await.unwrap();
     assert_eq!(mids(&page_back), ["m1", "m2"]);
     let around = source.around("m1", 0).await.unwrap().unwrap();
     assert_eq!(around.anchor, Some(1));
@@ -106,7 +107,7 @@ async fn an_inconsistent_head_is_refused() {
         .unwrap()
         .insert("first_ordinal".into(), json!(5));
     let error = BrocaSource::new(resolved(), route)
-        .newest(3)
+        .head()
         .await
         .unwrap_err();
     assert_eq!(error.code, "invalid_provider_reply");

@@ -29,8 +29,8 @@
 
 use super::*;
 use crate::app_reader::tests::serve;
-use crate::app_reader::{DISPLAY_READ, TRANSCRIPT_PAGE};
-use occipital_app_reader::{broca_entries, display_events, transcript_watch};
+use crate::app_reader::TRANSCRIPT_PAGE;
+use occipital_app_reader::broca_entries;
 use sha2::{Digest, Sha256};
 
 const FIXTURES: &str = "../occipital-app-reader/tests/fixtures/broca/tool-outage-1027";
@@ -196,29 +196,12 @@ fn the_outage_tool_finished_event_decodes_and_stays_ignored_by_display() {
         frame["unit"]["result"]["output"]["message"],
         EXPECTED_MESSAGE
     );
-    let normalized = normalize(decoded).expect("an envelope normalizes");
-    assert_eq!(normalized["kind"], "control");
-    assert_eq!(normalized["event"]["type"], "tool_finished");
-    // This `tool_finished` is a call's end on the display lane, never a reset of
-    // the live display.
-    assert!(is_tool_end(display_events::map(&normalized)));
+    // It ends the call in the chat list, and nothing else.
+    assert_eq!(state_after(&decoded), "failed");
     let event = fixture("tool_finished.event.json");
     assert_eq!(event["type"], "tool_finished");
     let envelope = json!({"kind": "control", "event": event});
-    assert!(is_tool_end(display_events::map(&envelope)));
-    // The pump observes the frame without ending the feed.
-    let source = BrocaSource::new(resolved(), FakeRoute::new());
-    assert!(source.observe(normalized));
-}
-
-/// Whether `input` ends call `call-1` with outcome `error`, as the recorded
-/// `tool_finished` reported it.
-fn is_tool_end(input: Option<display_events::DisplayInput>) -> bool {
-    matches!(
-        input,
-        Some(display_events::DisplayInput::ToolFinished(end))
-            if end.call_id == "call-1" && end.outcome == "error"
-    )
+    assert_eq!(state_after(&envelope), "failed");
 }
 
 fn outage_page_params() -> Value {

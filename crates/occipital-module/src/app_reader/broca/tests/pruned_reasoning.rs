@@ -88,7 +88,7 @@ async fn pruned_reasoning_is_hidden_without_moving_surviving_parts() {
         }),
     );
     // The fake serves at most two entries per read, so metadata must survive merging pages.
-    let page = source.newest(3).await.unwrap();
+    let page = newest(&source, 3).await.unwrap();
     let parts = &page.rows[0].display["parts"];
     assert_eq!(parts.as_array().unwrap().len(), 5);
     assert_eq!(
@@ -136,7 +136,7 @@ async fn a_page_without_pruning_metadata_keeps_the_original_projection_bytes() {
     let route = route();
     let entries = route.entries.lock().unwrap().clone();
     let source = BrocaSource::new(resolved(), route);
-    let page = source.newest(3).await.unwrap();
+    let page = newest(&source, 3).await.unwrap();
     let expected = broca_entries::rows(&entries, false).unwrap();
     for (mut actual, expected) in page.rows.into_iter().zip(expected) {
         actual.display.as_object_mut().unwrap().remove("network");

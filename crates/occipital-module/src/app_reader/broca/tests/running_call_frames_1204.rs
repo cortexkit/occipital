@@ -10,8 +10,6 @@
 //! and every frame carries the pin and the input. Pi already did.
 
 use super::*;
-use occipital_app_reader::display::ToolFrame;
-use occipital_app_reader::display_events::DisplayInput;
 
 fn root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -47,17 +45,15 @@ fn the_running_call_frames_keep_their_checksums() {
     }
 }
 
-/// The running frame an app gets for the call a recorded frame starts.
-fn running(name: &str) -> ToolFrame {
-    let event = normalize(frame(name)).unwrap_or_else(|| panic!("{name} carries no event"));
-    match display_events::map(&event) {
-        Some(DisplayInput::ToolStarted(start)) => ToolFrame::running("s", start),
-        other => panic!("{name} is not a call's start: {other:?}"),
-    }
+/// The call an app sees once a recorded frame starts it.
+fn running(name: &str) -> Value {
+    let calls = calls_drawn(&played(&mut Live::default(), [&frame(name)]));
+    assert_eq!(calls[0]["state"], "running", "{name}: {calls:?}");
+    calls[0].clone()
 }
 
 #[test]
-fn every_running_frame_after_the_fix_shows_its_input() {
+fn every_running_call_after_the_fix_shows_its_input() {
     for name in [
         "after/opencode2-live.json",
         "after/opencode2-replay.json",
@@ -65,19 +61,17 @@ fn every_running_frame_after_the_fix_shows_its_input() {
         "opencode2-replay.json",
         "pi-live.json",
     ] {
-        let frame = running(name);
-        assert_eq!(frame.tool, "bash", "{name}");
-        assert!(frame.schema_pin.is_some(), "{name}");
-        assert_eq!(
-            frame.input.as_ref().unwrap()["command"],
-            "printf PROBE_TOOL",
-            "{name}"
-        );
+        let call = running(name);
+        assert_eq!(call["tool"], "bash", "{name}");
+        assert!(call["schemaPin"].is_string(), "{name}: {call}");
+        let input: Value = serde_json::from_str(call["arguments"].as_str().unwrap()).unwrap();
+        assert_eq!(input["command"], "printf PROBE_TOOL", "{name}");
     }
 }
 
 #[test]
 fn the_live_open_code_frame_before_the_fix_had_no_input() {
-    let frame = running("opencode2-live.json");
-    assert_eq!((frame.schema_pin, frame.input), (None, None));
+    let call = running("opencode2-live.json");
+    assert!(call.get("schemaPin").is_none(), "{call}");
+    assert!(call.get("arguments").is_none(), "{call}");
 }

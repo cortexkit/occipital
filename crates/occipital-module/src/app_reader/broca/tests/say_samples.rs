@@ -542,7 +542,7 @@ async fn say_calls_never_wait_for_the_plan() {
         session: SESSION.into(),
     };
     let source = sources.source(&reference).await.unwrap();
-    let page = page_of(&source, json!({"session": SESSION})).await.unwrap();
+    let page = rows_read(&source).await;
     assert_eq!(kinds(&page, "m2"), ["text", "tool", "message"], "{page}");
     // Only `session.details` asks the plan, and names no tool while it can't.
     assert_eq!(source.message_tool().await, None);
@@ -573,6 +573,13 @@ async fn an_unread_description_isnt_taken_for_a_runner_without_plans() {
 
     *route.describe.lock().unwrap() = described;
     *route.plan_view.lock().unwrap() = None;
-    let page = page_of(&source, json!({"session": SESSION})).await.unwrap();
+    let page = rows_read(&source).await;
     assert_eq!(kinds(&page, "m2"), ["text", "tool", "tool"], "{page}");
+}
+
+/// The newest messages as rows, as `source` reads them for the chat list.
+async fn rows_read(source: &BrocaSource) -> Value {
+    let page = newest(source, 20).await.unwrap();
+    let rows: Vec<Value> = page.rows.iter().map(|row| row.value().unwrap()).collect();
+    json!({ "messages": rows })
 }

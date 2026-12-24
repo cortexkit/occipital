@@ -10,7 +10,7 @@
 use super::*;
 use crate::app_reader::tests::serve;
 use crate::app_reader::TRANSCRIPT_PAGE;
-use occipital_app_reader::{broca_entries, display_events};
+use occipital_app_reader::broca_entries;
 use sha2::{Digest, Sha256};
 
 const FIXTURES: &str = "../occipital-app-reader/tests/fixtures/broca/rich-ui-stamp-1028";
@@ -111,23 +111,11 @@ fn the_history_and_head_decode_with_the_stamp() {
     assert!(head.last_run_rich_ui.is_some());
 }
 
-/// The `run_started` frame starts the live turn with the run's stamp, in the phone's
-/// shape, and keeps the feed.
+/// A step written after the `run_started` frame carries the run's stamp, in the
+/// phone's shape.
 #[test]
 fn the_run_started_frame_starts_the_live_turn() {
     let bytes = serde_json::to_vec(&sample("run_started.json")).unwrap();
     let frame = decode_subscription_frame(&bytes).unwrap();
-    let normalized = normalize(frame.clone()).unwrap();
-    assert_eq!(
-        display_events::map(&normalized),
-        Some(display_events::DisplayInput::RunStart {
-            stamps: occipital_app_reader::display::RunStamps {
-                rich_ui: Some(stamp()),
-                reply_method: None,
-            },
-            run_id: Some("r1".into())
-        })
-    );
-    let source = BrocaSource::new(resolved(), FakeRoute::new());
-    assert!(source.observe(frame));
+    assert_eq!(step_after(&frame)["richUi"], stamp());
 }

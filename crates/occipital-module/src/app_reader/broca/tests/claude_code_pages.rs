@@ -113,21 +113,16 @@ fn every_claude_code_reply_decodes() {
             } else if file.starts_with("session-head") || file.ends_with("-session-head.json") {
                 head_meta(&body).unwrap_or_else(|error| panic!("{name}: {error:?}"));
             } else if file.starts_with("subscribe-frames") {
-                let source = BrocaSource::new(resolved(), FakeRoute::new());
                 for subscription in body["subscriptions"].as_array().unwrap() {
-                    for (index, frame) in subscription["frames"]
+                    let frames: Vec<Value> = subscription["frames"]
                         .as_array()
                         .unwrap()
                         .iter()
-                        .enumerate()
-                    {
-                        let frame = decode_subscription_frame(&serde_json::to_vec(frame).unwrap())
-                            .unwrap_or_else(|error| panic!("{name}:{index}: {error:?}"));
-                        if let Some(normalized) = normalize(frame.clone()) {
-                            let _ = display_events::map(&normalized);
-                        }
-                        assert!(source.observe(frame), "{name}:{index} ended the feed");
-                    }
+                        .map(|frame| {
+                            decode_subscription_frame(&serde_json::to_vec(frame).unwrap()).unwrap()
+                        })
+                        .collect();
+                    stays_open(&name, &frames);
                 }
             }
         }

@@ -360,7 +360,7 @@ fn never_written_head() -> Value {
 }
 
 #[tokio::test]
-async fn never_written_goldens_map_empty_page_details_and_stale_caller_claim_watch() {
+async fn never_written_goldens_map_to_an_empty_page_and_details() {
     let (_, app) = app_with_values(
         never_written_head(),
         golden("session_read.before_head_additions.json"),
@@ -374,29 +374,6 @@ async fn never_written_goldens_map_empty_page_details_and_stale_caller_claim_wat
     assert!(newest["activityToken"].is_string());
     assert_no_source_facts(&newest);
     assert_eq!(details(&app).await, json!({"incarnation":LOG_ID}));
-
-    // An empty transcript supplies no claim anchors. These ids belong to a
-    // stale caller cache, not to messages fabricated for the empty session.
-    let mut stale = params();
-    stale["claim"] = json!({"heldFloorMessageId":"stale-floor", "sinceMessageId":"stale-since",
-        "heldVersion":newest["version"]});
-    let direct = app.read(TRANSCRIPT_PAGE, stale.clone()).await.unwrap();
-    let notice: Value = serde_json::from_slice(
-        &crate::app_reader::tests::serve(&app, crate::app_reader::TRANSCRIPT_WATCH, &stale).await,
-    )
-    .unwrap();
-    assert_eq!(notice["answers"], stale["claim"]);
-    for reply in [direct, notice] {
-        assert_eq!(reply["claim"], "cursor_expired", "{reply}");
-        assert_eq!(reply["version"], newest["version"]);
-        assert_eq!(reply["resync"]["messages"], json!([]));
-        assert_eq!(reply["resync"]["reachedStart"], true);
-        assert_no_source_facts(&reply);
-        assert_no_source_facts(&reply["resync"]);
-        assert!(reply.get("vouchedFromMessageId").is_none(), "{reply}");
-        assert!(reply.get("validThroughMessageId").is_none(), "{reply}");
-        assert!(reply.get("newTurns").is_none(), "{reply}");
-    }
 }
 
 /// A written head missing a member the contract requires, or with ordinals out

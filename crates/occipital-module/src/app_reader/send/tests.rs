@@ -862,10 +862,19 @@ async fn a_worker_without_a_running_turn_is_refused_at_once_and_nothing_is_writt
     assert!(f.receipts.get("s", "w1", START).unwrap().is_none());
 }
 
+/// The messages listed as never delivered because no run took them in time.
+fn expired(f: &Fixture) -> Vec<String> {
+    let listed = f.receipts.queue().list("s", START).unwrap();
+    let rows = listed.map_or(json!([]), |(rows, _)| rows);
+    let rows = rows.as_array().unwrap().iter();
+    rows.filter(|row| row["reason"] == "steer_expired")
+        .map(|row| row["clientMessageId"].as_str().unwrap().to_owned())
+        .collect()
+}
+
 #[tokio::test(start_paused = true)]
-async fn a_steer_the_run_never_takes_expires_and_the_app_is_told_late() {
+async fn a_steer_the_run_never_takes_expires_and_is_listed_unsent() {
     let f = fixture(Kind::Worker);
-    let mut late = f.sender.late_outcomes();
     let receipt = f.sender.send(message("w1", "hello")).await.unwrap();
     assert_eq!(receipt["ok"], true);
     assert_eq!(
@@ -879,17 +888,10 @@ async fn a_steer_the_run_never_takes_expires_and_the_app_is_told_late() {
     // No run step takes the steer before the run ends.
     f.runner.end_run();
     f.now.store(START + 61_000, Ordering::SeqCst);
-    let outcome = tokio::time::timeout(Duration::from_secs(120), late.recv())
-        .await
-        .expect("the expiry is reported")
-        .unwrap();
-    assert_eq!(outcome.session, "s");
-    let notice = &outcome.notice["sendOutcome"];
-    assert_eq!(notice["ok"], false);
-    assert_eq!(notice["code"], "steer_expired");
-    assert_eq!(notice["terminal"], true);
-    assert_eq!(notice["clientMessageId"], "w1");
-    assert_eq!(notice["effectId"], receipt["effectId"]);
+    eventually(|| expired(&f) == ["w1"]).await;
+    let (unsent, _) = f.sender.queued("s").await.unwrap();
+    assert_eq!(unsent[0]["state"], "unsent");
+    assert_eq!(unsent[0]["effectId"], receipt["effectId"]);
     // The follow-up only asked: no send went out after the steer itself.
     assert_eq!(sends(&f.runner).len(), 2);
     assert!(f
@@ -1856,9 +1858,8 @@ async fn a_run_error_with_a_signed_reasoning_cause_lists_as_before() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_steer_a_step_takes_is_settled_without_a_late_signal() {
+async fn a_steer_a_step_takes_is_settled() {
     let f = fixture(Kind::Worker);
-    let mut late = f.sender.late_outcomes();
     f.sender.send(message("w1", "hello")).await.unwrap();
     // The next step boundary renders it.
     for (_, state) in f.runner.sends.lock().unwrap().values_mut() {
@@ -1878,7 +1879,6 @@ async fn a_steer_a_step_takes_is_settled_without_a_late_signal() {
         (repeat["ok"].clone(), repeat["duplicate"].clone()),
         (json!(true), json!(true))
     );
-    assert!(late.try_recv().is_err());
     // A steer that lands at once is never followed.
     f.runner.lands.store(true, Ordering::SeqCst);
     f.sender.send(message("w2", "now")).await.unwrap();
@@ -2138,7 +2138,6 @@ fn statuses(runner: &FakeRunner) -> usize {
 #[tokio::test(start_paused = true)]
 async fn a_worker_steer_survives_sixty_seconds_in_the_same_run_then_lands() {
     let f = fixture(Kind::Worker);
-    let mut late = f.sender.late_outcomes();
     let receipt = f
         .sender
         .send(message("long-tool", "check the logs"))
@@ -2162,7 +2161,6 @@ async fn a_worker_steer_survives_sixty_seconds_in_the_same_run_then_lands() {
     );
     let (queued, _) = f.sender.queued("s").await.unwrap();
     assert_eq!(queued[0]["state"], "queued");
-    assert!(late.try_recv().is_err());
     f.runner.set_state(&receipt["effectId"], "delivered");
     eventually(|| f.receipts.queue().list("s", START).unwrap().is_none()).await;
     assert!(f.receipts.followed(1).unwrap().is_empty());
@@ -2172,7 +2170,6 @@ async fn a_worker_steer_survives_sixty_seconds_in_the_same_run_then_lands() {
         .await
         .unwrap();
     assert_eq!(repeat["ok"], true);
-    assert!(late.try_recv().is_err());
 }
 
 #[tokio::test(start_paused = true)]
@@ -2253,7 +2250,6 @@ async fn a_restart_retracts_a_steer_whose_run_ended_while_the_module_was_down() 
 async fn a_retract_that_loses_to_delivery_uses_the_durable_send_status() {
     for reply in ["not_pending", "already_started", "refused"] {
         let f = fixture(Kind::Worker);
-        let mut late = f.sender.late_outcomes();
         let receipt = f.sender.send(message("w1", "hello")).await.unwrap();
         f.runner.running.store(false, Ordering::SeqCst);
         let answer = if reply == "refused" {
@@ -2276,14 +2272,12 @@ async fn a_retract_that_loses_to_delivery_uses_the_durable_send_status() {
             receipt
         );
         assert!(f.receipts.followed(1).unwrap().is_empty());
-        assert!(late.try_recv().is_err());
     }
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_not_pending_retract_is_not_delivery_when_status_says_expired() {
     let f = fixture(Kind::Worker);
-    let mut late = f.sender.late_outcomes();
     f.sender.send(message("w1", "hello")).await.unwrap();
     f.runner.running.store(false, Ordering::SeqCst);
     *f.runner.retract_race.lock().unwrap() = Some((Ok(json!("not_pending")), "expired".into()));
@@ -2295,10 +2289,7 @@ async fn a_not_pending_retract_is_not_delivery_when_status_says_expired() {
             .is_some_and(|(rows, _)| rows[0]["reason"] == "steer_expired")
     })
     .await;
-    assert_eq!(
-        late.try_recv().unwrap().notice["sendOutcome"]["code"],
-        "steer_expired"
-    );
+    assert_eq!(expired(&f), ["w1"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -2324,7 +2315,6 @@ async fn a_not_pending_retract_preserves_an_undelivered_terminal_status() {
 #[tokio::test(start_paused = true)]
 async fn an_owner_only_retract_refusal_leaves_the_steer_for_its_deadline() {
     let f = fixture(Kind::Worker);
-    let mut late = f.sender.late_outcomes();
     f.sender.send(message("w1", "hello")).await.unwrap();
     f.runner.running.store(false, Ordering::SeqCst);
     let refused = Err(RunnerError::Refused {
@@ -2351,17 +2341,13 @@ async fn an_owner_only_retract_refusal_leaves_the_steer_for_its_deadline() {
     f.now.store(START + 31 * 60_000, Ordering::SeqCst);
     eventually(|| f.receipts.followed(1).unwrap().is_empty()).await;
     assert_eq!(retracts(), 1);
-    assert_eq!(
-        late.try_recv().unwrap().notice["sendOutcome"]["code"],
-        "steer_expired"
-    );
+    assert_eq!(expired(&f), ["w1"]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_runner_without_retract_leaves_the_steer_for_backstop_expiry() {
     let f = fixture(Kind::Worker);
     f.runner.retractable.store(false, Ordering::SeqCst);
-    let mut late = f.sender.late_outcomes();
     f.sender.send(message("w1", "hello")).await.unwrap();
     f.runner.running.store(false, Ordering::SeqCst);
     eventually(|| call_counts(&f.runner).2 >= 2).await;
@@ -2375,10 +2361,7 @@ async fn a_runner_without_retract_leaves_the_steer_for_backstop_expiry() {
         .any(|(method, _)| method == "session.retract"));
     f.now.store(START + 31 * 60_000, Ordering::SeqCst);
     eventually(|| f.receipts.followed(1).unwrap().is_empty()).await;
-    assert_eq!(
-        late.try_recv().unwrap().notice["sendOutcome"]["code"],
-        "steer_expired"
-    );
+    assert_eq!(expired(&f), ["w1"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -2396,22 +2379,13 @@ async fn a_restart_during_the_follow_still_reports_the_expiry() {
     // The module stops ten seconds in, before its follow-up settled the steer.
     f.now.store(START + 10_000, Ordering::SeqCst);
     f.restart();
-    let mut late = f.sender.late_outcomes();
     let _background = f.sender.start();
     // The run then ends without taking the steer.
     f.runner.end_run();
     f.now.store(START + 61_000, Ordering::SeqCst);
-    let outcome = tokio::time::timeout(Duration::from_secs(120), late.recv())
-        .await
-        .expect("the restarted module reports the expiry")
-        .unwrap();
-    assert_eq!(outcome.session, "s");
-    assert_eq!(outcome.notice["sendOutcome"]["code"], "steer_expired");
-    assert_eq!(
-        outcome.notice["sendOutcome"]["effectId"],
-        receipt["effectId"]
-    );
-    assert_eq!(outcome.notice["sendOutcome"]["clientMessageId"], "w1");
+    eventually(|| expired(&f) == ["w1"]).await;
+    let (unsent, _) = f.sender.queued("s").await.unwrap();
+    assert_eq!(unsent[0]["effectId"], receipt["effectId"]);
     let stored = f.receipts.get("s", "w1", START + 61_000).unwrap().unwrap();
     assert_eq!(stored.follow_until, None);
     assert_eq!(stored.receipt["code"], "steer_expired");
@@ -2441,11 +2415,9 @@ async fn a_restart_after_the_deadline_settles_each_held_steer_from_send_status()
     f.now.store(START + 31 * 60_000, Ordering::SeqCst);
     // The runner is unreachable at first: nothing is settled and nothing invented.
     f.runner.unreachable.store(true, Ordering::SeqCst);
-    let mut late = f.sender.late_outcomes();
     let _background = f.sender.start();
     eventually(|| statuses(&f.runner) >= 4).await;
     assert_eq!(f.receipts.followed(10).unwrap().len(), 4);
-    assert!(late.try_recv().is_err());
     for id in ids.keys() {
         let stored = f.receipts.get("s", id, START).unwrap().unwrap();
         assert_eq!(stored.receipt["ok"], true, "{id}");
@@ -2460,15 +2432,7 @@ async fn a_restart_after_the_deadline_settles_each_held_steer_from_send_status()
         assert_eq!(receipt(id)["code"], "steer_expired", "{id}");
         assert_eq!(receipt(id)["terminal"], true, "{id}");
     }
-    let mut reported = Vec::new();
-    while let Ok(outcome) = late.try_recv() {
-        reported.push(
-            outcome.notice["sendOutcome"]["clientMessageId"]
-                .as_str()
-                .unwrap()
-                .to_owned(),
-        );
-    }
+    let mut reported = expired(&f);
     reported.sort();
     assert_eq!(reported, ["expired", "never-landed", "unknown"]);
     // Recovery asked with session.send_status only.

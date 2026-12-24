@@ -14,7 +14,6 @@
 
 use super::served_samples::{decoded, Served};
 use super::*;
-use occipital_app_reader::display_events::DisplayInput;
 use std::path::{Path, PathBuf};
 
 const HOSTS: [&str; 2] = ["opencode2", "pi"];
@@ -44,9 +43,8 @@ fn the_samples_keep_their_checksums() {
     }
 }
 
-/// The recorded `tool_finished` reaches the live view as a call's end that
-/// says `error` when the call failed and `ok` when it didn't. The live view
-/// draws an `error` end as an answered, failed call (`isError`).
+/// The recorded `tool_finished` ends a running call as failed when it failed,
+/// and as done when it didn't.
 #[test]
 fn a_live_failed_call_ends_failed_and_a_good_one_answered() {
     for host in HOSTS {
@@ -54,12 +52,8 @@ fn a_live_failed_call_ends_failed_and_a_good_one_answered() {
             for error in [false, true] {
                 let what = format!("{host} {wire} {error}");
                 let recorded = sample(host, wire, error)["tool_finished"].clone();
-                let event = normalize(recorded).unwrap_or_else(|| panic!("{what}: no event"));
-                let Some(DisplayInput::ToolFinished(end)) = display_events::map(&event) else {
-                    panic!("{what}: not a call's end");
-                };
-                let expected = if error { "error" } else { "ok" };
-                assert_eq!(end.outcome, expected, "{what}: {end:?}");
+                let expected = if error { "failed" } else { "done" };
+                assert_eq!(state_after(&recorded), expected, "{what}");
             }
         }
     }

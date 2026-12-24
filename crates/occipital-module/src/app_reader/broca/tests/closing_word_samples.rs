@@ -6,12 +6,9 @@
 //! and live. Its README says what each file shows; `served_samples` says how
 //! the set is checked and rewritten.
 
-use super::claude_code_samples::fixed_clock;
-use super::host_chat::fixed_ring;
 use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::*;
-use subc_protocol::FrameType;
 
 /// v1 to v3 are frozen. v1's replies recorded no method, and Chat Views then
 /// drew a `say` call as a message by the plan in force; v2's ordered notices
@@ -208,66 +205,6 @@ fn block(mid: &str, order: u32, kind: &str) -> Value {
     display(json!({"type": "block_started", "mid": mid, "order": order, "kind": kind}))
 }
 
-/// Every notice watch `corr` sends until it has been quiet for a second.
-async fn notices(served: &mut Served, corr: u64) -> Vec<Vec<u8>> {
-    let mut bodies = Vec::new();
-    while let Some((ty, body)) = served.next(corr, Duration::from_secs(1)).await {
-        assert_eq!(
-            ty,
-            FrameType::StreamData,
-            "{}",
-            String::from_utf8_lossy(&body)
-        );
-        bodies.push(fixed_ring(fixed_clock(body)));
-    }
-    bodies
-}
-
-/// The reply words a feed's notices or reads carry, as `messageID order
-/// words`, in arrival order, with the other frames by kind.
-fn words(bodies: &[Vec<u8>]) -> Vec<String> {
-    bodies
-        .iter()
-        .flat_map(|body| {
-            let notice = decoded(body);
-            let notice = notice.get("result").cloned().unwrap_or(notice);
-            notice["frames"].as_array().cloned().unwrap_or_default()
-        })
-        .map(|sequenced| {
-            let frame = &sequenced["frame"];
-            let order = frame
-                .get("order")
-                .map_or("-".to_owned(), |order| order.to_string());
-            match frame["kind"].as_str().unwrap() {
-                "display" => format!(
-                    "{} {} {order} {:?}",
-                    frame["partType"].as_str().unwrap(),
-                    frame["messageID"].as_str().unwrap(),
-                    frame["chunk"].as_str().unwrap()
-                ),
-                "block" => format!(
-                    "block {} {order} {}",
-                    frame["messageID"].as_str().unwrap(),
-                    frame["blockKind"].as_str().unwrap()
-                ),
-                "tool" => format!("tool {order} {}", frame["phase"].as_str().unwrap()),
-                other => other.to_owned(),
-            }
-        })
-        .collect()
-}
-
-/// Keep `bodies` as `<case>-NN-watch-notice.json`, numbered from `from`.
-fn keep_notices(served: &mut Served, case: &str, from: &mut usize, bodies: &[Vec<u8>]) {
-    for body in bodies {
-        served.keep_file(
-            &format!("{case}-{:02}-watch-notice.json", *from),
-            body.clone(),
-        );
-        *from += 1;
-    }
-}
-
 #[tokio::test(start_paused = true)]
 async fn the_closing_word_samples_are_what_the_reader_serves() {
     let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
@@ -332,48 +269,13 @@ async fn the_closing_word_samples_are_what_the_reader_serves() {
     );
     served.keep("03-page-without-word", &page, plain);
 
-    // 04 to 07: a plain display watch and an ordered one, open on the chat
-    // with the word while a run streams. The ordered one is served on a
-    // connection of its own, so each watch's notices are read apart.
-    served.serve_with(app.clone());
-    let mut ordered = Served::new(SET, app);
-    let watch = |ordered: bool| {
-        let mut params = json!({"session": SESSION, "harness": "broca",
-            "acceptToolFrames": true, "acceptMessageFrames": true});
-        if ordered {
-            params["acceptOrderedFrames"] = json!(true);
-        }
-        json!({"method": super::super::super::DISPLAY_WATCH, "params": params})
-    };
-    let read = |ordered: bool| {
-        let mut request = watch(ordered);
-        request["method"] = json!(super::super::super::DISPLAY_READ);
-        request
-    };
-    served.keep_file(
-        "04-plain-01-session.display_watch.request.json",
-        watch(false).to_string().into_bytes(),
-    );
-    served.keep_file(
-        "05-ordered-01-session.display_watch.request.json",
-        watch(true).to_string().into_bytes(),
-    );
-    served.send(4, &watch(false)).await;
-    ordered.send(5, &watch(true)).await;
-    let (mut plain_from, mut ordered_from) = (2, 2);
-    let mut plain_notices = notices(&mut served, 4).await;
-    let mut ordered_notices = notices(&mut ordered, 5).await;
-    for _ in 0..1000 {
-        if route.attaches.load(Ordering::Relaxed) >= 1 {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert!(route.attaches.load(Ordering::Relaxed) >= 1);
-
-    // `m13` thinks, then writes prose and starts its closing line.
-    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
-    for event in [
+    // A run writes, live. A line that may become the closing one is held back
+    // until it can't be: `m13`'s becomes `Sent.` and never shows, `m14` starts
+    // a line with `Se` that becomes ordinary words, and `m15` writes the word
+    // and then calls a tool, which shows it after all.
+    let mut live = Live::default();
+    live.closing_word = Some("sent".into());
+    let frames = [
         control(json!({"type": "run_started", "run_id": "r1"})),
         block("m13", 0, "reasoning"),
         display(json!({"type": "reasoning_delta", "mid": "m13", "order": 0,
@@ -381,137 +283,34 @@ async fn the_closing_word_samples_are_what_the_reader_serves() {
         block("m13", 1, "text"),
         delta("m13", 1, "The gate is green.\n"),
         delta("m13", 1, "Se"),
-    ] {
-        route.emit(event).await;
-    }
-    let plain_now = notices(&mut served, 4).await;
-    let ordered_now = notices(&mut ordered, 5).await;
-    plain_notices.extend(plain_now);
-    ordered_notices.extend(ordered_now);
-
-    // 06, 07: a read without a cursor now: the baseline has the prose, and
-    // not the line it holds back.
-    let baseline = served.read(6, &read(false)).await;
-    assert_eq!(
-        decoded(&baseline)["result"]["frame"]["chunk"],
-        "The gate is green.\n",
-        "{}",
-        String::from_utf8_lossy(&baseline)
-    );
-    served.keep(
-        "06-plain-baseline-holding",
-        &read(false),
-        fixed_clock(baseline),
-    );
-    let baseline = fixed_ring(served.read(7, &read(true)).await);
-    let blocks = &decoded(&baseline)["result"]["blocks"];
-    assert_eq!(blocks[1]["text"], "The gate is green.\n", "{blocks}");
-    served.keep(
-        "07-ordered-baseline-holding",
-        &read(true),
-        fixed_clock(baseline),
-    );
-
-    // The line becomes `Sent.` and the message is stored: it never shows.
-    // `m14` starts a line with `Se` that becomes ordinary words, and `m15`
-    // writes the word and then calls a tool, which shows it after all.
-    for event in [
         delta("m13", 1, "nt."),
         control(json!({"type": "message_finished", "mid": "m13"})),
         block("m14", 0, "text"),
         delta("m14", 0, "Se"),
-    ] {
-        route.emit(event).await;
-    }
-    let plain_now = notices(&mut served, 4).await;
-    let ordered_now = notices(&mut ordered, 5).await;
-    plain_notices.extend(plain_now);
-    ordered_notices.extend(ordered_now);
-    for event in [
         delta("m14", 0, "nding the logs now."),
         control(json!({"type": "message_finished", "mid": "m14"})),
         block("m15", 0, "text"),
         delta("m15", 0, "sent"),
-    ] {
-        route.emit(event).await;
-    }
-    let plain_now = notices(&mut served, 4).await;
-    let ordered_now = notices(&mut ordered, 5).await;
-    plain_notices.extend(plain_now);
-    ordered_notices.extend(ordered_now);
-    for event in [
         display(json!({"type": "block_started", "mid": "m15", "order": 1,
             "kind": "tool_call", "tool_call_id": "call_logs", "name": "read"})),
-        control(json!({"type": "tool_started", "mid": "m15", "order": 1,
-            "tool_call_id": "call_logs", "name": "read", "started_at": 15_000,
-            "call_key": "ck_call_logs"})),
-        control(
-            json!({"type": "tool_finished", "mid": "m15", "tool_call_id": "call_logs",
-            "outcome": "ok", "output_bytes": 5, "finished_at": 15_400}),
-        ),
-        control(json!({"type": "message_finished", "mid": "m15"})),
-    ] {
-        route.emit(event).await;
-    }
+    ];
+    let mut words: Vec<Value> = played(&mut live, &frames)
+        .iter()
+        .filter(|entry| entry["kind"] == "passage")
+        .map(|entry| entry["content"]["text"].clone())
+        .collect();
+    words.dedup();
+    assert_eq!(
+        words,
+        ["The gate is green.\n", "Sending the logs now.", "sent",]
+    );
+
     let mut stored = stored();
     stored.extend(stored_by_the_run());
     *route.entries.lock().unwrap() = stored;
     route.history.fetch_add(1, Ordering::Relaxed);
     *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "completed"});
-    route
-        .emit(control(json!({"type": "run_finished", "run_id": "r1"})))
-        .await;
-    let plain_now = notices(&mut served, 4).await;
-    let ordered_now = notices(&mut ordered, 5).await;
-    plain_notices.extend(plain_now);
-    ordered_notices.extend(ordered_now);
-    served.cancel(4);
-    ordered.cancel(5);
-
-    let plain_words: Vec<String> = words(&plain_notices)
-        .into_iter()
-        .filter(|line| !line.starts_with("reasoning"))
-        .collect();
-    assert_eq!(
-        plain_words,
-        [
-            "text m13 - \"The gate is green.\\n\"",
-            "display_end",
-            "text m14 - \"Sending the logs now.\"",
-            "display_end",
-            "text m15 - \"sent\"",
-            "tool - running",
-            "tool - answered",
-            "display_end",
-            "display_end",
-        ],
-        "{plain_words:?}"
-    );
-    let ordered_words: Vec<String> = words(&ordered_notices)
-        .into_iter()
-        .filter(|line| line.starts_with("text") || line.starts_with("block"))
-        .collect();
-    assert_eq!(
-        ordered_words,
-        [
-            "block m13 0 reasoning",
-            "block m13 1 text",
-            "text m13 1 \"The gate is green.\\n\"",
-            "block m14 0 text",
-            "text m14 0 \"Sending the logs now.\"",
-            "block m15 0 text",
-            "text m15 0 \"sent\"",
-            "block m15 1 tool",
-        ],
-        "{ordered_words:?}"
-    );
-    keep_notices(&mut served, "04-plain", &mut plain_from, &plain_notices);
-    keep_notices(
-        &mut served,
-        "05-ordered",
-        &mut ordered_from,
-        &ordered_notices,
-    );
+    served.serve_with(app);
 
     // 08: the page once the run is stored hands over: `m13` without its
     // closing line, `m14` whole, and `m15`'s word before its call.

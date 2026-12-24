@@ -6,8 +6,8 @@
 
 use super::*;
 use crate::app_reader::tests::serve;
+use crate::app_reader::TRANSCRIPT_PAGE;
 use crate::app_reader::{resolve::Entorhinal, AppReader};
-use crate::app_reader::{TRANSCRIPT_PAGE, TRANSCRIPT_WATCH};
 use occipital_app_reader::broca_entries::{CALL_ID, PART_INDEX, PART_KEY};
 
 const KEYS: &str = "phone-reader-broca-v4-keys";
@@ -87,44 +87,20 @@ fn keys_params() -> Value {
     json!({"session":"alfonso:s1", "harness":"broca", "limit":4})
 }
 
-/// A claim on the newest page that holds only `m40`, so the reply's `newTurns`
-/// carry `m41` to `m43`.
-fn behind(version: &Value) -> Value {
-    let mut request = json!({"session":"alfonso:s1", "harness":"broca"});
-    request["claim"] =
-        json!({"heldFloorMessageId":"m40", "sinceMessageId":"m40", "heldVersion":version});
-    request
-}
-
-/// Each sample, by file name: the request the phone sends and the bytes the
-/// module answers.
+/// The one sample, by file name: the request the phone sends for a whole
+/// message, and the bytes the module answers.
 async fn key_samples() -> Vec<(String, Vec<u8>)> {
     let route = keys_route();
     let app = reader(&route);
-    let newest_request = keys_params();
-    let newest = serve(&app, TRANSCRIPT_PAGE, &newest_request).await;
-    let version = parse(&newest)["result"]["version"].clone();
-    let mut claim_request = behind(&version);
-    claim_request["limit"] = json!(4);
-    let claim = serve(&app, TRANSCRIPT_PAGE, &claim_request).await;
-    let watch_request = behind(&version);
-    let watch = serve(&app, TRANSCRIPT_WATCH, &watch_request).await;
     let full_request = json!({"session":"alfonso:s1", "harness":"broca", "messageOrdinal":41});
     let full = serve(&app, TRANSCRIPT_PAGE, &full_request).await;
-    let mut samples = Vec::new();
-    for (name, request, reply, kind) in [
-        ("01-page-newest", newest_request, newest, "reply"),
-        ("02-claim-behind", claim_request, claim, "reply"),
-        ("03-watch-behind", watch_request, watch, "notice-1"),
-        ("04-message-full", full_request, full, "reply"),
-    ] {
-        samples.push((
-            format!("{name}.request.json"),
-            serde_json::to_vec(&request).unwrap(),
-        ));
-        samples.push((format!("{name}.{kind}.json"), reply));
-    }
-    samples
+    vec![
+        (
+            "04-message-full.request.json".into(),
+            serde_json::to_vec(&full_request).unwrap(),
+        ),
+        ("04-message-full.reply.json".into(), full),
+    ]
 }
 
 /// The part key samples the apps pin, `phone-reader-broca-v4-keys`, are what the
@@ -138,12 +114,11 @@ async fn the_part_key_samples_are_what_the_handlers_answer() {
     served.check();
 }
 
-/// The row for `mid` among a reply's `messages` or `newTurns`.
+/// The row for `mid` among a reply's `messages`.
 fn row<'a>(reply: &'a Value, mid: &str) -> &'a Value {
     let body = reply.get("result").unwrap_or(reply);
     body["messages"]
         .as_array()
-        .or_else(|| body["newTurns"].as_array())
         .unwrap()
         .iter()
         .find(|row| row["messageId"] == mid)
@@ -167,11 +142,9 @@ fn identities(row: &Value) -> Vec<(Value, Value, Value)> {
 }
 
 #[tokio::test]
-async fn page_claim_and_watch_serve_the_same_part_identities() {
+async fn a_page_and_a_whole_message_name_the_same_parts() {
     let samples: BTreeMap<_, _> = key_samples().await.into_iter().collect();
-    let page = parse(&samples["01-page-newest.reply.json"]);
-    let claim = parse(&samples["02-claim-behind.reply.json"]);
-    let notice = parse(&samples["03-watch-behind.notice-1.json"]);
+    let page = page(&reader(&keys_route()), &keys_params()).await.unwrap();
     let shown = identities(row(&page, "m41"));
     assert_eq!(
         shown,
@@ -183,11 +156,6 @@ async fn page_claim_and_watch_serve_the_same_part_identities() {
             (json!("6"), json!(6), json!("call_ls_2")),
         ]
     );
-    for (surface, reply) in [("claim", &claim), ("watch", &notice)] {
-        for mid in ["m41", "m42", "m43"] {
-            assert_eq!(row(reply, mid), row(&page, mid), "{surface} {mid}");
-        }
-    }
     let calls: Vec<_> = row(&page, "m41")["toolCalls"]
         .as_array()
         .unwrap()
@@ -213,11 +181,11 @@ async fn page_claim_and_watch_serve_the_same_part_identities() {
 #[tokio::test]
 async fn a_message_keeps_its_part_identities_across_rereads_and_a_fresh_reader() {
     let first = reader(&keys_route());
-    let before = parse(&serve(&first, TRANSCRIPT_PAGE, &keys_params()).await);
-    let again = parse(&serve(&first, TRANSCRIPT_PAGE, &keys_params()).await);
+    let before = page(&first, &keys_params()).await.unwrap();
+    let again = page(&first, &keys_params()).await.unwrap();
     // A restarted module: a new reader and a new route over the same stored session.
     let restarted = reader(&keys_route());
-    let after = parse(&serve(&restarted, TRANSCRIPT_PAGE, &keys_params()).await);
+    let after = page(&restarted, &keys_params()).await.unwrap();
     for mid in ["m40", "m41", "m42", "m43"] {
         assert_eq!(row(&again, mid), row(&before, mid), "re-read {mid}");
         assert_eq!(row(&after, mid), row(&before, mid), "restart {mid}");
@@ -328,15 +296,13 @@ async fn recorded_assistant_write_time_is_its_completion_time_on_the_page() {
         .lock()
         .unwrap()
         .insert("first_ordinal".into(), json!(8));
-    let reply = parse(
-        &serve(
-            &reader(&route),
-            TRANSCRIPT_PAGE,
-            &json!({"session":"alfonso:s1", "harness":"broca", "limit":5}),
-        )
-        .await,
-    );
-    assert_eq!(reply["result"]["messages"].as_array().unwrap().len(), 5);
+    let reply = page(
+        &reader(&route),
+        &json!({"session":"alfonso:s1", "harness":"broca", "limit":5}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply["messages"].as_array().unwrap().len(), 5);
     let assistant = row(&reply, "m10");
     assert_eq!(assistant["completedAtMs"], 1_792_938_364_557_i64);
     assert_eq!(assistant["createdAtMs"], 1_792_938_364_557_i64);
@@ -357,15 +323,13 @@ async fn recorded_assistant_write_time_is_its_completion_time_on_the_page() {
 #[tokio::test]
 async fn recorded_assistants_without_write_time_have_unknown_completion_on_the_page() {
     let route = recorded_route();
-    let reply = parse(
-        &serve(
-            &reader(&route),
-            TRANSCRIPT_PAGE,
-            &json!({"session":"alfonso:s1", "harness":"broca", "limit":12}),
-        )
-        .await,
-    );
-    let rows = reply["result"]["messages"].as_array().unwrap();
+    let reply = page(
+        &reader(&route),
+        &json!({"session":"alfonso:s1", "harness":"broca", "limit":12}),
+    )
+    .await
+    .unwrap();
+    let rows = reply["messages"].as_array().unwrap();
     assert_eq!(rows.len(), 10);
     assert_eq!(row(&reply, "m4")["completion"], "unknown");
     for row in rows {

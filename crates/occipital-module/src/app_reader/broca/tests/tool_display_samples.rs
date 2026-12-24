@@ -8,7 +8,7 @@
 
 use super::served_samples::{decoded, Served};
 use super::*;
-use crate::display::app::{ToolDisplay, DETAIL, RECORDS, RECORDS_WATCH, TEMPLATE, VIEWS};
+use crate::display::app::{ToolDisplay, DETAIL, TEMPLATE, VIEWS};
 use crate::display::store::{DisplayStore, ViewState};
 use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_role_tool_provider::views::{RecordSchema, ViewManifest};
@@ -33,6 +33,14 @@ pub(super) fn pin(tool: &str, digit: char) -> String {
 pub(super) fn reserved(module: &str) -> Principal {
     Principal::Reserved {
         module_id: module.into(),
+    }
+}
+
+/// The call a chat list is told of next, which must be known already.
+pub(super) fn told(named: &mut broadcast::Receiver<crate::display::app::Hint>) -> String {
+    match named.try_recv().unwrap() {
+        crate::display::app::Hint::Write { call_key, .. } => call_key,
+        other => panic!("{other:?}"),
     }
 }
 
@@ -337,7 +345,6 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
     assert!(calls["ck_ls"].get("completion").is_none(), "{result}");
     assert_eq!(calls["ck_ls"]["detail"], false);
     assert_eq!(calls["ck_edit"]["detail"], true);
-    assert_eq!(result["loadingWindowMs"], 5_000);
     served.keep("05-records", &records_request, records);
 
     // 06: a call's detail, read on tap.
@@ -349,48 +356,9 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
     );
     served.keep("06-detail", &detail_request, detail);
 
-    // 07: the records watch says it is listening, then names a call of the
-    // session that got a new write.
-    let watch_request = request(RECORDS_WATCH, json!({}));
-    served.send(7, &watch_request).await;
-    let (ty, open) = served.next(7, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(ty, FrameType::StreamData);
-    assert_eq!(decoded(&open), json!({"callKeys": []}));
-    let late = |runner: &str, call_key: &str| {
-        json!({
-            "runner": reserved(runner),
-            "call_key": call_key,
-            "kind": "record",
-            "schema_pin": pin("read", 'a'),
-            "body": {"durationMs": 3, "outcome": "success"},
-        })
-    };
-    // A call this session's pages never carried, and the same key under
-    // another runner, aren't this session's: the notice names neither.
-    for (runner, call_key) in [
-        (THALAMUS_RUNNER_MODULE_ID, "ck_elsewhere"),
-        ("broca", "ck_read"),
-        (THALAMUS_RUNNER_MODULE_ID, "ck_read"),
-    ] {
-        crate::display::write(
-            Some(&crate::display::State::Open(store.clone())),
-            None,
-            Some(&hints),
-            Some(reserved("aft")),
-            &late(runner, call_key),
-        )
-        .await;
-    }
-    let (_, hint) = served.next(7, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&hint), json!({"callKeys": ["ck_read"]}));
-    // A newer template revision kept for a pin.
-    hints
-        .send(crate::display::app::Hint::Pin(pin("bash", 'b')))
-        .unwrap();
-    let (_, revised) = served.next(7, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&revised), json!({"pins": [pin("bash", 'b')]}));
-    // 12: the held command's completion is stored, and the watch names the
-    // call only after the write has committed.
+    // The held command's completion is stored, and the call is named only after
+    // the write has committed.
+    let mut named = hints.subscribe();
     crate::display::write(
         Some(&crate::display::State::Open(store.clone())),
         None,
@@ -405,9 +373,8 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
         }),
     )
     .await;
-    let (_, completed) = served.next(7, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&completed), json!({"callKeys": ["ck_ls"]}));
-    // 13: read again, the call has its record and its completion, and no
+    assert_eq!(told(&mut named), "ck_ls");
+    // Read again, the call has its record and its completion, and no
     // detail yet.
     let ls_request = request(RECORDS, json!({"callKeys": ["ck_ls"]}));
     let completed_read = served.read(13, &ls_request).await;
@@ -415,8 +382,8 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
     assert_eq!(call["record"]["outcome"], "held", "{call}");
     assert_eq!(call["completion"]["exitCode"], 0, "{call}");
     assert_eq!(call["detail"], false, "{call}");
-    // 14: the command's detail is stored after its completion, and the watch
-    // names the call again.
+    // The command's detail is stored after its completion, and the call is
+    // named again.
     crate::display::write(
         Some(&crate::display::State::Open(store.clone())),
         None,
@@ -431,17 +398,10 @@ async fn the_tool_display_samples_are_what_the_reader_serves() {
         }),
     )
     .await;
-    let (_, detailed) = served.next(7, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&detailed), json!({"callKeys": ["ck_ls"]}));
-    served.cancel(7);
-    served.keep("07-records-watch-open", &watch_request, open);
-    served.keep("08-records-watch-hint", &watch_request, hint);
-    served.keep("09-records-watch-pins", &watch_request, revised);
-    served.keep("12-records-watch-completion", &watch_request, completed);
+    assert_eq!(told(&mut named), "ck_ls");
     served.keep("13-records-after-completion", &ls_request, completed_read);
-    served.keep("14-records-watch-detail", &watch_request, detailed);
 
-    // 15: read again, the call now has a detail to read.
+    // Read again, the call now has a detail to read.
     let ls = served.read(15, &ls_request).await;
     let call = &decoded(&ls)["result"]["calls"]["ck_ls"];
     assert_eq!(call["record"]["outcome"], "held", "{call}");

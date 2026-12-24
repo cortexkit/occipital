@@ -140,11 +140,14 @@ fn run_status_keeps_its_state() {
     }
 }
 
-/// What each subscribe frame does in this reader: control frames stay
-/// control frames and map as before, the wait riding beside what the reader
-/// reads. A retry wait comes as a display frame (`kind: "display"`, the
-/// lossy stream of live words), `run_status`, which leaves the live view
-/// alone; only the `display_reset` the runner sends clears words.
+/// What the chat list makes of each subscribe frame: control frames do what
+/// they did, the wait riding beside what the list reads. A retry wait comes as
+/// a display frame (`kind: "display"`, the lossy stream of live words),
+/// `run_status`, which only has the head read again, where the wait is
+/// recorded. The samples hold four: one starting a retry wait, one clearing it,
+/// one sent to a subscriber that reconnected after the retry's next attempt
+/// time had passed, and one whose `awaits.party` (who ends the wait) is a value
+/// this reader doesn't know.
 #[test]
 fn subscribe_frames_map_as_before() {
     let frames = names(".json")
@@ -152,61 +155,26 @@ fn subscribe_frames_map_as_before() {
         .filter(|name| name.contains("subscribe"))
         .collect::<Vec<_>>();
     assert_eq!(frames.len(), 43);
-    let mapped = |body: &Value| normalize(body.clone()).map(|event| display_events::map(&event));
+    let mut statuses = 0;
     for name in &frames {
         let after = body(name);
         if after["kind"] == "display" {
-            let expected = match after["event"]["type"].as_str() {
-                Some("run_status") => None,
-                Some("display_reset") => Some(DisplayInput::Reset),
+            match after["event"]["type"].as_str() {
+                Some("run_status") => {
+                    statuses += 1;
+                    assert_eq!(heard(&after), (Next::Head, json!([])), "{name}");
+                }
+                Some("display_reset") => assert_ne!(heard(&after).0, Next::Head, "{name}"),
                 other => panic!("{name}: {other:?}"),
-            };
-            assert_eq!(mapped(&after), Some(expected), "{name}");
+            }
             continue;
         }
         assert_eq!(after["kind"], "control", "{name}");
         let before = root().join(name.replace(".after.", ".before."));
         if name.contains(".after.") && before.exists() {
             let before: Value = serde_json::from_slice(&std::fs::read(before).unwrap()).unwrap();
-            assert_eq!(
-                carries_live_event(&after),
-                carries_live_event(&before),
-                "{name}"
-            );
-            assert_eq!(mapped(&after), mapped(&before), "{name}");
+            assert_eq!(heard(&after), heard(&before), "{name}");
         }
     }
-}
-
-/// Every display `run_status` makes the chat's watches re-read the head,
-/// where the wait is recorded; other display frames don't. The samples hold
-/// four: one starting a retry wait, one clearing it, one sent to a subscriber
-/// that reconnected after the retry's next attempt time had passed, and one
-/// whose `awaits.party` (who ends the wait) is a value this reader doesn't
-/// know.
-#[test]
-fn a_display_run_status_rereads_the_head() {
-    let statuses: Vec<String> = names(".json")
-        .into_iter()
-        .filter(|name| {
-            name.contains("subscribe.display.") && !name.ends_with("subscribe.display.json")
-        })
-        .collect();
-    assert_eq!(statuses.len(), 4);
-    let rereads = |frame: Value| {
-        let source = BrocaSource::new(resolved(), FakeRoute::new());
-        let mut changes = source.changes();
-        changes.mark_unchanged();
-        assert!(source.observe(frame));
-        changes.has_changed().unwrap()
-    };
-    for name in &statuses {
-        let frame = body(name);
-        assert_eq!(frame["event"]["type"], "run_status", "{name}");
-        assert!(rereads(frame), "{name}");
-    }
-    let other = |event: &str| json!({"kind": "display", "event": {"type": event}, "seq": 1});
-    assert!(!rereads(other("display_reset")));
-    assert!(!rereads(json!({"kind": "display", "seq": 2,
-        "event": {"type": "text_delta", "mid": "m1", "delta": "Hi"}})));
+    assert_eq!(statuses, 4);
 }

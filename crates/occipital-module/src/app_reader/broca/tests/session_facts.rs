@@ -41,18 +41,7 @@ async fn last_run_facts_are_codes_only_on_pages_claims_details_and_watches() {
             expected["reason"] = json!(reason);
         }
         let newest = page(&app, params()).await;
-        let request = claim(&newest, "m20", "m21");
-        let watch: Value = serde_json::from_slice(
-            &crate::app_reader::tests::serve(&app, crate::app_reader::TRANSCRIPT_WATCH, &request)
-                .await,
-        )
-        .unwrap();
-        for reply in [
-            newest,
-            page(&app, request).await,
-            details(&app).await,
-            watch,
-        ] {
+        for reply in [newest, chat_entry(&app).await, details(&app).await] {
             let reply = reply.get("result").unwrap_or(&reply);
             assert_eq!(reply["lastRun"], expected, "{reply}");
             assert!(!reply.to_string().contains("PRIVATE"), "{reply}");
@@ -71,20 +60,23 @@ pub(super) async fn assert_last_run_phone_bytes(
         set_head(&route, "last_run_error", error);
     }
     let app = sending(&route);
-    let newest = page(&app, params()).await;
-    let request = claim(&newest, "m20", "m21");
     for (method, params) in [
-        (TRANSCRIPT_PAGE, params()),
-        (TRANSCRIPT_PAGE, request.clone()),
         (DETAILS, json!({"session":"alfonso:s1", "harness":"broca"})),
-        (crate::app_reader::TRANSCRIPT_WATCH, request),
+        (
+            crate::app_reader::chat_list::READ,
+            json!({"session":"alfonso:s1", "harness":"broca", "count":1}),
+        ),
     ] {
         let bytes = crate::app_reader::tests::serve(&app, method, &params).await;
         let body = std::str::from_utf8(&bytes).unwrap();
         let reply: Value = serde_json::from_slice(&bytes).unwrap();
         let reply = reply.get("result").unwrap_or(&reply);
+        let facts = match reply["entries"].as_array() {
+            Some(entries) => &entries.last().unwrap()["content"],
+            None => reply,
+        };
         assert_eq!(
-            reply["lastRun"],
+            facts["lastRun"],
             serde_json::from_str::<Value>(expected).unwrap(),
             "{method}: {body}"
         );
@@ -1347,25 +1339,6 @@ async fn recent_and_live_chat_metadata_survive_closed_cache_pressure() {
         &live,
         &sources.source(&reference(0)).await.unwrap()
     ));
-}
-
-#[tokio::test]
-async fn an_unrecorded_live_chat_can_read_its_display_baseline() {
-    use crate::app_reader::{SourceResolver, DISPLAY_READ};
-    let sources = Arc::new(BrocaSources::new(
-        Arc::new(Resolver::new(Arc::new(Unrecorded::default()))),
-        Arc::new(SendingRoutes(sample_route())),
-    ));
-    let app = AppReader::new(sources.clone());
-    let _watch = sources
-        .watch("dream", None, app.display.clone())
-        .await
-        .unwrap();
-    let baseline = app
-        .read(DISPLAY_READ, json!({"session":"dream"}))
-        .await
-        .unwrap();
-    assert!(baseline.get("absent").is_none(), "{baseline}");
 }
 
 mod chatgpt_served_tier_1202;

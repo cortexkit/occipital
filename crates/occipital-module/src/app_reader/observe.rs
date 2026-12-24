@@ -435,7 +435,7 @@ pub(crate) mod tests {
         })
         .await;
         request(
-            super::super::DISPLAY_WATCH,
+            super::super::chat_list::WATCH,
             "session",
             "1:1:5".into(),
             async {
@@ -559,8 +559,6 @@ pub(crate) mod tests {
             (super::super::uploads::FINISH, "INFO"),
             (super::super::uploads::ABORT, "INFO"),
             (super::super::uploads::PLACE, "INFO"),
-            (super::super::TRANSCRIPT_WATCH, "INFO"),
-            (super::super::DISPLAY_WATCH, "INFO"),
             (super::super::chat_list::WATCH, "INFO"),
             (super::super::uploads::CHUNK, "DEBUG"),
             (super::super::TRANSCRIPT_PAGE, "DEBUG"),

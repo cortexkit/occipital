@@ -11,9 +11,7 @@
 
 use super::host_chat::{host_chat, store};
 use super::say_samples::SESSION;
-use super::served_samples::{decoded, Served};
 use super::*;
-use subc_protocol::FrameType;
 
 const HOSTS: [&str; 3] = ["opencode2", "pi", "claude-code"];
 
@@ -120,55 +118,34 @@ async fn notices(served: &mut Served, corr: u64) -> Vec<Value> {
     bodies
 }
 
-/// Open a display watch on `harness`'s chat after `head` (members the
-/// recorded head adds to the route's own), feed it `frames`, and return the
-/// live words it sent, each with its method.
-async fn live_words(harness: &'static str, head: &Value, frames: &[Value]) -> Vec<String> {
-    let (app, route) = host_chat(harness);
-    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
-    for member in ["last_run_reply_method", "last_run_rich_ui"] {
-        if let Some(value) = head.get(member) {
-            route
-                .head_extra
-                .lock()
-                .unwrap()
-                .insert(member.into(), value.clone());
+/// What an app shows of a run's words while `frames` come in after `head` was
+/// read: each step's text with the method it was written under.
+fn live_words(head: &Value, frames: &[Value]) -> Vec<String> {
+    let mut live = Live::default();
+    let run = &head["last_run_state"];
+    if run["run_id"].is_string() {
+        live.join(
+            run["run_id"].as_str().map(str::to_owned),
+            head.get("last_run_rich_ui").cloned(),
+            head["last_run_reply_method"].as_str(),
+        );
+    }
+    let mut shown: Vec<(Value, String)> = Vec::new();
+    for entry in played(&mut live, frames) {
+        if entry["kind"] != "passage" {
+            continue;
+        }
+        let line = format!(
+            "{} {}",
+            entry["content"]["text"].as_str().unwrap(),
+            entry["step"]["replyMethod"].as_str().unwrap_or("-")
+        );
+        match shown.iter_mut().find(|(id, _)| *id == entry["id"]) {
+            Some((_, last)) => *last = line,
+            None => shown.push((entry["id"].clone(), line)),
         }
     }
-    let mut served = Served::new("thalamus-reply-method-v1", app);
-    let watch = json!({"method": super::super::super::DISPLAY_WATCH,
-        "params": {"session": SESSION, "harness": harness, "acceptToolFrames": true,
-            "acceptMessageFrames": true}});
-    served.send(1, &watch).await;
-    let mut heard = notices(&mut served, 1).await;
-    for _ in 0..1000 {
-        if route.attaches.load(Ordering::Relaxed) >= 1 {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    for frame in frames {
-        if frame["event"]["type"] == "run_started" {
-            *route.run_state.lock().unwrap() =
-                json!({"run_id": frame["event"]["run_id"], "state": "active"});
-        }
-        route.emit(frame.clone()).await;
-        heard.extend(notices(&mut served, 1).await);
-    }
-    served.cancel(1);
-    heard
-        .iter()
-        .flat_map(|notice| notice["frames"].as_array().cloned().unwrap_or_default())
-        .filter(|sequenced| sequenced["frame"]["kind"] == "display")
-        .map(|sequenced| {
-            let frame = &sequenced["frame"];
-            format!(
-                "{} {}",
-                frame["chunk"].as_str().unwrap(),
-                frame["replyMethod"].as_str().unwrap_or("-")
-            )
-        })
-        .collect()
+    shown.into_iter().map(|(_, line)| line).collect()
 }
 
 fn frames(value: &Value) -> Vec<Value> {
@@ -181,18 +158,14 @@ fn frames(value: &Value) -> Vec<Value> {
 #[tokio::test(start_paused = true)]
 async fn live_words_carry_the_method_of_their_step() {
     let words = live_words(
-        "opencode2",
         &json!({"last_run_state": null}),
         &frames(&sample("opencode2-mid-run-live-apply.json")),
-    )
-    .await;
+    );
     assert_eq!(words, ["next words text"]);
     let words = live_words(
-        "claude-code",
         &json!({"last_run_state": null}),
         &frames(&sample("claude-code-mid-run-live.json")),
-    )
-    .await;
+    );
     assert_eq!(
         words,
         ["Under the replacement method. say", "Method now unknown. -"]
@@ -224,7 +197,7 @@ async fn a_watch_joining_mid_run_takes_the_method_from_the_head() {
         ),
     ] {
         let recorded = sample(file);
-        let words = live_words(harness, &recorded["head"], &frames(&recorded["frames"])).await;
+        let words = live_words(&recorded["head"], &frames(&recorded["frames"]));
         assert_eq!(words, expected, "{file}");
     }
     // `thalamus-reply-method-v1.1` re-records Claude Code's attaches with the
@@ -238,23 +211,16 @@ async fn a_watch_joining_mid_run_takes_the_method_from_the_head() {
         ("claude-code-mid-run-attach-2.json", "Method now unknown. -"),
     ] {
         let recorded = sample_in("thalamus-reply-method-v1.1", file);
-        let words = live_words(
-            "claude-code",
-            &recorded["head"],
-            &frames(&recorded["frames"]),
-        )
-        .await;
+        let words = live_words(&recorded["head"], &frames(&recorded["frames"]));
         assert_eq!(words, [expected], "v1.1 {file}");
     }
     let live = live_words(
-        "claude-code",
         &json!({"last_run_state": null}),
         &frames(&sample_in(
             "thalamus-reply-method-v1.1",
             "claude-code-mid-run-live.json",
         )),
-    )
-    .await;
+    );
     assert_eq!(
         live,
         ["Under the replacement method. say", "Method now unknown. -"]

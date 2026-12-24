@@ -81,7 +81,7 @@ async fn the_notices_samples_are_what_the_reader_serves() {
     )));
     let mut arrivals = notices.arrivals();
     app.set_notices(notices);
-    let mut served = Served::new("phone-reader-notices-v1", app);
+    let mut served = Served::new("phone-reader-notices-v1", app.clone());
     let session = json!({"session": "ses_head", "harness": "opencode2"});
     let request = |method: &str, extra: Value| {
         let mut params = session.clone();
@@ -120,25 +120,16 @@ async fn the_notices_samples_are_what_the_reader_serves() {
     );
     served.keep("02-notices", &read_request, read);
 
-    // 03 and 04: the watch listens, then names the third call when a notice
-    // rides it on the runner's live stream.
-    let watch_request = request(crate::notices::WATCH, json!({}));
-    served.send(3, &watch_request).await;
-    let (ty, open) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(ty, FrameType::StreamData);
-    assert_eq!(decoded(&open), json!({"callKeys": []}));
-    route
-        .emit(
-            json!({"kind": "control", "event": {"type": "notice_delivered",
-            "mid": "msg_a", "part": 2, "call_key": "ck_three", "send_id": "send-4",
-            "sender": "magic-context", "text": LATER_NOTICE}}),
-        )
-        .await;
-    let (_, hint) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&hint), json!({"callKeys": ["ck_three"]}));
-    served.cancel(3);
-    served.keep("03-notices-watch-open", &watch_request, open);
-    served.keep("04-notices-watch-hint", &watch_request, hint);
+    // A notice rides the third call on the runner's live stream.
+    let source = app
+        .resolver
+        .list_source("ses_head", Some("opencode2"))
+        .await
+        .unwrap();
+    source.keep_notice(&json!({"type": "notice_delivered",
+        "mid": "msg_a", "part": 2, "call_key": "ck_three", "send_id": "send-4",
+        "sender": "magic-context", "text": LATER_NOTICE}));
+    told(&mut arrivals, &["ck_three"]).await;
 
     // 05: read again, the third call has the notice that arrived.
     let again_request = request(
@@ -376,7 +367,7 @@ async fn the_notices_v3_samples_are_what_the_reader_serves() {
     )));
     let mut arrivals = notices.arrivals();
     app.set_notices(notices);
-    let mut served = Served::new("phone-reader-notices-v3", app);
+    let mut served = Served::new("phone-reader-notices-v3", app.clone());
     let session = json!({"session": "ses_head", "harness": "opencode2"});
     let request = |method: &str, extra: Value| {
         let mut params = session.clone();
@@ -407,35 +398,20 @@ async fn the_notices_v3_samples_are_what_the_reader_serves() {
     );
     served.keep("02-notices", &read_request, read);
 
-    // 03 and 04: a live turn note that names its form hints its call.
-    let watch_request = request(crate::notices::WATCH, json!({}));
-    served.send(3, &watch_request).await;
-    let (ty, open) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(ty, FrameType::StreamData);
-    assert_eq!(decoded(&open), json!({"callKeys": []}));
-    route
-        .emit(
-            json!({"kind": "control", "event": {"type": "notice_delivered",
-            "mid": "msg_a", "part": 2, "call_key": "ck_three", "send_id": "send-3",
-            "sender": "magic-context", "text": TURN_NOTE, "delivered_as": TURN_FORM}}),
-        )
-        .await;
-    let (_, named) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&named), json!({"callKeys": ["ck_three"]}));
-    served.keep("03-notices-watch-open", &watch_request, open);
-    served.keep("04-notices-watch-hint", &watch_request, named);
-
-    // 05: a live note from a runner before 0.8.28, with no form.
-    route
-        .emit(
-            json!({"kind": "control", "event": {"type": "notice_delivered",
-            "mid": "msg_a", "part": 3, "call_key": "ck_four", "send_id": "send-4",
-            "sender": "magic-context", "text": LATER_NOTICE}}),
-        )
-        .await;
-    let (_, unnamed) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&unnamed), json!({"callKeys": ["ck_four"]}));
-    served.keep("05-notices-watch-hint-no-form", &watch_request, unnamed);
+    // A live turn note that names its form, and one from a runner before
+    // 0.8.28, with no form.
+    let source = app
+        .resolver
+        .list_source("ses_head", Some("opencode2"))
+        .await
+        .unwrap();
+    source.keep_notice(&json!({"type": "notice_delivered",
+        "mid": "msg_a", "part": 2, "call_key": "ck_three", "send_id": "send-3",
+        "sender": "magic-context", "text": TURN_NOTE, "delivered_as": TURN_FORM}));
+    source.keep_notice(&json!({"type": "notice_delivered",
+        "mid": "msg_a", "part": 3, "call_key": "ck_four", "send_id": "send-4",
+        "sender": "magic-context", "text": LATER_NOTICE}));
+    told(&mut arrivals, &["ck_three", "ck_four"]).await;
 
     // 06: the named note reads as a turn note; the unnamed one as a ride.
     let live_request = request(
@@ -454,11 +430,8 @@ async fn the_notices_v3_samples_are_what_the_reader_serves() {
     *route.entries.lock().unwrap() = turn_note_chat(true);
     let again = served.read(7, &page_request).await;
     assert!(!String::from_utf8_lossy(&again).contains(TURN_NOTE));
-    let (_, corrected) = served.next(3, Duration::from_secs(5)).await.unwrap();
-    assert_eq!(decoded(&corrected), json!({"callKeys": ["ck_four"]}));
-    served.cancel(3);
+    told(&mut arrivals, &["ck_four"]).await;
     served.keep("07-page-again", &page_request, again);
-    served.keep("08-notices-watch-hint-corrected", &watch_request, corrected);
 
     // 09: read again, the fourth note is a turn note.
     let fixed_request = request(

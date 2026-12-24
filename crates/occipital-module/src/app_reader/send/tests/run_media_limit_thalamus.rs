@@ -98,16 +98,3 @@ async fn a_message_queued_behind_a_media_limited_run_names_its_code() {
         );
     }
 }
-
-#[test]
-fn the_run_finished_event_ends_the_live_view() {
-    use occipital_app_reader::display_events;
-    for host in HOSTS {
-        let event = recorded(&format!("{host}-run-finished.json"));
-        let plain = display_events::map(&json!({"kind": "control", "event": {
-            "type": "run_finished", "run_id": event["run_id"], "reason": "error"}}));
-        assert!(plain.is_some(), "{host}");
-        let mapped = display_events::map(&json!({"kind": "control", "event": event}));
-        assert_eq!(mapped, plain, "{host}");
-    }
-}

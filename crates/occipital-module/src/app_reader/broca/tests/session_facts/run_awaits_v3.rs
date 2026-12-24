@@ -80,18 +80,7 @@ async fn the_run_awaits_v3_samples_are_what_the_handlers_answer() {
         );
         served.keep(&format!("{n:02}-details-{name}"), &details_request, reply);
 
-        // The watch's first notice for a claim on the newest page, which
-        // carries the session facts at its top level.
-        let newest = page(&app, params()).await;
-        let watch = json!({"method": crate::app_reader::TRANSCRIPT_WATCH,
-            "params": claim(&newest, "m20", "m21")});
-        served.send(corr + 1, &watch).await;
-        let (_, notice) = served.next(corr + 1, Duration::from_secs(5)).await.unwrap();
-        let decoded = super::super::served_samples::decoded(&notice);
-        let body = decoded.get("result").unwrap_or(&decoded);
-        assert_eq!(body["lastRun"], expected, "{name}: {decoded}");
-        served.keep(&format!("{:02}-watch-{name}", n + 1), &watch, notice);
-        served.cancel(corr + 1);
+        assert_eq!(chat_entry(&app).await["lastRun"], expected, "{name}");
     }
     served.check();
 }

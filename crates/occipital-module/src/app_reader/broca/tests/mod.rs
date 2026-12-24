@@ -13,7 +13,10 @@ mod tool_outage_1027;
 use super::super::resolve::{
     Entorhinal, Network, NetworkChange, PI_RUNNER_MODULE_ID, THALAMUS_RUNNER_MODULE_ID,
 };
+use super::super::AppReader;
 use super::*;
+use occipital_app_reader::chat_list::live::{Live, Next};
+use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicU64, AtomicUsize};
 use tokio::sync::mpsc;
 
@@ -65,6 +68,38 @@ struct FakeRoute {
     build: Mutex<Option<String>>,
     /// The modules the catalog lists as fronting voice calls.
     voice_fronts: Mutex<HashSet<String>>,
+}
+
+/// A runner's one chat, session `s`, with one message in it. Any other session
+/// is unknown to Entorhinal.
+pub(in crate::app_reader) fn one_message_chat() -> Arc<BrocaSources> {
+    struct OneSession;
+
+    #[async_trait]
+    impl Entorhinal for OneSession {
+        async fn request(&self, _: &str, params: Value) -> Result<Value, ReadError> {
+            if params["session"] != "s" {
+                return Err(ReadError::new("session_unknown", "no such session"));
+            }
+            Ok(
+                json!({"result": {"agent_id": "agent-test", "ref_kind": "alfonso",
+                "ref": "test-ref", "incarnation": "entorhinal-test", "ended_at_ms": null,
+                "runner": "broca", "session": "s", "harness": "broca",
+                "project_root": crate::test_paths::absolute("/workspace/head"),
+                "network": "unknown", "network_history": []}}),
+            )
+        }
+    }
+
+    let route = FakeRoute::new();
+    *route.entries.lock().unwrap() = vec![json!({"mid": "m1", "ordinal": 1, "written_at": 42,
+        "message": {"role": "user", "content": [{"type": "text", "text": "hello"}]}})];
+    *route.run_state.lock().unwrap() = Value::Null;
+    *route.describe.lock().unwrap() = Some(describe_with(&["attachments", "transcript_reads"]));
+    Arc::new(BrocaSources::new(
+        Arc::new(Resolver::new(Arc::new(OneSession))),
+        Arc::new(say_samples::OneRoute(route)),
+    ))
 }
 
 /// A `role.describe` answer that passes the contract's check, declaring `groups`.
@@ -1145,6 +1180,114 @@ impl AppReader {
         let mids = names("messageIds");
         notices.wake_records(runner, session, mids, views).await
     }
+}
+
+/// What the chat list makes of `frame` in a chat it just opened: what it does
+/// next, and the entries it draws.
+fn heard(frame: &Value) -> (Next, Value) {
+    let mut live = Live::default();
+    (live.take(frame, 0), json!(live.entries()))
+}
+
+/// Each entry of the running step as the chat list draws it while `frames` come
+/// in: every form it takes, in order.
+fn played<'a>(live: &mut Live, frames: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
+    let mut last: HashMap<String, Value> = HashMap::new();
+    let mut forms = Vec::new();
+    for frame in frames {
+        live.take(frame, 0);
+        for entry in live.entries() {
+            let form = json!(entry);
+            if last.insert(entry.id, form.clone()).as_ref() != Some(&form) {
+                forms.push(form);
+            }
+        }
+    }
+    forms
+}
+
+/// What a step written after the frame `started` says of its run: its entry's
+/// `step`.
+fn step_after(started: &Value) -> Value {
+    let block = json!({"type": "block_started", "mid": "m1", "order": 0, "kind": "text"});
+    let words = json!({"type": "text_delta", "mid": "m1", "order": 0, "delta": "Hi"});
+    let frames = [
+        started.clone(),
+        json!({"kind": "display", "event": block}),
+        json!({"kind": "display", "event": words}),
+    ];
+    let forms = played(&mut Live::default(), &frames);
+    forms.last().unwrap()["step"].clone()
+}
+
+/// What a running call is once the recorded frame `end` ends it.
+fn state_after(end: &Value) -> Value {
+    let event = &end["event"];
+    let (mid, id) = (&event["mid"], &event["tool_call_id"]);
+    let frames = [
+        json!({"kind": "display", "event": {"type": "block_started", "mid": mid, "order": 0,
+            "kind": "tool_call", "tool_call_id": id, "name": "work"}}),
+        json!({"kind": "control", "event": {"type": "tool_started", "mid": mid,
+            "tool_call_id": id, "name": "work"}}),
+        end.clone(),
+    ];
+    calls_drawn(&played(&mut Live::default(), &frames))[0]["state"].clone()
+}
+
+/// The content of each call of `forms` ([`played`]) as it is in the end.
+fn calls_drawn(forms: &[Value]) -> Vec<Value> {
+    let mut calls: Vec<(&Value, Value)> = Vec::new();
+    for entry in forms.iter().filter(|entry| entry["kind"] == "call") {
+        match calls.iter_mut().find(|(id, _)| *id == &entry["id"]) {
+            Some((_, last)) => *last = entry["content"].clone(),
+            None => calls.push((&entry["id"], entry["content"].clone())),
+        }
+    }
+    calls.into_iter().map(|(_, content)| content).collect()
+}
+
+/// What of `forms` ([`played`]) is on screen in the end, in the order it first
+/// came: `message kind text`, and for a call its tool and state.
+fn drawn(forms: &[Value]) -> Vec<String> {
+    let mut lines: Vec<(&Value, String)> = Vec::new();
+    for entry in forms {
+        let content = &entry["content"];
+        let word = |value: &Value| value.as_str().unwrap_or("-").to_owned();
+        let said = match entry["kind"].as_str().unwrap() {
+            "call" => format!("{} {}", word(&content["tool"]), word(&content["state"])),
+            _ => word(&content["text"]),
+        };
+        let line = format!(
+            "{} {} {said}",
+            word(&entry["message"]),
+            word(&entry["kind"])
+        );
+        match lines.iter_mut().find(|(id, _)| *id == &entry["id"]) {
+            Some((_, last)) => *last = line,
+            None => lines.push((&entry["id"], line)),
+        }
+    }
+    lines.into_iter().map(|(_, line)| line).collect()
+}
+
+/// The chat list takes `frames` one after the other, and none of them makes it
+/// take events for lost.
+fn stays_open<'a>(what: &str, frames: impl IntoIterator<Item = &'a Value>) {
+    let mut live = Live::default();
+    for (index, frame) in frames.into_iter().enumerate() {
+        assert_ne!(live.take(frame, 0), Next::Follow, "{what}:{index}");
+    }
+}
+
+/// What the chat list says of the chat itself.
+async fn chat_entry(app: &Arc<super::super::AppReader>) -> Value {
+    let ask = json!({"session": "alfonso:s1", "harness": "broca", "count": 1});
+    let read = super::super::chat_list::READ;
+    let reply = super::super::tests::serve(app, read, &ask).await;
+    let reply: Value = serde_json::from_slice(&reply).unwrap();
+    let entries = reply["result"]["entries"].as_array().unwrap().iter();
+    let mut chat = entries.filter(|entry| entry["kind"] == "chat");
+    chat.next().unwrap()["content"].clone()
 }
 
 /// The newest `limit` messages as `source` reads them for the chat list.

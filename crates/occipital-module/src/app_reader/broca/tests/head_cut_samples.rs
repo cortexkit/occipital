@@ -80,14 +80,15 @@ async fn a_cut_head_keeps_every_entry_readable() {
                 .map(|row| row.mid.clone())
                 .collect::<Vec<_>>()
         };
-        let newest = source.newest(6).await.unwrap();
+        let head = source.head().await.unwrap();
+        let newest = source.newest_from(&head, 6).await.unwrap();
         assert_eq!(
             mids(&newest),
             ["m1", "m2", "m3", "m4", "m5", "m6"],
             "{name}"
         );
-        assert!(newest.older.is_none(), "{name}: m1 is the first entry");
-        let page_back = source.older(&Anchor::Ordinal(first), 10).await.unwrap();
+        assert!(!newest.older, "{name}: m1 is the first entry");
+        let page_back = source.older_from(&head, first, 10).await.unwrap();
         let before: Vec<String> = (1..first).map(|ordinal| format!("m{ordinal}")).collect();
         assert_eq!(mids(&page_back), before, "{name}");
     }

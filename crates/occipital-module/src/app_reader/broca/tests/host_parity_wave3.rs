@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::notices::wakes;
-use occipital_app_reader::display_events;
 use std::path::{Path, PathBuf};
 
 const SETS: [(&str, &str); 4] = [
@@ -107,19 +106,14 @@ fn the_rich_ui_stamp_reaches_stamped_rows_and_the_run_start() {
         vec![stamp.clone(), stamp.clone()]
     );
     let started = read("pi-shared-groups-v1", "rich-ui-run-started.json");
-    match display_events::map(&json!({"kind": "control", "event": started})) {
-        Some(display_events::DisplayInput::RunStart { stamps, .. }) => {
-            assert_eq!(stamps.rich_ui, Some(stamp))
-        }
-        other => panic!("{other:?}"),
-    }
+    let frame = json!({"kind": "control", "event": started});
+    assert_eq!(step_after(&frame)["richUi"], stamp);
 }
 
-/// No live frame in the sets is one the live view reads as unknown, which
-/// would clear the words on screen: Pi's control frames and Claude Code's
+/// No live frame in the sets makes the chat list take events for lost: Pi's control frames and Claude Code's
 /// interim `tool_finished` all decode.
 #[test]
-fn no_live_frame_clears_the_live_view() {
+fn every_live_frame_is_followed() {
     let streaming = read("pi-delivery-groups-v1", "streaming.json");
     let mut frames: Vec<Value> = streaming["control_frames"].as_array().unwrap().clone();
     for name in [
@@ -128,15 +122,7 @@ fn no_live_frame_clears_the_live_view() {
     ] {
         frames.push(json!({"kind": "control", "event": read("claude-code-groups-v1", name)}));
     }
-    for frame in &frames {
-        assert!(
-            !matches!(
-                display_events::map(frame),
-                Some(display_events::DisplayInput::Reset)
-            ),
-            "{frame}"
-        );
-    }
+    stays_open("wave 3", &frames);
 }
 
 /// Each user entry names its own sender's send id, which joins wake records;

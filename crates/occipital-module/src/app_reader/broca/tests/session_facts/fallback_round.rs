@@ -156,22 +156,7 @@ async fn the_fallback_round_samples_are_what_the_handlers_answer() {
             &page_request,
             reply,
         );
-        // A watch's first notice for a claim on the newest page carries the
-        // session facts, the round with them, at its top level.
-        let newest = page(&app, params()).await;
-        let watch = json!({"method": crate::app_reader::TRANSCRIPT_WATCH,
-            "params": claim(&newest, "m20", "m21")});
-        served.send(corr + 2, &watch).await;
-        let (_, notice) = served.next(corr + 2, Duration::from_secs(5)).await.unwrap();
-        let body = super::super::served_samples::decoded(&notice);
-        let body = body.get("result").unwrap_or(&body);
-        assert_eq!(body["fallback"], expected, "{name}: {body}");
-        served.keep(
-            &format!("{:02}-watch-{name}-round", corr + 2),
-            &watch,
-            notice,
-        );
-        served.cancel(corr + 2);
+        assert_eq!(chat_entry(&app).await["fallback"], expected, "{name}");
     }
 
     // Once the round has ended, the head names none, and neither do details.

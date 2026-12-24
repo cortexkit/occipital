@@ -1,6 +1,5 @@
 use super::*;
-use crate::app_reader::tests::serve;
-use crate::app_reader::{TRANSCRIPT_PAGE, TRANSCRIPT_WATCH};
+use crate::app_reader::TRANSCRIPT_PAGE;
 use cortexkit_role_llm_runner::display::{DisplayEntry, DisplayRow};
 
 fn history_page(messages: Vec<DisplayEntry>) -> Value {
@@ -120,18 +119,6 @@ async fn display_history_echoes_only_matching_user_client_ids() {
         .await
         .unwrap();
     assert_echoes(&exact);
-    let mut claim = page_params();
-    claim["claim"] =
-        json!({"heldFloorMessageId":"m20", "sinceMessageId":"m21", "heldVersion":page["version"]});
-    let delta = app.read(TRANSCRIPT_PAGE, claim.clone()).await.unwrap();
-    assert_echoes(&delta);
-    let watch: Value =
-        serde_json::from_slice(&serve(&app, TRANSCRIPT_WATCH, &claim).await).unwrap();
-    assert_echoes(&watch);
-    claim["claim"]["heldVersion"] = json!("expired-version");
-    let resync = app.read(TRANSCRIPT_PAGE, claim).await.unwrap();
-    assert_eq!(resync["claim"], "cursor_expired");
-    assert_echoes(&resync["resync"]);
     assert!(!requests(&route).is_empty());
 }
 
@@ -333,7 +320,7 @@ async fn display_history_decode_transport_and_frame_errors_preserve_page_bytes()
 async fn display_history_requests_exactly_each_raw_page_range_in_display_form() {
     let route = route();
     let source = BrocaSource::new(resolved(), route.clone());
-    source.newest(6).await.unwrap();
+    newest(&source, 6).await.unwrap();
     assert_eq!(
         requests(&route),
         vec![

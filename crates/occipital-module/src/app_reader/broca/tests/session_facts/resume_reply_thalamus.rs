@@ -23,12 +23,5 @@ async fn agent_runner_s_restart_pause_reads_as_the_last_run() {
         (&last["state"], &last["reason"], &last["awaits"]["reason"]),
         (&json!("paused"), &json!("restart"), &json!("restart"))
     );
-    let newest = page(&app, params()).await;
-    let watch = json!({"method": crate::app_reader::TRANSCRIPT_WATCH,
-        "params": claim(&newest, "m20", "m21")});
-    served.send(2, &watch).await;
-    let (_, notice) = served.next(2, Duration::from_secs(5)).await.unwrap();
-    let notice = super::super::served_samples::decoded(&notice);
-    assert_eq!(notice.get("result").unwrap_or(&notice)["lastRun"], *last);
-    served.cancel(2);
+    assert_eq!(chat_entry(&app).await["lastRun"], *last);
 }

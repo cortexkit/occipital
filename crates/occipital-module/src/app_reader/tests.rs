@@ -1,9 +1,5 @@
 use super::*;
-use occipital_app_reader::{
-    display::DisplayPartType,
-    display_events::DisplayInput,
-    source::{Anchor, Head, HistoryPage, ReadError, Row},
-};
+use occipital_app_reader::source::{Anchor, Head, HistoryPage, Positioned, ReadError, Row};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -11,16 +7,12 @@ use subc_protocol::{
     scope::{ScopeKind, ScopeStamp},
     BindIdentity, Flags, Frame, FrameType, Principal, Priority,
 };
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Default)]
 struct FakeSource {
     reads: AtomicUsize,
-    stalled: AtomicBool,
-    head_started: tokio::sync::Notify,
-    head_release: tokio::sync::Notify,
-    changes: watch::Sender<u64>,
 }
 
 impl FakeSource {
@@ -47,43 +39,41 @@ impl TranscriptSource for FakeSource {
     }
     async fn head(&self) -> Result<Head, ReadError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
-        if self.stalled.load(Ordering::SeqCst) {
-            self.head_started.notify_one();
-            self.head_release.notified().await;
-        }
         Ok(Head {
             first_ordinal: Some(1),
             history_version: Some(1),
             ..Default::default()
         })
     }
-    async fn newest(&self, _: u32) -> Result<HistoryPage, ReadError> {
-        Ok(self.page())
-    }
-    async fn older(&self, _: &Anchor, _: u32) -> Result<HistoryPage, ReadError> {
-        Ok(self.page())
-    }
-    async fn newer(&self, _: &str, _: u32) -> Result<HistoryPage, ReadError> {
-        Ok(HistoryPage {
-            rows: vec![],
-            ..self.page()
+    async fn after(&self, _: u64, _: u32) -> Result<Positioned, ReadError> {
+        Ok(Positioned {
+            page: self.page(),
+            anchor: None,
+            newest: Some(1),
         })
     }
     async fn exact(&self, _: &Anchor) -> Result<Option<Row>, ReadError> {
         Ok(self.page().rows.pop())
     }
-    fn changes(&self) -> watch::Receiver<u64> {
-        self.changes.subscribe()
-    }
-    fn activity(&self) -> Option<(&'static str, i64)> {
-        Some(("idle", 42))
-    }
 }
 
-#[derive(Default)]
+const CHAT_WATCH: &str = chat_list::WATCH;
+
 struct FakeResolver {
     source: Arc<FakeSource>,
     resolutions: AtomicUsize,
+    /// What the chat list of session `s` is read from.
+    chats: Arc<broca::BrocaSources>,
+}
+
+impl Default for FakeResolver {
+    fn default() -> Self {
+        Self {
+            source: Arc::default(),
+            resolutions: AtomicUsize::default(),
+            chats: broca::tests::one_message_chat(),
+        }
+    }
 }
 
 #[async_trait]
@@ -95,6 +85,23 @@ impl SourceResolver for FakeResolver {
     ) -> Result<Option<Arc<dyn TranscriptSource>>, ReadError> {
         self.resolutions.fetch_add(1, Ordering::SeqCst);
         Ok((session == "s").then(|| self.source.clone() as Arc<dyn TranscriptSource>))
+    }
+
+    async fn list_source(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+    ) -> Result<Arc<broca::BrocaSource>, ReadError> {
+        self.chats.list_source(session, harness).await
+    }
+
+    async fn reference(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+    ) -> Result<resolve::SessionRef, ReadError> {
+        self.resolutions.fetch_add(1, Ordering::SeqCst);
+        self.chats.reference(session, harness).await
     }
 
     /// Session `s` references one three-byte image.
@@ -143,7 +150,7 @@ pub(crate) async fn serve_on_channel(
     channel: u16,
 ) -> Vec<u8> {
     let frame = serve_frame(app, method, params, channel, Duration::from_secs(5)).await;
-    let expected = if method == TRANSCRIPT_WATCH {
+    let expected = if method == CHAT_WATCH {
         FrameType::StreamData
     } else {
         FrameType::Response
@@ -661,8 +668,8 @@ impl Harness {
 fn params(method: &str, session: &str) -> Value {
     if method == SEND {
         json!({"session":session, "text":"hello", "clientMessageId":"m1"})
-    } else if method == TRANSCRIPT_WATCH {
-        json!({"session":session,"claim":{"heldFloorMessageId":"m1","sinceMessageId":"m1","heldVersion":"history:1"}})
+    } else if method == CHAT_WATCH {
+        json!({"session":session, "count":10})
     } else if method == MEDIA {
         json!({"session":session, "sha256":"ab".repeat(32), "size":"full"})
     } else {
@@ -793,8 +800,7 @@ fn the_manifest_declares_every_watch_as_a_subscribable_stream() {
             .unwrap();
         assert_eq!(op["kind"], "query");
     }
-    assert_eq!(manifest["operation_delivery"][TRANSCRIPT_WATCH], "watch");
-    assert_eq!(manifest["operation_delivery"][DISPLAY_WATCH], "watch");
+    assert_eq!(manifest["operation_delivery"][CHAT_WATCH], "watch");
     assert!(manifest["operation_delivery"][TRANSCRIPT_PAGE].is_null());
     assert!(manifest["operation_delivery"][DISPLAY_READ].is_null());
     assert!(manifest["operation_delivery"][DETAILS].is_null());
@@ -1095,16 +1101,8 @@ async fn app_reads_admit_unscoped_callosum_app_routes_only() {
     };
     cases.push(("wrong surface", service, false));
     for (label, b, allowed) in cases {
-        for method in METHODS.into_iter().chain([SEND]) {
+        for method in METHODS.into_iter().chain([CHAT_WATCH, SEND]) {
             let mut h = Harness::new();
-            h.app
-                .display
-                .runner("broca")
-                .ingest("s", DisplayInput::TurnEnd { run_id: None });
-            h.app
-                .display
-                .runner("broca")
-                .ingest("s", DisplayInput::Reset);
             h.bind(7, 1, b.clone()).await;
             h.request(method, 1, params(method, "s")).await;
             let reply = h.next().await;
@@ -1119,7 +1117,7 @@ async fn app_reads_admit_unscoped_callosum_app_routes_only() {
                     "{label} {method}: {}",
                     body(&reply)
                 );
-                if method.starts_with("session.transcript") || method == DETAILS {
+                if method == TRANSCRIPT_PAGE || method == DETAILS {
                     assert!(h.resolver.source.reads.load(Ordering::SeqCst) > 0);
                 }
                 if method == SEND {
@@ -1194,74 +1192,17 @@ fn the_send_is_advertised_as_a_mutation_beside_the_reads() {
     assert!(manifest["operation_delivery"][SEND].is_null());
 }
 
-/// A worker steer no run takes expires, and the app's transcript watch on that
-/// session carries the late outcome as its own notice.
+/// A chat watch's end is logged at INFO with how it ended, which view it read
+/// and how many notices reached the app. It tells a phone that missed a change
+/// from one that was never told.
 #[tokio::test(start_paused = true)]
-async fn an_expired_worker_steer_is_reported_on_the_sessions_transcript_watch() {
-    let mut h = Harness::new();
-    h.sends.worker.store(true, Ordering::SeqCst);
-    h.bind(7, 1, binding("fed-phone:fp")).await;
-    h.request(TRANSCRIPT_WATCH, 1, params(TRANSCRIPT_WATCH, "s"))
-        .await;
-    assert_eq!(h.next().await.header.ty, FrameType::StreamData);
-    h.request(SEND, 2, params(SEND, "s")).await;
-    let receipt = h.next().await;
-    assert_eq!(receipt.header.ty, FrameType::Response);
-    assert_eq!(body(&receipt)["result"]["ok"], true);
-    h.barrier().await;
-    h.sends.expired.store(true, Ordering::SeqCst);
-    // Wake the follow of the fake's expired steer without paying its real interval.
-    tokio::time::advance(Duration::from_secs(60)).await;
-    let mut notice = None;
-    for _ in 0..4 {
-        let frame = h.next_within(15).await;
-        if frame.header.corr == 1 && body(&frame).get("sendOutcome").is_some() {
-            notice = Some(body(&frame));
-            break;
-        }
-    }
-    let notice = notice.expect("the late outcome reaches the watch");
-    assert_eq!(notice["sendOutcome"]["code"], "steer_expired");
-    assert_eq!(notice["sendOutcome"]["clientMessageId"], "m1");
-    assert_eq!(notice["sendOutcome"]["session"], "s");
-    assert_eq!(notice["sendOutcome"]["terminal"], true);
-    h.finish().await;
-}
-
-/// A chat watch's opening and end are logged at INFO, and the end names how it
-/// ended and how many notices reached the app, with the list-only changes of the
-/// waiting messages counted apart; each send listed is logged too. Together
-/// they tell a phone that missed a change from one that was never told.
-#[tokio::test(start_paused = true)]
-async fn a_watch_logs_its_opening_and_its_end_with_the_notices_it_sent() {
+async fn a_watch_logs_its_end_with_the_notices_it_sent() {
     let log = crate::test_tracing::Lines::default();
     let _guard = crate::test_tracing::enter(log.clone());
-    let (mut h, _store) = Harness::with_receipts();
-    h.sends.worker.store(true, Ordering::SeqCst);
+    let mut h = Harness::new();
     h.bind(7, 1, binding("fed-phone:fp")).await;
-    let mut watch = params(TRANSCRIPT_WATCH, "s");
-    watch["acceptQueuedSends"] = json!(true);
-    h.request(TRANSCRIPT_WATCH, 1, watch).await;
+    h.request(CHAT_WATCH, 1, params(CHAT_WATCH, "s")).await;
     assert_eq!(h.next().await.header.ty, FrameType::StreamData);
-    h.request(SEND, 2, params(SEND, "s")).await;
-    let (mut receipt, mut listed) = (false, false);
-    for _ in 0..4 {
-        let frame = h.next_within(15).await;
-        match (frame.header.corr, frame.header.ty) {
-            (2, FrameType::Response) => receipt = true,
-            (1, FrameType::StreamData) if body(&frame).get("queuedSends").is_some() => {
-                listed = true;
-            }
-            _ => {}
-        }
-        if receipt && listed {
-            break;
-        }
-    }
-    assert!(
-        receipt && listed,
-        "the send's receipt and the list notice both arrive"
-    );
     h.cancel(7, 1, 1);
     let ended = h.next().await;
     assert_eq!(
@@ -1269,34 +1210,19 @@ async fn a_watch_logs_its_opening_and_its_end_with_the_notices_it_sent() {
         (1, FrameType::StreamEnd)
     );
     h.barrier().await;
-
-    let opening = log
-        .find(
-            "app reader request finished",
-            "method=session.transcript_watch",
-        )
-        .expect("the watch's opening is logged");
-    assert!(opening.contains("level=INFO"), "{opening}");
     let end = log
-        .find("app watch ended", "")
+        .find("app watch ended", "method=session.chat_watch")
         .expect("the watch's end is logged");
     for field in [
         "level=INFO",
-        "method=session.transcript_watch",
         "session=s",
+        "caller=phone:fp",
         "end=\"cancelled\"",
-        "notices=2",
-        "queue_lists=1",
+        "notices=1",
+        "view=\"full\"",
     ] {
         assert!(end.contains(field), "missing {field}: {end}");
     }
-    let listed = log
-        .find("queued send listed", "")
-        .expect("the listing is logged");
-    assert!(
-        listed.contains("session=s") && listed.contains("m1"),
-        "{listed}"
-    );
     h.finish().await;
 }
 
@@ -1310,13 +1236,11 @@ async fn a_watch_past_either_limit_is_refused_and_slots_free_when_watches_end() 
     let mut corr = 0;
     for _ in 0..MAX_ROUTE_WATCHES {
         corr += 1;
-        h.request(DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
-            .await;
+        h.request(CHAT_WATCH, corr, params(CHAT_WATCH, "s")).await;
     }
     h.barrier().await;
     corr += 1;
-    h.request(DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
-        .await;
+    h.request(CHAT_WATCH, corr, params(CHAT_WATCH, "s")).await;
     let refusal = h.next().await;
     assert_eq!(refusal.header.ty, FrameType::Error);
     assert_eq!(refusal.header.corr, corr);
@@ -1332,7 +1256,7 @@ async fn a_watch_past_either_limit_is_refused_and_slots_free_when_watches_end() 
         }
         corr += 1;
         on_channel += 1;
-        h.request_on(channel, 1, DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
+        h.request_on(channel, 1, CHAT_WATCH, corr, params(CHAT_WATCH, "s"))
             .await;
     }
     h.barrier().await;
@@ -1341,7 +1265,7 @@ async fn a_watch_past_either_limit_is_refused_and_slots_free_when_watches_end() 
     channel += 1;
     h.bind(channel, 1, binding("fed-phone:fp")).await;
     corr += 1;
-    h.request_on(channel, 1, DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
+    h.request_on(channel, 1, CHAT_WATCH, corr, params(CHAT_WATCH, "s"))
         .await;
     let refusal = h.next().await;
     assert_eq!(refusal.header.ty, FrameType::Error);
@@ -1352,114 +1276,19 @@ async fn a_watch_past_either_limit_is_refused_and_slots_free_when_watches_end() 
     assert_eq!(ended.header.ty, FrameType::StreamEnd);
     assert_eq!(ended.header.corr, 1);
     corr += 1;
-    h.request(DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
-        .await;
+    h.request(CHAT_WATCH, corr, params(CHAT_WATCH, "s")).await;
     h.barrier().await;
     assert_eq!(h.app.watches.open_count(), MAX_OPEN_WATCHES);
     h.finish().await;
 }
 
-async fn open_both(h: &mut Harness) {
+async fn open_two(h: &mut Harness) {
     h.bind(7, 1, binding("fed-sim:fp")).await;
-    h.request(TRANSCRIPT_WATCH, 1, params(TRANSCRIPT_WATCH, "s"))
-        .await;
-    assert_eq!(h.next().await.header.ty, FrameType::StreamData);
-    h.request(DISPLAY_WATCH, 2, params(DISPLAY_WATCH, "s"))
-        .await;
-    h.barrier().await;
+    for corr in [1, 2] {
+        h.request(CHAT_WATCH, corr, params(CHAT_WATCH, "s")).await;
+        assert_eq!(h.next().await.header.ty, FrameType::StreamData);
+    }
     assert_eq!(h.app.watches.open_count(), 2);
-}
-
-/// A display watch's end names which frames it asked for and how many of each
-/// reached the app, and a watch refused before it opened, such as for a member
-/// this build doesn't know, is logged with its code. An app whose live view
-/// fails at once is then visible in the log.
-#[tokio::test(start_paused = true)]
-async fn a_display_watch_logs_what_it_asked_for_and_a_refused_opening() {
-    let log = crate::test_tracing::Lines::default();
-    let _guard = crate::test_tracing::enter(log.clone());
-    let mut h = Harness::new();
-    h.bind(7, 1, binding("fed-phone:fp")).await;
-    let mut unknown = params(DISPLAY_WATCH, "s");
-    unknown["acceptFutureFrames"] = json!(true);
-    h.request(DISPLAY_WATCH, 1, unknown).await;
-    let refused = h.next().await;
-    assert_eq!(refused.header.ty, FrameType::Error);
-    h.barrier().await;
-    let line = log
-        .find("app watch refused before it opened", "")
-        .expect("the refused opening is logged");
-    for field in [
-        "level=WARN",
-        "method=session.display_watch",
-        "session=s",
-        "caller=phone:fp",
-        "code=invalid_request",
-        "acceptFutureFrames",
-    ] {
-        assert!(line.contains(field), "missing {field}: {line}");
-    }
-
-    let mut asked = params(DISPLAY_WATCH, "s");
-    asked["acceptToolFrames"] = json!(true);
-    asked["acceptMessageFrames"] = json!(true);
-    h.request(DISPLAY_WATCH, 2, asked).await;
-    h.barrier().await;
-    h.cancel(7, 1, 2);
-    let ended = h.next().await;
-    assert_eq!(
-        (ended.header.corr, ended.header.ty),
-        (2, FrameType::StreamEnd)
-    );
-    h.barrier().await;
-    let end = log
-        .find("app watch ended", "method=session.display_watch")
-        .expect("the watch's end is logged");
-    for field in [
-        "caller=phone:fp",
-        "accept_tool_frames=true",
-        "accept_message_frames=true",
-        "tool_frames=0",
-        "message_frames=0",
-    ] {
-        assert!(end.contains(field), "missing {field}: {end}");
-    }
-    h.finish().await;
-}
-
-/// A transcript watch's end names whether the app asked for `heldCopy` (the id
-/// naming which copy of the chat it holds), whether its claim named one, and
-/// which view it read, so the log shows whether an app build sends them.
-#[tokio::test(start_paused = true)]
-async fn a_transcript_watch_logs_its_copy_id_and_view() {
-    let log = crate::test_tracing::Lines::default();
-    let _guard = crate::test_tracing::enter(log.clone());
-    let mut h = Harness::new();
-    h.bind(7, 1, binding("fed-phone:fp")).await;
-    let mut asked = params(TRANSCRIPT_WATCH, "s");
-    asked["acceptHeldCopy"] = json!(true);
-    h.request(TRANSCRIPT_WATCH, 1, asked).await;
-    assert_eq!(h.next().await.header.ty, FrameType::StreamData);
-    h.barrier().await;
-    h.cancel(7, 1, 1);
-    let ended = h.next().await;
-    assert_eq!(
-        (ended.header.corr, ended.header.ty),
-        (1, FrameType::StreamEnd)
-    );
-    h.barrier().await;
-    let end = log
-        .find("app watch ended", "method=session.transcript_watch")
-        .expect("the watch's end is logged");
-    for field in [
-        "caller=phone:fp",
-        "accept_held_copy=true",
-        "held_copy_claim=false",
-        "view=\"full\"",
-    ] {
-        assert!(end.contains(field), "missing {field}: {end}");
-    }
-    h.finish().await;
 }
 
 /// A watch's log lines name the device it served by class and the start of its
@@ -1481,38 +1310,6 @@ fn a_watch_names_its_caller() {
     assert_eq!(super::watch_caller(None), "unknown");
 }
 
-/// The frames a display watch notice carries are counted by kind: tool frames,
-/// message frames and batches of reply words in an incremental notice, and a
-/// baseline's running calls and live messages.
-#[test]
-fn a_display_notices_frames_are_counted_by_kind() {
-    let incremental = json!({"frames": [
-        {"frame": {"kind": "display", "partType": "text", "chunk": "a"}, "seq": 1},
-        {"frame": {"kind": "display", "partType": "message", "chunk": "b"}, "seq": 2},
-        {"frame": {"kind": "message", "callId": "c", "withdrawn": true}, "seq": 3},
-        {"frame": {"kind": "tool", "callId": "d", "phase": "running"}, "seq": 4},
-        {"frame": {"kind": "display", "partType": "reasoning", "chunk": "think"}, "seq": 5},
-        {"frame": {"kind": "display_end"}, "seq": 6}
-    ], "seq": 6});
-    let frames = |tools, messages, texts, text_bytes| super::route::Frames {
-        tools,
-        messages,
-        texts,
-        text_bytes,
-    };
-    assert_eq!(
-        super::route::frames_in(&serde_json::to_vec(&incremental).unwrap()),
-        frames(1, 2, 2, 6)
-    );
-    let baseline = json!({"frame": {"kind": "display_gap"}, "seq": 9,
-        "tools": [{"callId": "d"}, {"callId": "e"}], "messages": [{"callId": "c"}]});
-    assert_eq!(
-        super::route::frames_in(&serde_json::to_vec(&baseline).unwrap()),
-        frames(2, 1, 0, 0)
-    );
-    assert_eq!(super::route::frames_in(b"not json"), frames(0, 0, 0, 0));
-}
-
 async fn ends(h: &mut Harness) {
     let mut corrs = vec![];
     for _ in 0..2 {
@@ -1528,7 +1325,7 @@ async fn ends(h: &mut Harness) {
 #[tokio::test]
 async fn cancel_ends_only_the_matching_watch() {
     let mut h = Harness::new();
-    open_both(&mut h).await;
+    open_two(&mut h).await;
     h.cancel(7, 9, 1);
     h.barrier().await;
     assert_eq!(h.app.watches.open_count(), 2);
@@ -1545,9 +1342,9 @@ async fn cancel_ends_only_the_matching_watch() {
 #[tokio::test]
 async fn a_gone_route_ends_its_watches() {
     let mut h = Harness::new();
-    open_both(&mut h).await;
+    open_two(&mut h).await;
     h.bind(8, 1, binding("fed-sim:fp")).await;
-    h.request_on(8, 1, DISPLAY_WATCH, 3, params(DISPLAY_WATCH, "s"))
+    h.request_on(8, 1, CHAT_WATCH, 3, params(CHAT_WATCH, "s"))
         .await;
     h.barrier().await;
     assert_eq!(h.app.watches.open_count(), 3);
@@ -1564,112 +1361,13 @@ async fn a_gone_route_ends_its_watches() {
 #[tokio::test]
 async fn module_shutdown_ends_every_open_watch_with_stream_end() {
     let mut h = Harness::new();
-    open_both(&mut h).await;
+    open_two(&mut h).await;
     h.app.shutdown();
     ends(&mut h).await;
     h.connection.join().await;
     assert_eq!(h.app.watches.open_count(), 0);
-    h.request(DISPLAY_WATCH, 3, params(DISPLAY_WATCH, "s"))
-        .await;
+    h.request(CHAT_WATCH, 3, params(CHAT_WATCH, "s")).await;
     assert_eq!(body(&h.next().await)["code"], "module_stopping");
-}
-
-#[tokio::test]
-async fn cancel_interrupts_a_stalled_transcript_source_read() {
-    let mut h = Harness::new();
-    h.resolver.source.stalled.store(true, Ordering::SeqCst);
-    h.bind(7, 1, binding("fed-phone:fp")).await;
-    h.request(TRANSCRIPT_WATCH, 1, params(TRANSCRIPT_WATCH, "s"))
-        .await;
-    h.barrier().await;
-    h.cancel(7, 1, 1);
-    assert_eq!(h.next().await.header.ty, FrameType::StreamEnd);
-    h.finish().await;
-}
-
-#[tokio::test]
-async fn display_watchers_share_one_live_projection_and_reads_do_not_create_it() {
-    let mut h = Harness::new();
-    h.bind(7, 1, binding("fed-phone:fp")).await;
-    h.request(DISPLAY_READ, 9, params(DISPLAY_READ, "s")).await;
-    assert_eq!(
-        body(&h.next().await),
-        json!({"result":{"absent":"no_ring_attached"}})
-    );
-    assert!(h.app.display.runner("broca").projection("s").is_none());
-    for corr in [1, 2] {
-        h.request(DISPLAY_WATCH, corr, params(DISPLAY_WATCH, "s"))
-            .await;
-    }
-    h.barrier().await;
-    assert!(h.app.display.runner("broca").projection("s").is_none());
-    let a = h.app.display.runner("broca").attach("s");
-    let b = h.app.display.runner("broca").attach("s");
-    assert!(Arc::ptr_eq(&a, &b));
-    h.app.display.runner("broca").ingest(
-        "s",
-        DisplayInput::Delta {
-            mid: "m1".into(),
-            text: "hello".into(),
-            part_type: DisplayPartType::Text,
-            order: None,
-        },
-    );
-    let first = h.next().await;
-    let second = h.next().await;
-    assert_eq!(first.header.ty, FrameType::StreamData);
-    assert_ne!(first.header.corr, second.header.corr);
-    assert_eq!(body(&first), body(&second));
-    assert_eq!(body(&first)["frame"]["chunk"], "hello");
-    h.request(DISPLAY_READ, 9, params(DISPLAY_READ, "s")).await;
-    assert_eq!(body(&h.next().await)["result"], body(&first));
-    h.finish().await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn display_hub_reset_discards_pending_text_and_its_stale_timer() {
-    let hub = Arc::new(display_hub::RunnerDisplay::default());
-    let mut changes = hub.changes("s");
-    let projection = hub.attach("s");
-    assert!(changes.has_changed().unwrap());
-    changes.borrow_and_update();
-    hub.ingest(
-        "s",
-        DisplayInput::Delta {
-            mid: "m1".into(),
-            text: "old".into(),
-            part_type: DisplayPartType::Text,
-            order: None,
-        },
-    );
-    tokio::task::yield_now().await;
-    tokio::time::advance(std::time::Duration::from_millis(100)).await;
-    assert!(
-        !changes.has_changed().unwrap(),
-        "buffering text did not replace the projection"
-    );
-    hub.ingest("s", DisplayInput::Reset);
-    hub.ingest(
-        "s",
-        DisplayInput::Delta {
-            mid: "m1".into(),
-            text: "new".into(),
-            part_type: DisplayPartType::Text,
-            order: None,
-        },
-    );
-    tokio::task::yield_now().await;
-    tokio::time::advance(std::time::Duration::from_millis(200)).await;
-    tokio::task::yield_now().await;
-    let before_new_timer = serde_json::to_value(projection.display_read(None)).unwrap();
-    assert_eq!(before_new_timer["frame"]["kind"], "display_gap");
-    tokio::time::advance(std::time::Duration::from_millis(100)).await;
-    tokio::task::yield_now().await;
-    let after_new_timer = serde_json::to_value(projection.display_read(None)).unwrap();
-    assert_eq!(after_new_timer["frame"]["chunk"], "new");
-    hub.remove("s");
-    assert!(hub.projection("s").is_none());
-    assert!(changes.has_changed().unwrap());
 }
 
 /// A resolver that knows no session: every lookup is refused `session_unknown`, as for
@@ -1690,8 +1388,6 @@ impl SourceResolver for Unknown {
     }
 }
 
-/// A watch on a session the reader refuses ends at once with that refusal, both kinds,
-/// and the opening is logged like a read, with its outcome.
 /// A request refused at admission leaves one WARN line naming what the daemon
 /// attested on its route, and a caller that keeps retrying the same way leaves
 /// no more within the minute.
@@ -1728,10 +1424,13 @@ async fn an_admission_refusal_is_logged_once_a_minute() {
     );
 }
 
+/// A watch on a session the reader refuses ends at once with that refusal, and
+/// the opening is logged like a read, with its outcome.
 #[tokio::test]
 async fn a_watch_on_a_refused_session_ends_at_once_and_is_logged() {
     let app = Arc::new(AppReader::new(Arc::new(Unknown)));
-    for method in [DISPLAY_WATCH, TRANSCRIPT_WATCH] {
+    {
+        let method = CHAT_WATCH;
         let (log, _capture) = super::observe::tests::capture();
         let mut request = params(method, "ses_gone");
         request["harness"] = json!("opencode2");

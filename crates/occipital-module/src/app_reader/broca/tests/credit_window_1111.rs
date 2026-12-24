@@ -52,8 +52,7 @@ fn the_credit_window_samples_keep_their_checksum() {
 /// - `run.status`: Stop reads only `state` (`send/stop.rs`).
 /// - `session.read`: the page decodes to the same messages, history counter
 ///   and log; `lineage_state` isn't part of what the reader keeps.
-/// - `session.subscribe`: the frame is or isn't a live event, normalizes, and
-///   maps to a display input, the same each time.
+/// - `session.subscribe`: the chat list makes the same of the frame each time.
 /// - `run.result`: the reader never calls it; the after body still carries its
 ///   error under the same class and code.
 #[test]
@@ -108,16 +107,7 @@ fn a_credit_window_changes_nothing_this_reader_reads() {
                 assert_eq!(decode(after), decode(before));
             }
             _ => {
-                assert_eq!(
-                    carries_live_event(after),
-                    carries_live_event(before),
-                    "{surface}"
-                );
-                let mapped = |body: &Value| {
-                    normalize(body.clone())
-                        .map(|event| (display_events::map(&event), event["event"].clone()))
-                };
-                assert_eq!(mapped(after), mapped(before), "{surface}");
+                assert_eq!(heard(after), heard(before), "{surface}");
             }
         }
     }

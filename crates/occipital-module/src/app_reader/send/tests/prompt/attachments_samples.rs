@@ -47,10 +47,7 @@ async fn the_attachment_samples_are_what_the_reader_serves() {
     let p = Prompt::new();
     *p.runner.input.lock().unwrap() = Some(json!({"attachments": "yes",
         "max_image_bytes": RUNNER_IMAGE_BYTES, "max_image_dimension": RUNNER_IMAGE_DIMENSION}));
-    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(
-        p.runner.clone(),
-        tokio::sync::watch::channel(0).0,
-    )));
+    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(p.runner.clone())));
     p.resolver.3.store(true, Ordering::SeqCst);
     let catalog = Arc::new(Fake::default());
     let mut page = fixture("fusiform-attachment-bounds.json");
@@ -172,10 +169,7 @@ async fn the_attachment_samples_are_what_the_reader_serves() {
 async fn the_file_budget_samples_are_what_the_reader_serves() {
     let p = Prompt::new();
     *p.runner.input.lock().unwrap() = Some(json!({"attachments": "yes"}));
-    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(
-        p.runner.clone(),
-        tokio::sync::watch::channel(0).0,
-    )));
+    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(p.runner.clone())));
     p.resolver.3.store(true, Ordering::SeqCst);
     let catalog = Arc::new(Fake::default());
     let mut page = fixture("fusiform-attachment-bounds.json");

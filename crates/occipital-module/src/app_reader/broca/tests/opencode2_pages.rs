@@ -136,7 +136,7 @@ async fn a_send_delivered_with_a_tool_result_is_left_out_of_pages() {
     let route = FakeRoute::new();
     *route.entries.lock().unwrap() = entries;
     let source = BrocaSource::new(opencode2_binding(), route);
-    let page = source.newest(20).await.unwrap();
+    let page = newest(&source, 20).await.unwrap();
     let kept: Vec<_> = page
         .rows
         .iter()

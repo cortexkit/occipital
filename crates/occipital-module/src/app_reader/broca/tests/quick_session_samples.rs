@@ -21,7 +21,7 @@ use super::*;
 use crate::app_reader::send::{SendTarget, SendTargets, Sender};
 use crate::app_reader::send_store::Receipts;
 use crate::app_reader::uploads::{BEGIN, CHUNK, FINISH};
-use crate::app_reader::{DETAILS, DISPLAY_WATCH, SEND, STOP, TRANSCRIPT_PAGE, TRANSCRIPT_WATCH};
+use crate::app_reader::{DETAILS, SEND, STOP, TRANSCRIPT_PAGE};
 use std::path::{Path, PathBuf};
 use subc_protocol::FrameType;
 
@@ -554,7 +554,6 @@ async fn the_quick_session_v3_samples_are_what_the_reader_serves() {
     let mut served: Option<Served> = None;
     let mut corr = 0;
     let wait = Duration::from_secs(5);
-    let sweep = occipital_app_reader::transcript_watch::TRANSCRIPT_SWEEP;
     for recording in RECORDINGS {
         let (app, route) = chat(
             recording,
@@ -597,91 +596,22 @@ async fn the_quick_session_v3_samples_are_what_the_reader_serves() {
         assert!(facts.get("subject").is_none(), "{facts}");
         served.keep(&name("02-details"), &request, reply);
 
-        // 03: a transcript watch holding the first page. Once the picture's
-        // turn is stored, its notice brings the new rows.
-        let rows = first["messages"].as_array().unwrap();
-        let claim = json!({"heldFloorMessageId": rows[0]["messageId"],
-            "sinceMessageId": rows[rows.len() - 1]["messageId"],
-            "heldVersion": first["version"]});
-        corr += 1;
-        let watch_corr = corr;
-        let request = json!({"method": TRANSCRIPT_WATCH,
-            "params": params(json!({"limit": 20, "claim": claim}))});
-        served.send(watch_corr, &request).await;
-        // It answers the claim at once: nothing new.
-        let (ty, opened) = served.next(watch_corr, wait).await.unwrap();
-        assert_eq!(
-            ty,
-            FrameType::StreamData,
-            "{}",
-            String::from_utf8_lossy(&opened)
-        );
-        assert_eq!(decoded(&opened)["newTurns"], json!([]));
-        served.keep(&name("03-watch-transcript-00"), &request, opened);
+        // The picture's turn is stored: the next page has it.
         let after = recorded(recording, recording.read)["result"].clone();
         *route.head_extra.lock().unwrap() = head_through(recording, &after);
         store(&route, &after);
-        let (ty, notice) = served.next(watch_corr, sweep * 4).await.unwrap();
-        assert_eq!(
-            ty,
-            FrameType::StreamData,
-            "{}",
-            String::from_utf8_lossy(&notice)
-        );
-        let changed = decoded(&notice);
-        assert_eq!(changed["claim"], "matched", "{changed}");
-        assert!(
-            !changed["newTurns"].as_array().unwrap().is_empty(),
-            "{changed}"
-        );
-        served.keep(&name("03-watch-transcript-01"), &request, notice);
-        served.cancel(watch_corr);
-
-        // 04: the same claim read again, as an app does on reconnecting.
         corr += 1;
-        let request = json!({"method": TRANSCRIPT_PAGE,
-            "params": params(json!({"limit": 20, "claim": claim}))});
+        let request = json!({"method": TRANSCRIPT_PAGE, "params": params(json!({"limit": 20}))});
         let reply = served.read(corr, &request).await;
-        assert_eq!(decoded(&reply)["result"]["claim"], "matched");
-        served.keep(&name("04-claim"), &request, reply);
-
-        // 05: a display watch, fed the run's recorded live frames.
-        corr += 1;
-        let display = corr;
-        let request = json!({"method": DISPLAY_WATCH, "params": params(json!({}))});
-        served.send(display, &request).await;
-        let (ty, baseline) = served.next(display, wait).await.unwrap();
-        assert_eq!(
-            ty,
-            FrameType::StreamData,
-            "{}",
-            String::from_utf8_lossy(&baseline)
+        let rows = decoded(&reply)["result"]["messages"].clone();
+        assert!(
+            rows.as_array().unwrap().len() > first["messages"].as_array().unwrap().len(),
+            "{rows}"
         );
-        served.keep(&name("05-watch-display-00"), &request, baseline);
-        let feed = route.senders.lock().unwrap().last().unwrap().clone();
-        for frame in live_frames(recording) {
-            feed.send(Ok(frame)).await.unwrap();
-        }
-        let mut frames = 0;
-        while let Some((ty, frame)) = served.next(display, Duration::from_secs(2)).await {
-            assert_eq!(
-                ty,
-                FrameType::StreamData,
-                "{}",
-                String::from_utf8_lossy(&frame)
-            );
-            frames += 1;
-            served.keep(
-                &name(&format!("05-watch-display-{frames:02}")),
-                &request,
-                frame,
-            );
-        }
-        assert!(frames > 0, "the live frames reached no watch");
-        served.cancel(display);
 
-        // 06 to 09: a picture uploaded for the prompt, the only place a chat
-        // with no project folder takes a file, and the send carrying it.
+        // Its recorded live frames, as the chat list takes them.
+        stays_open(recording.name, &live_frames(recording));
+
         let media = &recorded(recording, recording.media)["result"];
         let picture = crate::base64::decode(media["data"].as_str().unwrap()).unwrap();
         let sha = format!("{:x}", Sha256::digest(&picture));

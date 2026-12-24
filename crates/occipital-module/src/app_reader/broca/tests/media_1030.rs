@@ -11,7 +11,7 @@
 //! The decoding checks go through the production decode functions.
 
 use super::*;
-use occipital_app_reader::{broca_entries, display_events};
+use occipital_app_reader::broca_entries;
 use sha2::{Digest, Sha256};
 
 const FIXTURES: &str = "../occipital-app-reader/tests/fixtures/broca/media-1030";
@@ -161,22 +161,18 @@ fn the_display_history_decodes_with_media_rows() {
     }
 }
 
-/// Every live and replay frame decodes, normalizes and keeps the feed, including the
-/// tool result frame carrying media references.
+/// Every live and replay frame decodes and keeps the chat list following,
+/// including the tool result frame carrying media references.
 #[test]
 fn every_subscribe_frame_keeps_the_feed() {
     for mode in MODES {
         for kind in ["subscribe-live", "subscribe-replay"] {
             let name = format!("{mode}-{kind}.jsonl");
-            let source = BrocaSource::new(resolved(), FakeRoute::new());
-            for (index, bytes) in lines(&name).iter().enumerate() {
-                let frame = decode_subscription_frame(bytes)
-                    .unwrap_or_else(|error| panic!("{name}:{index}: {error:?}"));
-                if let Some(normalized) = normalize(frame.clone()) {
-                    let _ = display_events::map(&normalized);
-                }
-                assert!(source.observe(frame), "{name}:{index} ended the feed");
-            }
+            let frames: Vec<Value> = lines(&name)
+                .iter()
+                .map(|bytes| decode_subscription_frame(bytes).unwrap())
+                .collect();
+            stays_open(&name, &frames);
         }
     }
 }

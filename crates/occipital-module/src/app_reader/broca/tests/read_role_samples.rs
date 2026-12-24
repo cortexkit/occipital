@@ -126,7 +126,6 @@ fn the_control_replies_still_decode() {
         let display: DisplayPage = serde_json::from_value(result(side, "history-display"))
             .unwrap_or_else(|error| panic!("{side}: {error}"));
         assert_eq!(display.messages.len(), 4, "{side}");
-        let source = BrocaSource::new(resolved(), FakeRoute::new());
         let mut index = 0;
         while root()
             .join(format!("{side}.read-role.subscribe-control-{index}.json"))
@@ -135,10 +134,7 @@ fn the_control_replies_still_decode() {
             let form = format!("subscribe-control-{index}");
             let frame = decode_subscription_frame(&bytes(side, &form))
                 .unwrap_or_else(|error| panic!("{side}/{form}: {error:?}"));
-            if let Some(normalized) = normalize(frame.clone()) {
-                let _ = display_events::map(&normalized);
-            }
-            assert!(source.observe(frame), "{side}/{form} ended the feed");
+            stays_open(&form, [&frame]);
             index += 1;
         }
         assert_eq!(index, 16, "{side}");

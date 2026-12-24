@@ -14,7 +14,7 @@ use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::reserved;
 use super::*;
-use crate::display::app::{ToolDisplay, RECORDS, VIEWS};
+use crate::display::app::{ToolDisplay, VIEWS};
 use crate::display::store::{DisplayStore, ViewState};
 use crate::display::views::{ModuleFacts, Providers};
 use cortexkit_role_tool_provider::catalog::CatalogTool;

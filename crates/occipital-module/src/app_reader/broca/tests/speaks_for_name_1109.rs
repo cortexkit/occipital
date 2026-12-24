@@ -41,10 +41,8 @@ async fn a_named_speaker_reads_as_that_agents_words() {
     assert_eq!(page.messages[1]["speaks_for"]["name"], "Ada");
     let route = FakeRoute::new();
     *route.entries.lock().unwrap() = page.messages;
-    let newest = BrocaSource::new(resolved(), route)
-        .newest(20)
-        .await
-        .unwrap();
+    let source = BrocaSource::new(resolved(), route);
+    let newest = newest(&source, 20).await.unwrap();
     let marks: Vec<(&str, Value, Value, Value)> = newest
         .rows
         .iter()

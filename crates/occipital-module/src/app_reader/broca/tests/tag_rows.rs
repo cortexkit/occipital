@@ -18,9 +18,7 @@
 
 use super::*;
 use crate::app_reader::tests::serve;
-use crate::app_reader::{
-    resolve::Entorhinal, AppReader, DETAILS, TRANSCRIPT_PAGE, TRANSCRIPT_WATCH,
-};
+use crate::app_reader::{resolve::Entorhinal, AppReader, DETAILS, TRANSCRIPT_PAGE};
 use occipital_app_reader::broca_entries::{PART_INDEX, PART_KEY};
 use std::path::{Path, PathBuf};
 
@@ -243,8 +241,7 @@ fn parse(bytes: &[u8]) -> Value {
 /// A page handler's reply, unwrapped from the route's `{"result":…}` envelope the
 /// way a device read receives it.
 async fn page(app: &Arc<AppReader>, params: &Value) -> Value {
-    let mut reply = parse(&serve(app, TRANSCRIPT_PAGE, params).await);
-    reply.as_object_mut().unwrap().remove("result").unwrap()
+    app.read(TRANSCRIPT_PAGE, params.clone()).await.unwrap()
 }
 
 async fn details(app: &AppReader) -> Value {
@@ -257,17 +254,7 @@ fn params() -> Value {
     json!({"session":"alfonso:s1", "harness":"broca", "limit":100})
 }
 
-/// A claim as a page two messages behind the newest sends: its floor and since ids
-/// are messages the newest page already holds, so it matches and carries `newTurns`.
-fn claim(base: &Value, held: Value, entries: &[Value]) -> Value {
-    let mut request = base.clone();
-    request["claim"] = json!({"heldFloorMessageId":entries[0]["mid"],
-        "sinceMessageId":entries[1]["mid"], "heldVersion":held});
-    request
-}
-
-/// The served rows of a reply: a page's `messages`, a claim's `newTurns` or a watch
-/// notice's `newTurns`.
+/// The served rows of a page.
 fn rows(reply: &Value) -> Vec<Value> {
     let body = reply.get("result").unwrap_or(reply);
     body["messages"]
@@ -340,14 +327,6 @@ async fn every_sample_decodes_on_every_handler() {
         );
         assert_rows_match_tags(&format!("{name} newest"), &rows(&newest), &entries);
 
-        let behind = claim(&params(), newest["version"].clone(), &entries);
-        let claimed = page(&app, &behind).await;
-        assert_eq!(claimed["claim"], "matched", "{name}: {claimed}");
-        assert_rows_match_tags(&format!("{name} claim"), &rows(&claimed), &entries);
-
-        let notice = parse(&serve(&app, TRANSCRIPT_WATCH, &behind).await);
-        assert_rows_match_tags(&format!("{name} watch"), &rows(&notice), &entries);
-
         let exact = page(&app, &full_of(&entries)).await;
         assert!(
             exact.get("error").is_none(),
@@ -365,7 +344,7 @@ async fn every_sample_decodes_on_every_handler() {
     }
 }
 
-/// The phone's rows, claim answers, watch notices and details are the same whether or
+/// The phone's rows and details are the same whether or
 /// not the entries carry `tags`: nothing the readers serve derives a member from
 /// them. Only the upstream `session.read` calls see the member. Every recorded entry
 /// carries it, so each sample is compared with the same entries minus that member.
@@ -387,17 +366,6 @@ async fn the_phone_sees_the_same_session_with_or_without_tag_rows() {
         assert_eq!(newest["activityToken"], plain["activityToken"], "{name}");
         assert_eq!(newest["messages"], plain["messages"], "{name} newest");
 
-        let behind = claim(&params(), newest["version"].clone(), &entries);
-        assert_eq!(
-            page(&tagged, &behind).await,
-            page(&untagged, &behind).await,
-            "{name} claim"
-        );
-        assert_eq!(
-            parse(&serve(&tagged, TRANSCRIPT_WATCH, &behind).await),
-            parse(&serve(&untagged, TRANSCRIPT_WATCH, &behind).await),
-            "{name} watch"
-        );
         assert_eq!(
             page(&tagged, &full_of(&entries)).await,
             page(&untagged, &full_of(&entries)).await,

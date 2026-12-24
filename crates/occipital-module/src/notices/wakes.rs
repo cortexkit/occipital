@@ -852,10 +852,10 @@ mod tests {
         let sends = sends_of(&entries, "runner", "session-example");
         assert_eq!(sends.len(), 2);
         notices.sent(sends);
-        let params = json!({"messageIds": ["m1", "m2", "m3"]});
-        let expected = json!({"messages": {"m1": write["body"]}});
+        let mids = ["m1", "m2", "m3"].map(str::to_owned).to_vec();
+        let expected = json!({"messages": {"m1": write["body"]}, "notices": {}});
         let read = notices
-            .wake_records("runner", "session-example", &params, None)
+            .wake_records("runner", "session-example", mids.clone(), None)
             .await
             .unwrap();
         assert_eq!(read, expected);
@@ -873,7 +873,7 @@ mod tests {
         task.abort();
         let (restarted, _task) = Notices::start(file);
         let read = restarted
-            .wake_records("runner", "session-example", &params, None)
+            .wake_records("runner", "session-example", mids, None)
             .await
             .unwrap();
         assert_eq!(read, expected);
@@ -910,7 +910,7 @@ mod tests {
             )
             .unwrap();
         let read = notices
-            .read("runner", session, &json!({"callKeys": ["ck_one"]}), None)
+            .of_calls("runner", session, vec!["ck_one".into()], None)
             .await
             .unwrap();
         assert_eq!(read["calls"]["ck_one"][0]["wake"], write["body"]);

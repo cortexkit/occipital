@@ -19,10 +19,7 @@ const SECOND: &[u8] = b"a second photo sent with no words\n";
 #[tokio::test]
 async fn the_files_need_text_samples_are_what_the_reader_serves() {
     let p = Prompt::new();
-    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(
-        p.runner.clone(),
-        tokio::sync::watch::channel(0).0,
-    )));
+    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(p.runner.clone())));
     let app = Arc::new(
         AppReader::with_sender(p.resolver.clone(), p.sender.clone())
             .with_uploads(Some(p.uploads.clone())),

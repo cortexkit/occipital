@@ -116,15 +116,7 @@ fn the_subscribe_frames_do_what_they_did_without_the_wait() {
         );
         let mut without = ended.clone();
         without["event"].as_object_mut().unwrap().remove("awaits");
-        let mapped =
-            |frame: &Value| normalize(frame.clone()).map(|event| display_events::map(&event));
-        assert!(mapped(&ended).is_some(), "{host}");
-        assert_eq!(mapped(&ended), mapped(&without), "{host}");
-        assert_eq!(
-            carries_live_event(&ended),
-            carries_live_event(&without),
-            "{host}"
-        );
+        assert_eq!(heard(&ended), heard(&without), "{host}");
 
         let waiting = body(&format!(
             "{host}-waiting-for-account-session-subscribe.json"
@@ -134,11 +126,6 @@ fn the_subscribe_frames_do_what_they_did_without_the_wait() {
             (&json!("display"), &json!("run_status")),
             "{host}"
         );
-        assert_eq!(mapped(&waiting), Some(None), "{host}");
-        let source = BrocaSource::new(resolved(), FakeRoute::new());
-        let mut changes = source.changes();
-        changes.mark_unchanged();
-        assert!(source.observe(waiting), "{host}");
-        assert!(changes.has_changed().unwrap(), "{host}");
+        assert_eq!(heard(&waiting), (Next::Head, json!([])), "{host}");
     }
 }

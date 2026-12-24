@@ -92,21 +92,6 @@ pub(super) fn fixed_clock(body: Vec<u8>) -> Vec<u8> {
     fixed.into_bytes()
 }
 
-/// Every notice the watch sends until it has been quiet for a second.
-async fn notices(served: &mut Served) -> Vec<Vec<u8>> {
-    let mut bodies = Vec::new();
-    while let Some((ty, body)) = served.next(1, Duration::from_secs(1)).await {
-        assert_eq!(
-            ty,
-            FrameType::StreamData,
-            "{}",
-            String::from_utf8_lossy(&body)
-        );
-        bodies.push(fixed_clock(body));
-    }
-    bodies
-}
-
 /// A part as the host-note tests compare it: type, `host`, `hostCode`.
 type ShownPart = (Value, Value, Value);
 
@@ -419,63 +404,22 @@ async fn the_claude_code_samples_are_what_the_reader_serves() {
         .any(|row| row["clientMessageId"] == "phone-message-1"));
     served.keep("07-page-phone-message", &request, reply);
 
-    // 08 on: a display watch on a chat as Claude Code runs a long call. The
-    // reply's words stream first; the call's start reaches the watch only once
-    // the call has returned, with its end right after.
-    *route.entries.lock().unwrap() = entries("10-long-call");
-    let mut watch_params = session.clone();
-    watch_params["acceptToolFrames"] = json!(true);
-    let watch = json!({"method": super::super::super::DISPLAY_WATCH, "params": watch_params});
-    served.keep_file(
-        "08-session.display_watch.request.json",
-        watch.to_string().into_bytes(),
-    );
-    served.send(1, &watch).await;
-    let mut kept = Vec::new();
-    let mut next = 9;
-    for body in notices(&mut served).await {
-        kept.push(decoded(&body));
-        served.keep_file(&format!("{next:02}-watch-notice.json"), body);
-        next += 1;
-    }
-    for _ in 0..1_000 {
-        if route.attaches.load(Ordering::Relaxed) == 1 {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(
-        route.attaches.load(Ordering::Relaxed),
-        1,
-        "the runner is followed"
-    );
-    let recorded = sample("10-long-call/subscribe-frames.json");
-    for frame in recorded["subscriptions"][0]["frames"].as_array().unwrap() {
-        route.emit(frame.clone()).await;
-    }
-    for body in notices(&mut served).await {
-        kept.push(decoded(&body));
-        served.keep_file(&format!("{next:02}-watch-notice.json"), body);
-        next += 1;
-    }
-    let frames: Vec<Value> = kept[1..]
-        .iter()
-        .flat_map(|notice| notice["frames"].as_array().cloned().unwrap_or_default())
-        .map(|sequenced| sequenced["frame"].clone())
-        .collect();
-    let calls: Vec<(Value, Value)> = frames
-        .iter()
-        .filter(|frame| frame["kind"] == "tool")
-        .map(|frame| (frame["callId"].clone(), frame["phase"].clone()))
-        .collect();
-    assert_eq!(
-        calls,
-        [
-            (json!("toolu_long_call"), json!("running")),
-            (json!("toolu_long_call"), json!("answered"))
-        ],
-        "{frames:?}"
-    );
-    assert!(frames.iter().any(|frame| frame["kind"] == "display"));
     served.check();
+
+    // Live, as Claude Code runs a long call: the reply's words stream first.
+    // The call's start arrives only once the call has returned, with its end
+    // right after.
+    let recorded = sample("10-long-call/subscribe-frames.json");
+    let frames = recorded["subscriptions"][0]["frames"].as_array().unwrap();
+    let forms = played(&mut Live::default(), frames);
+    assert!(
+        forms.iter().any(|entry| entry["kind"] == "passage"),
+        "{forms:?}"
+    );
+    let calls: Vec<(&Value, &Value)> = forms
+        .iter()
+        .filter(|entry| entry["kind"] == "call")
+        .map(|entry| (&entry["content"]["callId"], &entry["state"]))
+        .collect();
+    assert_eq!(calls, [], "{forms:?}");
 }

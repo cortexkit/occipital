@@ -11,12 +11,10 @@
 //! [`the_persistent_reasoning_samples_are_what_the_reader_serves`] records what
 //! the apps receive for both runs as the sample set [`SET`].
 
-use super::claude_code_samples::fixed_clock;
 use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::*;
 use std::path::{Path, PathBuf};
-use subc_protocol::FrameType;
 
 const SET: &str = "phone-reader-persistent-reasoning-v1";
 
@@ -148,8 +146,7 @@ async fn a_sleeping_run_reads_as_running() {
     );
 }
 
-/// No live frame of either run ends the session's live feed, so a watch stays
-/// open through the whole run.
+/// No live frame of either run makes the chat list take events for lost.
 #[test]
 fn the_live_frames_keep_the_feed() {
     for file in [
@@ -157,26 +154,8 @@ fn the_live_frames_keep_the_feed() {
         "chatgpt.subscribe.jsonl",
         "chatgpt_sleeping.subscribe_baseline.jsonl",
     ] {
-        let source = BrocaSource::new(resolved(), FakeRoute::new());
-        for (index, frame) in frames(file).into_iter().enumerate() {
-            assert!(source.observe(frame), "{file}:{index} ended the feed");
-        }
+        stays_open(file, &frames(file));
     }
-}
-
-/// Every notice the watch sends until it has been quiet for a second.
-async fn notices(served: &mut Served, corr: u64) -> Vec<Vec<u8>> {
-    let mut bodies = Vec::new();
-    while let Some((ty, body)) = served.next(corr, Duration::from_secs(1)).await {
-        assert_eq!(
-            ty,
-            FrameType::StreamData,
-            "{}",
-            String::from_utf8_lossy(&body)
-        );
-        bodies.push(fixed_clock(body));
-    }
-    bodies
 }
 
 /// The runner's state at `moment`, as `session.read` and `session.head`
@@ -193,29 +172,6 @@ fn at_moment(route: &FakeRoute, moment: &str) {
     *route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
 }
 
-/// The tools whose calls `notices` start running, in the order they first
-/// start. A display reset re-sends each call still running after its gap, so
-/// a call is counted once, by its id.
-fn live_tools(notices: &[Vec<u8>]) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    notices
-        .iter()
-        .flat_map(|body| {
-            let notice = decoded(body);
-            let notice = notice.get("result").cloned().unwrap_or(notice);
-            match (notice.get("frames"), notice.get("frame")) {
-                (Some(frames), _) => frames.as_array().cloned().unwrap_or_default(),
-                (None, Some(frame)) => vec![frame.clone()],
-                _ => Vec::new(),
-            }
-        })
-        .map(|frame| frame.get("frame").cloned().unwrap_or(frame))
-        .filter(|frame| frame["kind"] == "tool" && frame["phase"] == "running")
-        .filter(|frame| seen.insert(frame["callId"].to_string()))
-        .map(|frame| frame["tool"].as_str().unwrap_or_default().to_owned())
-        .collect()
-}
-
 /// The tools a served page's reply rows call, in stored order.
 fn page_tools(page: &[u8]) -> Vec<String> {
     decoded(page)["result"]["messages"]
@@ -229,19 +185,17 @@ fn page_tools(page: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// The sample set the apps pin for persistent reasoning: for each run, a
-/// display watch open while the run streams, then the chat's page and details
-/// once it ended; and for the ChatGPT run caught mid-sleep, a watch that
-/// attaches then, and the page and details at that moment. Its README says
-/// what each file shows.
+/// The sample set the apps pin for persistent reasoning: the chat's details once
+/// each run ended, and at the moment a ChatGPT run slept. Its README says what
+/// each file shows. Each run's calls show live in the order the chat stores
+/// them.
 #[tokio::test(start_paused = true)]
 async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
     let mut served: Option<Served> = None;
     let mut corr = 0;
-    // Each case: its name, the frames a watch gets, and the moment whose page
-    // and details follow. A watch on a finished run opens on an empty chat and
-    // sees the whole run; one on the sleeping run attaches with the chat as it
-    // stood then and gets the runner's baseline.
+    // Each case: its name, the frames the runner sends, and the moment whose
+    // page and details follow. A finished run's frames are the whole run; the
+    // sleeping run's are the runner's baseline at that moment.
     for (run, frames_file, moment) in [
         (
             "api_deadline",
@@ -262,12 +216,6 @@ async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
             "rich_ui_stamp",
             "call_identity",
         ]));
-        if run == "chatgpt_sleeping" {
-            at_moment(&route, moment);
-        } else {
-            route.entries.lock().unwrap().clear();
-            *route.run_state.lock().unwrap() = Value::Null;
-        }
         let app = Arc::new(super::super::super::AppReader::new(Arc::new(
             BrocaSources::new(
                 Arc::new(Resolver::new(Arc::new(OneChat))),
@@ -282,33 +230,10 @@ async fn the_persistent_reasoning_samples_are_what_the_reader_serves() {
             None => served.insert(Served::new(SET, app)),
         };
         let session = json!({"session": SESSION, "harness": "broca"});
-        let mut watch_params = session.clone();
-        watch_params["acceptToolFrames"] = json!(true);
-        watch_params["acceptMessageFrames"] = json!(true);
-        let watch = json!({"method": super::super::super::DISPLAY_WATCH, "params": watch_params});
-        served.keep_file(
-            &format!("{run}-01-session.display_watch.request.json"),
-            watch.to_string().into_bytes(),
-        );
-        corr += 1;
-        let watching = corr;
-        served.send(watching, &watch).await;
-        let mut kept = notices(served, watching).await;
-        for _ in 0..1000 {
-            if route.attaches.load(Ordering::Relaxed) == 1 {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
-        for frame in frames(frames_file) {
-            route.emit(frame).await;
-        }
-        kept.extend(notices(served, watching).await);
-        let started = live_tools(&kept);
-        for (index, body) in kept.into_iter().enumerate() {
-            served.keep_file(&format!("{run}-{:02}-watch-notice.json", index + 2), body);
-        }
-        served.cancel(watching);
+        let started: Vec<Value> = calls_drawn(&played(&mut Live::default(), &frames(frames_file)))
+            .iter()
+            .map(|call| call["tool"].clone())
+            .collect();
 
         at_moment(&route, moment);
         let mut page_params = session.clone();

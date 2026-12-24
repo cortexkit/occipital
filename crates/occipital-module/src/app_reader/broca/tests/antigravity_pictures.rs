@@ -152,42 +152,18 @@ async fn pictures_in_an_antigravity_chat_can_be_loaded() {
     }
 }
 
-/// The feed holds no picture, but every word and call around them arrives.
-#[tokio::test(start_paused = true)]
-async fn the_live_words_around_the_pictures_all_arrive() {
-    let (app, route) = super::host_chat::plain_chat("antigravity");
-    *route.describe.lock().unwrap() = Some(answer("role-describe.reply.json"));
-    let mut served = Served::new("thalamus-antigravity-pictures", app);
+/// The live events hold no picture, but every word and call around them shows.
+#[test]
+fn the_live_words_around_the_pictures_all_arrive() {
     let events: Vec<Value> =
         serde_json::from_value(answer("session-subscribe.reply.json")).unwrap();
-    let watched =
-        super::host_chat::watch_case_on(&mut served, &route, "antigravity", "live", 1, &events)
-            .await;
-    let frames = watched.iter().flat_map(|body| {
-        let frames = decoded(body)["frames"].as_array().cloned();
-        frames.unwrap_or_default()
-    });
-    let seen: Vec<String> = frames
-        .map(|sequenced| {
-            let frame = &sequenced["frame"];
-            let of = |name: &str| frame[name].as_str().unwrap_or("-").to_owned();
-            match frame["kind"].as_str().unwrap() {
-                "display" => format!("{} {}", of("messageID"), of("chunk")),
-                "tool" => format!("{} {} {}", of("messageID"), of("tool"), of("phase")),
-                kind => kind.to_owned(),
-            }
-        })
-        // One ends the live words of each stored message.
-        .filter(|frame| frame != "display_end")
-        .collect();
     assert_eq!(
-        seen,
+        drawn(&played(&mut Live::default(), &events)),
         [
-            "step-1 Stand-in final response.",
-            "step-3 I will echo the sample text.",
-            "step-3 echo running",
-            "step-3 echo answered",
-            "step-6 Stand-in final response.",
+            "step-1 passage Stand-in final response.",
+            "step-3 passage I will echo the sample text.",
+            "step-3 call echo done",
+            "step-6 passage Stand-in final response.",
         ]
     );
 }

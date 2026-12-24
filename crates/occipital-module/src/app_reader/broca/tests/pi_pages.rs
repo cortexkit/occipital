@@ -131,7 +131,7 @@ async fn a_pi_page_leaves_out_the_empty_system_entry() {
     let route = FakeRoute::new();
     *route.entries.lock().unwrap() = messages[..2].to_vec();
     let source = BrocaSource::new(pi_binding(), route);
-    let page = source.newest(20).await.unwrap();
+    let page = newest(&source, 20).await.unwrap();
     let ordinals: Vec<_> = page.rows.iter().map(|row| row.ordinal).collect();
     assert_eq!(ordinals, [Some(2)]);
     assert!(page.older.is_none(), "the page still reaches the start");
@@ -146,115 +146,44 @@ async fn a_pi_page_leaves_out_the_empty_system_entry() {
     assert!(!is_empty_system_row(&image));
 }
 
-/// Feed a set's recorded `session.subscribe` stream to a Pi source whose runner
-/// declares `groups`, and return whether it asked for `live_id`s and the
-/// display frames the apps then read: each frame's kind, `messageID` and words.
-async fn display_of(
-    set: &str,
-    file: &str,
-    groups: &[&str],
-) -> (Vec<bool>, Vec<(String, String, String)>) {
-    let route = FakeRoute::new();
-    *route.describe.lock().unwrap() = Some(describe_with(groups));
-    *route.entries.lock().unwrap() = messages(set);
-    let source = BrocaSource::new(pi_binding(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    let asked = route.live_ids.lock().unwrap().clone();
-    let hub = Arc::new(crate::app_reader::display_hub::RunnerDisplay::default());
-    for frame in sample(set, file).as_array().unwrap() {
-        route.emit(frame.clone()).await;
-    }
-    while let Ok(Ok(input)) =
-        tokio::time::timeout(Duration::from_millis(500), lease.events.recv()).await
-    {
-        hub.ingest("ses_pi", input);
-    }
-    let read =
-        serde_json::to_value(hub.projection("ses_pi").unwrap().display_read(Some(0))).unwrap();
-    let frames = read["frames"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|sequenced| {
-            let frame = &sequenced["frame"];
-            let text = |name: &str| frame[name].as_str().unwrap_or_default().to_owned();
-            (text("kind"), text("messageID"), text("chunk"))
-        })
-        .collect();
-    (asked, frames)
+/// What the chat list draws of a set's recorded `session.subscribe` stream.
+fn shown(set: &str, file: &str) -> Vec<String> {
+    let mut live = Live::default();
+    let frames = sample(set, file);
+    let mut lines = drawn(&played(&mut live, frames.as_array().unwrap()));
+    lines.retain(|line| line.contains(" passage "));
+    lines
 }
 
-fn frame(kind: &str, message: &str, words: &str) -> (String, String, String) {
-    (kind.into(), message.into(), words.into())
-}
-
-/// With `live_ids`, each reply's words show under its `live_id` from the first
-/// word to its end, and Pi's stored `mid` never appears on them. In v1 the
-/// stream opens on the tail of an earlier run; in v2 the reply arrives in two
-/// pieces, joined into one frame by the display's batching.
-#[tokio::test]
-async fn a_pi_reply_streams_under_its_live_id() {
-    let groups = ["live_events", "live_ids"];
-    let (asked, frames) = display_of(V1, "07-subscribe-live-ids.json", &groups).await;
-    assert_eq!(asked, [true]);
-    let first = "live-e42e5ae1-2880-4296-92a8-fe95cd2b8e7a";
-    let second = "live-d97b5d76-4f9e-4931-a7f9-f6244b42727e";
+/// With `live_ids`, each reply's words show under its `live_id`. Each reply
+/// is told of once: in v2 its words arrive in two pieces.
+#[test]
+fn a_pi_reply_streams_under_its_live_id() {
     assert_eq!(
-        frames,
+        shown(V1, "07-subscribe-live-ids.json"),
         [
-            frame("display_gap", "", ""),
-            frame("display", first, "PROBE_DONE"),
-            frame("display_end", "", ""),
-            frame("display_end", "", ""),
-            frame("display", second, "PROBE_DONE"),
-            frame("display_end", "", ""),
-            frame("display_end", "", ""),
+            "live-e42e5ae1-2880-4296-92a8-fe95cd2b8e7a passage PROBE_DONE",
+            "live-d97b5d76-4f9e-4931-a7f9-f6244b42727e passage PROBE_DONE",
         ]
     );
-
-    let (asked, frames) = display_of(V2, "07-subscribe-live-ids.json", &groups).await;
-    assert_eq!(asked, [true]);
     assert_eq!(
-        frames,
-        [
-            frame("display_gap", "", ""),
-            frame(
-                "display",
-                "live-e26f890f-3373-409d-a1c4-e6f49bdd293c",
-                "PROBE_DONE"
-            ),
-            frame("display_end", "", ""),
-            frame("display_end", "", ""),
-        ]
+        shown(V2, "07-subscribe-live-ids.json"),
+        ["live-e26f890f-3373-409d-a1c4-e6f49bdd293c passage PROBE_DONE"]
     );
 }
 
 /// Without `live_ids`, Pi's runner holds the words until it stores the reply
-/// and then sends them under the `mid`; Occipital shows them under the `mid`.
-/// In v1 the runner also named the `live_id` on `message_started`, which v2's
-/// runner no longer sends to a subscriber that didn't ask.
-#[tokio::test]
-async fn without_live_ids_a_pi_reply_shows_under_its_mid() {
+/// and then sends them under the `mid`; they show under the `mid`. In v1 the
+/// runner also named the `live_id` on `message_started`, which v2's runner no
+/// longer sends to a subscriber that didn't ask.
+#[test]
+fn without_live_ids_a_pi_reply_shows_under_its_mid() {
     for (set, mid) in [(V1, "568d566a"), (V2, "351aac36")] {
-        let (asked, frames) = display_of(set, "08-subscribe-plain.json", &["live_events"]).await;
-        assert_eq!(asked, [false], "{set}");
+        let lines = shown(set, "08-subscribe-plain.json");
         assert!(
-            frames.contains(&frame("display", mid, "PROBE_DONE")),
-            "{set}: {frames:?}"
+            lines.contains(&format!("{mid} passage PROBE_DONE")),
+            "{set}: {lines:?}"
         );
-        assert!(
-            !frames.iter().any(|(_, id, _)| id.starts_with("live-")),
-            "{set}"
-        );
+        assert!(!lines.iter().any(|line| line.starts_with("live-")), "{set}");
     }
-    let (_, frames) = display_of(V2, "08-subscribe-plain.json", &["live_events"]).await;
-    assert_eq!(
-        frames,
-        [
-            frame("display_gap", "", ""),
-            frame("display", "351aac36", "PROBE_DONE"),
-            frame("display_end", "", ""),
-            frame("display_end", "", ""),
-        ]
-    );
 }

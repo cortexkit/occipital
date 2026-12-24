@@ -52,14 +52,7 @@ async fn a_run_paused_for_a_restart_and_one_cut_three_times_read_as_the_runner_s
         (&last["state"], &last["reason"], &last["awaits"]["reason"]),
         (&json!("paused"), &json!("restart"), &json!("restart"))
     );
-    let newest = page(&app, params()).await;
-    let watch = json!({"method": crate::app_reader::TRANSCRIPT_WATCH,
-        "params": claim(&newest, "m20", "m21")});
-    served.send(2, &watch).await;
-    let (_, notice) = served.next(2, Duration::from_secs(5)).await.unwrap();
-    let notice = super::super::served_samples::decoded(&notice);
-    assert_eq!(notice.get("result").unwrap_or(&notice)["lastRun"], *last);
-    served.cancel(2);
+    assert_eq!(chat_entry(&app).await["lastRun"], *last);
 
     // Cut three times: interrupted, with Broca's own code kept out of
     // `providerCode`, which carries only codes the contract names.
@@ -98,45 +91,34 @@ async fn the_restart_resume_samples_are_what_the_handlers_answer() {
         let corr = 10 + 2 * index as u64;
         let reply = served.read(corr, &details).await;
         served.keep(&format!("{n:02}-details-{name}"), &details, reply);
-        let newest = page(&app, params()).await;
-        let watch = json!({"method": crate::app_reader::TRANSCRIPT_WATCH,
-            "params": claim(&newest, "m20", "m21")});
-        served.send(corr + 1, &watch).await;
-        let (_, notice) = served.next(corr + 1, Duration::from_secs(5)).await.unwrap();
-        served.keep(&format!("{:02}-watch-{name}", n + 1), &watch, notice);
-        served.cancel(corr + 1);
     }
     served.check();
 }
 
-/// Both processes' frames keep the feed. The cut process's two
-/// `display_reset`s clear the live reply (one when the watch attaches, one
-/// when Broca stops the run to shut down);
-/// the restarted process streams the re-sent step's words.
+/// Both processes' frames keep the list following. The cut process's
+/// `display_reset`s take the live reply away; the restarted process streams the
+/// re-sent step's words.
 #[test]
-fn the_cut_and_the_resumed_process_frames_keep_the_feed() {
-    use occipital_app_reader::display_events::{map, DisplayInput};
-    for (side, resets, words) in [
-        ("07-subscribe.cut-process.json", 2, ""),
-        ("07-subscribe.resumed-process.json", 1, "the whole answer"),
+fn the_cut_and_the_resumed_process_frames_are_followed() {
+    for (side, words) in [
+        ("07-subscribe.cut-process.json", Value::Null),
+        (
+            "07-subscribe.resumed-process.json",
+            json!("the whole answer"),
+        ),
     ] {
-        let source = BrocaSource::new(resolved(), FakeRoute::new());
-        let (mut seen_resets, mut seen_words) = (0, String::new());
-        for (index, frame) in recorded(side).as_array().unwrap().iter().enumerate() {
-            match normalize(frame.clone()).as_ref().and_then(map) {
-                Some(DisplayInput::Reset) => seen_resets += 1,
-                Some(DisplayInput::Delta { text, .. }) => seen_words.push_str(&text),
-                _ => {}
+        let frames = recorded(side);
+        let frames = frames.as_array().unwrap();
+        stays_open(side, frames);
+        let mut live = Live::default();
+        let mut said = Value::Null;
+        for frame in frames {
+            live.take(frame, 0);
+            let entries = json!(live.entries());
+            if entries[0]["content"]["text"].is_string() {
+                said = entries[0]["content"]["text"].clone();
             }
-            assert!(
-                source.observe(frame.clone()),
-                "{side}:{index} ended the feed"
-            );
         }
-        assert_eq!(
-            (seen_resets, seen_words.as_str()),
-            (resets, words),
-            "{side}"
-        );
+        assert_eq!(said, words, "{side}");
     }
 }

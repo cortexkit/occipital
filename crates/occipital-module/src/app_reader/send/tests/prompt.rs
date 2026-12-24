@@ -219,7 +219,7 @@ struct Project(
 
 /// The session's head as `session.details` reads it: the same model and image
 /// bounds the runner's `session.head` gives the send path. Nothing else is read.
-struct HeadSource(Arc<UploadRunner>, tokio::sync::watch::Sender<u64>);
+struct HeadSource(Arc<UploadRunner>);
 
 #[async_trait]
 impl occipital_app_reader::source::TranscriptSource for HeadSource {
@@ -240,27 +240,11 @@ impl occipital_app_reader::source::TranscriptSource for HeadSource {
             ..Default::default()
         })
     }
-    async fn newest(&self, _: u32) -> Result<occipital_app_reader::source::HistoryPage, ReadError> {
-        Err(ReadError::new(
-            "provider_unavailable",
-            "only the head is read here",
-        ))
-    }
-    async fn older(
+    async fn after(
         &self,
-        _: &occipital_app_reader::source::Anchor,
+        _: u64,
         _: u32,
-    ) -> Result<occipital_app_reader::source::HistoryPage, ReadError> {
-        Err(ReadError::new(
-            "provider_unavailable",
-            "only the head is read here",
-        ))
-    }
-    async fn newer(
-        &self,
-        _: &str,
-        _: u32,
-    ) -> Result<occipital_app_reader::source::HistoryPage, ReadError> {
+    ) -> Result<occipital_app_reader::source::Positioned, ReadError> {
         Err(ReadError::new(
             "provider_unavailable",
             "only the head is read here",
@@ -274,12 +258,6 @@ impl occipital_app_reader::source::TranscriptSource for HeadSource {
             "provider_unavailable",
             "only the head is read here",
         ))
-    }
-    fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
-        self.1.subscribe()
-    }
-    fn activity(&self) -> Option<(&'static str, i64)> {
-        None
     }
 }
 

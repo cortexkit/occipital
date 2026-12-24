@@ -7,7 +7,7 @@
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::{reserved, template, AnyHarness, BASH_PAGE, BASH_ROW};
 use super::*;
-use crate::display::app::{ToolDisplay, RECORDS, VIEWS};
+use crate::display::app::{ToolDisplay, VIEWS};
 use crate::display::store::{DisplayStore, ViewState};
 use cortexkit_role_tool_display::{DisplayKind, DisplayWrite};
 use cortexkit_role_tool_provider::catalog::ToolVersion;
