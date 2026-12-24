@@ -1,10 +1,8 @@
-//! The sample set `phone-reader-simple-v9`: the Simple view of a busy chat as
-//! the apps read it with `view: "simple"` (`occipital_app_reader::simple`).
-//! Its README says what each file shows. The chat is a Broca head whose plan
-//! gives the agent prefrontal's `say` and `ask`, and whose replies record the
-//! method `say`: the person's messages and the agent's messages and asks sit
-//! among 1,700 messages of the agent's own prose, and a wake holds the
-//! person's answer to an ask.
+//! The Simple view of a busy chat, as an app reads it from the chat list. The
+//! chat is a Broca head whose plan gives the agent prefrontal's `say` and
+//! `ask`, and whose replies record the method `say`: the person's messages and
+//! the agent's messages and asks sit among 1,700 messages of the agent's own
+//! prose, and a wake holds the person's answer to an ask.
 
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::{pin, reserved};
@@ -15,25 +13,10 @@ use cortexkit_test_support::ScratchDir;
 use subc_client_rs::HandlerOutcome;
 use subc_protocol::Principal;
 
-// The frozen v1 replies include hidden tool summaries, v2's ask records lack
-// the `outcome` every record carries, v3's versions name Simple rule 2, v4's
-// newest page read back up to 2,000 messages to fill its limit, v5's
-// versions name Simple rule 3, v6's chat without a message tool leaves out
-// the answer its history ends on, and v7's versions name Simple rule 4, so
-// Occipital no longer serves them.
-const SET: &str = "phone-reader-simple-v9";
 const SESSION: &str = "alfonso:head";
-/// The agent's own prose between the messages the view shows: more than an
-/// older page reads past the newest page's window.
+/// The agent's own prose between the messages the view shows: more than one
+/// read back goes through.
 const FILLER: u64 = 1_700;
-/// The ordinal just before the newest of the view's messages.
-const AT: u64 = 2 + FILLER;
-
-/// The id of the message `AT + n`.
-fn id(n: u64) -> String {
-    format!("m{}", AT + n)
-}
-
 /// Entorhinal's record of the one chat.
 struct OneChat;
 
@@ -303,552 +286,80 @@ pub(super) async fn chat(message_tool: bool, entries: Vec<Value>) -> Chat {
     chat
 }
 
-fn page(extra: Value) -> Value {
-    let mut params = json!({"session": SESSION, "harness": "broca", "view": "simple"});
+/// The request for the chat's entries in `view`, with `extra`.
+fn list(view: &str, extra: Value) -> Value {
+    let mut params = json!({"session": SESSION, "harness": "broca", "view": view, "count": 20});
     for (name, value) in extra.as_object().unwrap() {
         params[name] = value.clone();
     }
-    json!({"method": super::super::super::TRANSCRIPT_PAGE, "params": params})
+    params
 }
 
-fn ids(reply: &Value) -> Vec<String> {
-    reply["result"]["messages"]
-        .as_array()
-        .or_else(|| reply["result"]["newTurns"].as_array())
-        .or_else(|| reply["result"]["resync"]["messages"].as_array())
-        .unwrap_or_else(|| panic!("{reply}"))
-        .iter()
-        .map(|row| row["messageId"].as_str().unwrap().to_owned())
-        .collect()
+async fn read(c: &Chat, view: &str, extra: Value) -> Value {
+    let asked = list(view, extra);
+    let answer = super::super::super::chat_list::read(&c.app, &asked).await;
+    json!(answer.unwrap())
 }
 
-fn claim(version: &Value, since: &str, floor: &str) -> Value {
-    json!({"heldVersion": version, "sinceMessageId": since, "heldFloorMessageId": floor})
+/// The entries of `answer` but the chat's own state, each as its message and
+/// kind, by their places.
+fn drawn_of(answer: &Value) -> Vec<(String, String)> {
+    let entries = answer["entries"].as_array().unwrap().iter();
+    let mut entries: Vec<&Value> = entries.filter(|entry| entry["kind"] != "chat").collect();
+    entries.sort_by_key(|entry| entry["place"].as_str().unwrap_or("~").to_owned());
+    let word = |value: &Value| value.as_str().unwrap_or("-").to_owned();
+    let line = |entry: &&Value| (word(&entry["message"]), word(&entry["kind"]));
+    entries.iter().map(line).collect()
 }
 
-/// The set being served, numbering its requests.
-struct Sample {
-    served: Served,
-    corr: u64,
+fn expected(rows: &[(u64, &str)]) -> Vec<(String, String)> {
+    let line = |(ordinal, kind): &(u64, &str)| (format!("m{ordinal}"), (*kind).to_owned());
+    rows.iter().map(line).collect()
 }
 
-impl Sample {
-    /// Read `request`, keep the reply as file `name`, and return it decoded.
-    async fn read(&mut self, name: &str, request: Value) -> Value {
-        self.corr += 1;
-        let reply = self.served.read(self.corr, &request).await;
-        let decoded = decoded(&reply);
-        self.served.keep(name, &request, reply);
-        decoded
-    }
-
-    /// Read `request` without keeping it, as a read between two samples.
-    async fn quiet(&mut self, request: Value) -> Value {
-        self.corr += 1;
-        decoded(&self.served.read(self.corr, &request).await)
-    }
-
-    /// Send `request`, which is refused, and keep the refusal as file `name`.
-    async fn refused(&mut self, name: &str, request: Value) -> String {
-        self.corr += 1;
-        self.served.send(self.corr, &request).await;
-        let (_, reply) = self
-            .served
-            .next(self.corr, Duration::from_secs(5))
-            .await
-            .unwrap();
-        let text = String::from_utf8_lossy(&reply).into_owned();
-        self.served.keep(name, &request, reply);
-        text
-    }
-}
-
+/// The view shows the person's messages, the agent's `say` messages, its asks
+/// and the answers to them, and none of the agent's prose. A read back past
+/// more prose than it looks through brings nothing and says how far it came.
 #[tokio::test]
-async fn the_simple_view_samples_are_what_the_reader_serves() {
+async fn the_simple_view_shows_who_speaks_to_whom() {
     let at = 2 + FILLER;
     let c = chat(true, entries()).await;
-    let mut served = Sample {
-        served: Served::new(SET, c.app.clone()),
-        corr: 0,
-    };
-
-    // 01: the newest five rows the view shows, each trimmed to what it draws.
-    let newest = served
-        .read("01-newest-page", page(json!({"limit": 5})))
-        .await;
-    let m = |ordinal: u64| format!("m{ordinal}");
+    let newest = read(&c, "simple", json!({})).await;
     assert_eq!(
-        ids(&newest),
-        [m(at + 2), m(at + 4), m(at + 5), m(at + 7), m(at + 9)]
+        drawn_of(&newest),
+        expected(&[
+            (at + 2, "person"),
+            (at + 4, "person"),
+            (at + 5, "say"),
+            (at + 5, "call"),
+            (at + 7, "call"),
+            (at + 9, "askAnswer"),
+        ]),
+        "{newest}"
     );
-    let first = &newest["result"];
-    assert_eq!(first["view"], "simple");
-    assert!(
-        first["version"].as_str().unwrap().ends_with(":simple:5"),
-        "{first}"
-    );
-    let rows = first["messages"].as_array().unwrap();
-    let kinds = |row: &Value| -> Vec<String> {
-        row["parts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|part| part["type"].as_str().unwrap().to_owned())
-            .collect()
-    };
-    assert_eq!(kinds(&rows[2]), ["message", "tool"], "{}", rows[2]);
-    assert_eq!(rows[2]["parts"][0]["callKey"], "ck_say");
-    assert_eq!(rows[2]["parts"][1]["tool"], "ask");
-    assert_eq!(rows[2]["text"], "", "the agent's prose isn't drawn");
-    assert_eq!(
-        kinds(&rows[4]),
-        Vec::<String>::new(),
-        "the wake draws from its record"
-    );
-    let next = first["nextBeforeOrdinal"].as_u64().unwrap();
-
-    // 02: older, across more of the agent's prose than one read goes through.
-    let older = served
-        .read(
-            "02-older-past-the-bound",
-            page(json!({"limit": 5, "beforeOrdinal": next})),
-        )
-        .await;
-    assert!(ids(&older).is_empty(), "{older}");
-    let next = older["result"]["nextBeforeOrdinal"].as_u64().unwrap();
-    assert!(older["result"].get("reachedStart").is_none());
-
-    // 03: older again, to the start.
-    let start = served
-        .read(
-            "03-older-to-the-start",
-            page(json!({"limit": 5, "beforeOrdinal": next})),
-        )
-        .await;
-    assert_eq!(ids(&start), [m(1)]);
-    assert_eq!(start["result"]["reachedStart"], true);
-
-    // 04: a claim on the newest page after the agent's prose and a new
-    // message from the person: only the message is new.
-    let version = first["version"].clone();
-    {
-        let mut entries = c.route.entries.lock().unwrap();
-        entries.push(prose(at + 11));
-        entries.push(person(at + 12, "Ship it."));
+    let mut answer = newest;
+    let mut reads = 0;
+    while answer["stretches"][0].get("from").is_some() {
+        reads += 1;
+        assert!(reads < 10, "the way back ends: {answer}");
+        let from = answer["stretches"][0]["from"].clone();
+        answer = read(&c, "simple", json!({"before": from})).await;
     }
-    let matched = served
-        .read(
-            "04-claim-matched",
-            page(json!({"limit": 5, "claim": claim(&version, &m(at + 9), &m(at + 2))})),
-        )
-        .await;
-    assert_eq!(matched["result"]["claim"], "matched", "{matched}");
-    assert_eq!(ids(&matched), [m(at + 12)]);
+    assert!(reads > 1, "one read doesn't go through everything");
+    assert_eq!(drawn_of(&answer), expected(&[(1, "person")]), "{answer}");
 
-    // 05: a `say` call still unanswered when the claimant last read the page
-    // was in the view as a pending message. It's answered after the person's
-    // next message, which changes its row in place inside the held range, so
-    // the claim answers `diverged` from it.
-    {
-        let mut entries = c.route.entries.lock().unwrap();
-        let mut late = entry(
-            at + 13,
-            json!({"role": "assistant", "content": [call("call_late", "say",
-                json!({"text": "Tagging now.", "level": "chat"}))]}),
-        );
-        late["reply_method"] = json!("say");
-        entries.push(late);
-        entries.push(person(at + 14, "Also check the docs."));
-    }
-    let baseline = served
-        .quiet(page(
-            json!({"limit": 6, "claim": claim(&version, &m(at + 12), &m(at + 4))}),
-        ))
-        .await;
-    assert_eq!(ids(&baseline), [m(at + 13), m(at + 14)]);
-    c.route
-        .entries
-        .lock()
-        .unwrap()
-        .push(result(at + 15, "call_late", "sent"));
-    let diverged = served
-        .read(
-            "05-claim-diverged-say-answered",
-            // Six rows: the pending message is in the view, and the window
-            // still reaches `m(at + 5)` for the next claim.
-            page(json!({"limit": 6, "claim": claim(&version, &m(at + 14), &m(at + 5))})),
-        )
-        .await;
-    assert_eq!(diverged["result"]["claim"], "diverged", "{diverged}");
-    assert!(ids(&diverged).contains(&m(at + 13)), "{diverged}");
-
-    // 06: prefrontal's record for a held `say` arrives late: the row comes
-    // back whole, with the record's reply.
-    let record = DisplayWrite::new(
-        reserved("broca"),
-        "ck_say",
-        DisplayKind::Message,
-        pin("say", 's'),
-        json!({"v": 1, "reply_to": m(at + 2), "media": [], "level": "chat"})
-            .as_object()
-            .unwrap()
-            .clone(),
-    );
-    c.store.write(&reserved("prefrontal"), &record, 1).unwrap();
-    let _ = c.hints.send(crate::display::app::Hint::Write {
-        runner: "broca".into(),
-        call_key: "ck_say".into(),
-    });
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    let late = served
-        .read(
-            "06-claim-diverged-late-record",
-            // A window wide enough to hold the changed row again.
-            page(json!({"limit": 10, "claim": claim(&version, &m(at + 14), &m(at + 5))})),
-        )
-        .await;
-    assert_eq!(late["result"]["claim"], "diverged", "{late}");
-    let held = late["result"]["resync"]["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["messageId"] == m(at + 5))
-        .cloned()
-        .unwrap_or_else(|| panic!("{late}"));
-    assert_eq!(
-        held["parts"][0]["replyTo"]["messageId"],
-        m(at + 2),
-        "{held}"
-    );
-
-    // 07: a claimant that last read the oldest message, far behind the
-    // window this read goes through, accepts outside_window.
-    let mut outside = page(json!({"limit": 5, "claim": claim(&version, &m(1), &m(1))}));
-    outside["params"]["acceptClaims"] = json!(["outside_window"]);
-    let outside = served.read("07-claim-outside-window", outside).await;
-    assert_eq!(outside["result"]["claim"], "outside_window", "{outside}");
-
-    // 08: a full claim sent with the view names the full version: expired.
-    let full = version.as_str().unwrap().trim_end_matches(":simple:5");
-    let expired = served
-        .read(
-            "08-full-claim-on-the-view",
-            page(json!({"limit": 5, "claim": claim(&json!(full), &m(at + 14), &m(at + 5))})),
-        )
-        .await;
-    assert_eq!(expired["result"]["claim"], "cursor_expired", "{expired}");
-
-    // 09: the history is rewritten: the claim expires with the new page.
-    c.route.history.fetch_add(1, Ordering::SeqCst);
-    let rewritten = served
-        .read(
-            "09-claim-after-rewrite",
-            page(json!({"limit": 5, "claim": claim(&version, &m(at + 14), &m(at + 5))})),
-        )
-        .await;
-    assert_eq!(
-        rewritten["result"]["claim"], "cursor_expired",
-        "{rewritten}"
-    );
-    assert_ne!(rewritten["result"]["resync"]["version"], version);
-
-    // 10: one message by position reads the full stream: the view is refused.
-    let refused = served
-        .refused("10-exact-read-refused", page(json!({"messageOrdinal": 1})))
-        .await;
-    assert!(refused.contains("invalid_request"), "{refused}");
-
-    // 11: a chat with messages, none of which the view shows.
+    // A chat with messages, none of which the view shows.
     let quiet = chat(true, (1..=30).map(prose).collect()).await;
-    served.served.serve_with(quiet.app.clone());
-    let nothing = served
-        .read("11-nothing-visible", page(json!({"limit": 5})))
-        .await;
-    assert!(ids(&nothing).is_empty());
-    assert_eq!(nothing["result"]["emptyReason"], "nothing_visible");
+    assert!(drawn_of(&read(&quiet, "simple", json!({})).await).is_empty());
 
-    // 12: a chat whose agent has no message tool: its `say` calls are tool
-    // calls, so only the person's rows, the asks and the answer show.
+    // An agent without a message tool: its `say` calls are tool calls, which
+    // the view doesn't show.
     let plain = chat(false, entries()).await;
-    served.served.serve_with(plain.app.clone());
-    let without = served
-        .read("12-no-message-tool", page(json!({"limit": 5})))
-        .await;
-    let rows = without["result"]["messages"].as_array().unwrap();
+    let plain = read(&plain, "simple", json!({})).await;
     assert!(
-        rows.iter().all(|row| !row["parts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|part| part["type"] == "message")),
-        "{without}"
+        drawn_of(&plain).iter().all(|(_, kind)| kind != "say"),
+        "{plain}"
     );
-
-    // 13: the asks' ids, from prefrontal's records of the two calls that
-    // filed them, read beside the page as any tool record is.
-    served.served.serve_with(c.app.clone());
-    let ask_view = crate::display::store::ViewState::View {
-        manifest: super::tool_display_samples::view(
-            "prefrontal.ask",
-            json!({"action": "code", "askId": "id"}),
-            super::tool_display_samples::BASH_ROW,
-            super::tool_display_samples::BASH_PAGE,
-            0,
-        ),
-        input_schema: super::tool_display_samples::input_schema(
-            "question",
-            json!({"question": {"type": "string"}}),
-        ),
-    };
-    c.store
-        .keep_view("prefrontal", &pin("ask", 'a'), &ask_view, "1.0", 1)
-        .unwrap();
-    for (call_key, ask) in [
-        ("ck_ask_open", "ask_1111111111111111"),
-        ("ck_ask_done", "ask_2222222222222222"),
-    ] {
-        let record = DisplayWrite::new(
-            reserved("broca"),
-            call_key,
-            DisplayKind::Record,
-            pin("ask", 'a'),
-            json!({"durationMs": 40, "outcome": "success", "action": "create", "askId": ask})
-                .as_object()
-                .unwrap()
-                .clone(),
-        );
-        c.store.write(&reserved("prefrontal"), &record, 1).unwrap();
-    }
-    let records = served
-        .read(
-            "13-ask-records",
-            json!({"method": crate::app_reader::broca::tests::RECORDS, "params": {"session": SESSION,
-                "harness": "broca", "callKeys": ["ck_ask_open", "ck_ask_done"]}}),
-        )
-        .await;
-    let calls = &records["result"]["calls"];
-    assert_eq!(
-        calls["ck_ask_open"]["record"]["askId"], "ask_1111111111111111",
-        "{records}"
-    );
-    assert_eq!(
-        calls["ck_ask_done"]["record"]["askId"],
-        "ask_2222222222222222"
-    );
-
-    served.served.check();
-}
-
-/// A busy chat read in both views keeps the Simple copies its claimants were
-/// served apart from the full ones: a Simple claim from before 300 full reads
-/// still finds its copy, so a `say` record that arrived since answers
-/// `diverged` from the row it changed.
-#[tokio::test]
-async fn a_simple_copy_outlasts_full_reads() {
-    late_record_after_full_reads(false).await;
-}
-
-/// A record written for a `say` long after its row was kept, and past the
-/// newest messages a read checks again, drops the kept rows, so the row is
-/// read again with the record.
-#[tokio::test]
-async fn a_late_record_reaches_a_row_kept_long_ago() {
-    late_record_after_full_reads(true).await;
-}
-
-/// A Simple claimant reads, 300 full reads follow with a message each, and
-/// then prefrontal's record for the first `say` arrives. With `refreshed`,
-/// another Simple reader reads the newest rows before the record does, so
-/// only dropping the kept rows brings the row back with its record.
-async fn late_record_after_full_reads(refreshed: bool) {
-    let at = 2 + FILLER;
-    let c = chat(true, entries()).await;
-    let mut served = Sample {
-        served: Served::new(SET, c.app.clone()),
-        corr: 0,
-    };
-    let simple = served.quiet(page(json!({"limit": 10}))).await;
-    let version = simple["result"]["version"].clone();
-    let rows = simple["result"]["messages"].as_array().unwrap();
-    let newest = rows.last().unwrap()["messageId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let floor = rows[0]["messageId"].as_str().unwrap().to_owned();
-
-    let full = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-        "params": {"session": SESSION, "harness": "broca", "limit": 5}});
-    for step in 0..300 {
-        c.route.entries.lock().unwrap().push(prose(at + 11 + step));
-        served.quiet(full.clone()).await;
-    }
-    if refreshed {
-        served.quiet(page(json!({"limit": 10}))).await;
-    }
-
-    let record = DisplayWrite::new(
-        reserved("broca"),
-        "ck_say",
-        DisplayKind::Message,
-        pin("say", 's'),
-        json!({"v": 1, "reply_to": id(2), "media": [], "level": "chat"})
-            .as_object()
-            .unwrap()
-            .clone(),
-    );
-    c.store.write(&reserved("prefrontal"), &record, 1).unwrap();
-    let _ = c.hints.send(crate::display::app::Hint::Write {
-        runner: "broca".into(),
-        call_key: "ck_say".into(),
-    });
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    let claimed = served
-        .quiet(page(
-            json!({"limit": 10, "claim": claim(&version, &newest, &floor)}),
-        ))
-        .await;
-    assert_eq!(claimed["result"]["claim"], "diverged", "{claimed}");
-    assert_eq!(
-        claimed["result"]["validThroughMessageId"],
-        id(4),
-        "{claimed}"
-    );
-}
-
-/// The sample set `phone-reader-held-copy-v5` (v1's versions name Simple rule
-/// 2, v2's newest page read back up to 2,000 messages, v3's versions name
-/// Simple rule 3, and v4's Simple rule 4): claims that name
-/// the copy they hold (`heldCopy`). The phone reads the Simple view's newest
-/// three rows and pages back; prefrontal's record for the `say` in the first
-/// of them then lands, which
-/// changes that row in place; the desktop reads a wider page. Both copies end
-/// at the same message and the desktop's holds the phone's floor, so a claim
-/// naming no copy would be checked against the desktop's and answered
-/// `matched`, and the phone would keep the row without its record.
-#[tokio::test]
-async fn a_claim_naming_its_copy_is_checked_against_that_copy() {
-    let c = chat(true, entries()).await;
-    let mut served = Sample {
-        served: Served::new("phone-reader-held-copy-v5", c.app.clone()),
-        corr: 0,
-    };
-    let held = |extra: Value| {
-        let mut request = page(extra);
-        request["params"]["acceptHeldCopy"] = json!(true);
-        request
-    };
-    let phone = served
-        .read("01-newest-page", held(json!({"limit": 3})))
-        .await;
-    assert_eq!(ids(&phone), [id(5), id(7), id(9)]);
-    let phone = &phone["result"];
-    let named = phone["heldCopy"].as_str().unwrap().to_owned();
-    let back = served
-        .read(
-            "02-page-back",
-            held(json!({"limit": 2, "beforeOrdinal": phone["nextBeforeOrdinal"]})),
-        )
-        .await;
-    assert_eq!(ids(&back), [id(2), id(4)]);
-    assert!(back["result"].get("heldCopy").is_none(), "{back}");
-
-    let record = DisplayWrite::new(
-        reserved("broca"),
-        "ck_say",
-        DisplayKind::Message,
-        pin("say", 's'),
-        json!({"v": 1, "reply_to": id(2), "media": [], "level": "chat"})
-            .as_object()
-            .unwrap()
-            .clone(),
-    );
-    c.store.write(&reserved("prefrontal"), &record, 1).unwrap();
-    let _ = c.hints.send(crate::display::app::Hint::Write {
-        runner: "broca".into(),
-        call_key: "ck_say".into(),
-    });
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    let desktop = served
-        .read("03-wider-page", held(json!({"limit": 10})))
-        .await;
-    assert_eq!(ids(&desktop).last().unwrap(), &id(9));
-    assert!(ids(&desktop).contains(&id(2)));
-    let desktop = &desktop["result"];
-    assert_eq!(desktop["version"], phone["version"]);
-    assert_ne!(desktop["heldCopy"], phone["heldCopy"]);
-
-    let named_claim = |copy: &str| {
-        let mut claim = claim(&phone["version"], &id(9), &id(2));
-        claim["heldCopy"] = json!(copy);
-        held(json!({"limit": 10, "claim": claim}))
-    };
-    let diverged = served.read("04-claim-named", named_claim(&named)).await;
-    assert_eq!(diverged["result"]["claim"], "diverged", "{diverged}");
-    assert_eq!(ids(&diverged)[0], id(5), "{diverged}");
-    // The phone now holds the desktop's rows, so the two copies share a name.
-    assert_eq!(diverged["result"]["heldCopy"], desktop["heldCopy"]);
-
-    let caught_up = served
-        .read(
-            "05-claim-caught-up",
-            named_claim(diverged["result"]["heldCopy"].as_str().unwrap()),
-        )
-        .await;
-    assert_eq!(caught_up["result"]["claim"], "matched", "{caught_up}");
-    assert_eq!(caught_up["result"]["newTurns"], json!([]));
-
-    // A name no longer kept, as after eviction, is checked by the rules for a
-    // claim that names none.
-    let unknown = format!("c{}", "0".repeat(32));
-    let fallback = served
-        .read("06-claim-unknown-copy", named_claim(&unknown))
-        .await;
-    assert_eq!(fallback["result"]["claim"], "matched", "{fallback}");
-
-    // The full view's copies have names of their own.
-    let mut full = held(json!({"limit": 3}));
-    full["params"].as_object_mut().unwrap().remove("view");
-    let full = served.read("07-full-newest-page", full).await;
-    assert!(full["result"]["heldCopy"].is_string(), "{full}");
-    assert_ne!(full["result"]["heldCopy"], desktop["heldCopy"]);
-
-    // An app that doesn't ask is served no name, as before.
-    let plain = served.quiet(page(json!({"limit": 3}))).await;
-    assert!(plain["result"].get("heldCopy").is_none(), "{plain}");
-    served.served.check();
-}
-
-#[tokio::test]
-async fn answered_say_crossing_a_page_boundary_is_kept_in_either_view() {
-    let mut entries: Vec<_> = (1..=201).map(prose).collect();
-    entries[100] = entry(
-        101,
-        json!({"role":"assistant","content":[call("c","say",json!({"text":"Done."}))]}),
-    );
-    entries[101] = result(102, "c", "sent");
-    let c = chat(true, entries).await;
-    let mut sample = Sample {
-        served: Served::new(SET, c.app.clone()),
-        corr: 0,
-    };
-    let simple = sample.quiet(page(json!({"limit":1}))).await;
-    let mut request = page(json!({"beforeOrdinal":102,"limit":1}));
-    request["params"].as_object_mut().unwrap().remove("view");
-    let full = sample.quiet(request).await;
-    for reply in [&full, &simple] {
-        assert_eq!(ids(reply), ["m101"], "{reply}");
-        assert_eq!(
-            reply["result"]["messages"][0]["parts"][0]["type"], "message",
-            "{reply}"
-        );
-        assert_eq!(reply["result"]["messages"][0]["parts"][0]["text"], "Done.");
-    }
 }
 
 /// The voice front in the hand-off samples, as the daemon's catalog lists it.
@@ -900,7 +411,7 @@ const HAND_OFF_PAGE: &str = "<TextContent text={input.said} />\n";
 /// agent a message too. The voice front writes each hand-off's record, the
 /// person's words from the call, before it sends.
 #[tokio::test]
-async fn the_hand_off_samples_are_what_the_reader_serves() {
+async fn a_voice_call_s_hand_offs_are_drawn_in_both_views() {
     let mut answered = entry(
         5,
         json!({"role": "assistant", "content": [
@@ -952,66 +463,58 @@ async fn the_hand_off_samples_are_what_the_reader_serves() {
     )
     .await;
     assert_eq!(reply, Ok(cortexkit_role_tool_display::WriteReply::Stored));
-    let mut served = Sample {
-        served: Served::new("phone-reader-simple-hand-off-v8", c.app.clone()),
-        corr: 0,
-    };
 
-    // 01: the person's message, both hand-offs marked `handOff` with their
-    // text, and the `say` answer; not the prose, nor the other module's message.
-    let newest = served
-        .read("01-simple-page", page(json!({"limit": 10})))
-        .await;
-    assert_eq!(ids(&newest), ["m1", "m3", "m5", "m7"]);
-    let rows = newest["result"]["messages"].as_array().unwrap();
-    for row in [&rows[1], &rows[3]] {
-        assert_eq!(row["handOff"], json!(true), "{row}");
-        assert_eq!(row["sentBy"], json!({"module": VOICE}), "{row}");
-        assert_eq!(row["parts"].as_array().unwrap().len(), 1, "{row}");
-    }
-    assert!(rows[0].get("handOff").is_none() && rows[2].get("handOff").is_none());
-
-    // 02: the full view: every row, and the two hand-offs marked `handOff`
-    // too, with all their parts; the other module's message carries only
-    // `sentBy`.
-    let mut full = page(json!({"limit": 10}));
-    full["params"].as_object_mut().unwrap().remove("view");
-    let whole = served.read("02-full-page", full).await;
-    let marked: Vec<&str> = whole["result"]["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|row| row["handOff"] == true)
-        .map(|row| row["messageId"].as_str().unwrap())
-        .collect();
-    assert_eq!(marked, ["m3", "m7"]);
-
-    // 03: the hand-offs' records: the first joins, the second has none.
-    let records = json!({"method": crate::app_reader::broca::tests::WAKES, "params": {"session": SESSION,
-        "harness": "broca", "messageIds": ["m3", "m7"], "acceptNoticeRecords": true}});
-    let read = served.read("03-hand-off-records", records).await;
+    // The person's message, both hand-offs and the `say` answer; not the prose,
+    // nor the other module's message.
+    let simple = read(&c, "simple", json!({})).await;
     assert_eq!(
-        read["result"],
-        json!({"messages": {}, "notices": {"m3": {"sender": VOICE,
-            "view": "nv1:colliculus:hand_off:1",
-            "data": {"said": "Is the release ready to tag?"}}}})
+        drawn_of(&simple),
+        expected(&[(1, "person"), (3, "handOff"), (5, "say"), (7, "handOff")]),
+        "{simple}"
     );
+    // The full view draws them as hand-offs, too, and the first with what the
+    // person said.
+    let full = read(&c, "full", json!({})).await;
+    let entries = full["entries"].as_array().unwrap();
+    let of = |ordinal: u64| {
+        let message = format!("m{ordinal}");
+        let mut of = entries.iter().filter(|entry| entry["message"] == message);
+        of.next().unwrap()
+    };
+    assert_eq!(of(3)["kind"], "handOff");
+    assert_eq!(of(7)["kind"], "handOff");
+    assert_ne!(of(8)["kind"], "handOff");
+    assert_eq!(
+        of(3)["content"]["noticeRecord"],
+        json!({"sender": VOICE, "view": "nv1:colliculus:hand_off:1",
+            "data": {"said": "Is the release ready to tag?"}}),
+        "{}",
+        of(3)
+    );
+    assert!(of(7)["content"].get("noticeRecord").is_none(), "{}", of(7));
 
-    // 04 to 06: the voice front's notice view, and its row and page templates.
+    // The voice front's notice view, and its row and page templates.
+    let mut served = Served::new("phone-reader-simple-hand-off-v8", c.app.clone());
+    let mut corr = 0;
+    let mut ask = async |name: String, request: Value| {
+        corr += 1;
+        let reply = served.read(corr, &request).await;
+        let answer = decoded(&reply);
+        served.keep(&name, &request, reply);
+        answer
+    };
     let views = json!({"method": crate::display::app::VIEWS,
         "params": {"pins": ["nv1:colliculus:hand_off:1"]}});
-    let answer = served.read("04-notice-view", views).await;
+    let answer = ask("04-notice-view".into(), views).await;
     let answer = answer["result"]["views"]["nv1:colliculus:hand_off:1"].clone();
     assert_eq!(answer["provider"], VOICE, "{answer}");
     for (n, slot, source) in [(5, "row", HAND_OFF_ROW), (6, "page", HAND_OFF_PAGE)] {
         let request = json!({"method": crate::display::app::TEMPLATE,
             "params": {"digest": answer[slot]}});
-        let document = served
-            .read(&format!("{n:02}-template-{slot}"), request)
-            .await;
+        let document = ask(format!("{n:02}-template-{slot}"), request).await;
         assert_eq!(document["result"]["template"]["source"], source);
     }
-    served.served.check();
+    served.check();
 }
 
 /// Only a module the daemon verified by its launch nonce counts as a voice

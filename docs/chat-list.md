@@ -16,7 +16,7 @@ An entry is one thing on screen: a passage, a thought, a call, a message, a noti
 | `rev` | A number that rises with every change. It counts over the whole chat. |
 | `simple` | Whether the apps' Simple view shows the entry. |
 | `turn`, `step`, `message` | What the entry belongs to. `message` is the stored name, which search and links use. |
-| `state` | A message is `waiting`, `taken`, `stored`, `refused` or `withdrawn`; a passage or a thought `writing`, `finished`, `stored` or `stopped` (the unfinished part of an answer the person stopped, which stays until the chat goes on); a call `running`, `done`, `failed` or `unanswered`. |
+| `state` | How far the entry is, absent when nothing more is expected of it. A message is `waiting`, `refused`, `unknown` (the runner can't say that it arrived) or `withdrawn`; words are `writing` or `stopped` (the unfinished part of an answer the person stopped, which stays until the chat goes on); a call is `running`, `failed` or `unanswered`. |
 
 What decides a row's height comes with the entry's first form: its kind, whether a reply is rich, the size of a picture or video, a call's tool. The one exception is a picture a model writes into its text.
 
@@ -40,7 +40,7 @@ A read, the opening of a watch and each of its notices have one form:
 | `log` | Who counts. `rev` and `place` mean something only under one name. |
 | `asOf` | The number this answer stands at. |
 | `after` | In a notice: the number of the notice before it. |
-| `stretches` | "From this place to that place this is everything, in this view." A stretch that reaches the end says `end` and covers the waiting messages and `chat` too; one that begins at the first message says `start`. |
+| `stretches` | "From this place (`from`) up to that one (`before`) this is everything, in this view." Without `from` it begins at the first message. Without `before` it reaches the end, and covers the waiting messages and `chat` too. `above` says how much of the turn it begins in stands above it. |
 | `entries` | Whole entries, or the growth of a text: `{id, rev, onto, at, text}`. |
 
 One notice is one moment: what happens together comes together, so an app draws after a whole notice. A quiet watch still says its number every 20 seconds. An answer holds at most 256 KB and always at least one entry.

@@ -1111,7 +1111,7 @@ mod tests {
     /// reaches the tools.
     #[tokio::test]
     async fn app_routes_reach_the_reader_and_tool_routes_the_tools() {
-        let app = Arc::new(AppReader::default());
+        let app = crate::app_reader::tests::one_chat_reader();
         let serving = app.clone();
         let mut harness = ModuleHarness::start(
             |_| OccipitalHandler::new(None, Box::new(|_| {})).with_app_reader(serving),
@@ -1123,28 +1123,21 @@ mod tests {
         let corr = harness
             .send_request(
                 route,
-                app_request("session.display_read", json!({"session": "s"})),
+                app_request("session.details", json!({"session": "s"})),
             )
             .await;
         let reply = harness.read_reply(route, corr).await;
         assert_eq!(reply.header.ty, FrameType::Response);
-        assert_eq!(
-            reply_body(&reply),
-            json!({"result": {"absent": "no_ring_attached"}})
-        );
+        assert_eq!(reply_body(&reply)["result"]["incarnation"], "inc-a");
 
         let corr = harness
             .send_request(
                 route,
-                app_request("session.display_watch", json!({"session": "s"})),
+                app_request("session.chat_watch", json!({"session": "s"})),
             )
             .await;
-        for _ in 0..100 {
-            if app.watches.open_count() == 1 {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
+        let opened = harness.read_reply(route, corr).await;
+        assert_eq!(opened.header.ty, FrameType::StreamData, "{opened:?}");
         assert_eq!(app.watches.open_count(), 1);
         harness.cancel_request(route, corr).await;
         let ended = harness.read_reply(route, corr).await;
@@ -1408,7 +1401,7 @@ mod tests {
     /// desktop app, and is refused without it.
     #[tokio::test]
     async fn the_operator_app_stamp_on_a_bind_reaches_admission() {
-        let app = Arc::new(AppReader::default());
+        let app = crate::app_reader::tests::one_chat_reader();
         let serving = app.clone();
         let mut harness = ModuleHarness::start(
             |_| OccipitalHandler::new(None, Box::new(|_| {})).with_app_reader(serving),
@@ -1433,7 +1426,7 @@ mod tests {
             let corr = harness
                 .send_request(
                     route,
-                    app_request("session.display_read", json!({"session": "s"})),
+                    app_request("session.details", json!({"session": "s"})),
                 )
                 .await;
             let reply = harness.read_reply(route, corr).await;
@@ -1463,7 +1456,7 @@ mod tests {
             FederatedAttributes, FederatedPeerClass, FederatedProject, RemoteClaim, RootKey,
             RootKeyKind, ScopeAttributes, ScopeKind, ScopeStamp,
         };
-        let app = Arc::new(AppReader::default());
+        let app = crate::app_reader::tests::one_chat_reader();
         let serving = app.clone();
         let mut harness = ModuleHarness::start(
             |_| OccipitalHandler::new(None, Box::new(|_| {})).with_app_reader(serving),
@@ -1503,7 +1496,7 @@ mod tests {
             let corr = harness
                 .send_request(
                     route,
-                    app_request("session.display_read", json!({"session": "s"})),
+                    app_request("session.details", json!({"session": "s"})),
                 )
                 .await;
             let reply = harness.read_reply(route, corr).await;
@@ -1527,7 +1520,7 @@ mod tests {
         let corr = harness
             .send_request(
                 route,
-                app_request("session.display_read", json!({"session": "s"})),
+                app_request("session.details", json!({"session": "s"})),
             )
             .await;
         let refused = harness.read_reply(route, corr).await;
@@ -1608,10 +1601,10 @@ mod tests {
     }
 
     #[test]
-    fn only_the_two_watches_wait_in_the_long_held_pool() {
+    fn only_the_chat_watch_waits_in_the_long_held_pool() {
         for (method, watch) in [
-            ("session.transcript_watch", true),
-            ("session.display_watch", true),
+            ("session.chat_watch", true),
+            ("session.chat_read", false),
             ("session.transcript_page", false),
             ("session.enqueue_user_message", false),
             ("upload.chunk", false),

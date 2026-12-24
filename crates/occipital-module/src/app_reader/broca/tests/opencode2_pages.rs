@@ -242,8 +242,7 @@ fn recorded_app(hosted: bool) -> Arc<super::super::super::AppReader> {
 }
 
 /// The app's newest page, exact read and details over the recorded runner: the
-/// page binds the recorded history counter and log, the person's messages echo
-/// the app's ids, and the call carries its recorded times.
+/// person's messages echo the app's ids, and the call carries its recorded times.
 #[tokio::test]
 async fn an_app_reads_the_recorded_opencode2_session() {
     let app = recorded_app(false);
@@ -254,10 +253,6 @@ async fn an_app_reads_the_recorded_opencode2_session() {
         .read(super::super::super::TRANSCRIPT_PAGE, request)
         .await
         .unwrap();
-    assert_eq!(
-        page["version"],
-        format!("history:0:incarnation:{INCARNATION}")
-    );
     assert_eq!(page["reachedStart"], true);
     let messages = page["messages"].as_array().unwrap();
     assert_eq!(messages.len(), 5, "{page}");

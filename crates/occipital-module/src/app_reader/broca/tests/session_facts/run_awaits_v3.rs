@@ -79,7 +79,11 @@ async fn the_run_awaits_v3_samples_are_what_the_handlers_answer() {
         );
         served.keep(&format!("{n:02}-details-{name}"), &details_request, reply);
 
-        assert_eq!(chat_entry(&app).await["lastRun"], expected, "{name}");
+        assert_eq!(
+            chat_entry(&sending(&route)).await["lastRun"],
+            expected,
+            "{name}"
+        );
     }
     served.check();
 }

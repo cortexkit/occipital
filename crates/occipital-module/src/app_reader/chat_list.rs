@@ -1506,7 +1506,7 @@ pub(super) async fn serve_watch(
         result = work => (if result.is_ok() { "stream_ended" } else { "refused" }, result),
     };
     drop(slot);
-    tracing::info!(method = WATCH, session = %session, caller = %caller,
+    tracing::info!(method = %WATCH, session = %session, caller = %caller,
         duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         notices, view = params["view"].as_str().unwrap_or("full"), end, "app watch ended");
     match result {

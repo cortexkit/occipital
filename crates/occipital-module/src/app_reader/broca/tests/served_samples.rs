@@ -220,15 +220,17 @@ impl Served {
         }
         let root = sample_sets().join(self.set);
         for (name, bytes) in &self.files {
+            let published = std::fs::read(root.join(name)).unwrap();
             assert_eq!(
-                &std::fs::read(root.join(name)).unwrap(),
-                bytes,
+                String::from_utf8_lossy(&published),
+                String::from_utf8_lossy(bytes),
                 "{name} is no longer what the reader serves"
             );
         }
-        assert_eq!(
-            std::fs::read_to_string(root.join("SHA256SUMS")).unwrap(),
-            sums
-        );
+        // A set published while apps still asked for pages holds those, too.
+        let published = std::fs::read_to_string(root.join("SHA256SUMS")).unwrap();
+        for line in sums.lines() {
+            assert!(published.lines().any(|kept| kept == line), "{line}");
+        }
     }
 }

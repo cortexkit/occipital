@@ -67,6 +67,8 @@ pub async fn read(
 }
 
 fn describe(reply: &mut Value, head: &Head) {
+    // The apps take this reply for a page, which says how far back it goes.
+    reply["reachedStart"] = json!(true);
     if let Some(version) = head.history_version {
         reply["historyVersion"] = json!(version);
     }

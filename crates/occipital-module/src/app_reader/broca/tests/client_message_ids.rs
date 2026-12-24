@@ -99,7 +99,7 @@ async fn display_history_echoes_only_matching_user_client_ids() {
         row.as_object_mut().unwrap().remove("clientMessageId");
     }
     let baseline: Value = serde_json::from_slice(&baseline().await).unwrap();
-    assert_eq!(without_echo, baseline["result"], "only the echo may change");
+    assert_eq!(without_echo, baseline, "only the echo may change");
 
     let older = app
         .read(

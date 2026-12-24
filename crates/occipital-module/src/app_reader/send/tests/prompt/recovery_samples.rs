@@ -1,7 +1,7 @@
 use super::*;
 use crate::app_reader::{
     broca::tests::{recovery_chat, served_samples::Served},
-    AppReader, SEND, TRANSCRIPT_PAGE,
+    AppReader, DETAILS, SEND, TRANSCRIPT_PAGE,
 };
 use std::time::Duration;
 
@@ -88,13 +88,10 @@ async fn the_recovery_samples_are_what_the_reader_serves() {
     let mut unclassified = samples::phone_route();
     unclassified.3 = None;
     served = served.on_route(unclassified);
-    let refused = keep(
-        &mut served,
-        "06-no-device-stamp",
-        TRANSCRIPT_PAGE,
-        json!({"session":session}),
-    )
-    .await;
+    let details = json!({"method":DETAILS, "params":{"session":session}});
+    served.send(1, &details).await;
+    let (_, refused) = served.next(1, Duration::from_secs(5)).await.unwrap();
+    let refused: Value = serde_json::from_slice(&refused).unwrap();
     assert_eq!(refused["code"], "carrier_op_not_permitted");
     served = served.on_route(samples::phone_route());
     let missing = keep(

@@ -209,9 +209,6 @@ fn block(mid: &str, order: u32, kind: &str) -> Value {
 async fn the_closing_word_samples_are_what_the_reader_serves() {
     let page = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION, "harness": "broca", "limit": 20}});
-    let simple = json!({"method": super::super::super::TRANSCRIPT_PAGE,
-        "params": {"session": SESSION, "harness": "broca", "limit": 20, "view": "simple"}});
-
     // 01: the page, with the plan naming `sent`. Each closing line is left
     // out: `m4`'s whole text, and `m11`'s last line, from the part and the
     // row's text. Everything else stays, and the empty reply `m12` has no
@@ -248,15 +245,6 @@ async fn the_closing_word_samples_are_what_the_reader_serves() {
         .collect();
     assert_eq!(texts, [json!(""), json!("The notes are read.")]);
     served.keep("01-page-with-word", &page, with_word);
-
-    // 02: the Simple view, which draws none of those replies.
-    let simple_page = served.read(2, &simple).await;
-    assert!(
-        rows(&simple_page).iter().all(|row| !row.contains("+text")),
-        "{}",
-        String::from_utf8_lossy(&simple_page)
-    );
-    served.keep("02-simple-page-with-word", &simple, simple_page);
 
     // 03: a plan naming no word leaves every reply whole.
     served.serve_with(without);

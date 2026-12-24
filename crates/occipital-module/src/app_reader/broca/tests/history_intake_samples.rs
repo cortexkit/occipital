@@ -102,15 +102,13 @@ async fn the_history_intake_samples_are_what_the_reader_serves() {
     assert_eq!(decoded(&unknown)["result"]["historyIntake"], "running");
 
     // The intake ends: the rest of the history is stored after what was there,
-    // under the same page version, and the head stops naming the intake.
+    // and the head stops naming the intake.
     *route.entries.lock().unwrap() = history();
     intake(&route, None);
     let whole = served.read(4, &page).await;
     let whole_page = decoded(&whole)["result"].clone();
     assert!(whole_page.get("historyIntake").is_none(), "{whole_page}");
     assert_eq!(whole_page["messages"].as_array().unwrap().len(), 4);
-    assert_eq!(whole_page["version"], partial_page["version"]);
-    assert_ne!(whole_page["activityToken"], partial_page["activityToken"]);
     served.keep("03-newest-page-intake-done", &page, whole);
     served.check();
 }

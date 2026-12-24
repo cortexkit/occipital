@@ -74,6 +74,47 @@ impl Recording {
         }
     }
 
+    /// Model Runner's recording of a step whose parts arrive in another order
+    /// than its kinds suggest, or of a call that runs on after its step.
+    fn broca_reads(folder: &str, events: &str, read: &str) -> Self {
+        let events = recorded(&format!("{folder}/{events}"));
+        let page: Value = serde_json::from_str(&recorded(&format!("{folder}/{read}"))).unwrap();
+        Self {
+            name: format!("{folder}/{read}"),
+            events: events
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect(),
+            history: page["result"]["messages"].as_array().unwrap().clone(),
+            profile: None,
+        }
+    }
+
+    /// Recordings that the apps' samples don't hold.
+    fn others() -> Vec<Self> {
+        let arrivals = [
+            "call-before-text",
+            "call-only",
+            "final-text-first",
+            "reasoning-first",
+            "text-before-call",
+        ];
+        let arrival = |case: &str| {
+            Self::broca_reads(
+                "broca-chat-arrival-order-v1.1",
+                &format!("{case}.subscribe.jsonl"),
+                &format!("{case}.session-read.json"),
+            )
+        };
+        let mut others: Vec<Self> = arrivals.into_iter().map(arrival).collect();
+        others.push(Self::broca_reads(
+            "broca-running-pinned-call-v1",
+            "session.subscribe.frames.jsonl",
+            "session.read.completed.reply.json",
+        ));
+        others
+    }
+
     fn all() -> Vec<Self> {
         vec![
             Self::thalamus("opencode2", DisplayProfile::OpenCode2),
@@ -197,7 +238,7 @@ fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
 /// screen keeps its name and place; and what was live is what is stored.
 #[test]
 fn every_recording_gives_every_app_the_same_list() {
-    for recording in Recording::all() {
+    for recording in Recording::all().into_iter().chain(Recording::others()) {
         let (_, screens) = play(&recording, 0);
         let last = screens.last().unwrap();
         let mut places: HashMap<&str, &str> = HashMap::new();

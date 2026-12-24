@@ -45,6 +45,10 @@ async fn each_host_s_retry_wait_reaches_the_apps_as_last_run_awaits() {
         );
         assert_eq!(details["result"]["lastRun"], expected, "{host}");
 
-        assert_eq!(chat_entry(&app).await["lastRun"], expected, "{host}");
+        assert_eq!(
+            chat_entry(&sending(&route)).await["lastRun"],
+            expected,
+            "{host}"
+        );
     }
 }

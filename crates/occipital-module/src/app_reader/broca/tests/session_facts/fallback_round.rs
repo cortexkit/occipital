@@ -155,7 +155,11 @@ async fn the_fallback_round_samples_are_what_the_handlers_answer() {
             &page_request,
             reply,
         );
-        assert_eq!(chat_entry(&app).await["fallback"], expected, "{name}");
+        assert_eq!(
+            chat_entry(&sending(&route)).await["fallback"],
+            expected,
+            "{name}"
+        );
     }
 
     // Once the round has ended, the head names none, and neither do details.

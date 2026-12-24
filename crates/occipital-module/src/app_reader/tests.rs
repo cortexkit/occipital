@@ -66,6 +66,11 @@ impl TranscriptSource for FakeSource {
 
 const CHAT_WATCH: &str = chat_list::WATCH;
 
+/// An app reader with one chat, session `s`, of one message.
+pub(crate) fn one_chat_reader() -> Arc<AppReader> {
+    Arc::new(AppReader::new(broca::tests::one_message_chat()))
+}
+
 struct FakeResolver {
     source: Arc<FakeSource>,
     resolutions: AtomicUsize,
@@ -586,22 +591,9 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
-        Self::with(None)
-    }
-
-    /// A harness whose sends are recorded in a real receipt store, so accepted
-    /// sends are listed as waiting; the folder holds the store.
-    fn with_receipts() -> (Self, tempfile::TempDir) {
-        let dir = tempfile::tempdir().unwrap();
-        let store = crate::store::tests::shared(&dir.path().join("store.db"));
-        let receipts = super::send_store::Receipts::open(store).unwrap();
-        (Self::with(Some(receipts)), dir)
-    }
-
-    fn with(receipts: Option<Arc<super::send_store::Receipts>>) -> Self {
         let resolver = Arc::new(FakeResolver::default());
         let sends = Arc::new(FakeSends::default());
-        let sender = send::Sender::new(Arc::new(SharedSends(sends.clone())), receipts);
+        let sender = send::Sender::new(Arc::new(SharedSends(sends.clone())), None);
         let app = Arc::new(AppReader::with_sender(resolver.clone(), Arc::new(sender)));
         let (tx, output) = mpsc::channel(256);
         Self {
@@ -671,6 +663,8 @@ fn params(method: &str, session: &str) -> Value {
         json!({"session":session, "text":"hello", "clientMessageId":"m1"})
     } else if method == CHAT_WATCH {
         json!({"session":session, "count":10})
+    } else if method == TRANSCRIPT_PAGE {
+        json!({"session":session, "messageOrdinal":1})
     } else if method == MEDIA {
         json!({"session":session, "sha256":"ab".repeat(32), "size":"full"})
     } else {
@@ -711,7 +705,7 @@ async fn reads_retry_a_failed_consumer_connect_and_health_never_connects() {
     let (tx, mut output) = mpsc::channel(16);
     let mut connection = Connection::new(app);
     for corr in [3, 4] {
-        let params = json!({"session":"alfonso:s1", "harness":"broca"});
+        let params = json!({"session":"alfonso:s1", "harness":"broca", "messageOrdinal":1});
         let request = frame(
             FrameType::Request,
             7,
@@ -828,15 +822,9 @@ fn desktop_binding() -> RouteBinding {
 }
 
 #[test]
-fn verified_desktop_admits_each_of_the_five_reads_as_operator() {
+fn verified_desktop_admits_each_read_as_operator() {
     let b = desktop_binding();
-    for method in [
-        "session.transcript_page",
-        "session.transcript_watch",
-        "session.display_read",
-        "session.display_watch",
-        "session.details",
-    ] {
+    for method in METHODS.into_iter().chain(chat_list::METHODS) {
         assert_eq!(
             admit(Some(&b), method).unwrap(),
             Caller::Operator,
@@ -1229,8 +1217,8 @@ async fn a_watch_past_either_limit_is_refused_and_slots_free_when_watches_end() 
     for _ in 0..MAX_ROUTE_WATCHES {
         corr += 1;
         h.request(CHAT_WATCH, corr, params(CHAT_WATCH, "s")).await;
+        assert_eq!(h.next().await.header.ty, FrameType::StreamData);
     }
-    h.barrier().await;
     corr += 1;
     h.request(CHAT_WATCH, corr, params(CHAT_WATCH, "s")).await;
     let refusal = h.next().await;
@@ -1250,8 +1238,8 @@ async fn a_watch_past_either_limit_is_refused_and_slots_free_when_watches_end() 
         on_channel += 1;
         h.request_on(channel, 1, CHAT_WATCH, corr, params(CHAT_WATCH, "s"))
             .await;
+        assert_eq!(h.next().await.header.ty, FrameType::StreamData);
     }
-    h.barrier().await;
     assert_eq!(h.app.watches.open_count(), MAX_OPEN_WATCHES);
     // A route holding none is refused once the module holds its limit.
     channel += 1;
@@ -1338,7 +1326,7 @@ async fn a_gone_route_ends_its_watches() {
     h.bind(8, 1, binding("fed-sim:fp")).await;
     h.request_on(8, 1, CHAT_WATCH, 3, params(CHAT_WATCH, "s"))
         .await;
-    h.barrier().await;
+    assert_eq!(h.next().await.header.ty, FrameType::StreamData);
     assert_eq!(h.app.watches.open_count(), 3);
     h.connection.end_route(7, 2);
     h.barrier().await;
@@ -1373,6 +1361,10 @@ impl SourceResolver for Unknown {
         _: &str,
         _: Option<&str>,
     ) -> Result<Option<Arc<dyn TranscriptSource>>, ReadError> {
+        panic!("the chat list asks by reference");
+    }
+
+    async fn reference(&self, _: &str, _: Option<&str>) -> Result<resolve::SessionRef, ReadError> {
         Err(
             ReadError::new("session_unknown", "no runner this reader serves hosts it")
                 .with_detail(json!({"runner": null})),

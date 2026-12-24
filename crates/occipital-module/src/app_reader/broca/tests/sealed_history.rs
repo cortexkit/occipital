@@ -212,7 +212,7 @@ async fn a_page_across_the_border_reads_each_side_in_its_own_shape() {
     // An older page lies whole in the sealed part.
     let older = chat.page(json!({"beforeOrdinal":11})).await.unwrap();
     assert_eq!(ordinals(&older), (1..=10).collect::<Vec<_>>());
-    assert!(older["nextBeforeOrdinal"].is_null(), "{older}");
+    assert_eq!(older["reachedStart"], true, "{older}");
 }
 
 /// While the sealed part can't be read, the chat opens with the messages after
@@ -222,21 +222,15 @@ async fn a_page_across_the_border_reads_each_side_in_its_own_shape() {
 async fn a_chat_opens_after_a_sealed_part_that_cant_be_read() {
     let chat = Chat::new();
     *chat.runner.unreadable.lock().unwrap() = Some("key_unavailable");
-    for view in [json!({}), json!({"view":"simple"})] {
-        let page = chat.page(view.clone()).await.unwrap();
-        assert_eq!(page["nextBeforeOrdinal"], 21, "{page}");
-        assert!(ordinals(&page).iter().all(|at| *at > THROUGH), "{page}");
-        let mut older = view;
-        older["beforeOrdinal"] = json!(21);
-        let refused = chat.page(older).await.unwrap_err();
-        assert_eq!(refused.code, "provider_unavailable");
-        assert_eq!(
-            refused.detail,
-            Some(json!({"cause":"key_unavailable", "sealedThrough":THROUGH}))
-        );
-    }
     let page = chat.page(json!({})).await.unwrap();
+    assert!(page.get("reachedStart").is_none(), "{page}");
     assert_eq!(ordinals(&page), (21..=30).collect::<Vec<_>>());
+    let refused = chat.page(json!({"beforeOrdinal":21})).await.unwrap_err();
+    assert_eq!(refused.code, "provider_unavailable");
+    assert_eq!(
+        refused.detail,
+        Some(json!({"cause":"key_unavailable", "sealedThrough":THROUGH}))
+    );
     // Around a message in use, the page starts after the part.
     let around = chat
         .page(json!({"aroundMessageId":"m23", "limit":5}))
@@ -256,11 +250,12 @@ async fn a_chat_opens_after_a_sealed_part_that_cant_be_read() {
     *chat.runner.unreadable.lock().unwrap() = None;
     let page = chat.page(json!({})).await.unwrap();
     assert_eq!(ordinals(&page)[0], 11, "{page}");
-    let older = json!({"view":"simple", "beforeOrdinal":21});
-    let page = chat.page(older).await.unwrap();
-    // Both of the person's messages, and the answer that ended the first turn.
-    assert_eq!(ordinals(&page), [1, 10, 11], "{page}");
-    assert!(page["nextBeforeOrdinal"].is_null(), "{page}");
+    let older = chat
+        .page(json!({"beforeOrdinal":21, "limit":100}))
+        .await
+        .unwrap();
+    assert_eq!(ordinals(&older), (1..=20).collect::<Vec<_>>());
+    assert_eq!(older["reachedStart"], true, "{older}");
 }
 
 /// The contract's own sample `name` of a page with sealed history.

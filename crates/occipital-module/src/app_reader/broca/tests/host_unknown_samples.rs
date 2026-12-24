@@ -85,8 +85,8 @@ async fn the_host_unknown_samples_are_what_the_reader_serves() {
     let other = served.read(3, &details).await;
     assert_eq!(decoded(&other)["result"]["host"], "reattaching");
 
-    // The host is found and the run goes on: the head stops naming it, which
-    // changes the facts and so `activityToken`, under the same page version.
+    // The host is found and the run goes on: the head stops naming it, and
+    // so do the facts.
     host(&route, None);
     let found = served.read(4, &details).await;
     let found_details = decoded(&found)["result"].clone();
@@ -97,11 +97,6 @@ async fn the_host_unknown_samples_are_what_the_reader_serves() {
     let found_page = served.read(5, &page).await;
     let found_page_body = decoded(&found_page)["result"].clone();
     assert!(found_page_body.get("host").is_none(), "{found_page_body}");
-    assert_eq!(found_page_body["version"], lost_page_body["version"]);
-    assert_ne!(
-        found_page_body["activityToken"],
-        lost_page_body["activityToken"]
-    );
     served.keep("04-newest-page-host-found", &page, found_page);
     served.check();
 }

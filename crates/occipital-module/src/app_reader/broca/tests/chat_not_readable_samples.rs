@@ -1,17 +1,17 @@
-//! The sample set `phone-reader-chat-not-readable-v1`: what the apps receive
+//! The sample set `phone-reader-chat-not-readable-v2`: what the apps receive
 //! when they read a chat whose plan doesn't let Occipital read it. The runner
 //! refuses every read `scope_owner_mismatch`, which no retry can change, so
 //! the app gets `chat_not_readable`, never `provider_unavailable`, stops
 //! reading that chat and says it can't be shown.
 //!
 //! Each reply is the error frame Occipital's real request handling sends,
-//! `{code, message}`, with no `detail`: a newest page, the chat's details, an
-//! exact read, and the opening of a transcript and of a display watch.
+//! `{code, message}`, with no `detail`: the chat's details, one whole
+//! message, and the watch and read of the chat list.
 
 use super::tool_display_samples::AnyHarness;
 use super::*;
 
-const SET: &str = "phone-reader-chat-not-readable-v1";
+const SET: &str = "phone-reader-chat-not-readable-v2";
 
 /// Thalamus's refusal of `session.head` for a session whose plan names no
 /// readers, as Occipital's log recorded it on 29 Nov 2026.

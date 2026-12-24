@@ -204,13 +204,6 @@ async fn details(app: &AppReader) -> Value {
         .unwrap()
 }
 
-fn claim(page: &Value) -> Value {
-    let mut request = params();
-    request["claim"] = json!({"heldFloorMessageId":"m0", "sinceMessageId":"m1",
-        "heldVersion":page["version"]});
-    request
-}
-
 fn normal_usage() -> Value {
     json!({"since":"r1", "steps":1, "unreported_steps":0, "input_tokens":7,
         "output_tokens":3, "by_model":[{"provider":"p", "model":"m", "steps":1,
@@ -239,16 +232,8 @@ async fn assert_head(name: &str, model: Value, usage: Value, modes: &[&str], int
     let (_, app) = app(name, "session_read.written_at.json");
     let newest = page(&app).await;
     assert_eq!(newest["model"], model, "{name}: page model");
-    assert_eq!(newest["historyVersion"], 0);
-    assert_eq!(newest["version"], format!("history:0:incarnation:{LOG_ID}"));
     assert_eq!(newest["acceptsAttachments"], false);
     assert_sender(&newest, !modes.is_empty(), modes, interrupt);
-
-    let matched = app.read(TRANSCRIPT_PAGE, claim(&newest)).await.unwrap();
-    assert_eq!(matched["claim"], "matched", "{name}: {matched}");
-    assert_eq!(matched["model"], model, "{name}: claim model");
-    assert_eq!(matched["version"], newest["version"]);
-    assert_sender(&matched, !modes.is_empty(), modes, interrupt);
 
     let facts = details(&app).await;
     assert_eq!(facts["model"], model, "{name}: details model");
@@ -258,7 +243,7 @@ async fn assert_head(name: &str, model: Value, usage: Value, modes: &[&str], int
 }
 
 #[tokio::test]
-async fn owner_head_reaches_pages_claims_and_details() {
+async fn owner_head_reaches_reads_and_details() {
     assert_head(
         "session_head.owner.json",
         json!({"provider":"p", "model":"m"}),
@@ -270,7 +255,7 @@ async fn owner_head_reaches_pages_claims_and_details() {
 }
 
 #[tokio::test]
-async fn named_head_reaches_pages_claims_and_details() {
+async fn named_head_reaches_reads_and_details() {
     assert_head(
         "session_head.named.json",
         json!({"provider":"p", "model":"m"}),
@@ -282,7 +267,7 @@ async fn named_head_reaches_pages_claims_and_details() {
 }
 
 #[tokio::test]
-async fn starter_head_reaches_pages_claims_and_details() {
+async fn starter_head_reaches_reads_and_details() {
     assert_head(
         "session_head.starter.json",
         json!({"provider":"p", "model":"m"}),
@@ -294,7 +279,7 @@ async fn starter_head_reaches_pages_claims_and_details() {
 }
 
 #[tokio::test]
-async fn ungranted_head_hides_the_message_bar_on_pages_claims_and_details() {
+async fn ungranted_head_hides_the_message_bar_in_reads_and_details() {
     assert_head(
         "session_head.ungranted.json",
         json!({"provider":"p", "model":"m"}),
@@ -370,8 +355,6 @@ async fn never_written_goldens_map_to_an_empty_page_and_details() {
     let newest = page(&app).await;
     assert_eq!(newest["messages"], json!([]));
     assert_eq!(newest["reachedStart"], true);
-    assert_eq!(newest["version"], format!("history:0:incarnation:{LOG_ID}"));
-    assert!(newest["activityToken"].is_string());
     assert_no_source_facts(&newest);
     assert_eq!(details(&app).await, json!({"incarnation":LOG_ID}));
 }
@@ -461,11 +444,8 @@ async fn an_omitted_sender_group_leaves_the_grant_unknown() {
         .retain(|group| group != "head_sender");
     let (_, app) = app_with_values(head, golden("session_read.written_at.json"), describe);
     let newest = page(&app).await;
-    let matched = app.read(TRANSCRIPT_PAGE, claim(&newest)).await.unwrap();
-    assert_eq!(matched["claim"], "matched");
-    assert_eq!(matched["version"], newest["version"]);
     let facts = details(&app).await;
-    for reply in [newest, matched, facts] {
+    for reply in [newest, facts] {
         assert_eq!(reply["senderUnknown"], true, "{reply}");
         assert!(reply.get("sender").is_none(), "{reply}");
     }
@@ -493,14 +473,9 @@ async fn populated_head_from_before_the_head_additions_reads_with_every_new_fact
     );
     let newest = page(&app).await;
     assert_eq!(newest["messages"].as_array().unwrap().len(), 2, "{newest}");
-    assert_eq!(newest["historyVersion"], 0);
-    assert_eq!(newest["version"], format!("history:0:incarnation:{LOG_ID}"));
-    let matched = app.read(TRANSCRIPT_PAGE, claim(&newest)).await.unwrap();
-    assert_eq!(matched["claim"], "matched", "{matched}");
-    assert_eq!(matched["version"], newest["version"]);
     let facts = details(&app).await;
     assert!(facts.get("usage").is_none(), "{facts}");
-    for reply in [newest, matched, facts] {
+    for reply in [newest, facts] {
         assert!(reply.get("model").is_none(), "{reply}");
         assert_eq!(reply["senderUnknown"], true, "{reply}");
         assert!(reply.get("sender").is_none(), "{reply}");
@@ -525,7 +500,7 @@ fn read_for_head(head: &Value) -> Value {
 }
 
 #[tokio::test]
-async fn broca_0_7_heads_reach_last_run_on_pages_claims_and_details() {
+async fn broca_0_7_heads_reach_last_run_in_reads_and_details() {
     for file in [
         "session.head.completed.json",
         "session.head.error.fractional.json",
@@ -536,12 +511,7 @@ async fn broca_0_7_heads_reach_last_run_on_pages_claims_and_details() {
             let (_, app) =
                 app_with_values(head.clone(), read, json!({"result":describe_with(&[])}));
             let newest = page(&app).await;
-            let mut request = params();
-            let last = head["result"]["last_ordinal"].as_u64().unwrap();
-            request["claim"] = json!({"heldFloorMessageId":newest["messages"][0]["messageId"], "sinceMessageId":format!("m{}", last - 1), "heldVersion":newest["version"]});
-            let matched = app.read(TRANSCRIPT_PAGE, request).await.unwrap();
-            assert_eq!(matched["claim"], "matched", "{name}: {matched}");
-            for reply in [newest, matched, details(&app).await] {
+            for reply in [newest, details(&app).await] {
                 let last = &reply["lastRun"];
                 assert_eq!(
                     last["runId"], head["result"]["last_run_state"]["run_id"],
@@ -733,11 +703,10 @@ async fn the_renumbering_samples_are_what_the_reader_serves() {
     served.keep_file("01-before-newest-page.json", before_reply);
 
     // The same request after the move: the same messages, each one ordinal
-    // higher, under a new version.
+    // higher.
     let request: Value = serde_json::from_slice(&before_request).unwrap();
     let page = served.read(2, &request).await;
     let after = decoded(&page)["result"].clone();
-    assert_ne!(after["version"], before["version"]);
     let (old, new) = (
         before["messages"].as_array().unwrap(),
         after["messages"].as_array().unwrap(),
@@ -751,28 +720,5 @@ async fn the_renumbering_samples_are_what_the_reader_serves() {
             old["ordinal"].as_u64().unwrap() + 1
         );
     }
-    served.keep("02-after-newest-page", &request, page);
-
-    // A phone holding the before page claims it. The before version no longer
-    // names this log, so the reply is `cursor_expired` with the whole page again,
-    // under the new version.
-    let mut claim = request.clone();
-    claim["params"]["claim"] = json!({"heldFloorMessageId": old[0]["messageId"],
-        "sinceMessageId": old[3]["messageId"], "heldVersion": before["version"]});
-    let reply = served.read(3, &claim).await;
-    let result = decoded(&reply)["result"].clone();
-    assert_eq!(
-        (&result["claim"], &result["version"]),
-        (&json!("cursor_expired"), &after["version"]),
-        "{result}"
-    );
-    let resynced: Vec<&Value> = result["resync"]["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|message| &message["ordinal"])
-        .collect();
-    assert_eq!(resynced, [&json!(1), &json!(2), &json!(3), &json!(4)]);
-    served.keep("03-after-claim-held-before", &claim, reply);
     served.check();
 }

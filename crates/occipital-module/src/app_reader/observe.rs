@@ -224,7 +224,7 @@ const STILL_RUNNING_AFTER: std::time::Duration = std::time::Duration::from_secs(
 /// Run `work`, and log once if it's still running after
 /// [`STILL_RUNNING_AFTER`], naming the step it waits in. A request that never
 /// answers otherwise leaves no line at all, since the summary is logged when it
-/// ends. A watch is held open by design, so it's never noted.
+/// ends. Of a chat watch only its opening is such a request.
 async fn note_a_long_wait<T>(log: &RequestLog, work: impl Future<Output = T>) -> T {
     tokio::pin!(work);
     tokio::select! {
@@ -429,19 +429,10 @@ pub(crate) mod tests {
             "{text}"
         );
         assert!(text.contains("correlation=1:1:3"), "{text}");
-        // A quick request and a watch held for minutes are never noted.
+        // A quick request is never noted.
         request("session.details", "session", "1:1:4".into(), async {
             tokio::time::sleep(std::time::Duration::from_secs(9)).await;
         })
-        .await;
-        request(
-            super::super::chat_list::WATCH,
-            "session",
-            "1:1:5".into(),
-            async {
-                tokio::time::sleep(std::time::Duration::from_secs(300)).await;
-            },
-        )
         .await;
         assert_eq!(
             log.text()

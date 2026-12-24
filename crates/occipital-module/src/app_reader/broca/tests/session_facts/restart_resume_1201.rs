@@ -51,7 +51,7 @@ async fn a_run_paused_for_a_restart_and_one_cut_three_times_read_as_the_runner_s
         (&last["state"], &last["reason"], &last["awaits"]["reason"]),
         (&json!("paused"), &json!("restart"), &json!("restart"))
     );
-    assert_eq!(chat_entry(&app).await["lastRun"], *last);
+    assert_eq!(chat_entry(&sending(&route)).await["lastRun"], *last);
 
     // Cut three times: interrupted, with Broca's own code kept out of
     // `providerCode`, which carries only codes the contract names.

@@ -186,7 +186,7 @@ fn chat(entries: Vec<Value>) -> Arc<super::super::super::AppReader> {
 /// - row 13: row 1's message as an older runner serves it, with no fact.
 ///
 /// Every message names this module as its sender, as one typed in the apps
-/// does. The set holds the newest page and the same page in the Simple view.
+/// does.
 #[tokio::test]
 async fn the_host_frames_samples_are_what_the_reader_serves() {
     let from_the_apps = |mut entry: Value, ordinal: u64, mid: &str| {
@@ -260,28 +260,6 @@ async fn the_host_frames_samples_are_what_the_reader_serves() {
     ]);
     assert_eq!(lists, expected);
 
-    // The Simple view drops the wake notice's words, and its entry with them,
-    // so every entry left names a part the row still holds.
-    let request = page(Some("simple"));
-    let reply = served.read(2, &request).await;
-    let rows = decoded(&reply)["result"]["messages"].clone();
-    served.keep("02-simple-page", &request, reply);
-    let woken = rows
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["messageId"] == "woken-and-sent")
-        .unwrap();
-    assert_eq!(woken["hostFrames"], listed(&["2"]));
-    for row in rows.as_array().unwrap() {
-        let held: Vec<(String, bool)> = keys(row);
-        for entry in row["hostFrames"].as_array().into_iter().flatten() {
-            assert!(
-                held.iter().any(|(key, _)| entry["partKey"] == key.as_str()),
-                "{row}"
-            );
-        }
-    }
     served.check();
 }
 

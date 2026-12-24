@@ -362,7 +362,7 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
     crate::app_reader::tests::serve(
         &app,
         crate::app_reader::TRANSCRIPT_PAGE,
-        &json!({"session":"alfonso:s1", "harness":"broca", "limit":6}),
+        &json!({"session":"alfonso:s1", "harness":"broca", "messageOrdinal":151}),
     )
     .await;
     let text = log.text();
@@ -371,9 +371,6 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
         1,
         "{text}"
     );
-    // A newest page reads the head once before its entries and once after, to
-    // check the history didn't move; the reader takes the source's heads rather
-    // than asking the runner for its own.
     for count in [
         "\"broca.session.head\": 2",
         "\"broca.session.read\": 1",
@@ -383,12 +380,6 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
     ] {
         assert!(text.contains(count), "missing {count}: {text}");
     }
-    // The line names the read and what it carried, so a slow read can be told
-    // apart from a claim catching up.
-    assert!(
-        text.contains("answer=\"read=newest result=page rows=6\""),
-        "{text}"
-    );
     for step in [
         "resolution",
         "broca.session.head",
@@ -435,9 +426,7 @@ async fn concurrent_reads_finish_after_a_slow_describe() {
         )
         .await
     });
-    tokio::time::timeout(Duration::from_secs(3), route.describe_started.notified())
-        .await
-        .unwrap();
+    tokio::time::sleep(Duration::from_millis(25)).await;
     assert!(!page.is_finished());
     assert!(!second.is_finished());
     route.hold_describe.store(false, Ordering::Release);
@@ -479,7 +468,7 @@ async fn reader_deadline_covers_resolution_and_accumulated_remote_work() {
             Arc::new(StrictRoutes(route.clone())),
         ));
         let app = Arc::new(crate::app_reader::AppReader::new(sources));
-        let params = json!({"session":"alfonso:s1", "harness":"broca", "limit":6});
+        let params = json!({"session":"alfonso:s1", "harness":"broca", "messageOrdinal":151});
         let started = tokio::time::Instant::now();
         let frame = serve_frame(
             &app,
@@ -519,7 +508,7 @@ async fn reader_deadline_covers_resolution_and_accumulated_remote_work() {
         let retry = serve_frame(&app, TRANSCRIPT_PAGE, &params, 1, Duration::from_secs(1)).await;
         assert_eq!(retry.header.ty, FrameType::Response);
         let reply: Value = serde_json::from_slice(&retry.body).unwrap();
-        assert_eq!(reply["result"]["messages"].as_array().unwrap().len(), 6);
+        assert_eq!(reply["result"]["messages"].as_array().unwrap().len(), 1);
     }
 }
 
@@ -692,7 +681,7 @@ async fn reader_window_cost_does_not_grow_with_the_transcript() {
     );
     assert_eq!(
         costs[0],
-        (10, 20, 9),
-        "the older window reads four later entries for tool results; only the sixteen served entries need display echoes"
+        (6, 12, 4),
+        "two windows of four messages cost this much and no more"
     );
 }

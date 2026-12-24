@@ -16,16 +16,11 @@ fn last_run() -> Value {
 }
 
 #[tokio::test]
-async fn last_run_facts_are_codes_only_on_pages_claims_details_and_watches() {
+async fn last_run_facts_are_codes_only_in_details_and_the_chat_list() {
     let route = FakeRoute::new();
     *route.run_state.lock().unwrap() = Value::Null;
     let app = sending(&route);
-    let without = page(&app, params()).await;
-    for reply in [
-        without.clone(),
-        details(&app).await,
-        page(&app, claim(&without, "m20", "m21")).await,
-    ] {
+    for reply in [page(&app, params()).await, details(&app).await] {
         assert!(reply.get("lastRun").is_none(), "{reply}");
     }
     for (state, reason) in [
@@ -40,8 +35,9 @@ async fn last_run_facts_are_codes_only_on_pages_claims_details_and_watches() {
         if let Some(reason) = reason {
             expected["reason"] = json!(reason);
         }
-        let newest = page(&app, params()).await;
-        for reply in [newest, chat_entry(&app).await, details(&app).await] {
+        // A chat opened anew, so that its first answer has the head as it is now.
+        let list = sending(&route);
+        for reply in [chat_entry(&list).await, details(&app).await] {
             let reply = reply.get("result").unwrap_or(&reply);
             assert_eq!(reply["lastRun"], expected, "{reply}");
             assert!(!reply.to_string().contains("PRIVATE"), "{reply}");
@@ -330,13 +326,6 @@ fn calls(route: &FakeRoute, method: &str) -> usize {
         .count()
 }
 
-fn claim(page: &Value, floor: &str, since: &str) -> Value {
-    let mut request = params();
-    request["claim"] =
-        json!({"heldFloorMessageId":floor, "sinceMessageId":since, "heldVersion":page["version"]});
-    request
-}
-
 /// Neither member is ever `null`, and a reply never carries both.
 fn assert_send_members(name: &str, reply: &Value) {
     if let Some(sender) = reply.get("sender") {
@@ -352,7 +341,7 @@ fn assert_send_members(name: &str, reply: &Value) {
 }
 
 #[tokio::test]
-async fn model_rides_on_the_newest_page_and_turn_carrying_claims_only() {
+async fn the_model_comes_from_the_head_a_read_takes_anyway() {
     let route = FakeRoute::new();
     let app = sending(&route);
     let unmodelled = calls(&route, "session.head");
@@ -368,32 +357,6 @@ async fn model_rides_on_the_newest_page_and_turn_carrying_claims_only() {
     assert_eq!(newest["serviceTier"], "fast");
     // The model comes from the head the page already reads, not another call.
     assert_eq!(calls(&route, "session.head") - before, heads_without);
-
-    let mut cached = params();
-    cached["activityToken"] = newest["activityToken"].clone();
-    let unchanged = page(&app, cached).await;
-    assert_eq!(unchanged["unchanged"], true);
-    for member in ["model", "serviceTier", "sender", SENDER_UNKNOWN] {
-        assert!(unchanged.get(member).is_none(), "{member}: {unchanged}");
-    }
-
-    let mut older = params();
-    older["beforeOrdinal"] = json!(20);
-    let older = page(&app, older).await;
-    assert!(older.get("model").is_none(), "{older}");
-    assert!(older.get("serviceTier").is_none(), "{older}");
-
-    let matched = page(&app, claim(&newest, "m20", "m21")).await;
-    assert_eq!(matched["claim"], "matched");
-    assert_eq!(matched["model"], model());
-    assert_eq!(matched["serviceTier"], "fast");
-
-    route.history.store(8, Ordering::Relaxed);
-    let expired = page(&app, claim(&newest, "m20", "m21")).await;
-    assert_eq!(expired["claim"], "cursor_expired");
-    assert_eq!(expired["model"], model());
-    assert_eq!(expired["serviceTier"], "fast");
-    assert!(expired["resync"].get("model").is_none());
 }
 
 #[tokio::test]
@@ -476,12 +439,7 @@ async fn the_send_grant_is_the_runners_sender_unknown_without_one_and_absent_whe
     let app = sending(&route);
     set_head(&route, "sender", grant());
     let newest = page(&app, params()).await;
-    let matched = page(&app, claim(&newest, "m20", "m21")).await;
-    for (name, reply) in [
-        ("newest", &newest),
-        ("matched", &matched),
-        ("details", &details(&app).await),
-    ] {
+    for (name, reply) in [("newest", &newest), ("details", &details(&app).await)] {
         assert_send_members(name, reply);
         assert_eq!(reply["sender"], grant(), "{name}");
     }
@@ -490,12 +448,7 @@ async fn the_send_grant_is_the_runners_sender_unknown_without_one_and_absent_whe
     // predate the member, so its silence is unknown, never "may not send".
     clear_head(&route, "sender");
     let newest = page(&app, params()).await;
-    let matched = page(&app, claim(&newest, "m20", "m21")).await;
-    for (name, reply) in [
-        ("newest", &newest),
-        ("matched", &matched),
-        ("details", &details(&app).await),
-    ] {
+    for (name, reply) in [("newest", &newest), ("details", &details(&app).await)] {
         assert_send_members(name, reply);
         assert!(reply.get("sender").is_none(), "{name}");
         assert_eq!(reply[SENDER_UNKNOWN], true, "{name}");
@@ -505,12 +458,7 @@ async fn the_send_grant_is_the_runners_sender_unknown_without_one_and_absent_whe
     *route.describe.lock().unwrap() = Some(describe_with(&[HEAD_SENDER]));
     let app = sending(&route);
     let newest = page(&app, params()).await;
-    let matched = page(&app, claim(&newest, "m20", "m21")).await;
-    for (name, reply) in [
-        ("newest", &newest),
-        ("matched", &matched),
-        ("details", &details(&app).await),
-    ] {
+    for (name, reply) in [("newest", &newest), ("details", &details(&app).await)] {
         assert_send_members(name, reply);
         assert!(reply.get("sender").is_none(), "{name}: {reply}");
         assert!(reply.get(SENDER_UNKNOWN).is_none(), "{name}: {reply}");
@@ -572,52 +520,6 @@ async fn before(app: &AppReader, ordinal: u64) -> Result<Value, ReadError> {
     app.read(TRANSCRIPT_PAGE, request).await
 }
 
-/// A compaction cut moves where the model's input starts, and nothing the apps
-/// read: the same history counter and log, so a held claim still matches and the
-/// messages before the cut still page back.
-#[tokio::test]
-async fn a_compaction_cut_keeps_a_claim_and_older_pages() {
-    let route = FakeRoute::new();
-    let app = sending(&route);
-    let newest = page(&app, params()).await;
-    set_head(&route, "first_ordinal", json!(22));
-    let matched = page(&app, claim(&newest, "m20", "m22")).await;
-    assert_eq!(matched["claim"], "matched", "{matched}");
-    assert_eq!(matched["version"], newest["version"]);
-    route
-        .entries
-        .lock()
-        .unwrap()
-        .push(entry("m23", Some(23), 740));
-    let matched = page(&app, claim(&newest, "m20", "m22")).await;
-    assert_eq!(matched["claim"], "matched", "{matched}");
-    assert_eq!(matched["newTurns"][0]["messageId"], "m23");
-    let older = before(&app, 20).await.unwrap();
-    assert_eq!(older["messages"][0]["messageId"], "old-a", "{older}");
-}
-
-#[tokio::test]
-async fn a_recreated_log_expires_claims_and_cursors_even_at_history_zero() {
-    let route = FakeRoute::new();
-    route.history.store(0, Ordering::Relaxed);
-    *route.entries.lock().unwrap() = vec![
-        entry("m1", Some(1), 700),
-        entry("m2", Some(2), 710),
-        entry("m3", Some(3), 720),
-    ];
-    *route.incarnation.lock().unwrap() = "log-1".into();
-    let app = sending(&route);
-    let old = page(&app, params()).await;
-    // The log is created again under the same key: the same counter and recycled
-    // mids, with different content.
-    *route.incarnation.lock().unwrap() = "log-2".into();
-    route.entries.lock().unwrap()[0]["message"]["content"][0]["text"] =
-        json!("unrelated replacement");
-    let reply = page(&app, claim(&old, "m1", "m2")).await;
-    assert_eq!(reply["claim"], "cursor_expired", "{reply}");
-    assert_ne!(reply["version"], old["version"]);
-}
-
 /// A Broca entry stamped with the runner's per-entry `written_at`, or with no write
 /// time at all.
 fn written(mid: &str, ordinal: u64, at: Option<i64>) -> Value {
@@ -642,21 +544,6 @@ fn sample_route() -> Arc<FakeRoute> {
 /// Each sample, by file name, as the module's handlers answer it now.
 async fn samples() -> Vec<(&'static str, Value)> {
     let mut samples = Vec::new();
-
-    let route = sample_route();
-    set_head(&route, "model", model());
-    set_head(&route, "sender", grant());
-    let app = sending(&route);
-    let newest = page(&app, params()).await;
-    route
-        .entries
-        .lock()
-        .unwrap()
-        .push(written("m23", 23, Some(709)));
-    let matched = page(&app, claim(&newest, "m20", "m22")).await;
-    assert_eq!(matched["claim"], "matched");
-    samples.push(("newest-page-model.json", newest));
-    samples.push(("matched-claim-model.json", matched));
 
     let route = sample_route();
     for (key, value) in [("model", model()), ("usage", usage()), ("sender", grant())] {
@@ -690,7 +577,6 @@ async fn samples() -> Vec<(&'static str, Value)> {
         .map(|row| row["network"].clone())
         .collect();
     assert_eq!(values, ["yes", "no", "unknown"]);
-    samples.push(("newest-page-network.json", network));
     samples
 }
 
@@ -730,13 +616,6 @@ async fn sender_promote_says_whether_send_now_is_offered() {
         *route.describe.lock().unwrap() = Some(describe_with(groups));
         let app = sending(&route);
         let newest = page(&app, params()).await;
-        // A claim reply carries the session facts with the rows it brings.
-        route
-            .entries
-            .lock()
-            .unwrap()
-            .push(written("m23", 23, Some(709)));
-        let matched = page(&app, claim(&newest, "m20", "m22")).await;
         let details = details(&app).await;
         for reply in [&newest, &details] {
             assert_eq!(
@@ -745,20 +624,10 @@ async fn sender_promote_says_whether_send_now_is_offered() {
                 "{name}: {reply}"
             );
         }
-        if offered {
-            assert_eq!(matched["claim"], "matched", "{matched}");
-            assert_eq!(matched["sender"]["promote"], true, "{name}: {matched}");
-        }
         served.keep_file(
             &format!("details-{name}.json"),
             serde_json::to_vec(&details).unwrap(),
         );
-        if offered {
-            served.keep_file(
-                "newest-page-offered.json",
-                serde_json::to_vec(&newest).unwrap(),
-            );
-        }
     }
     served.check();
 }
@@ -802,7 +671,6 @@ async fn a_session_broca_never_wrote_is_unknown_unless_recorded() {
         if recorded {
             let page = read.unwrap();
             assert_eq!(page["messages"], json!([]), "{page}");
-            assert_eq!(page["emptyReason"], "empty", "{page}");
         } else {
             let refused = read.unwrap_err();
             assert_eq!(
@@ -836,7 +704,6 @@ async fn a_session_entorhinal_does_not_record_is_opened_on_its_runner() {
         Arc::new(SendingRoutes(route.clone())),
     ));
     let app = Arc::new(AppReader::new(sources.clone()));
-    // The v1 claim vouched below the page; phone-reader-unrecorded-v2 checks the bounded vouch.
     let mut served = super::served_samples::Served::new("phone-reader-unrecorded-v3", app.clone());
     let session = "mc-dream:1.59:0.0";
     let request = json!({"session": session, "harness": "broca", "limit": 3});
@@ -844,27 +711,13 @@ async fn a_session_entorhinal_does_not_record_is_opened_on_its_runner() {
 
     let newest = page(&app, request.clone()).await;
     assert_eq!(newest["messages"].as_array().unwrap().len(), 3, "{newest}");
-    route
-        .entries
-        .lock()
-        .unwrap()
-        .push(written("m23", 23, Some(709)));
-    let mut claimed = request.clone();
-    claimed["claim"] = json!({"heldFloorMessageId":"m20", "sinceMessageId":"m22",
-        "heldVersion":newest["version"]});
-    let matched = page(&app, claimed).await;
-    assert_eq!(matched["claim"], "matched", "{matched}");
     let details = app.read(DETAILS, details_request.clone()).await.unwrap();
-    for (name, reply) in [
-        ("01-newest-page.json", &newest),
-        ("02-matched-claim.json", &matched),
-        ("03-details.json", &details),
-    ] {
+    for (name, reply) in [("the rows", &newest), ("03-details.json", &details)] {
         assert_send_members(name, reply);
         assert_eq!(reply["sender"], grant(), "{name}: {reply}");
         assert!(reply.get(SENDER_UNKNOWN).is_none(), "{name}: {reply}");
-        served.keep_file(name, serde_json::to_vec(reply).unwrap());
     }
+    served.keep_file("03-details.json", serde_json::to_vec(&details).unwrap());
     assert!(details.get("subject").is_none(), "{details}");
     // Rows carry no network facts here.
     assert!(newest["messages"]
@@ -945,7 +798,6 @@ async fn the_account_pause_samples_are_what_the_handlers_answer() {
         super::served_samples::Served::new("phone-reader-account-pause-v1", app.clone());
     let details_request =
         json!({"method": DETAILS, "params": {"session":"alfonso:s1", "harness":"broca"}});
-    let page_request = json!({"method": TRANSCRIPT_PAGE, "params": params()});
     let paused = json!({"reason": "account_limit", "resumeNotBeforeMs": 1_790_000_600_000_u64,
         "runId": "run-1", "state": "paused"});
     let last_run =
@@ -954,19 +806,6 @@ async fn the_account_pause_samples_are_what_the_handlers_answer() {
     let reply = served.read(1, &details_request).await;
     assert_eq!(last_run(&reply), paused);
     served.keep("01-details-paused", &details_request, reply);
-    let newest = served.read(2, &page_request).await;
-    assert_eq!(last_run(&newest), paused);
-    let claim_request = json!({"method": TRANSCRIPT_PAGE,
-        "params": claim(&super::served_samples::decoded(&newest)["result"], "m20", "m22")});
-    served.keep("02-newest-page-paused", &page_request, newest);
-    let claimed = served.read(3, &claim_request).await;
-    assert_eq!(last_run(&claimed), paused);
-    assert_eq!(
-        super::served_samples::decoded(&claimed)["result"]["claim"],
-        "matched"
-    );
-    served.keep("03-claim-paused", &claim_request, claimed);
-
     *route.run_state.lock().unwrap() = recorded("session-head-completed.json");
     let reply = served.read(4, &details_request).await;
     assert_eq!(
@@ -1006,7 +845,6 @@ async fn the_out_of_credit_samples_are_what_the_handlers_answer() {
         super::served_samples::Served::new("phone-reader-out-of-credit-v1", app.clone());
     let details_request =
         json!({"method": DETAILS, "params": {"session":"alfonso:s1", "harness":"broca"}});
-    let page_request = json!({"method": TRANSCRIPT_PAGE, "params": params()});
     let last_run =
         |bytes: &[u8]| super::served_samples::decoded(bytes)["result"]["lastRun"].clone();
     let out_of_credit = json!({"error": {"class": "permanent", "providerCode": "billing_exhausted"},
@@ -1015,15 +853,6 @@ async fn the_out_of_credit_samples_are_what_the_handlers_answer() {
     let reply = served.read(1, &details_request).await;
     assert_eq!(last_run(&reply), out_of_credit);
     served.keep("01-details-out-of-credit", &details_request, reply);
-    let newest = served.read(2, &page_request).await;
-    assert_eq!(last_run(&newest), out_of_credit);
-    let claim_request = json!({"method": TRANSCRIPT_PAGE,
-        "params": claim(&super::served_samples::decoded(&newest)["result"], "m20", "m22")});
-    served.keep("02-newest-page-out-of-credit", &page_request, newest);
-    let claimed = served.read(3, &claim_request).await;
-    assert_eq!(last_run(&claimed), out_of_credit);
-    served.keep("03-claim-out-of-credit", &claim_request, claimed);
-
     let no_code = recorded("store.permanent_no_code.json");
     use_head(&no_code);
     let reply = served.read(4, &details_request).await;

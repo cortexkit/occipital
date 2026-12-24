@@ -64,28 +64,15 @@ fn every_head_decodes() {
         .is_some());
 }
 
-/// `reply` without its `activityToken`, and the token (`null` in details,
-/// which carry none).
-fn split_token(mut reply: Value) -> (Value, Value) {
-    let token = reply
-        .as_object_mut()
-        .unwrap()
-        .remove("activityToken")
-        .unwrap_or(Value::Null);
-    (reply, token)
-}
-
 /// A chat whose head carries a sample's storage-policy members reads the same
-/// newest page and details as the same chat without them. Only the activity
-/// token differs: it digests the whole head, so when the members first appear
-/// or change, an app holding the chat reads its newest page once more.
+/// messages and details as the same chat without them.
 #[tokio::test]
 async fn storage_policy_members_change_no_read() {
     let plain = FakeRoute::new();
     let plain_app = read_only(&plain);
     let newest = json!({"session": "alfonso:s1", "harness": "broca"});
-    let (page_before, token_before) = split_token(page(&plain_app, newest.clone()).await);
-    let (details_before, _) = split_token(details(&plain_app).await);
+    let page_before = page(&plain_app, newest.clone()).await;
+    let details_before = details(&plain_app).await;
     for name in HEADS {
         let head = head(name);
         let route = FakeRoute::new();
@@ -99,10 +86,8 @@ async fn storage_policy_members_change_no_read() {
             }
         }
         let app = read_only(&route);
-        let (page_after, token_after) = split_token(page(&app, newest.clone()).await);
-        assert_eq!(page_after, page_before, "{name}");
-        assert_ne!(token_after, token_before, "{name}");
-        assert_eq!(split_token(details(&app).await).0, details_before, "{name}");
+        assert_eq!(page(&app, newest.clone()).await, page_before, "{name}");
+        assert_eq!(details(&app).await, details_before, "{name}");
     }
 }
 

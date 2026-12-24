@@ -1155,12 +1155,27 @@ impl AppReader {
             return tool.records(runner, session, names("callKeys")).await;
         }
         let notices = self.notices.get().unwrap();
+        let with_records = params["acceptNoticeRecords"] == true;
         if method == NOTICES {
             let calls = names("callKeys");
-            return notices.of_calls(runner, session, calls, views).await;
+            let mut reply = notices.of_calls(runner, session, calls, views).await?;
+            // The list names an entry by the send id, and draws the record.
+            // A test sees the record only when it says it looks at it.
+            let calls = reply["calls"].as_object_mut().unwrap().values_mut();
+            for notice in calls.flat_map(|notices| notices.as_array_mut().unwrap()) {
+                notice.as_object_mut().unwrap().remove("sendId");
+                if !with_records {
+                    notice.as_object_mut().unwrap().remove("noticeRecord");
+                }
+            }
+            return Ok(reply);
         }
         let mids = names("messageIds");
-        notices.wake_records(runner, session, mids, views).await
+        let mut reply = notices.wake_records(runner, session, mids, views).await?;
+        if !with_records {
+            reply.as_object_mut().unwrap().remove("notices");
+        }
+        Ok(reply)
     }
 }
 
@@ -1171,13 +1186,23 @@ fn heard(frame: &Value) -> (Next, Value) {
     (live.take(frame, 0), json!(live.entries()))
 }
 
+/// Takes `frame`, and where the chat list would read the stored messages first,
+/// goes on as it does after that read, with nothing new stored.
+fn take(live: &mut Live, frame: &Value) -> Next {
+    let next = live.take(frame, 0);
+    if next == Next::Read {
+        live.caught_up(0);
+    }
+    next
+}
+
 /// Each entry of the running step as the chat list draws it while `frames` come
 /// in: every form it takes, in order.
 fn played<'a>(live: &mut Live, frames: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
     let mut last: HashMap<String, Value> = HashMap::new();
     let mut forms = Vec::new();
     for frame in frames {
-        live.take(frame, 0);
+        take(live, frame);
         for entry in live.entries() {
             let form = json!(entry);
             if last.insert(entry.id, form.clone()).as_ref() != Some(&form) {
@@ -1216,13 +1241,21 @@ fn state_after(end: &Value) -> Value {
     calls_drawn(&played(&mut Live::default(), &frames))[0]["state"].clone()
 }
 
-/// The content of each call of `forms` ([`played`]) as it is in the end.
+/// How far a call's `entry` is. One that ended well says nothing.
+fn state_of(entry: &Value) -> &str {
+    entry["state"].as_str().unwrap_or("done")
+}
+
+/// The content of each call of `forms` ([`played`]) as it is in the end, with
+/// the call's `state`.
 fn calls_drawn(forms: &[Value]) -> Vec<Value> {
     let mut calls: Vec<(&Value, Value)> = Vec::new();
     for entry in forms.iter().filter(|entry| entry["kind"] == "call") {
+        let mut content = entry["content"].clone();
+        content["state"] = json!(state_of(entry));
         match calls.iter_mut().find(|(id, _)| *id == &entry["id"]) {
-            Some((_, last)) => *last = entry["content"].clone(),
-            None => calls.push((&entry["id"], entry["content"].clone())),
+            Some((_, last)) => *last = content,
+            None => calls.push((&entry["id"], content)),
         }
     }
     calls.into_iter().map(|(_, content)| content).collect()
@@ -1236,7 +1269,7 @@ fn drawn(forms: &[Value]) -> Vec<String> {
         let content = &entry["content"];
         let word = |value: &Value| value.as_str().unwrap_or("-").to_owned();
         let said = match entry["kind"].as_str().unwrap() {
-            "call" => format!("{} {}", word(&content["tool"]), word(&content["state"])),
+            "call" => format!("{} {}", word(&content["tool"]), state_of(entry)),
             _ => word(&content["text"]),
         };
         let line = format!(
@@ -1252,12 +1285,14 @@ fn drawn(forms: &[Value]) -> Vec<String> {
     lines.into_iter().map(|(_, line)| line).collect()
 }
 
-/// The chat list takes `frames` one after the other, and none of them makes it
-/// take events for lost.
+/// The chat list takes `frames` one after the other, and makes none of them out
+/// as lost events but a runner's own word that some were.
 fn stays_open<'a>(what: &str, frames: impl IntoIterator<Item = &'a Value>) {
     let mut live = Live::default();
     for (index, frame) in frames.into_iter().enumerate() {
-        assert_ne!(live.take(frame, 0), Next::Follow, "{what}:{index}");
+        let lost = frame["event"]["type"] == "display_gap";
+        let next = take(&mut live, frame);
+        assert_eq!(next == Next::Follow, lost, "{what}:{index}");
     }
 }
 
@@ -1304,6 +1339,7 @@ pub(super) async fn page(app: &AppReader, params: &Value) -> Result<Value, ReadE
     if !read.older {
         reply["reachedStart"] = json!(true);
     }
+    app.sends.attach_queued(&mut reply, session).await;
     let rows = read.rows.iter().map(Row::value);
     reply["messages"] = Value::Array(rows.collect::<Result<_, _>>()?);
     Ok(reply)
@@ -1730,7 +1766,6 @@ mod tool_picture_samples;
 mod tool_result_cut_samples;
 mod tool_result_cut_v2_samples;
 mod tool_summary_samples;
-mod turn_facts_hosts_samples;
 mod unreadable_samples;
 mod upload_answers;
 mod video_media_samples;
@@ -1782,6 +1817,7 @@ mod pi_pages;
 mod pi_photo_1118;
 mod pi_samples;
 mod plan_notes_1124;
+mod recorded_feeds;
 mod relayed_samples;
 mod reply_method_samples;
 mod reply_tags_1112;
@@ -1797,6 +1833,7 @@ pub(crate) mod served_samples;
 mod session_facts;
 mod session_retention_1123;
 mod simple_samples;
+mod speaks_to_the_person;
 mod spend_limit_samples;
 mod steer_stored_samples;
 mod switch_samples;
