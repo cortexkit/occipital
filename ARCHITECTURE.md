@@ -182,12 +182,12 @@ All stores sit in Occipital's data folder, normally `<data home>/cortexkit/occip
 | `store.db` | native `show_ui` records, send receipts, held sends, the words of messages that wait, sends kept for a runner that couldn't take them, the state of uploads in progress, project removals' reviews and outcomes | yes |
 | `display.db` | tool records, completions, views, call pins | yes |
 | `display-details.db` | tool details (large, may hold file contents), kept 14 days with 4 GiB as a safety limit | no |
-| `notices.db` | riding notices, wake and notice records, the send each read message came from | yes |
+| `notices.db` | riding notices, wake and notice records, the send each read message came from; kept 180 days, except the notice records of a module that fronts voice calls, which hold what was said and stay | yes |
 | `upload-blobs/` | partial upload contents | no |
 | `moves/` | each agent move's step, and its stream while the move needs it | no |
 
 - **One writer:** `store.db` is opened with cortexkit-store, which holds a single-writer lease; every write is fenced.
-- **Migrations only move forward.** Each file, and each table group in `store.db`, has its own version, and a binary refuses to start on one ahead of what it knows. So a build that adds a migration makes rollback a store step, not a plain binary swap: copy the changed files aside before placing it.
+- **Migrations only move forward.** Each file, and each table group in `store.db` and `notices.db`, has its own version, and a binary refuses to start on one ahead of what it knows. So a build that adds a migration makes rollback a store step, not a plain binary swap: copy the changed files aside before placing it.
 - **Backups:** at every start the module writes `engram-catalog.json`, so Engram backs up the files marked yes, live.
 - **Restores are safe:** an older restored copy never makes Occipital resend: sends are deduplicated by the runner, and uploads resume.
 

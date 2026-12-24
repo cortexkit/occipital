@@ -1767,6 +1767,10 @@ impl BrocaSource {
             return;
         }
         let fronts = self.route.voice_fronts().await;
+        let notices = self.notices.guard().clone();
+        if let Some(notices) = notices.get() {
+            notices.keep_records_of(&fronts);
+        }
         for row in rows {
             if sent_by(row).is_some_and(|module| fronts.contains(&module)) {
                 row.display["handOff"] = Value::Bool(true);

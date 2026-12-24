@@ -30,11 +30,11 @@
 pub mod notice_records;
 pub mod wakes;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use cortexkit_store::{SqliteStore, StorageDescriptor, StoreError};
+use cortexkit_store::{Migration, SqliteStore, StorageDescriptor, StoreError};
 use occipital_app_reader::source::ReadError;
 use serde_json::{json, Map, Value};
 use tokio::sync::{broadcast, mpsc};
@@ -110,8 +110,20 @@ const BY_SESSION: &str = "CREATE INDEX notices_session ON notices (session, call
 // ([`wakes::TABLES`]), and version 6 the notice records
 // ([`notice_records::TABLES`]).
 
+/// The modules whose notice records are kept for as long as their chat is: a
+/// call's words live nowhere else, so a card from an old call would open
+/// empty. The table has a migration chain of its own, so a build from before
+/// it still opens the file after a rollback.
+pub(crate) const KEPT_NAMESPACE: &str = "notice_records_kept";
+pub(crate) const KEPT_MIGRATIONS: &[Migration] = &[Migration {
+    version: 1,
+    statements: "
+CREATE TABLE notice_records_kept (sender TEXT PRIMARY KEY NOT NULL) WITHOUT ROWID;",
+}];
+
 /// How long a notice, a wake or notice record and a message's send are kept:
-/// as long as a tool display record.
+/// as long as a tool display record. A voice module's notice records stay
+/// ([`KEPT_MIGRATIONS`]).
 const KEEP_MS: i64 = crate::display::store::Retention::DEFAULT.record_age_ms;
 
 /// How often old notices are dropped. The first run is at startup.
@@ -226,7 +238,25 @@ impl NoticeStore {
     /// Open the file beside the store `main` names.
     pub fn open(main: &StorageDescriptor, data_root: &Path) -> Result<Self, OpenError> {
         let file = crate::display::store::open_file(main, data_root, NAMESPACE, FILE, STEPS)?;
+        let kept = file.migrate(KEPT_NAMESPACE, KEPT_MIGRATIONS)?;
+        if kept.store_ahead() {
+            return Err(OpenError::VersionUnsupported {
+                found: kept.recorded.into(),
+            });
+        }
         Ok(Self { file })
+    }
+
+    /// Never drop the notice records of `senders` for their age.
+    fn keep_records_of(&self, senders: &BTreeSet<String>) -> Result<(), StoreError> {
+        self.file.with_conn_fenced(|tx| {
+            let mut insert =
+                tx.prepare("INSERT OR IGNORE INTO notice_records_kept (sender) VALUES (?1)")?;
+            for sender in senders {
+                insert.execute([sender])?;
+            }
+            Ok(())
+        })
     }
 
     /// The file, for a move that copies a session's rows whole
@@ -382,7 +412,8 @@ impl NoticeStore {
     }
 
     /// Drop the notices first seen, and the wake and notice records written,
-    /// before `cutoff_ms`. Returns how many went.
+    /// before `cutoff_ms`, except the notice records kept for good. Returns how
+    /// many went.
     pub fn prune(&self, cutoff_ms: i64) -> Result<usize, StoreError> {
         let notices = self.file.with_conn_fenced(|tx| {
             tx.execute("DELETE FROM notices WHERE seen_at_ms < ?1", [cutoff_ms])
@@ -415,6 +446,8 @@ pub struct Arrived {
 enum Batch {
     Notices(Vec<Notice>),
     Sends(Vec<wakes::Sent>),
+    /// Modules whose notice records are kept for good.
+    Kept(BTreeSet<String>),
 }
 
 /// Where page reads and the live stream report notices, once the file is open.
@@ -431,6 +464,8 @@ pub struct Notices {
     /// records read looks here first, so it finds a send the file doesn't
     /// hold yet.
     sends: Mutex<wakes::Remembered>,
+    /// The modules already queued as ones whose notice records are kept.
+    kept: Mutex<BTreeSet<String>>,
     arrivals: broadcast::Sender<Arrived>,
 }
 
@@ -445,6 +480,7 @@ impl Notices {
             queue,
             queued: Mutex::new(HashMap::new()),
             sends: Mutex::new(HashMap::new()),
+            kept: Mutex::new(BTreeSet::new()),
             arrivals: arrivals.clone(),
         });
         let reporter = Arc::downgrade(&notices);
@@ -469,12 +505,30 @@ impl Notices {
                 // ends only when the module does.
                 let Some(first) = batch else { break };
                 let (mut notices, mut sends) = (Vec::new(), Vec::new());
+                let mut fronts = BTreeSet::new();
                 for batch in
                     std::iter::once(first).chain(std::iter::from_fn(|| batches.try_recv().ok()))
                 {
                     match batch {
                         Batch::Notices(batch) => notices.extend(batch),
                         Batch::Sends(batch) => sends.extend(batch),
+                        Batch::Kept(batch) => fronts.extend(batch),
+                    }
+                }
+                if !fronts.is_empty() {
+                    let store = store.clone();
+                    let senders = fronts.clone();
+                    let kept =
+                        tokio::task::spawn_blocking(move || store.keep_records_of(&senders)).await;
+                    if !matches!(kept, Ok(Ok(()))) {
+                        tracing::warn!("cannot mark notice records to be kept");
+                        // Forgotten, so that the next page read reports them
+                        // again.
+                        if let Some(reporter) = reporter.upgrade() {
+                            if let Ok(mut kept) = reporter.kept.lock() {
+                                kept.retain(|sender| !fronts.contains(sender));
+                            }
+                        }
                     }
                 }
                 if !sends.is_empty() {
@@ -608,6 +662,22 @@ impl Notices {
                     *queued = true;
                 }
             }
+        }
+    }
+
+    /// Report the modules that front voice calls: their notice records hold
+    /// what was said, and stay however old they are. Never waits.
+    pub fn keep_records_of(&self, fronts: &HashSet<String>) {
+        let Ok(mut kept) = self.kept.lock() else {
+            return;
+        };
+        let new: BTreeSet<String> = fronts
+            .iter()
+            .filter(|m| !kept.contains(*m))
+            .cloned()
+            .collect();
+        if !new.is_empty() && self.queue.try_send(Batch::Kept(new.clone())).is_ok() {
+            kept.extend(new);
         }
     }
 

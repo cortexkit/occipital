@@ -431,7 +431,8 @@ turn-scoped system note; a page read's form replaces one a live event left at
 its default. They are not
 tool records: no tool provider writes them. Engram backs up `notices.db`,
 since a runner may prune its own record of a notice. Notices are kept 180
-days. The apps' wire is pinned by the sample set
+days. A module that fronts voice calls is the exception: its notice records
+hold what was said on a call, and stay for as long as the file does. The apps' wire is pinned by the sample set
 `occipital-app-reader/test-vectors/phone-reader-notices-v1/`.
 
 A wake record says what a wake held, so the apps draw it as chips. The waking

@@ -310,16 +310,18 @@ impl NoticeStore {
     }
 
     /// Drop the wake and notice records written and the sends seen before
-    /// `cutoff_ms`.
+    /// `cutoff_ms`, except the notice records of a module whose records are
+    /// kept for good (`super::KEPT_MIGRATIONS`).
     pub(super) fn prune_wakes(&self, cutoff_ms: i64) -> Result<usize, StoreError> {
         self.file.with_conn_fenced(|tx| {
-            let mut records = 0;
-            for table in [SendTable::Wakes, SendTable::Notices] {
-                records += tx.execute(
-                    &format!("DELETE FROM {} WHERE written_at_ms < ?1", table.name()),
-                    [cutoff_ms],
-                )?;
-            }
+            let records = tx.execute(
+                "DELETE FROM wake_records WHERE written_at_ms < ?1",
+                [cutoff_ms],
+            )? + tx.execute(
+                "DELETE FROM notice_records WHERE written_at_ms < ?1
+                 AND sender NOT IN (SELECT sender FROM notice_records_kept)",
+                [cutoff_ms],
+            )?;
             let sends = tx.execute("DELETE FROM sends WHERE seen_at_ms < ?1", [cutoff_ms])?;
             Ok(records + sends)
         })
@@ -929,6 +931,52 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(read["calls"]["ck_one"][0]["wake"], write["body"]);
+    }
+
+    /// What was said on a call stays however old it is, once an app has read a
+    /// chat while the module that fronts calls was there, and after a restart.
+    #[tokio::test]
+    async fn a_voice_modules_notice_records_are_never_dropped_for_their_age() {
+        let dir = ScratchDir::new("occipital-kept-records");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let main = crate::store::open(&descriptor).unwrap();
+        let store = Arc::new(NoticeStore::open(&descriptor, main.data_root()).unwrap());
+        let (notices, task) = Notices::start(store.clone());
+        notices.keep_records_of(&["voice".to_owned()].into());
+        let marked = || {
+            store.file.with_conn(|conn| {
+                conn.query_row("SELECT count(*) FROM notice_records_kept", [], |row| {
+                    row.get::<_, i64>(0)
+                })
+            })
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            while marked().unwrap() == 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the module is marked in the file");
+        drop(notices);
+        task.await.unwrap();
+        drop(store);
+
+        let store = NoticeStore::open(&descriptor, main.data_root()).unwrap();
+        for (table, sender) in [
+            (SendTable::Notices, "voice"),
+            (SendTable::Notices, "shells"),
+            (SendTable::Wakes, "voice"),
+        ] {
+            store
+                .write_once(table, "s", sender, "old", "{}", b"{}", 10)
+                .unwrap()
+                .unwrap();
+        }
+        store.prune(20).unwrap();
+        let there = |table, sender| store.kept_in(table, "s", sender, "old").unwrap().is_some();
+        assert!(there(SendTable::Notices, "voice"));
+        assert!(!there(SendTable::Notices, "shells"));
+        assert!(!there(SendTable::Wakes, "voice"));
     }
 
     /// Records and sends go with the notices once they're as old as a tool
