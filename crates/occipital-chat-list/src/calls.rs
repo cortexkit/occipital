@@ -41,6 +41,10 @@ pub fn request(what: &What) -> (&'static str, Map<String, Value>) {
                     set("around", name.as_str().into());
                     set("count", (*entries).into());
                 }
+                Of::Around(Target::Call(key)) => {
+                    set("aroundCall", key.as_str().into());
+                    set("count", (*entries).into());
+                }
                 Of::Entries(names) => {
                     set("ids", names.as_slice().into());
                 }
@@ -123,6 +127,8 @@ mod tests {
         for target in [Target::Entry("e".into()), Target::Message("e".into())] {
             assert_eq!(read(Of::Around(target)), read_with("around", "e".into()));
         }
+        let call = Of::Around(Target::Call("k".into()));
+        assert_eq!(read(call), read_with("aroundCall", "k".into()));
         assert_eq!(
             read(Of::Entries(vec!["e".into(), "f".into()])),
             (

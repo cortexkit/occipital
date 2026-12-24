@@ -33,10 +33,7 @@ impl Next {
     pub(super) fn has(&self, view: View, target: &Target) -> bool {
         let runs = runs(&self.held, view);
         let mut entries = runs.iter().flat_map(|run| &run.entries);
-        entries.any(|entry| match target {
-            Target::Entry(id) => entry.id == *id,
-            Target::Message(name) => entry.message.as_ref() == Some(name),
-        })
+        entries.any(|entry| target.is(entry))
     }
 
     pub(super) fn is_gone(&mut self, view: View, target: &Target) {

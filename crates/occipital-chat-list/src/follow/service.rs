@@ -40,11 +40,16 @@ pub(crate) struct Thing {
     pub(crate) rev: u64,
 }
 
+/// Every entry has one here, so that a random world can look for any by it.
+pub(crate) fn call_key(id: &str) -> String {
+    format!("call-{id}")
+}
+
 impl Thing {
     fn wire(&self) -> Value {
         let mut entry = json!({
             "id": self.id, "rev": self.rev, "kind": self.kind, "place": self.place,
-            "simple": self.simple, "state": self.state, "content": { "text": self.text },
+            "simple": self.simple, "state": self.state, "content": { "text": self.text, "callKey": call_key(&self.id) },
         });
         if let Some(message) = &self.message {
             entry["message"] = message.as_str().into();
@@ -167,6 +172,16 @@ impl Service {
     pub(crate) fn find(&self, name: &str) -> Option<&Thing> {
         let is_its = |thing: &&Thing| thing.message.as_deref() == Some(name);
         self.get(name).or_else(|| self.things.values().find(is_its))
+    }
+
+    pub(crate) fn finds(&self, target: &Target) -> Option<&Thing> {
+        match target {
+            Target::Entry(name) | Target::Message(name) => self.find(name),
+            Target::Call(key) => self
+                .things
+                .values()
+                .find(|thing| call_key(&thing.id) == *key),
+        }
     }
 
     pub(crate) fn seen(&self, view: View) -> Vec<&Thing> {
@@ -374,8 +389,10 @@ impl Service {
                 match of {
                     Of::Before(place) => self.part(*view, Some(place), count, 0),
                     Of::From(place) => self.part(*view, Some(place), 0, count),
-                    Of::Around(Target::Entry(name) | Target::Message(name)) => {
-                        let Some(thing) = self.find(name) else {
+                    Of::Around(target) => {
+                        let Some(thing) = self.finds(target) else {
+                            let (Target::Entry(name) | Target::Message(name) | Target::Call(name)) =
+                                target;
                             let mut answer = self.answer(*view);
                             match self.gone.get(name) {
                                 Some(rev) => answer["entries"] = json!([gone(name, *rev)]),

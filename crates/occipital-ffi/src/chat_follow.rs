@@ -72,6 +72,7 @@ enum EventJson {
 enum TargetJson {
     Entry(String),
     Message(String),
+    Call(String),
 }
 
 /// Why a question failed.
@@ -379,6 +380,7 @@ pub unsafe extern "C" fn occ_chat_follow_handle(
             EventJson::Connection(is_there) => Event::Connection(is_there),
             EventJson::Find(TargetJson::Entry(id)) => Event::Find(Target::Entry(id)),
             EventJson::Find(TargetJson::Message(id)) => Event::Find(Target::Message(id)),
+            EventJson::Find(TargetJson::Call(key)) => Event::Find(Target::Call(key)),
             EventJson::Notice(ask) => Event::Notice(AskId::from_number(ask), body.to_vec()),
             EventJson::Ended { ask, failure } => Event::Ended(
                 AskId::from_number(ask),
