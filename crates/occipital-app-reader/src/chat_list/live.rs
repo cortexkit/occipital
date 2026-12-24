@@ -237,7 +237,8 @@ impl Live {
                 let key = self.call_key(message, call);
                 let is_old = self.old_calls.remove(&key);
                 let before = self.calls.remove(&key).filter(|_| !is_old);
-                // Told twice, a call that has ended doesn't run again.
+                // Where the start of a call that has ended comes once more,
+                // the call doesn't run again.
                 for (member, value) in before.unwrap_or_default() {
                     known.entry(member).or_insert(value);
                 }
