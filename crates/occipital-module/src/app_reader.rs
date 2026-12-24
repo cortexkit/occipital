@@ -417,9 +417,9 @@ pub trait SourceResolver: Send + Sync {
     /// The session's project root, from its Entorhinal binding and never from the
     /// caller, for placing uploads. `harness` names a session of that harness, whatever
     /// runner hosts it; without it the session is a Broca one. A session held on another
-    /// machine is refused `session_on_other_machine`. `None` for a session Entorhinal
-    /// has no record of, such as a quick session: no agent owns it, so it has
-    /// no project folder, and its files go only into the prompt.
+    /// machine is refused `session_on_other_machine`. A quick session, which no
+    /// agent owns, has a folder of its own, which prefrontal names. `None` for any
+    /// other session Entorhinal has no record of: its files go only into the prompt.
     async fn project_root(
         &self,
         _session: &str,

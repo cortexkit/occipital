@@ -1631,6 +1631,68 @@ async fn an_unrecorded_session_of_another_harness_opens_on_thalamus() {
     assert!(routes.0.lock().unwrap().is_empty());
 }
 
+/// Runners behind a prefrontal that keeps a folder for the quick session
+/// `quick-1` on OpenCode 2, and answers for no other.
+struct WithFolder;
+#[async_trait]
+impl BrocaRoutes for WithFolder {
+    async fn open(&self, _: &Resolved) -> Result<Arc<dyn BrocaRoute>, ReadError> {
+        unreachable!("folders only")
+    }
+    async fn quick_folder(
+        &self,
+        reference: &SessionRef,
+        harness: &str,
+    ) -> Result<Option<std::path::PathBuf>, ReadError> {
+        assert_eq!(reference.runner, THALAMUS_RUNNER_MODULE_ID);
+        let named = (reference.session.as_str(), harness) == ("quick-1", "opencode2");
+        Ok(named.then(|| "/quick-sessions/quick-1".into()))
+    }
+}
+
+/// A quick session's files may go into the folder prefrontal keeps for it.
+/// Entorhinal's record comes first, and its failure is never taken for none.
+#[tokio::test]
+async fn a_quick_sessions_files_have_a_folder() {
+    let sources = |fails| {
+        let resolver = Resolver::new(Arc::new(NoRecords { fails }));
+        BrocaSources::new(Arc::new(resolver), Arc::new(WithFolder))
+    };
+    let of = |sources: BrocaSources, session: &'static str| async move {
+        SourceResolver::project_root(&sources, session, Some("opencode2")).await
+    };
+    assert_eq!(
+        of(sources(false), "quick-1").await.unwrap(),
+        Some("/quick-sessions/quick-1".into())
+    );
+    assert_eq!(of(sources(false), "dream-1").await.unwrap(), None);
+    let failed = of(sources(true), "quick-1").await.unwrap_err();
+    assert_eq!(failed.code, "provider_unavailable");
+}
+
+/// What prefrontal answers about a quick session's folder: a folder, that it
+/// knows no such session, or something that may pass.
+#[test]
+fn prefrontals_answer_names_a_folder_or_none() {
+    let refused = |code: &str| {
+        let body = subc_protocol::ErrorBody::new(code, "no");
+        super::quick_folder_of(Err(super::CallError::Module(body)))
+    };
+    let folder = crate::test_paths::absolute("/quick-sessions/a");
+    let told = json!({"result": {"folder": folder, "project_id": "project_1"}});
+    assert_eq!(
+        super::quick_folder_of(Ok(told.to_string().into_bytes())).unwrap(),
+        Some(folder.into())
+    );
+    assert_eq!(refused("session_unknown").unwrap(), None);
+    assert_eq!(refused("unknown_method").unwrap(), None);
+    assert_eq!(refused("busy").unwrap_err().code, "provider_unavailable");
+    for unclear in [json!({"result": {}}), json!({"result": {"folder": "a"}})] {
+        let read = super::quick_folder_of(Ok(unclear.to_string().into_bytes()));
+        assert_eq!(read.unwrap_err().code, "provider_unavailable");
+    }
+}
+
 /// A runner that finds a session's name under more than one project refuses
 /// it, and the app hears that the chat can't be found, not to wait and retry.
 #[test]

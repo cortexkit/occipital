@@ -499,7 +499,54 @@ pub trait BrocaRoutes: Send + Sync {
     fn sender(&self, _resolved: &Resolved) -> Option<Arc<dyn SendTarget>> {
         None
     }
+
+    /// The folder of the quick session `reference` names, for the files the
+    /// person adds there. Prefrontal keeps it, since no agent owns the
+    /// session. `None` for any session that isn't an open quick session.
+    async fn quick_folder(
+        &self,
+        _reference: &SessionRef,
+        _harness: &str,
+    ) -> Result<Option<std::path::PathBuf>, ReadError> {
+        Ok(None)
+    }
 }
+
+/// Prefrontal's answer to [`BrocaRoutes::quick_folder`]'s question: the folder,
+/// or none when it knows no such quick session. A version that can't be asked
+/// yet knows none either. Everything else may pass, so the app tries again.
+fn quick_folder_of(
+    answer: Result<Vec<u8>, CallError>,
+) -> Result<Option<std::path::PathBuf>, ReadError> {
+    let bytes = match answer {
+        Ok(bytes) => bytes,
+        Err(CallError::Module(body))
+            if matches!(body.code.as_str(), "session_unknown" | "unknown_method") =>
+        {
+            return Ok(None);
+        }
+        Err(error) => {
+            return Err(ReadError::new(
+                "provider_unavailable",
+                format!("{PREFRONTAL} {QUICK_FOLDER}: {error}"),
+            ));
+        }
+    };
+    let folder = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|answer| answer["result"]["folder"].as_str().map(Into::into))
+        .filter(|folder: &std::path::PathBuf| folder.is_absolute());
+    folder.map(Some).ok_or_else(|| {
+        ReadError::new(
+            "provider_unavailable",
+            format!("{PREFRONTAL} {QUICK_FOLDER} names no folder"),
+        )
+    })
+}
+
+/// Prefrontal's read of a quick session's folder, by its runner, harness and
+/// session.
+const QUICK_FOLDER: &str = "quick_session.folder";
 
 /// Calls and streams to the runners. Every one is made as this module,
 /// `reserved:occipital`: the daemon client proves it on each connection (by
@@ -528,6 +575,29 @@ impl BrocaRoutes for DaemonRoutes {
             calls: self.calls.clone(),
             resolved: resolved.clone(),
         }))
+    }
+
+    async fn quick_folder(
+        &self,
+        reference: &SessionRef,
+        harness: &str,
+    ) -> Result<Option<std::path::PathBuf>, ReadError> {
+        let params = json!({"runner": reference.runner, "harness": harness,
+            "session": reference.session});
+        let answer = self
+            .calls
+            .call(
+                RouteTarget::ManagementSurface {
+                    module_id: PREFRONTAL.into(),
+                },
+                subc_protocol::BindIdentity::new(crate::MODULE_ID, "quick session files"),
+                json!({"method": QUICK_FOLDER, "params": params})
+                    .to_string()
+                    .into_bytes(),
+                CallOptions::default(),
+            )
+            .await;
+        quick_folder_of(answer)
     }
 }
 
@@ -1425,8 +1495,15 @@ impl SourceResolver for BrocaSources {
         };
         match found {
             Ok(root) => Ok(Some(root)),
-            // No agent owns the chat, so it has no project folder.
-            Err(error) if super::resolve::no_record(&error) => Ok(None),
+            // No agent owns the chat. A quick session has a folder of its own;
+            // anything else has none.
+            Err(error) if super::resolve::no_record(&error) => {
+                let reference = self.reference(session, harness).await?;
+                match self.unrecorded_harness(&reference) {
+                    Some(harness) => self.routes.quick_folder(&reference, &harness).await,
+                    None => Ok(None),
+                }
+            }
             Err(error) => Err(error),
         }
     }

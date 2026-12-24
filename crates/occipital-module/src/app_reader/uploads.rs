@@ -170,8 +170,7 @@ fn invalid(message: impl Into<String>) -> ReadError {
     ReadError::new("invalid_request", message)
 }
 
-/// A file for a chat with no project folder that the prompt can't take: a
-/// quick session's file goes only into the prompt, so this file can't go
+/// A file for a chat with no folder that the prompt can't take, so it can't go
 /// anywhere. It is the send's own refusal for a file the model can't take.
 fn no_folder() -> ReadError {
     refusal(
@@ -380,8 +379,8 @@ impl Uploads {
             let project_root = resolver
                 .project_root(&request.session, request.harness.as_deref())
                 .await?;
-            // A chat no agent owns has no project folder: its files go
-            // only into the prompt, and one the prompt can't take is refused.
+            // A chat no agent owns, and that isn't a quick session, has no
+            // folder: its files go only into the prompt, and one the prompt can't take is refused.
             // Whether the chat exists and the file may be sent there is its
             // runner's to say, at the send: begin never asks the runner.
             let Some(project_root) = project_root else {
