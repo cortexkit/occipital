@@ -9,7 +9,7 @@ use super::simple_samples::{
 };
 use super::tool_display_samples::{pin, reserved, view};
 use super::*;
-use crate::app_reader::{chat_list, AppReader};
+use crate::app_reader::{chat_list, AppReader, TRANSCRIPT_PAGE};
 use occipital_chat_list::{Answer, Kind};
 use std::path::PathBuf;
 use subc_protocol::Principal;
@@ -310,6 +310,56 @@ async fn a_chat_with_every_kind_of_entry() {
     simple["view"] = json!("simple");
     let simple = chat_list::read(&c.app, &simple).await.unwrap();
     keep("every-kind-simple", &steady(simple));
+}
+
+/// Prefrontal sends the first message of a quick session together with the plan
+/// that opens it. It is the person's own message, under the id their app gave
+/// it. Anything else prefrontal or another module sends stays theirs.
+#[tokio::test]
+async fn the_first_message_of_a_quick_session_is_the_persons() {
+    let sent = |ordinal: u64, sender: &str, id: Option<&str>| {
+        let mut entry = person(ordinal, "Which time zone does the build use?");
+        entry["sender"] = json!(sender);
+        entry["send_id"] = json!(format!("send_{ordinal}"));
+        if let Some(id) = id {
+            entry["client_message_id"] = json!(id);
+        }
+        entry
+    };
+    let mut notice = sent(4, "prefrontal", None);
+    notice["notice"] = json!(true);
+    let entries = vec![
+        sent(1, "prefrontal", Some("typed-by-the-person")),
+        sent(2, "prefrontal", None),
+        sent(3, "magic-context", Some("not-an-apps")),
+        notice,
+    ];
+    let c = chat(true, entries.clone()).await;
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 200});
+    let answer = chat_list::read(&c.app, &ask).await.unwrap();
+    let answer: Answer = serde_json::from_value(answer).unwrap();
+    let told: Vec<(&str, Kind, bool)> = answer
+        .entries
+        .iter()
+        .filter(|entry| entry.kind != Kind::Chat)
+        .map(|entry| (entry.id.as_str(), entry.kind, entry.simple))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("typed-by-the-person", Kind::Person, true),
+            ("m2", Kind::Arrival, false),
+            ("not-an-apps", Kind::Arrival, false),
+            ("m4", Kind::Arrival, false),
+        ]
+    );
+    // The pages mark them alike.
+    let page = json!({"session": SESSION, "harness": "broca", "limit": 10});
+    let page = c.app.read(TRANSCRIPT_PAGE, page).await.unwrap();
+    let rows = page["messages"].as_array().unwrap();
+    let marked = |row: &Value| row.get("sentBy").is_some() || row.get("notice").is_some();
+    let marked: Vec<bool> = rows.iter().map(marked).collect();
+    assert_eq!(marked, [false, true, true, true], "{rows:#?}");
 }
 
 /// A finished voice call is an entry of its own, with the record its module

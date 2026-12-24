@@ -451,9 +451,9 @@ pub trait BrocaRoute: Send + Sync {
     }
 }
 
-/// The module that stores what an agent sends with `say`, and serves its
-/// files' bytes.
-const ARTIFACT_PROVIDER: &str = "prefrontal";
+/// The module that owns the agents' chats and quick sessions. It stores what an
+/// agent sends with `say`, and serves its files' bytes.
+const PREFRONTAL: &str = "prefrontal";
 
 /// The apps' code for prefrontal's refusal of an artifact read: a file that
 /// is gone or has no bytes (a link) is `unknown_media`, as a runner refuses a
@@ -615,7 +615,7 @@ struct DaemonRoute {
 }
 
 impl DaemonRoute {
-    /// A call to [`ARTIFACT_PROVIDER`]'s management surface, its raw reply
+    /// A call to [`PREFRONTAL`]'s management surface, its raw reply
     /// body: `artifact.read_range` answers bytes, not JSON. A refusal is
     /// mapped by [`artifact_refusal`], and the message keeps prefrontal's own
     /// code; any other failure is `provider_unavailable`.
@@ -623,7 +623,7 @@ impl DaemonRoute {
         self.calls
             .call(
                 RouteTarget::ManagementSurface {
-                    module_id: ARTIFACT_PROVIDER.into(),
+                    module_id: PREFRONTAL.into(),
                 },
                 subc_protocol::BindIdentity::new(crate::MODULE_ID, "say media"),
                 json!({"method": method, "params": params})
@@ -635,14 +635,11 @@ impl DaemonRoute {
             .map_err(|error| match error {
                 CallError::Module(body) => ReadError::new(
                     artifact_refusal(&body.code),
-                    format!(
-                        "{ARTIFACT_PROVIDER} {method} {}: {}",
-                        body.code, body.message
-                    ),
+                    format!("{PREFRONTAL} {method} {}: {}", body.code, body.message),
                 ),
                 other => ReadError::new(
                     "provider_unavailable",
-                    format!("{ARTIFACT_PROVIDER} {method}: {other}"),
+                    format!("{PREFRONTAL} {method}: {other}"),
                 ),
             })
     }
@@ -3107,7 +3104,10 @@ fn encode_cursor(cursor: &Cursor) -> String {
 ///
 /// The person's messages come through this module, so a row it sent, or one
 /// whose entry names no sender, gets no mark. Neither does a relayed message:
-/// its `origin` already says which module relayed the person's words.
+/// its `origin` already says which module relayed the person's words. One
+/// message of the person's prefrontal sends itself: the first of a quick
+/// session, together with the plan that opens it. It has the app's
+/// `client_message_id`, which nothing else prefrontal sends has.
 fn mark_module_messages(rows: &mut [Row], entries: &[Value]) {
     let by_mid: HashMap<&str, &Value> = entries
         .iter()
@@ -3146,6 +3146,8 @@ fn mark_sender(display: &mut Value, from: &Value) {
             notice["deliveredAs"] = json!(mode);
         }
         display["notice"] = notice;
+    } else if sender == PREFRONTAL && from["client_message_id"].is_string() {
+        // The person's own words.
     } else {
         display["sentBy"] = json!({ "module": sender });
     }
