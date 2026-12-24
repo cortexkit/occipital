@@ -9,8 +9,8 @@
 //! - `delivered`: the agent has it.
 //! - `unavailable`: it goes on waiting, and the person can try again.
 //! - `unsupported`: it goes on waiting, and its runner can't take it back.
-//! - `unknown`: the runner was asked and its answer got lost. The message's
-//!   follower finds out, and the list then says so.
+//! - `unknown`: the runner was asked and its answer got lost. The check that
+//!   goes on for every waiting send finds out, and the list then says so.
 //!
 //! One that already ended undelivered is only taken off the list. One that
 //! waits is withdrawn at its runner (`session.retract`, runner contract §9.2),
