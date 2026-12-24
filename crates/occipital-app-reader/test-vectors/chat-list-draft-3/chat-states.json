@@ -204,6 +204,7 @@
         "command": "ls"
       },
       "inputTruncatedFields": [],
+      "partIndex": 0,
       "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
       "startedAtMs": 2100,
       "tool": "bash"

@@ -407,7 +407,7 @@ impl<'a> Reader<'a> {
         let mut users = chat.users.subscribe();
         let mut stream = source.follow().await?;
         // The runner sends the running step again from its beginning.
-        chat.change_silently(|list| list.live.forget());
+        chat.change_silently(|list| list.live_mut().forget());
         let now = Instant::now();
         let mut reader = Self {
             app,
@@ -468,7 +468,7 @@ impl<'a> Reader<'a> {
 
     fn take(&mut self, event: &Value) -> Option<End> {
         let (next, calls) = self.chat.change_silently(|list| {
-            let next = list.live.take(event, list.newest());
+            let next = list.take(event);
             (next, event["event"]["call_key"].as_str().map(str::to_owned))
         })?;
         match next {
@@ -557,7 +557,7 @@ impl<'a> Reader<'a> {
                 };
                 let mut list = ChatList::new(name, first_number());
                 if let Some(old) = held.take() {
-                    list.live = old.live;
+                    *list.live_mut() = old.into_live();
                 }
                 *held = Some(list);
             }
@@ -565,10 +565,11 @@ impl<'a> Reader<'a> {
                 return Ok(());
             };
             if self.holds.is_some() && !matches!(*self.chat.standing.borrow(), Standing::Open) {
-                list.live.join(run.turn, run.rich_ui, run.reply_method);
+                list.live_mut()
+                    .join(run.turn, run.rich_ui, run.reply_method);
             }
-            list.live.message_tool = manner.tool.map(str::to_owned);
-            list.live.closing_word = manner.closing_word.as_deref().map(str::to_owned);
+            list.live_mut().message_tool = manner.tool.map(str::to_owned);
+            list.live_mut().closing_word = manner.closing_word.as_deref().map(str::to_owned);
             for (key, facts) in calls {
                 list.call(key, facts);
             }

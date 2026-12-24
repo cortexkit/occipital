@@ -75,7 +75,7 @@ const ROW_ONLY: [&str; 9] = [
 ];
 
 /// The members of a part an entry has members of its own for.
-const PART_ONLY: [&str; 4] = ["type", "partKey", "partIndex", "order"];
+const PART_ONLY: [&str; 3] = ["type", "partKey", "order"];
 
 /// The members of an agent's row that belong to its step.
 const STEP: [&str; 6] = [
@@ -142,6 +142,15 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
         Speaker::HandOff => Kind::HandOff,
         Speaker::AskAnswer => Kind::AskAnswer,
         Speaker::Other if display["role"] == "user" && arrives(display) => Kind::Arrival,
+        Speaker::Other if display["role"] == "system" => {
+            let text = display["text"].as_str().unwrap_or_default();
+            if blank(text) {
+                return Vec::new();
+            }
+            let mut entry = base(row.mid.clone(), Kind::Instructions, 0);
+            entry.content.insert("text".into(), json!(text));
+            return vec![entry];
+        }
         Speaker::Other => return Vec::new(),
     };
     let sent = |id: String, slot: u32, parts: Vec<Value>| {
@@ -331,6 +340,9 @@ fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entr
                 if content.remove("pending").is_some() {
                     entry.state = State::Running;
                 }
+                if let Some(rich) = display.get("richUi") {
+                    content.insert("richUi".into(), rich.clone());
+                }
             }
             Kind::Passage => {
                 if let Some(text) = part["text"].as_str() {
@@ -354,8 +366,12 @@ fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entr
         entry.content = content;
         entries.push(entry);
     }
-    if entries.is_empty() && !closed {
-        let mut entry = base(message, Kind::Empty, 0);
+    if entries.is_empty() {
+        let kind = match closed {
+            true => Kind::Closing,
+            false => Kind::Empty,
+        };
+        let mut entry = base(message, kind, 0);
         if !facts.is_empty() {
             entry.content.insert("step".into(), facts.into());
         }

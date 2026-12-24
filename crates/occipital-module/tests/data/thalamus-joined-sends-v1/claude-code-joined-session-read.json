@@ -1,0 +1,117 @@
+{
+  "head": {
+    "session": "0734c00e13e80e79",
+    "sub_index": 0,
+    "wal_seq": 8
+  },
+  "history_version": 0,
+  "incarnation": "inc_1bb297e2c4cd47ac94d64f9185026f69",
+  "messages": [
+    {
+      "delivered_as": {
+        "mode": "idle_start"
+      },
+      "message": {
+        "content": "the steered words",
+        "role": "user"
+      },
+      "mid": "1f2e8260d78fb09ccaea5eb3b464cb64fa4dd58170d147db75a9e3b0aa5cbd04",
+      "ordinal": 1,
+      "role": "user",
+      "run": {
+        "episode": "1",
+        "final": false,
+        "run_id": "run_631b226f82fb1a8cd267cde5"
+      },
+      "send_id": "first",
+      "sender": "prefrontal-core",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1000000
+    },
+    {
+      "completed_at": 1767225603000,
+      "message": {
+        "content": [
+          {
+            "text": "first answer",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "msg_first",
+      "ordinal": 2,
+      "role": "assistant",
+      "run": {
+        "episode": "1",
+        "final": false,
+        "run_id": "run_631b226f82fb1a8cd267cde5"
+      },
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1000000
+    },
+    {
+      "delivered_as": {
+        "mode": "steer"
+      },
+      "joined_sends": [
+        {
+          "end": 9,
+          "part": 0,
+          "send_id": "one",
+          "sender": "prefrontal-core",
+          "start": 0
+        },
+        {
+          "end": 19,
+          "part": 0,
+          "send_id": "two",
+          "sender": "prefrontal-core",
+          "start": 10
+        }
+      ],
+      "message": {
+        "content": "steer one\nsteer two",
+        "role": "user"
+      },
+      "mid": "39f2c43dab860a531a8b3a01c077f6998cb4ca13117fb0a54732901b058c967d",
+      "ordinal": 3,
+      "role": "user",
+      "run": {
+        "episode": "1",
+        "final": false,
+        "run_id": "run_631b226f82fb1a8cd267cde5"
+      },
+      "send_id": "one",
+      "sender": "prefrontal-core",
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1000000
+    },
+    {
+      "completed_at": 1767225605000,
+      "message": {
+        "content": [
+          {
+            "text": "answered",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      "mid": "msg_merged",
+      "ordinal": 4,
+      "role": "assistant",
+      "run": {
+        "episode": "1",
+        "final": true,
+        "run_id": "run_631b226f82fb1a8cd267cde5"
+      },
+      "time": null,
+      "tool_calls": [],
+      "written_at": 1000000
+    }
+  ]
+}

@@ -29,6 +29,7 @@
       "atMs": 2000,
       "content": {
         "network": "unknown",
+        "partIndex": 0,
         "step": {
           "completedAtMs": 2000
         },
@@ -56,6 +57,7 @@
         },
         "inputTruncatedFields": [],
         "outputBytes": 9,
+        "partIndex": 1,
         "rode": 1,
         "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
         "startedAtMs": 2100,
@@ -96,6 +98,7 @@
       "content": {
         "final": true,
         "network": "unknown",
+        "partIndex": 0,
         "step": {
           "completedAtMs": 4000
         },
@@ -139,6 +142,7 @@
       "content": {
         "final": true,
         "network": "unknown",
+        "partIndex": 0,
         "step": {
           "completedAtMs": 6000,
           "replyMethod": "text"
@@ -162,6 +166,7 @@
         "argumentsTruncated": false,
         "callId": "call_read",
         "outputBytes": 7,
+        "partIndex": 1,
         "step": {
           "completedAtMs": 6000,
           "replyMethod": "text"
@@ -182,6 +187,7 @@
       "content": {
         "final": true,
         "network": "unknown",
+        "partIndex": 0,
         "step": {
           "completedAtMs": 8000,
           "replyMethod": "text"

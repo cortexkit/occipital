@@ -1,5 +1,5 @@
 {
-  "asOf": 18,
+  "asOf": 8,
   "atMs": 1797940800000,
   "entries": [
     {
@@ -64,7 +64,7 @@
       "message": "m4",
       "ordinal": 4,
       "place": "0000000004.00000",
-      "rev": 4,
+      "rev": 2,
       "simple": true,
       "turn": "run_2"
     },
@@ -74,6 +74,11 @@
         "callId": "call_say",
         "callKey": "ck_say",
         "level": "chat",
+        "partIndex": 2,
+        "richUi": {
+          "catalogDigest": "4e256f56bf6a6f69d85f0bd9a101fd53637784fd76f7e8c53447069fd1dd77f5",
+          "dialect": "1.0"
+        },
         "startedAtMs": 6100,
         "step": {
           "completedAtMs": 6000,
@@ -87,7 +92,7 @@
       "ordinal": 6,
       "part": "2",
       "place": "0000000006.00002",
-      "rev": 8,
+      "rev": 3,
       "simple": true,
       "turn": "run_2"
     },
@@ -110,6 +115,7 @@
         },
         "inputTruncatedFields": [],
         "outputBytes": 28,
+        "partIndex": 3,
         "record": {
           "action": "create",
           "askId": "ask_1111111111111111",
@@ -130,7 +136,7 @@
       "ordinal": 6,
       "part": "3",
       "place": "0000000006.00003",
-      "rev": 9,
+      "rev": 4,
       "simple": true,
       "turn": "run_2"
     },
@@ -174,7 +180,7 @@
       "message": "m8",
       "ordinal": 8,
       "place": "0000000008.00000",
-      "rev": 12,
+      "rev": 5,
       "simple": true,
       "turn": "run_2"
     },
@@ -208,7 +214,7 @@
       "message": "m9",
       "ordinal": 9,
       "place": "0000000009.00000",
-      "rev": 13,
+      "rev": 6,
       "simple": true,
       "turn": "run_2"
     },
@@ -223,7 +229,7 @@
       "message": "m12",
       "ordinal": 12,
       "place": "0000000012.00000",
-      "rev": 16,
+      "rev": 7,
       "simple": true,
       "turn": "run_2"
     },
@@ -245,7 +251,7 @@
       "id": "chat",
       "kind": "chat",
       "place": "~~",
-      "rev": 18,
+      "rev": 8,
       "simple": true
     }
   ],

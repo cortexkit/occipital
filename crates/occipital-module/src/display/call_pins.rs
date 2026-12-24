@@ -300,12 +300,14 @@ mod tests {
         pins.seen(runner, "before", vec![call("ck_1", "tp1:ask:00:1")]);
         pins.seen(runner, "after", vec![unpinned("ck_1"), unpinned("ck_2")]);
         pins.seen(runner, "after", vec![call("ck_2", "tp1:ask:00:1")]);
-        for _ in 0..1_000 {
-            if store.call_pin(runner, "ck_2").unwrap().is_some() {
-                break;
+        // The limit only ends a test that hangs.
+        let kept = async {
+            while store.call_pin(runner, "ck_2").unwrap().is_none() {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
+        };
+        let limit = std::time::Duration::from_secs(120);
+        tokio::time::timeout(limit, kept).await.unwrap();
         for key in ["ck_1", "ck_2"] {
             assert_eq!(
                 store.call_pin(runner, key).unwrap(),

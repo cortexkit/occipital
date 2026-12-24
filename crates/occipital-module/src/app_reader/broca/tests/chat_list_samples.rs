@@ -29,25 +29,17 @@ fn keep(name: &str, value: &Value) {
     assert_eq!(kept, text, "{}", path.display());
 }
 
-/// The answer with its numbers counted from 1, so that the file stays the same
-/// whenever it is written.
+/// The answer with its versions counted from the top, so that the file stays
+/// the same whenever it is written, and whether or not what is kept beside the
+/// page came with the first answer.
 fn steady(mut answer: Value) -> Value {
-    let first = answer["entries"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| entry["rev"].as_u64())
-        .min()
-        .unwrap_or(0);
-    let from = |value: &mut Value| {
-        if let Some(n) = value.as_u64() {
-            *value = json!(n + 1 - first);
-        }
-    };
-    from(&mut answer["asOf"]);
-    for entry in answer["entries"].as_array_mut().into_iter().flatten() {
-        from(&mut entry["rev"]);
+    let entries = answer["entries"].as_array_mut().into_iter().flatten();
+    let mut n = 0;
+    for entry in entries {
+        n += 1;
+        entry["rev"] = json!(n);
     }
+    answer["asOf"] = json!(n);
     answer["atMs"] = json!(1_797_940_800_000_u64);
     answer
 }
@@ -135,6 +127,7 @@ fn chat_with_every_kind() -> Vec<Value> {
                 "reply_to_pmid": "pm_1111111111111111"})),
         ]),
     );
+    spoken["rich_ui"] = json!({"dialect": "1.0", "catalog_digest": super::say_samples::CATALOG});
     spoken["tool_times"] = json!([
         {"tool_call_id": "call_say", "started_at": 6_100, "finished_at": 6_200,
             "call_key": "ck_say", "schema_pin": pin("say", 's')},
@@ -165,6 +158,10 @@ fn chat_with_every_kind() -> Vec<Value> {
         "answered": "claude-opus-4-8", "by": "client", "category": "cyber", "cause": "refused_here"});
     let mut unread = reply(12, json!([text("x")]));
     unread["message"] = json!({"role": "assistant", "content": 7});
+    let instructions = entry(
+        15,
+        json!({"role": "system", "content": [text("Check the banner on a phone.")]}),
+    );
     let mut other = person(14, "Flow run finished.");
     other["sender"] = json!("basal");
     other["send_id"] = json!("basal-send-1");
@@ -183,6 +180,7 @@ fn chat_with_every_kind() -> Vec<Value> {
         unread,
         result(13, "call_unknown", "late"),
         other,
+        instructions,
     ];
     for entry in &mut chat {
         let turn = if entry["ordinal"].as_u64() < Some(4) {
@@ -277,6 +275,7 @@ async fn a_chat_with_every_kind_of_entry() {
             (Kind::Passage, false),
             (Kind::Unreadable, true),
             (Kind::Arrival, false),
+            (Kind::Instructions, false),
             (Kind::Chat, true),
         ],
         "{:#?}",
@@ -293,6 +292,8 @@ async fn a_chat_with_every_kind_of_entry() {
             ))
             .collect::<Vec<_>>()
     );
+    let say = answer.entries.iter().find(|entry| entry.kind == Kind::Say);
+    assert!(say.unwrap().content.contains_key("richUi"));
     keep("every-kind", &steady(full));
     let mut simple = ask;
     simple["view"] = json!("simple");

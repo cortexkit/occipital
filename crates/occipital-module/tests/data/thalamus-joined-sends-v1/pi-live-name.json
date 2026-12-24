@@ -1,0 +1,98 @@
+{
+  "message_started": {
+    "cursor": {
+      "session": "d669bb00d60fea09",
+      "sub_index": 0,
+      "wal_seq": 21
+    },
+    "event": {
+      "live_id": "live-687cd307-d382-4328-8d59-31be73dd35ae",
+      "mid": "348311a7",
+      "type": "message_started"
+    },
+    "kind": "control",
+    "seq": 16
+  },
+  "session_history_message": {
+    "mid": "348311a7",
+    "ordinal": 11,
+    "row": {
+      "live_id": "live-687cd307-d382-4328-8d59-31be73dd35ae",
+      "model": "probe",
+      "parts": [
+        {
+          "part": "0",
+          "text": "PROBE_DONE",
+          "type": "text"
+        }
+      ],
+      "role": "assistant",
+      "text": "PROBE_DONE"
+    },
+    "written_at": 1798074340625
+  },
+  "session_read_message": {
+    "completed_at": 1798074340625,
+    "created_at": 1798074340613,
+    "live_id": "live-687cd307-d382-4328-8d59-31be73dd35ae",
+    "message": {
+      "id": "348311a7",
+      "message": {
+        "api": "openai-completions",
+        "content": [
+          {
+            "text": "PROBE_DONE",
+            "type": "text"
+          }
+        ],
+        "durationMs": 12,
+        "model": "probe",
+        "provider": "probe",
+        "rawStopReason": "stop",
+        "responseId": "chatcmpl-probe",
+        "role": "assistant",
+        "stopReason": "stop",
+        "thinkingLevel": "off",
+        "timestamp": 1798074340613,
+        "usage": {
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": {
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "input": 0,
+            "output": 0,
+            "total": 0,
+            "totalFromProvider": false
+          },
+          "input": 11,
+          "output": 2,
+          "reasoning": 0,
+          "totalTokens": 13
+        }
+      },
+      "parentId": "be0e7e95",
+      "timestamp": "2026-12-24T01:05:40.625Z",
+      "type": "message"
+    },
+    "mid": "348311a7",
+    "ordinal": 11,
+    "part_orders": [
+      {
+        "order": 0,
+        "part": "0"
+      }
+    ],
+    "role": "assistant",
+    "run": {
+      "episode": "1",
+      "final": true,
+      "run_id": "run_e632b84d7603183885af32b5"
+    },
+    "time": {
+      "created": 1798074340625
+    },
+    "tool_calls": [],
+    "written_at": 1798074340625
+  }
+}

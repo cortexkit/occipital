@@ -1,5 +1,5 @@
 {
-  "asOf": 18,
+  "asOf": 19,
   "atMs": 1797940800000,
   "entries": [
     {
@@ -29,6 +29,7 @@
       "atMs": 2000,
       "content": {
         "network": "unknown",
+        "partIndex": 0,
         "step": {
           "completedAtMs": 2000,
           "replyMethod": "say"
@@ -140,6 +141,7 @@
     {
       "atMs": 6000,
       "content": {
+        "partIndex": 0,
         "step": {
           "completedAtMs": 6000,
           "replyMethod": "say"
@@ -159,6 +161,11 @@
       "atMs": 6000,
       "content": {
         "network": "unknown",
+        "partIndex": 1,
+        "richUi": {
+          "catalogDigest": "4e256f56bf6a6f69d85f0bd9a101fd53637784fd76f7e8c53447069fd1dd77f5",
+          "dialect": "1.0"
+        },
         "step": {
           "completedAtMs": 6000,
           "replyMethod": "say"
@@ -180,6 +187,11 @@
         "callId": "call_say",
         "callKey": "ck_say",
         "level": "chat",
+        "partIndex": 2,
+        "richUi": {
+          "catalogDigest": "4e256f56bf6a6f69d85f0bd9a101fd53637784fd76f7e8c53447069fd1dd77f5",
+          "dialect": "1.0"
+        },
         "startedAtMs": 6100,
         "step": {
           "completedAtMs": 6000,
@@ -216,6 +228,7 @@
         },
         "inputTruncatedFields": [],
         "outputBytes": 28,
+        "partIndex": 3,
         "record": {
           "action": "create",
           "askId": "ask_1111111111111111",
@@ -254,6 +267,7 @@
         "inputTruncatedFields": [],
         "isError": true,
         "outputBytes": 6,
+        "partIndex": 4,
         "schemaPin": "tp1:bash:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1",
         "startedAtMs": 6100,
         "step": {
@@ -287,6 +301,7 @@
         },
         "inputTruncatedFields": [],
         "outputBytes": 6,
+        "partIndex": 5,
         "record": {
           "durationMs": 281,
           "messageId": "pm_2222222222222222",
@@ -412,6 +427,7 @@
       "atMs": 11000,
       "content": {
         "network": "unknown",
+        "partIndex": 0,
         "step": {
           "completedAtMs": 11000,
           "modelFallback": {
@@ -475,6 +491,19 @@
       "turn": "run_2"
     },
     {
+      "atMs": 15000,
+      "content": {
+        "text": "Check the banner on a phone."
+      },
+      "id": "m15",
+      "kind": "instructions",
+      "message": "m15",
+      "ordinal": 15,
+      "place": "0000000015.00000",
+      "rev": 18,
+      "turn": "run_2"
+    },
+    {
       "content": {
         "acceptedModalities": [
           "image",
@@ -492,7 +521,7 @@
       "id": "chat",
       "kind": "chat",
       "place": "~~",
-      "rev": 18,
+      "rev": 19,
       "simple": true
     }
   ],
