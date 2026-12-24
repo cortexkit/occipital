@@ -403,17 +403,20 @@ async fn a_running_say_is_a_message_before_the_plan_was_read() {
         let list = || crate::app_reader::chat_list::read(&app, &ask);
         list().await.unwrap();
         *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
-        route
-            .emit(control(json!({"type": "run_started", "run_id": "r1",
-                "reply_method": method})))
-            .await;
         let words = r#"{"text":"On it."}"#;
-        route.emit(chunk("call_live", Some("say"), words)).await;
-        route
-            .emit(control(json!({"type": "tool_started", "mid": "m8",
+        // The watch and the list have a subscription each.
+        let feeds = route.senders.lock().unwrap().clone();
+        for event in [
+            control(json!({"type": "run_started", "run_id": "r1", "reply_method": method})),
+            chunk("call_live", Some("say"), words),
+            control(json!({"type": "tool_started", "mid": "m8",
                 "tool_call_id": "call_live", "name": "say", "arguments": words,
-                "started_at": 1_794_400_001_000_u64, "call_key": "broca:call_live"})))
-            .await;
+                "started_at": 1_794_400_001_000_u64, "call_key": "broca:call_live"})),
+        ] {
+            for feed in &feeds {
+                feed.send(Ok(event.clone())).await.unwrap();
+            }
+        }
         let bodies = notices(&mut served).await;
         let bodies: Vec<Value> = bodies.iter().map(|body| decoded(body)).collect();
         let calls = frames(&bodies)

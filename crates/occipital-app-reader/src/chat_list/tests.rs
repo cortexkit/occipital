@@ -883,8 +883,8 @@ fn a_message_whose_call_fails_is_a_failed_call() {
 }
 
 /// A run says how its agent talks, so a `say` is a message from its first
-/// words, also before the chat's plan was read. One of another provider, in a
-/// run that says nothing, is a call.
+/// words, also before the chat's plan was read. Where neither the run nor the
+/// plan says that this tool talks to the person, it's a call like any other.
 #[test]
 fn a_say_is_a_message_from_its_first_moment() {
     let play = |method: Value, plan: Option<&str>| -> Vec<Kind> {

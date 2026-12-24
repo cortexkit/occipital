@@ -1139,8 +1139,9 @@ async fn a_send_first_answered_unconfirmed_is_listed_unknown_at_once() {
 }
 
 /// A message sent again after its chat changed the harness or the computer is
-/// new to this module, but the runner knows it by the app's message id and
-/// answers the run it had: it has arrived, and nothing waits or is followed.
+/// new to this module. The runner knows it by the app's message id and answers
+/// with the first one's delivery. So it has arrived: the app isn't told to wait
+/// for it, and this module doesn't ask the runner about it again.
 #[tokio::test(start_paused = true)]
 async fn a_send_the_runner_already_delivered_has_arrived() {
     for run in ["active", "finished"] {
