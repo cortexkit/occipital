@@ -1,5 +1,5 @@
 //! A person's message that a module they allowed changed before the model got
-//! it (llm-runner 0.10.71, `pre_user_replace`): the apps are told which
+//! it (llm-runner 0.10.72, `pre_user_replace`): the apps are told which
 //! modules did, on the message itself.
 
 use super::*;

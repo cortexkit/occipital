@@ -256,6 +256,52 @@ async fn a_stopped_part_stays_until_the_chat_goes_on() {
     keep_stopped(told);
 }
 
+/// An agent talks to the person through `say`, so what they stop is most often
+/// a message whose text is still being written into the call's arguments. Its
+/// words stay readable like any others, and only where the runner promises that
+/// no model gets a stopped reply's unfinished part.
+#[tokio::test(start_paused = true)]
+async fn a_message_stopped_while_it_was_written_stays_readable() {
+    for promises in [true, false] {
+        let mut app = App::new("chat-list");
+        let route = app.places.here.route.clone();
+        if promises {
+            promise_stopped_reply(&route);
+        }
+        let mut screen = Screen::open(&mut app, json!({})).await;
+        screen.take(&app.settle().await);
+        *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+        let started = json!({"type": "run_started", "run_id": "r1", "reply_method": "say"});
+        route.emit(control(started)).await;
+        // Only the first piece names the tool.
+        for (tool, delta) in [
+            (json!("say"), r#"{"text":"One, two, "#),
+            (Value::Null, "three, fo"),
+        ] {
+            let event = json!({"type": "tool_input_delta", "mid": "m4", "part": "0",
+                "tool_call_id": "call-1", "tool_name": tool, "delta": delta});
+            route.emit(json!({"kind": "display", "event": event})).await;
+        }
+        screen.take(&app.settle().await);
+        let shown = |screen: &Screen| {
+            let entries = screen.entries();
+            let entry = entries
+                .iter()
+                .find(|entry| entry.message.as_deref() == Some("m4"));
+            entry.map(|entry| (entry.kind, entry.state, entry.text().map(str::to_owned)))
+        };
+        let words = Some("One, two, three, fo".to_owned());
+        let writing = Some((Kind::Say, State::Writing, words.clone()));
+        assert_eq!(shown(&screen), writing);
+        *route.run_state.lock().unwrap() = Value::Null;
+        let ended = json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"});
+        route.emit(control(ended)).await;
+        screen.take(&app.settle().await);
+        let stopped = promises.then_some((Kind::Say, State::Stopped, words));
+        assert_eq!(shown(&screen), stopped, "{promises}");
+    }
+}
+
 /// The sample set `chat-list-stopped-v1`, with its versions counted from the
 /// first one named and one time throughout.
 fn keep_stopped(told: Heard) {
