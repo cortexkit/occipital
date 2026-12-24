@@ -9,7 +9,7 @@
 //! live words carry the method of the step that wrote them, seeded from the
 //! head when a watch joins a run already going.
 
-use super::ordered_samples::{host_chat, store};
+use super::host_chat::{host_chat, store};
 use super::say_samples::SESSION;
 use super::served_samples::{decoded, Served};
 use super::*;

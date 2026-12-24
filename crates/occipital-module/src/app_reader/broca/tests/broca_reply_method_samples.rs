@@ -7,7 +7,7 @@
 //! the method of the step that wrote them. The replies are the sample set
 //! `phone-reader-reply-method-broca-v1`.
 
-use super::ordered_samples::store;
+use super::host_chat::store;
 use super::reply_method_samples::{attached, notices, words};
 use super::say_samples::{chat_of, SESSION};
 use super::served_samples::{decoded, Served};

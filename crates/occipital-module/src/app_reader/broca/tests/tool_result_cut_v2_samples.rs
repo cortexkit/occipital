@@ -7,7 +7,7 @@
 //! through its real row builder, and each call's output is the text the model
 //! was given. The replies are the sample set `phone-reader-tool-result-cut-v2`.
 
-use super::ordered_samples::store;
+use super::host_chat::store;
 use super::say_samples::{chat_of, SESSION};
 use super::served_samples::{decoded, Served};
 use super::*;

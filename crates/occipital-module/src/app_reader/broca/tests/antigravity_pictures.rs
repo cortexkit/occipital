@@ -4,7 +4,7 @@
 //! whose answer is a text and two pictures.
 
 use super::antigravity_samples::keeps_checksums;
-use super::ordered_samples::{host_chat, store};
+use super::host_chat::{host_chat, store};
 use super::say_samples::SESSION;
 use super::served_samples::{decoded, Served};
 use super::*;
@@ -155,12 +155,12 @@ async fn pictures_in_an_antigravity_chat_can_be_loaded() {
 /// The feed holds no picture, but every word and call around them arrives.
 #[tokio::test(start_paused = true)]
 async fn the_live_words_around_the_pictures_all_arrive() {
-    let (app, route) = super::ordered_samples::plain_chat("antigravity");
+    let (app, route) = super::host_chat::plain_chat("antigravity");
     *route.describe.lock().unwrap() = Some(answer("role-describe.reply.json"));
     let mut served = Served::new("thalamus-antigravity-pictures", app);
     let events: Vec<Value> =
         serde_json::from_value(answer("session-subscribe.reply.json")).unwrap();
-    let watched = super::ordered_samples::watch_case_on(
+    let watched = super::host_chat::watch_case_on(
         &mut served,
         &route,
         "antigravity",

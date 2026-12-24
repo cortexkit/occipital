@@ -7,7 +7,7 @@
 //! the set is checked and rewritten.
 
 use super::claude_code_samples::fixed_clock;
-use super::ordered_samples::fixed_ring;
+use super::host_chat::fixed_ring;
 use super::say_samples::{OneChat, OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::*;

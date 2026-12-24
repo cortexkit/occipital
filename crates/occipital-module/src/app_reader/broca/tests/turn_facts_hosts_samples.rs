@@ -6,7 +6,7 @@
 //! (`broca-run-references-v1.1`, copied byte for byte) attribute runs and
 //! record no method, since Model Runner doesn't declare `reply_method` yet.
 
-use super::ordered_samples::{host_chat, store};
+use super::host_chat::{host_chat, store};
 use super::say_samples::{chat_of, SESSION};
 use super::served_samples::{decoded, Served};
 use super::*;

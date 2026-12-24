@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use serde_json::{json, Value};
 
-use super::event_cases::App;
+use super::phone_app::App;
 use crate::app_reader::send::RunnerError;
 use crate::app_reader::{chat_list, TAKE_BACK};
 

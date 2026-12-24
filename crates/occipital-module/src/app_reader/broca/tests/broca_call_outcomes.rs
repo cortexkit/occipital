@@ -5,7 +5,7 @@
 //! a watched chat and a page opened between two ends both show the ended call
 //! as ended, and the results stored later change no call that ended before.
 
-use super::ordered_samples::store;
+use super::host_chat::store;
 use super::reply_method_samples::attached;
 use super::say_samples::{chat_of, SESSION};
 use super::served_samples::{decoded, Served};

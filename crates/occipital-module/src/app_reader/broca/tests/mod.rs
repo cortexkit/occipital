@@ -1,6 +1,6 @@
 mod held;
-mod held_status_1029;
-mod live_frames;
+mod host_chat;
+mod phone_app;
 mod mc_tool_views_samples;
 mod media_1030;
 mod provider_fallback_1028;
@@ -8,14 +8,12 @@ mod pruned_reasoning;
 mod rich_ui;
 mod rich_ui_stamp_1028;
 mod session_change_1030;
-mod subscribe_flatten_1028;
 mod tool_outage_1027;
 
 use super::super::resolve::{
     Entorhinal, Network, NetworkChange, PI_RUNNER_MODULE_ID, THALAMUS_RUNNER_MODULE_ID,
 };
 use super::*;
-use occipital_app_reader::source::TranscriptReader;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
 use tokio::sync::mpsc;
 
@@ -578,286 +576,6 @@ impl Drop for FakeEvents {
     }
 }
 
-#[tokio::test]
-async fn newest_older_newer_and_exact_are_exclusive_across_the_boundary() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route);
-    let newest = source.newest(2).await.unwrap();
-    assert_eq!(
-        newest
-            .rows
-            .iter()
-            .map(|row| row.mid.as_str())
-            .collect::<Vec<_>>(),
-        ["m21", "m22"]
-    );
-    let older = source
-        .older(&Anchor::Cursor(newest.older.unwrap()), 1)
-        .await
-        .unwrap();
-    assert_eq!(
-        older
-            .rows
-            .iter()
-            .map(|row| row.mid.as_str())
-            .collect::<Vec<_>>(),
-        ["m20"]
-    );
-    // Reaching back to ordinal 1 reaches the session's start.
-    let history = source
-        .older(&Anchor::Cursor(older.older.unwrap()), 19)
-        .await
-        .unwrap();
-    assert_eq!(
-        history
-            .rows
-            .iter()
-            .map(|row| row.mid.as_str())
-            .collect::<Vec<_>>(),
-        ["old-a", "old-b"]
-    );
-    assert!(history.older.is_none());
-    assert_eq!(history.rows[0].display["network"], "unknown");
-    assert_eq!(history.rows[1].display["network"], "yes");
-    let delta = source.newer("m20", 1).await.unwrap();
-    assert_eq!(delta.rows[0].mid, "m21");
-    assert_eq!(delta.rows[0].display["network"], "no");
-    let continuation = source
-        .older(&Anchor::Cursor(delta.newer.unwrap()), 1)
-        .await
-        .unwrap();
-    assert_eq!(continuation.rows[0].mid, "m22");
-    assert!(continuation.newer.is_none());
-    assert!(source.newer("m22", 1).await.unwrap().rows.is_empty());
-    assert_eq!(
-        source
-            .exact(&Anchor::Ordinal(20))
-            .await
-            .unwrap()
-            .unwrap()
-            .mid,
-        "m20"
-    );
-    assert_eq!(
-        source
-            .older(&Anchor::Mid("old-a".into()), 1)
-            .await
-            .unwrap()
-            .rows
-            .len(),
-        0
-    );
-    assert_eq!(
-        source
-            .older(&Anchor::Mid("missing".into()), 1)
-            .await
-            .unwrap_err()
-            .code,
-        "cursor_expired"
-    );
-}
-
-/// A page around a message reads it and its numbered neighbours in one bounded read;
-/// pages after an ordinal walk forward to the newest message. A message the runner
-/// doesn't know, or one outside the numbered history, is not in this version.
-#[tokio::test]
-async fn pages_open_around_a_message_and_walk_forward() {
-    let route = FakeRoute::new();
-    *route.describe.lock().unwrap() = Some(describe_with(&["history_display"]));
-    let source = BrocaSource::new(resolved(), route.clone());
-    let mids = |page: &HistoryPage| {
-        page.rows
-            .iter()
-            .map(|row| row.mid.clone())
-            .collect::<Vec<_>>()
-    };
-    let around = source.around("m21", 1).await.unwrap().unwrap();
-    assert_eq!((around.anchor, around.newest), (Some(21), Some(22)));
-    assert_eq!(mids(&around.page), ["m20", "m21", "m22"]);
-    let alone = source.around("m22", 0).await.unwrap().unwrap();
-    assert_eq!(mids(&alone.page), ["m22"]);
-    assert!(source.around("never-written", 1).await.unwrap().is_none());
-    let oldest = source.around("old-a", 1).await.unwrap().unwrap();
-    assert_eq!(mids(&oldest.page), ["old-a", "old-b"]);
-    route.anchor_replies.lock().unwrap().insert(
-        "gone".into(),
-        Err(ReadError::new("unknown_mid", "no such message")),
-    );
-    assert!(source.around("gone", 1).await.unwrap().is_none());
-    assert_eq!(mids(&source.after(20, 1).await.unwrap().page), ["m21"]);
-    assert_eq!(
-        mids(&source.after(20, 5).await.unwrap().page),
-        ["m21", "m22"]
-    );
-    assert!(source.after(22, 5).await.unwrap().page.rows.is_empty());
-
-    // On the wire: the anchor's ordinal, both directions' next positions, the end.
-    let reader = TranscriptReader::default();
-    let around = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "aroundMessageId":"m21", "limit":0}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(around["anchorOrdinal"], 21, "{around}");
-    assert_eq!(around["messages"][0]["messageId"], "m21");
-    assert_eq!(around["nextBeforeOrdinal"], 21, "{around}");
-    assert_eq!(around["nextAfterOrdinal"], 21, "{around}");
-    assert_eq!(around["version"], "history:7:incarnation:inc-a");
-    let newer = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "afterOrdinal":21, "limit":10}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(newer["messages"][0]["messageId"], "m22");
-    assert_eq!(newer["reachedNewest"], true, "{newer}");
-    assert!(newer.get("nextAfterOrdinal").is_none());
-    let missing = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "aroundMessageId":"never-written", "limit":3}),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(missing.code, "message_not_found");
-    assert_eq!(
-        missing.detail,
-        Some(json!({"version": "history:7:incarnation:inc-a"}))
-    );
-    for mixed in [
-        json!({"session":"s1", "aroundMessageId":"m21", "beforeOrdinal":21}),
-        json!({"session":"s1", "aroundMessageId":"m21", "afterOrdinal":20}),
-        json!({"session":"s1", "afterOrdinal":20, "messageOrdinal":21}),
-    ] {
-        let refused = reader
-            .read(Some(source.as_ref()), mixed.clone())
-            .await
-            .unwrap_err();
-        assert_eq!(refused.code, "invalid_request", "{mixed}");
-    }
-}
-
-/// A runner whose description declares no history (the fake's default) can't find a
-/// message by its id.
-#[tokio::test]
-async fn a_runner_without_history_refuses_a_page_around_a_message() {
-    let source = BrocaSource::new(resolved(), FakeRoute::new());
-    let refused = TranscriptReader::default()
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "aroundMessageId":"m21", "limit":1}),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, "unsupported");
-    assert_eq!(refused.detail, Some(json!({"field": "aroundMessageId"})));
-}
-
-#[tokio::test]
-async fn shared_page_body_uses_ordinal_paging_and_history_counter_for_claims() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let reader = TranscriptReader::default();
-    let newest = reader
-        .read(Some(source.as_ref()), json!({"session":"s1", "limit":3}))
-        .await
-        .unwrap();
-    assert_eq!(newest["historyVersion"], 7);
-    assert_eq!(newest["version"], "history:7:incarnation:inc-a");
-    assert_eq!(newest["messages"].as_array().unwrap().len(), 3);
-    assert_eq!(newest["nextBeforeOrdinal"], 20);
-    assert!(newest.get("nextBeforeCursor").is_none());
-    let history = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "beforeOrdinal":20, "limit":19}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(history["messages"].as_array().unwrap().len(), 2);
-    assert_eq!(history["reachedStart"], true);
-    let mut claim = json!({"session":"s1", "limit":3, "claim":{"heldFloorMessageId":"m20", "sinceMessageId":"m21", "heldVersion":newest["version"]}});
-    *route.incarnation.lock().unwrap() = "inc-b".into();
-    let expired = reader
-        .read(Some(source.as_ref()), claim.clone())
-        .await
-        .unwrap();
-    assert_eq!(expired["claim"], "cursor_expired");
-    claim["claim"]["heldVersion"] = json!("history:7:incarnation:inc-b");
-    let matched = reader
-        .read(Some(source.as_ref()), claim.clone())
-        .await
-        .unwrap();
-    assert_eq!(matched["claim"], "matched");
-    assert_eq!(matched["newTurns"][0]["messageId"], "m22");
-    route
-        .entries
-        .lock()
-        .unwrap()
-        .push(entry("m23", Some(23), 730));
-    let matched = reader
-        .read(Some(source.as_ref()), claim.clone())
-        .await
-        .unwrap();
-    assert_eq!(matched["newTurns"].as_array().unwrap().len(), 2);
-    route.history.store(8, Ordering::Relaxed);
-    let expired = reader.read(Some(source.as_ref()), claim).await.unwrap();
-    assert_eq!(expired["claim"], "cursor_expired");
-    assert_eq!(expired["historyVersion"], 8);
-}
-
-#[tokio::test]
-async fn unmatched_provider_frames_are_dropped_without_guessing_a_mid() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Restart);
-    for id in ["", "provider-message-id", "new-unpersisted-id"] {
-        route.emit(json!({"kind":"display", "event":{"type":"text_delta", "message_id":id, "text":"must not appear"}})).await;
-    }
-    route.emit(json!({"kind":"display", "event":{"type":"text_delta", "message_id":"m21", "text":"safe"}})).await;
-    assert_eq!(
-        lease.events.recv().await.unwrap(),
-        DisplayInput::Delta {
-            mid: "m21".into(),
-            text: "safe".into(),
-            part_type: occipital_app_reader::display::DisplayPartType::Text,
-            order: None,
-        }
-    );
-    assert!(lease.events.try_recv().is_err());
-}
-
-#[tokio::test(start_paused = true)]
-async fn transcript_and_display_watchers_share_one_feed_through_linger() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let weak = Arc::downgrade(&source);
-    let a = source.acquire().await.unwrap();
-    let b = source.acquire().await.unwrap();
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 1);
-    drop(a);
-    drop(b);
-    drop(source);
-    tokio::task::yield_now().await;
-    tokio::time::advance(Duration::from_secs(59)).await;
-    let source = weak.upgrade().expect("source stays alive through linger");
-    let c = source.acquire().await.unwrap();
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 1);
-    drop(c);
-    tokio::task::yield_now().await;
-    let mut live = source.feed_state();
-    tokio::time::advance(SUBSCRIPTION_LINGER).await;
-    live.changed().await.unwrap();
-    assert!(!*live.borrow());
-    assert_eq!(route.detaches.load(Ordering::Relaxed), 1);
-    let _new = source.acquire().await.unwrap();
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 2);
-}
-
 /// The feed asks for `live_id` streams only from a runner declaring
 /// `live_ids`, and passes a delta keyed on one, and the store that names its
 /// message, to the display.
@@ -865,37 +583,14 @@ async fn transcript_and_display_watchers_share_one_feed_through_linger() {
 async fn live_ids_are_asked_for_only_when_declared() {
     let plain = FakeRoute::new();
     let source = BrocaSource::new(resolved(), plain.clone());
-    let _lease = source.acquire().await.unwrap();
+    source.follow().await.unwrap();
     assert_eq!(*plain.live_ids.lock().unwrap(), [false]);
 
     let route = FakeRoute::new();
     *route.describe.lock().unwrap() = Some(describe_with(&["live_events", "live_ids"]));
     let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
+    source.follow().await.unwrap();
     assert_eq!(*route.live_ids.lock().unwrap(), [true]);
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Restart);
-    route
-            .emit(json!({"kind":"display", "event":{"type":"text_delta", "live_id":"live-1", "delta":"hi"}}))
-            .await;
-    assert_eq!(
-        lease.events.recv().await.unwrap(),
-        DisplayInput::Delta {
-            mid: "live-1".into(),
-            text: "hi".into(),
-            part_type: occipital_app_reader::display::DisplayPartType::Text,
-            order: None,
-        }
-    );
-    route
-            .emit(json!({"kind":"control", "event":{"type":"message_started", "mid":"m1", "live_id":"live-1"}}))
-            .await;
-    assert_eq!(
-        lease.events.recv().await.unwrap(),
-        DisplayInput::MessageStored {
-            mid: "m1".into(),
-            live_id: "live-1".into()
-        }
-    );
 }
 
 #[test]
@@ -927,7 +622,7 @@ async fn block_order_is_asked_for_only_when_declared() {
     let plain = FakeRoute::new();
     *plain.describe.lock().unwrap() = Some(describe_with(&["live_events"]));
     let source = BrocaSource::new(resolved(), plain.clone());
-    let _lease = source.acquire().await.unwrap();
+    source.follow().await.unwrap();
     assert_eq!(*plain.block_orders.lock().unwrap(), [false]);
 
     let route = FakeRoute::new();
@@ -937,210 +632,32 @@ async fn block_order_is_asked_for_only_when_declared() {
         "block_order",
     ]));
     let source = BrocaSource::new(resolved(), route.clone());
-    let _lease = source.acquire().await.unwrap();
+    source.follow().await.unwrap();
     assert_eq!(*route.block_orders.lock().unwrap(), [true]);
 }
 
-/// A chat's live view takes its subscription's mode: plain from a runner that
-/// doesn't order its blocks for the chat's harness (a host that can't, such as
-/// Antigravity), so an ordered reader still gets its words, and ordered once a
-/// later subscription orders them. The view for the new mode is a new one, so
-/// its readers start again from a baseline on a new ring.
 #[tokio::test]
-async fn a_chat_s_live_view_takes_its_subscription_s_mode() {
-    let route = FakeRoute::new();
-    *route.describe.lock().unwrap() = Some(describe_with(&["live_events"]));
-    let hub = Arc::new(DisplayHub::default());
-    let source = BrocaSource::new(resolved(), route.clone());
-    let lease = source.acquire_inner(Some(("s1", &hub))).await.unwrap();
-    let plain = hub.runner("broca").projection("s1").unwrap();
-    assert_eq!(plain.mode(), "plain");
-
-    // The runner restarts declaring ordering: its subscription ends, and the
-    // next one asks for it.
-    route.senders.lock().unwrap().clear();
-    for _ in 0..1000 {
-        if hub.runner("broca").projection("s1").is_none() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    drop(lease);
-    *route.describe.lock().unwrap() = Some(describe_with(&[
-        "live_events",
-        "read_display_facts",
-        "block_order",
-    ]));
-    let _lease = source.acquire_inner(Some(("s1", &hub))).await.unwrap();
-    let ordered = hub.runner("broca").projection("s1").unwrap();
-    assert_eq!(ordered.mode(), "ordered");
-    assert_ne!(plain.ring(), ordered.ring());
-    assert_eq!(*route.block_orders.lock().unwrap(), [false, true]);
-
-    // A view made for the other mode is replaced, keeping its closing word.
-    let display = hub.runner("broca");
-    ordered.set_closing_word(Some("sent".into()));
-    display.set_ordered("s1", false);
-    let replaced = display.projection("s1").unwrap();
-    assert_eq!(replaced.mode(), "plain");
-    assert_ne!(replaced.ring(), ordered.ring());
-    assert_eq!(replaced.closing_word().as_deref(), Some("sent"));
-    display.set_ordered("s1", false);
-    assert!(Arc::ptr_eq(&replaced, &display.projection("s1").unwrap()));
-}
-
-#[tokio::test]
-async fn route_loss_resets_display_and_revalidates_durable_activity_tokens() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    lease.events.recv().await.unwrap();
-    let reader = TranscriptReader::default();
-    let initial = reader
-        .read(Some(source.as_ref()), json!({"session":"s1"}))
-        .await
-        .unwrap();
-    assert_eq!(initial["activity"], "busy");
-    let token = initial["activityToken"].clone();
-    let hit = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "activityToken":token}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(hit["unchanged"], true);
-    let mut changes = source.changes();
-    let sender = route.senders.lock().unwrap().last().unwrap().clone();
-    sender
-        .send(Err(ReadError::new("provider_unavailable", "route closed")))
-        .await
-        .unwrap();
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Restart);
-    changes.changed().await.unwrap();
-    assert!(!source.activity_feed_live());
-    assert_eq!(source.activity(), None);
-    let after = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "activityToken":token}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(after["unchanged"], true);
-    route.unavailable.store(true, Ordering::Relaxed);
-    assert_eq!(
-        source.newest(10).await.unwrap_err().code,
-        "provider_unavailable"
-    );
-}
-
-#[tokio::test]
-async fn a_feed_attached_mid_run_seeds_the_running_runs_stamp() {
-    // The feed subscribes from the live tail, so a run already going replays no
-    // `run_started`; its stamp comes from the head the attach reads.
+async fn the_head_names_the_running_run_and_its_stamp() {
+    // The list follows from the live tail, so a run already going replays no
+    // `run_started`; the head read beside it says what that would have said.
     let route = FakeRoute::new();
     route.head_extra.lock().unwrap().insert(
         "last_run_rich_ui".into(),
         json!({"dialect":"1.0", "catalog_digest":"a".repeat(64)}),
     );
     let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Restart);
-    // The seed is sent before the feed task starts, so it is already queued.
-    assert_eq!(
-        lease.events.try_recv().ok(),
-        Some(DisplayInput::RunStart {
-            stamps: occipital_app_reader::display::RunStamps {
-                rich_ui: Some(json!({"dialect":"1.0", "catalogDigest":"a".repeat(64)})),
-                reply_method: None,
-            },
-            run_id: Some("r1".into())
-        })
-    );
-}
-
-#[tokio::test]
-async fn a_feed_attached_after_a_stamped_run_ended_seeds_no_stamp() {
-    let route = FakeRoute::new();
-    *route.run_state.lock().unwrap() = json!({"run_id":"r1", "state":"completed"});
-    route.head_extra.lock().unwrap().insert(
-        "last_run_rich_ui".into(),
-        json!({"dialect":"1.0", "catalog_digest":"a".repeat(64)}),
-    );
-    let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Restart);
-    assert!(lease.events.try_recv().is_err());
-}
-
-/// Thalamus's recorded `run_finished` for a send it never handed to its
-/// host (`tests/data/thalamus-send-not-delivered-1116/06-…`, copied
-/// unchanged) ends that run's live view and wakes the chat's watches, like
-/// any run's end.
-#[tokio::test]
-async fn a_recorded_end_of_a_run_never_handed_over_ends_its_live_view() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    lease.events.recv().await.unwrap();
-    let mut changes = source.changes();
-    let event: Value = serde_json::from_slice(
-        &std::fs::read(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
-            "tests/data/thalamus-send-not-delivered-1116/06-run-ended-event-handover-failed.json",
-        ))
-        .unwrap(),
-    )
-    .unwrap();
-    route.emit(event).await;
-    assert_eq!(
-        lease.events.recv().await.unwrap(),
-        DisplayInput::TurnEnd {
-            run_id: Some("run_ab7fd675779cf1c22289bc02".into())
-        }
-    );
-    changes.changed().await.unwrap();
-}
-
-#[tokio::test]
-async fn controls_wake_history_update_activity_and_unknown_events_reset_display() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    lease.events.recv().await.unwrap();
-    let mut changes = source.changes();
-    route
-        .emit(json!({"kind":"control", "unit":{"type":"RunFinished", "run_id":"r1"}}))
-        .await;
-    assert_eq!(
-        lease.events.recv().await.unwrap(),
-        DisplayInput::TurnEnd {
-            run_id: Some("r1".into())
-        }
-    );
-    changes.changed().await.unwrap();
-    *route.run_state.lock().unwrap() = json!({"run_id":"r1", "state":"completed"});
-    route.updated_at.store(740, Ordering::Relaxed);
     source.head().await.unwrap();
-    assert_eq!(source.activity().unwrap().0, "idle");
-    route
-        .emit(json!({"kind":"display", "event":{"type":"future_display"}}))
-        .await;
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Reset);
-    route
-        .emit(json!({"kind":"control", "unit":{"type":"RunStarted", "run_id":"r2"}}))
-        .await;
+    let run = source.run_now();
+    assert_eq!(run.turn.as_deref(), Some("r1"));
     assert_eq!(
-        lease.events.recv().await.unwrap(),
-        DisplayInput::RunStart {
-            stamps: Default::default(),
-            run_id: Some("r2".into())
-        }
+        run.rich_ui,
+        Some(json!({"dialect":"1.0", "catalogDigest":"a".repeat(64)}))
     );
-    *route.run_state.lock().unwrap() = json!({"run_id":"r2", "state":"active"});
-    route.updated_at.store(750, Ordering::Relaxed);
+    assert_eq!(run.reply_method, None);
+
+    *route.run_state.lock().unwrap() = json!({"run_id":"r1", "state":"completed"});
     source.head().await.unwrap();
-    assert_eq!(source.activity().unwrap().0, "busy");
+    assert!(source.run_now().turn.is_none() && source.run_now().rich_ui.is_none());
 }
 
 #[tokio::test]
@@ -1148,9 +665,9 @@ async fn owner_free_reads_never_open_or_acquire_the_session() {
     let route = FakeRoute::new();
     let source = BrocaSource::new(resolved(), route.clone());
     source.head().await.unwrap();
-    source.newest(10).await.unwrap();
+    newest(&source, 10).await.unwrap();
     source.exact(&Anchor::Mid("m20".into())).await.unwrap();
-    let _lease = source.acquire().await.unwrap();
+    source.follow().await.unwrap();
     for request in route.calls.lock().unwrap().iter() {
         // `role.describe` is the one non-session read: it only tells what a
         // head without `sender` means.
@@ -1183,36 +700,6 @@ async fn owner_free_reads_never_open_or_acquire_the_session() {
 }
 
 #[tokio::test]
-async fn source_cursors_refuse_a_new_log_rewrites_and_stuck_raw_cursors() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let cursor = source.newest(1).await.unwrap().older.unwrap();
-    *route.incarnation.lock().unwrap() = "inc-recreated".into();
-    assert_eq!(
-        source
-            .older(&Anchor::Cursor(cursor.clone()), 1)
-            .await
-            .unwrap_err()
-            .code,
-        "cursor_expired"
-    );
-    route.history.store(8, Ordering::Relaxed);
-    assert_eq!(
-        source
-            .older(&Anchor::Cursor(cursor), 1)
-            .await
-            .unwrap_err()
-            .code,
-        "cursor_expired"
-    );
-    route.stuck.store(true, Ordering::Relaxed);
-    assert_eq!(
-        source.newest(1).await.unwrap_err().code,
-        "invalid_provider_reply"
-    );
-}
-
-#[tokio::test]
 async fn exact_read_pairs_from_the_selected_message_and_names_missing_results() {
     let route = FakeRoute::new();
     let call = |mid: &str, ordinal: u64| json!({"mid":mid, "ordinal":ordinal, "message":{"role":"assistant", "content":[{"type":"tool_call", "name":"read", "input":{"path":"x"}}]}});
@@ -1233,18 +720,6 @@ async fn exact_read_pairs_from_the_selected_message_and_names_missing_results() 
     let error = source.exact(&Anchor::Mid("m21".into())).await.unwrap_err();
     assert_eq!(error.code, "full_content_unavailable");
     assert!(error.message.ends_with("for read"));
-}
-
-#[tokio::test]
-async fn malformed_event_ends_the_feed_instead_of_leaving_activity_live() {
-    let route = FakeRoute::new();
-    let source = BrocaSource::new(resolved(), route.clone());
-    let mut lease = source.acquire().await.unwrap();
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Restart);
-    route.emit(json!({"kind":"display", "event":[]})).await;
-    assert_eq!(lease.events.recv().await.unwrap(), DisplayInput::Restart);
-    assert!(!source.activity_feed_live());
-    assert_eq!(route.detaches.load(Ordering::Relaxed), 1);
 }
 
 struct Lookup;
@@ -1287,7 +762,7 @@ async fn resolved_identity_and_network_reach_the_source_without_owner_adoption()
     );
     let source = BrocaSource::new(resolved, FakeRoute::new());
     assert_eq!(
-        source.newest(1).await.unwrap().rows[0].display["network"],
+        newest(&source, 1).await.unwrap().rows[0].display["network"],
         "yes"
     );
 }
@@ -1384,34 +859,6 @@ async fn a_session_of_a_runner_this_reader_does_not_serve_is_refused_naming_it()
         opened.calls.lock().unwrap().is_empty(),
         "no Broca call was made"
     );
-}
-
-/// A display read of a session on Thalamus's OpenCode 2 or Pi runner checks the
-/// session under that runner, as a page read finds it, and opens no route: it is
-/// answered from what Occipital already holds.
-#[tokio::test]
-async fn a_display_read_checks_the_session_under_its_own_runner() {
-    for (runner, harness) in [
-        (THALAMUS_RUNNER_MODULE_ID, "opencode2"),
-        (PI_RUNNER_MODULE_ID, "pi"),
-    ] {
-        let opened = FakeRoute::new();
-        let sources = BrocaSources::new(
-            Arc::new(Resolver::new(Arc::new(ByHarness(Some(runner))))),
-            Arc::new(Routes(opened.clone())),
-        );
-        let app = super::super::AppReader::new(Arc::new(sources));
-        let read = app
-            .read(
-                super::super::DISPLAY_READ,
-                json!({"session": "ses_head", "harness": harness}),
-            )
-            .await
-            .unwrap_or_else(|error| panic!("{harness}: {error:?}"));
-        // No watch has attached a display ring for it here.
-        assert!(read.get("absent").is_some(), "{harness}: {read}");
-        assert!(opened.calls.lock().unwrap().is_empty(), "{harness}");
-    }
 }
 
 /// Entorhinal recording session `ses_head` as a session of `harness` on `runner`.
@@ -1663,6 +1110,43 @@ impl BrocaRoutes for Routes {
     }
 }
 
+/// The newest `limit` messages as `source` reads them for the chat list.
+async fn newest(source: &BrocaSource, limit: u32) -> Result<HistoryPage, ReadError> {
+    let head = source.head().await?;
+    source.newest_from(&head, limit).await
+}
+
+/// What the chat list builds its entries from, in the shape of the reply for a
+/// whole message: the newest `limit` messages (100 without one), or those
+/// before `beforeOrdinal`, as rows under `messages`, and the session's facts
+/// beside them. `reachedStart` says that nothing stands before the first.
+pub(super) async fn page(app: &AppReader, params: &Value) -> Result<Value, ReadError> {
+    let session = params["session"].as_str().unwrap_or("alfonso:s1");
+    let source = app
+        .resolver
+        .list_source(session, params["harness"].as_str())
+        .await?;
+    let limit = params["limit"].as_u64().unwrap_or(100) as u32;
+    let head = source.head().await?;
+    let read = match params["beforeOrdinal"].as_u64() {
+        Some(end) => source.older_from(&head, end, limit).await?,
+        None => source.newest_from(&head, limit).await?,
+    };
+    let mut reply = occipital_app_reader::details::described(&head);
+    occipital_app_reader::source::accepts(&mut reply, &head);
+    if let Some((activity, at)) = source.activity_now() {
+        reply["activity"] = json!(activity);
+        reply["activityAtMs"] = json!(at);
+    }
+    reply["harness"] = json!(source.harness());
+    if !read.older {
+        reply["reachedStart"] = json!(true);
+    }
+    let rows = read.rows.iter().map(Row::value);
+    reply["messages"] = Value::Array(rows.collect::<Result<_, _>>()?);
+    Ok(reply)
+}
+
 fn serving(route: Arc<FakeRoute>) -> (Arc<BrocaSources>, Arc<super::super::AppReader>) {
     let sources = Arc::new(BrocaSources::new(
         Arc::new(Resolver::new(Arc::new(Lookup))),
@@ -1769,29 +1253,6 @@ impl Entorhinal for NetworkLookup {
     }
 }
 
-#[tokio::test]
-async fn a_watched_source_refreshes_network_history_before_accepting_a_cache_token() {
-    let route = FakeRoute::new();
-    let lookup = Arc::new(NetworkLookup(AtomicBool::new(false)));
-    let sources = BrocaSources::new(
-        Arc::new(Resolver::new(lookup.clone())),
-        Arc::new(Routes(route)),
-    );
-    let source = sources.source(&resolved().reference).await.unwrap();
-    let _lease = source.acquire().await.unwrap();
-    let reader = TranscriptReader::default();
-    let first = reader.read(Some(source.as_ref()), params()).await.unwrap();
-    assert_eq!(first["messages"][2]["network"], "yes");
-    let token = first["activityToken"].clone();
-    lookup.0.store(true, Ordering::Relaxed);
-    let mut request = params();
-    request["activityToken"] = token.clone();
-    let next = reader.read(Some(source.as_ref()), request).await.unwrap();
-    assert!(next.get("unchanged").is_none());
-    assert_eq!(next["messages"][2]["network"], "no");
-    assert_ne!(next["activityToken"], token);
-}
-
 struct SerialLookup {
     denied: AtomicBool,
     block: AtomicBool,
@@ -1860,19 +1321,10 @@ async fn concurrent_refreshes_cannot_publish_an_older_network_policy_last() {
 #[tokio::test]
 async fn a_plain_read_starts_no_subscription() {
     let route = FakeRoute::new();
-    let (sources, app) = serving(route.clone());
-    let page = app
-        .read(super::super::TRANSCRIPT_PAGE, params())
-        .await
-        .unwrap();
-    assert_eq!(page["messages"].as_array().unwrap().len(), 3);
+    let (_, app) = serving(route.clone());
+    let read = json!({"session":"alfonso:s1", "messageOrdinal":20});
+    app.read(super::super::TRANSCRIPT_PAGE, read).await.unwrap();
     assert_eq!(route.attaches.load(Ordering::Relaxed), 0);
-    assert!(app
-        .display
-        .runner("broca")
-        .projection("alfonso:s1")
-        .is_none());
-    let _ = sources;
 }
 
 #[tokio::test]
@@ -1880,22 +1332,19 @@ async fn idle_activity_time_survives_source_rebuilds_and_advances_with_a_run() {
     let route = FakeRoute::new();
     *route.run_state.lock().unwrap() = json!({"run_id":"r1", "state":"completed"});
     let (sources, _) = serving(route.clone());
-    let reader = TranscriptReader::default();
     for _ in 0..2 {
         let source = sources.source(&resolved().reference).await.unwrap();
         let weak = Arc::downgrade(&source);
-        let reply = reader.read(Some(source.as_ref()), params()).await.unwrap();
-        assert_eq!(reply["activity"], "idle");
-        assert_eq!(reply["activityAtMs"], 730);
+        source.head().await.unwrap();
+        assert_eq!(source.activity_now(), Some(("idle", 730)));
         drop(source);
         assert!(weak.upgrade().is_none());
     }
     *route.run_state.lock().unwrap() = json!({"run_id":"r2", "state":"active"});
     route.updated_at.store(740, Ordering::Relaxed);
     let source = sources.source(&resolved().reference).await.unwrap();
-    let reply = reader.read(Some(source.as_ref()), params()).await.unwrap();
-    assert_eq!(reply["activity"], "busy");
-    assert_eq!(reply["activityAtMs"], 740);
+    source.head().await.unwrap();
+    assert_eq!(source.activity_now(), Some(("busy", 740)));
     assert_eq!(route.attaches.load(Ordering::Relaxed), 0);
 }
 
@@ -1923,334 +1372,34 @@ async fn a_written_head_without_its_required_update_time_is_malformed() {
 }
 
 #[tokio::test]
-async fn durable_tokens_survive_rebuilds_and_reader_restarts_but_not_a_run() {
-    let route = FakeRoute::new();
-    *route.run_state.lock().unwrap() = json!({"run_id":"r1", "state":"completed"});
-    let mut token = Value::Null;
-    for _ in 0..2 {
-        let (sources, app) = serving(route.clone());
-        let first = app
-            .read(super::super::TRANSCRIPT_PAGE, params())
-            .await
-            .unwrap();
-        assert!(first["activityToken"].is_string());
-        if !token.is_null() {
-            assert_eq!(first["activityToken"], token);
-        }
-        token = first["activityToken"].clone();
-        assert!(sources
-            .sources
-            .lock()
-            .await
-            .values()
-            .all(|slot| { slot.try_lock().unwrap().upgrade().is_none() }));
-        route.calls.lock().unwrap().clear();
-        let mut request = params();
-        request["activityToken"] = token.clone();
-        let hit = app
-            .read(super::super::TRANSCRIPT_PAGE, request)
-            .await
-            .unwrap();
-        assert_eq!(hit["unchanged"], true);
-        assert_eq!(hit["activityAtMs"], 730);
-        assert!(route
-            .calls
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|call| call["method"] != "session.read"));
-    }
-    *route.run_state.lock().unwrap() = json!({"run_id":"r2", "state":"active"});
-    route.updated_at.store(740, Ordering::Relaxed);
-    route
-        .entries
-        .lock()
-        .unwrap()
-        .push(entry("m23", Some(23), 740));
-    let (_, app) = serving(route.clone());
-    let mut request = params();
-    request["activityToken"] = token.clone();
-    let next = app
-        .read(super::super::TRANSCRIPT_PAGE, request)
-        .await
-        .unwrap();
-    assert!(next.get("unchanged").is_none());
-    assert_ne!(next["activityToken"], token);
-    assert_eq!(next["activityAtMs"], 740);
-    *route.incarnation.lock().unwrap() = "inc-replacement".into();
-    let replaced = app
-        .read(super::super::TRANSCRIPT_PAGE, params())
-        .await
-        .unwrap();
-    assert_ne!(replaced["activityToken"], next["activityToken"]);
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 0);
-}
-
-#[tokio::test]
-async fn a_recycled_session_key_cannot_match_old_mids_at_history_zero() {
-    let route = FakeRoute::new();
-    route.history.store(0, Ordering::Relaxed);
-    *route.entries.lock().unwrap() = vec![entry("m0", Some(1), 700), entry("m1", Some(2), 710)];
-    let source = BrocaSource::new(resolved(), route.clone());
-    let reader = TranscriptReader::default();
-    let old = reader.read(Some(source.as_ref()), params()).await.unwrap();
-    let cursor = source.newest(1).await.unwrap().older.unwrap();
-    *route.incarnation.lock().unwrap() = "inc-recreated".into();
-    route.entries.lock().unwrap()[0]["message"]["content"][0]["text"] =
-        json!("unrelated replacement");
-    let reply = reader.read(Some(source.as_ref()), json!({"session":"s1", "claim":{"heldFloorMessageId":"m0", "sinceMessageId":"m1", "heldVersion":old["version"]}})).await.unwrap();
-    assert_eq!(reply["claim"], "cursor_expired");
-    assert_ne!(reply["version"], old["version"]);
-    assert_eq!(
-        source
-            .older(&Anchor::Cursor(cursor), 1)
-            .await
-            .unwrap_err()
-            .code,
-        "cursor_expired"
-    );
-}
-
-#[tokio::test]
-async fn broca_written_at_reaches_page_history_full_and_claim_rows() {
+async fn when_a_message_was_written_reaches_its_row() {
     let route = FakeRoute::new();
     {
         let mut entries = route.entries.lock().unwrap();
         for entry in entries.iter_mut() {
-            let at = entry
-                .as_object_mut()
-                .unwrap()
-                .remove("created_at_ms")
-                .unwrap();
-            entry["written_at"] = at;
+            let entry = entry.as_object_mut().unwrap();
+            let at = entry.remove("created_at_ms").unwrap();
+            entry.insert("written_at".into(), at);
         }
         entries[2]["mid"] = json!("opaque-mid-not-ordinal-20");
         entries[0]["message"] = json!({"role":42});
     }
-    let source = BrocaSource::new(resolved(), route);
-    let reader = TranscriptReader::default();
-    let page = reader.read(Some(source.as_ref()), params()).await.unwrap();
-    assert_eq!(
-        page["messages"][0]["messageId"],
-        "opaque-mid-not-ordinal-20"
-    );
-    assert_eq!(page["messages"][0]["createdAtMs"], 705);
-    let history = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "beforeOrdinal":page["nextBeforeOrdinal"]}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(history["messages"][0]["createdAtMs"], 699);
-    assert_eq!(history["messages"][0]["unreadable"], true);
-    let full = reader
-        .read(
-            Some(source.as_ref()),
-            json!({"session":"s1", "messageOrdinal":20}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(full["messages"][0]["createdAtMs"], 705);
-    let delta = reader.read(Some(source.as_ref()), json!({"session":"s1", "claim":{"heldFloorMessageId":"opaque-mid-not-ordinal-20", "sinceMessageId":"m21", "heldVersion":page["version"]}})).await.unwrap();
-    assert_eq!(delta["newTurns"][0]["createdAtMs"], 720);
-}
-
-#[tokio::test]
-async fn current_claim_matches_empty_while_current_activity_token_is_unchanged() {
-    let route = FakeRoute::new();
     let (_, app) = serving(route);
-    let page = app
-        .read(super::super::TRANSCRIPT_PAGE, params())
+    let params = json!({"session":"alfonso:s1", "limit": 100});
+    let page = page(&app, &params).await.unwrap();
+    let rows = page["messages"].as_array().unwrap();
+    assert_eq!(rows[0]["createdAtMs"], 699);
+    assert_eq!(rows[0]["unreadable"], true);
+    let row = rows
+        .iter()
+        .find(|row| row["messageId"] == "opaque-mid-not-ordinal-20");
+    assert_eq!(row.unwrap()["createdAtMs"], 705);
+    let whole = json!({"session":"alfonso:s1", "messageOrdinal":20});
+    let whole = app
+        .read(super::super::TRANSCRIPT_PAGE, whole)
         .await
         .unwrap();
-    let mut request = params();
-    request["activityToken"] = page["activityToken"].clone();
-    let hit = app
-        .read(super::super::TRANSCRIPT_PAGE, request)
-        .await
-        .unwrap();
-    assert_eq!(hit["unchanged"], true);
-    let mut request = params();
-    request["claim"] =
-        json!({"heldFloorMessageId":"m20", "sinceMessageId":"m22", "heldVersion":page["version"]});
-    let matched = app
-        .read(super::super::TRANSCRIPT_PAGE, request)
-        .await
-        .unwrap();
-    assert_eq!(matched["claim"], "matched");
-    assert_eq!(matched["newTurns"], json!([]));
-    assert_eq!(matched["vouchedFromMessageId"], "m20");
-    assert!(matched.get("unchanged").is_none());
-}
-
-async fn open_watch(
-    connection: &mut super::super::tests::Connection,
-    tx: &mpsc::Sender<subc_protocol::Frame>,
-    corr: u64,
-    method: &str,
-) {
-    use subc_protocol::{BindIdentity, Flags, Frame, FrameType, Principal, Priority};
-    let mut params = params();
-    if method == super::super::TRANSCRIPT_WATCH {
-        params["claim"] =
-            json!({"heldFloorMessageId":"m20", "sinceMessageId":"m22", "heldVersion":"history:7"});
-    } else {
-        params.as_object_mut().unwrap().remove("limit");
-    }
-    let frame = Frame::build(
-        FrameType::Request,
-        Flags::new(false, Priority::Interactive, false),
-        1,
-        1,
-        corr,
-        json!({"method":method, "params":params})
-            .to_string()
-            .into_bytes(),
-    )
-    .unwrap();
-    let binding = (
-        Some(Principal::Reserved {
-            module_id: "callosum".into(),
-        }),
-        RouteTarget::ManagementSurface {
-            module_id: crate::MODULE_ID.into(),
-        },
-        None,
-        Some(BindIdentity::new("fed-phone:test", "caller")),
-        None,
-    );
-    connection
-        .dispatch(frame, Some(binding), method.into(), params, None, tx)
-        .await
-        .unwrap();
-}
-
-async fn users(source: &BrocaSource, expected: usize) {
-    for _ in 0..1000 {
-        if source
-            .feed
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|feed| *feed.users.borrow() == expected)
-        {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("upstream watcher count did not reach {expected}");
-}
-
-async fn ended(rx: &mut mpsc::Receiver<subc_protocol::Frame>, corr: u64) {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let frame = rx.recv().await.unwrap();
-            if frame.header.corr == corr && frame.header.ty == subc_protocol::FrameType::StreamEnd {
-                break;
-            }
-            assert_ne!(
-                frame.header.ty,
-                subc_protocol::FrameType::Error,
-                "{}",
-                String::from_utf8_lossy(&frame.body)
-            );
-        }
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn serving_watch_leases_share_feed_cancel_linger_and_drop_on_route_close() {
-    let route = FakeRoute::new();
-    let (sources, app) = serving(route.clone());
-    let source = sources.source(&resolved().reference).await.unwrap();
-    let mut connection = super::super::tests::Connection::new(app.clone());
-    let (tx, mut rx) = mpsc::channel(64);
-    open_watch(&mut connection, &tx, 1, super::super::TRANSCRIPT_WATCH).await;
-    open_watch(&mut connection, &tx, 2, super::super::DISPLAY_WATCH).await;
-    for _ in 0..1000 {
-        if source
-            .feed
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|feed| *feed.users.borrow() == 2)
-        {
-            break;
-        }
-        if let Ok(frame) = rx.try_recv() {
-            assert_ne!(
-                frame.header.ty,
-                subc_protocol::FrameType::Error,
-                "{}",
-                String::from_utf8_lossy(&frame.body)
-            );
-        }
-        tokio::task::yield_now().await;
-    }
-    users(&source, 2).await;
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 1);
-    assert!(app
-        .display
-        .runner("broca")
-        .projection("alfonso:s1")
-        .is_some());
-    connection.cancel((1, 1, 1));
-    ended(&mut rx, 1).await;
-    users(&source, 1).await;
-    connection.cancel((1, 1, 2));
-    ended(&mut rx, 2).await;
-    users(&source, 0).await;
-    tokio::task::yield_now().await;
-    let mut live = source.feed_state();
-    tokio::time::advance(SUBSCRIPTION_LINGER).await;
-    live.changed().await.unwrap();
-    assert_eq!(route.detaches.load(Ordering::Relaxed), 1);
-    assert!(app
-        .display
-        .runner("broca")
-        .projection("alfonso:s1")
-        .is_none());
-
-    open_watch(&mut connection, &tx, 3, super::super::DISPLAY_WATCH).await;
-    users(&source, 1).await;
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 2);
-    connection.end_route(1, 1);
-    ended(&mut rx, 3).await;
-    users(&source, 0).await;
-    tokio::task::yield_now().await;
-    let mut live = source.feed_state();
-    tokio::time::advance(SUBSCRIPTION_LINGER).await;
-    live.changed().await.unwrap();
-    assert_eq!(route.detaches.load(Ordering::Relaxed), 2);
-    connection.shutdown().await;
-}
-
-#[tokio::test]
-async fn provider_loss_ends_the_device_watch_and_a_new_watch_can_attach() {
-    let route = FakeRoute::new();
-    let (sources, app) = serving(route.clone());
-    let source = sources.source(&resolved().reference).await.unwrap();
-    let mut connection = super::super::tests::Connection::new(app.clone());
-    let (tx, mut rx) = mpsc::channel(64);
-    open_watch(&mut connection, &tx, 1, super::super::DISPLAY_WATCH).await;
-    users(&source, 1).await;
-    let sender = route.senders.lock().unwrap().last().unwrap().clone();
-    sender
-        .send(Err(ReadError::new("provider_unavailable", "route gone")))
-        .await
-        .unwrap();
-    ended(&mut rx, 1).await;
-    users(&source, 0).await;
-    assert!(!source.activity_feed_live());
-    open_watch(&mut connection, &tx, 2, super::super::DISPLAY_WATCH).await;
-    users(&source, 1).await;
-    assert_eq!(route.attaches.load(Ordering::Relaxed), 2);
-    connection.cancel((1, 1, 2));
-    ended(&mut rx, 2).await;
-    connection.shutdown().await;
+    assert_eq!(whole["messages"][0]["createdAtMs"], 705);
 }
 
 struct MovingLookup(AtomicBool);
@@ -2275,29 +1424,21 @@ impl BrocaRoutes for MovingRoutes {
 }
 
 #[tokio::test]
-async fn a_moved_binding_retires_the_old_feed_before_attaching_its_replacement() {
+async fn a_moved_binding_is_read_through_a_new_source() {
     let route = FakeRoute::new();
     let lookup = Arc::new(MovingLookup(AtomicBool::new(false)));
     let routes = Arc::new(MovingRoutes(route.clone(), Mutex::new(Vec::new())));
     let sources = BrocaSources::new(Arc::new(Resolver::new(lookup.clone())), routes.clone());
-    let hub = Arc::new(DisplayHub::default());
     let old = sources.source(&resolved().reference).await.unwrap();
-    let old_watch = sources
-        .watch("alfonso:s1", Some("broca"), hub.clone())
-        .await
-        .unwrap();
     lookup.0.store(true, Ordering::Relaxed);
     let new = sources.source(&resolved().reference).await.unwrap();
     assert!(!Arc::ptr_eq(&old, &new));
-    assert!(!old.activity_feed_live());
-    assert_eq!(route.detaches.load(Ordering::Relaxed), 1);
-    assert!(!old.observe(json!({"kind":"control", "unit":{"type":"RunStarted"}})));
-    let _new_watch = sources
-        .watch("alfonso:s1", Some("broca"), hub.clone())
-        .await
-        .unwrap();
-    drop(old_watch);
-    assert!(hub.runner("broca").projection("alfonso:s1").is_some());
+    // The old one refuses from now on; whoever holds it opens the chat again.
+    assert_eq!(
+        old.head().await.unwrap_err().code,
+        "session_binding_changed"
+    );
+    new.head().await.unwrap();
     assert_eq!(
         *routes.1.lock().unwrap(),
         vec![
@@ -2338,7 +1479,6 @@ mod aft_notice_1120;
 mod aft_read_side_samples;
 mod app_readers_1112;
 mod archived_samples;
-mod around_message_samples;
 mod basal_tool_views_samples;
 mod basal_tool_views_v11_samples;
 mod basal_tool_views_v12_samples;
@@ -2353,7 +1493,6 @@ mod chat_list_cases;
 mod chat_list_samples;
 mod chat_list_world;
 mod chat_not_readable_samples;
-mod claim_retry_samples;
 mod claude_code_pages;
 mod claude_code_samples;
 mod client_message_ids;
@@ -2369,8 +1508,6 @@ mod credit_window_1111;
 mod describe_samples;
 mod describe_step_events_samples;
 mod display_cut_samples;
-mod empty_claim_samples;
-mod event_cases;
 mod exact_read_samples;
 mod files_samples;
 mod fork_answer_1112;
@@ -2384,7 +1521,6 @@ mod host_refused_samples;
 mod imported_heads_1110;
 mod input_cap_withdrawn_1116;
 mod limit_window_samples;
-mod live_reattach_samples;
 mod media_limit_error_1203;
 mod model_fallback_1113;
 mod moved_calls;
@@ -2475,21 +1611,14 @@ mod host_parity_wave3;
 mod host_parts;
 mod host_text_1123;
 mod host_unknown_samples;
-mod in_place_rows;
 mod model_names_samples;
 mod notice_keep_1122;
 mod notices_samples;
-mod opencode2_live_samples;
 mod opencode2_pages;
-mod ordered_declared_samples;
-mod ordered_declared_v2_samples;
-mod ordered_samples;
 mod output_limit_1127;
-mod outside_window;
 mod part_keys;
 mod persistent_reasoning_samples;
 mod pi_display;
-mod pi_live_steps_samples;
 mod pi_pages;
 mod pi_photo_1118;
 mod pi_samples;
@@ -2499,12 +1628,8 @@ mod reply_method_samples;
 mod reply_tags_1112;
 mod riding_point_apply_1208;
 mod run_endings_samples;
-mod running_call_samples;
-mod running_fact_samples;
-mod running_fact_v2_samples;
 #[path = "../../../../../occipital-app-reader/tests/fixtures/broca_0_7.rs"]
 pub(crate) mod samples_0_7;
-mod say_live_samples;
 mod say_pending_samples;
 mod say_picture_samples;
 mod say_samples;
@@ -2513,7 +1638,6 @@ pub(crate) mod served_samples;
 mod session_facts;
 mod session_retention_1123;
 mod simple_samples;
-mod simple_scan;
 mod spend_limit_samples;
 mod steer_stored_samples;
 mod switch_samples;
@@ -2533,26 +1657,7 @@ mod tool_live_samples;
 mod tool_routes_1128;
 mod tool_times_samples;
 mod tool_versions_samples;
-mod turn_ends_samples;
 mod view_read_samples;
-
-#[tokio::test]
-async fn losing_one_runner_does_not_remove_another_runners_local_session() {
-    let hub = Arc::new(DisplayHub::default());
-    let a = BrocaSource::new(resolved(), FakeRoute::new());
-    let mut other = resolved();
-    other.reference.runner = PI_RUNNER_MODULE_ID.into();
-    other.harness = "pi".into();
-    let b = BrocaSource::new(other, FakeRoute::new());
-    let _a = a.acquire_inner(Some(("same", &hub))).await.unwrap();
-    let _b = b.acquire_inner(Some(("same", &hub))).await.unwrap();
-    let first = hub.runner("broca").projection("same").unwrap();
-    let second = hub.runner(PI_RUNNER_MODULE_ID).projection("same").unwrap();
-    assert!(!Arc::ptr_eq(&first, &second));
-    a.lost();
-    assert!(hub.runner("broca").projection("same").is_none());
-    assert!(hub.runner(PI_RUNNER_MODULE_ID).projection("same").is_some());
-}
 
 /// Serve capability refusals against the same chat and rows as the message-tool samples.
 pub(crate) fn recovery_chat(
@@ -2570,27 +1675,3 @@ pub(crate) fn recovery_chat(
     (app, say_samples::SESSION)
 }
 
-#[tokio::test]
-async fn an_entirely_hidden_numbered_page_continues_at_its_raw_boundary() {
-    use crate::app_reader::{tests::serve, TRANSCRIPT_PAGE};
-    let route = FakeRoute::new();
-    *route.entries.lock().unwrap() = vec![
-        json!({"mid":"m1","ordinal":1,"message":{"role":"user","content":["visible"]}}),
-        json!({"mid":"m2","ordinal":2,"delivered_as":{"mode":"tool_result"},"message":{"role":"user","content":["ride"]}}),
-    ];
-    let (_, app) = serving(route);
-    let mut params = json!({"session":"alfonso:s1","limit":1});
-    let first: Value =
-        serde_json::from_slice(&serve(&app, TRANSCRIPT_PAGE, &params).await).unwrap();
-    let first = &first["result"];
-    assert_eq!(first["messages"], json!([]));
-    assert!(first.get("reachedStart").is_none(), "{first}");
-    if let Some(cursor) = first.get("nextBeforeCursor") {
-        params["beforeCursor"] = cursor.clone();
-    } else {
-        params["beforeOrdinal"] = first["nextBeforeOrdinal"].clone();
-    }
-    let next: Value = serde_json::from_slice(&serve(&app, TRANSCRIPT_PAGE, &params).await).unwrap();
-    assert_eq!(next["result"]["messages"][0]["messageId"], "m1", "{next}");
-    assert_eq!(next["result"]["reachedStart"], true);
-}

@@ -11,7 +11,7 @@
 //! reads the other Thalamus hosts, through that projection, so it reaches the
 //! apps in the same row shape.
 
-use super::ordered_samples::{host_chat, plain_chat, store};
+use super::host_chat::{host_chat, plain_chat, store};
 use super::say_samples::SESSION;
 use super::served_samples::{decoded, Served};
 use super::*;
@@ -241,7 +241,7 @@ async fn identity_case(folder: &str, set: &'static str) -> Vec<Value> {
     // The live watch, while the two calls run.
     let frames: Vec<Value> =
         serde_json::from_value(recorded_in(folder, "live-tool-frames.json")).unwrap();
-    let watched = super::ordered_samples::watch_case_on(
+    let watched = super::host_chat::watch_case_on(
         &mut served,
         &route,
         "antigravity",
@@ -373,7 +373,7 @@ async fn a_message_sent_while_an_antigravity_call_runs_stands_in_its_run() {
 
     let events: Vec<Value> =
         serde_json::from_value(answer("session-subscribe.reply.json")).unwrap();
-    let watched = super::ordered_samples::watch_case_on(
+    let watched = super::host_chat::watch_case_on(
         &mut served,
         &route,
         "antigravity",
@@ -478,7 +478,7 @@ async fn a_watch_gets_every_word_of_two_antigravity_turns() {
     let (app, route) = plain_chat("antigravity");
     // Never checked against files: the tagged sets already show these shapes.
     let mut served = Served::new("two-antigravity-turns", app);
-    let watched = super::ordered_samples::watch_case_on(
+    let watched = super::host_chat::watch_case_on(
         &mut served,
         &route,
         "antigravity",
@@ -568,7 +568,7 @@ async fn an_antigravity_reply_shows_its_thinking_live_and_stored() {
     let (app, route) = plain_chat("antigravity");
     // Never checked against files: the tagged sets already show these shapes.
     let mut served = Served::new("antigravity-thinking", app);
-    let watched = super::ordered_samples::watch_case_on(
+    let watched = super::host_chat::watch_case_on(
         &mut served,
         &route,
         "antigravity",

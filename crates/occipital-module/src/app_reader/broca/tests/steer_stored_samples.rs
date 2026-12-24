@@ -8,7 +8,7 @@
 //! Views serves the newest page, full and Simple, through its real handlers;
 //! the replies are the sample set `phone-reader-steer-stored-v1`.
 
-use super::ordered_samples::store;
+use super::host_chat::store;
 use super::say_samples::{chat_of, SESSION};
 use super::served_samples::{decoded, Served};
 use super::*;

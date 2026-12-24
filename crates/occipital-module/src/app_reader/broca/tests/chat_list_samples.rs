@@ -2,7 +2,7 @@
 //! `session.chat_read` answers it in both views, and the chat's own state in
 //! each case an app draws. Synthetic throughout.
 
-use super::event_cases::App;
+use super::phone_app::App;
 use super::say_samples::SESSION;
 use super::simple_samples::{
     call, chat, entry, hand_off, hand_off_view, person, prose, result, wake, VOICE,

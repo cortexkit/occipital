@@ -9,7 +9,7 @@
 //! it, the same after a restart where one was recorded. The first reads are
 //! the sample set `phone-reader-tool-result-cut-hosts-v2`.
 
-use super::ordered_samples::{host_chat, store};
+use super::host_chat::{host_chat, store};
 use super::say_samples::SESSION;
 use super::served_samples::{decoded, Served};
 use super::*;

@@ -4,7 +4,7 @@
 //! call's result as a message of its own, so the notice stands on that message
 //! and not on the reply that made the call.
 
-use super::ordered_samples::HostChat;
+use super::host_chat::HostChat;
 use super::say_samples::{OneRoute, SESSION};
 use super::*;
 use cortexkit_test_support::ScratchDir;

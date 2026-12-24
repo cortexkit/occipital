@@ -15,7 +15,7 @@
 //! which recorded no head after the picture send, the newest ordinal of the
 //! chat after it, taken from its recorded read.
 
-use super::ordered_samples::store;
+use super::host_chat::store;
 use super::served_samples::{decoded, Served};
 use super::*;
 use crate::app_reader::send::{SendTarget, SendTargets, Sender};

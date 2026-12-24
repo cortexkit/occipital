@@ -8,7 +8,7 @@
 //! reads as the model saw it, the same after the restart. The first reads are
 //! the sample set `phone-reader-tool-result-cut-hosts-v1`.
 
-use super::ordered_samples::{host_chat, store};
+use super::host_chat::{host_chat, store};
 use super::say_samples::SESSION;
 use super::served_samples::{decoded, Served};
 use super::*;

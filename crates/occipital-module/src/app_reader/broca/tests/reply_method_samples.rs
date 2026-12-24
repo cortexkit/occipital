@@ -655,7 +655,7 @@ async fn check_imported(served: &mut Served) {
 /// v2's cases: live words and a `say` message being written, on the ordered
 /// feed and in both feeds' baselines, each carrying the method of its step.
 async fn check_ordered(served: &mut Served) {
-    use super::ordered_samples::fixed_ring;
+    use super::host_chat::fixed_ring;
     let c = chat();
     served.serve_with(c.app.clone());
     let display = |event: Value| json!({"kind": "display", "event": event});

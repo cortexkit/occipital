@@ -15,7 +15,7 @@
 //! are the sample set `phone-reader-carried-cards-v1`.
 
 use super::antigravity_samples::keeps_checksums;
-use super::ordered_samples::{store, HostChat};
+use super::host_chat::{store, HostChat};
 use super::say_samples::{OneRoute, SESSION};
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::{template, BASH_PAGE};

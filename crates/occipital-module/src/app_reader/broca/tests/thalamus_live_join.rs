@@ -4,7 +4,7 @@
 //! everything so far, then the rest piece by piece. A chat opened during a
 //! reply must show an app every word of it, live, from the first one.
 
-use super::ordered_samples::{host_chat, store};
+use super::host_chat::{host_chat, store};
 use super::reply_method_samples::attached;
 use super::say_samples::SESSION;
 use super::served_samples::{decoded, Served};

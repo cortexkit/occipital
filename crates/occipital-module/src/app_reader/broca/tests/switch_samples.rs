@@ -65,7 +65,7 @@ fn chat(variant: &Value) -> Arc<super::super::super::AppReader> {
     let route = FakeRoute::new();
     *route.describe.lock().unwrap() = Some(variant["describe"]["answer"].clone());
     *route.run_state.lock().unwrap() = Value::Null;
-    super::ordered_samples::store(&route, &variant["newest"]["answer"]);
+    super::host_chat::store(&route, &variant["newest"]["answer"]);
     *route.head_extra.lock().unwrap() = variant["head"]["answer"].as_object().unwrap().clone();
     *route.plan_view.lock().unwrap() = Some(Ok(variant["plan"]["answer"].clone()));
     Arc::new(super::super::super::AppReader::new(Arc::new(
