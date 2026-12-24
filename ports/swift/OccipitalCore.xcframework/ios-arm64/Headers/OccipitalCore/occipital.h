@@ -643,11 +643,15 @@ int32_t occ_chat_follow_new(const uint8_t *kept, size_t len, const char *limits_
  * came, and `now_ms` a clock that goes on while the device sleeps.
  * `event_json` is one of:
  *
- *   {"shows": {"view": "full"|"simple", "between"?: [id, id]}}
+ *   {"shows": {"view": "full"|"simple", "atEnd"?: bool, "between"?: [id, id]}}
  *              what the screen shows from now on: the first and the last entry
- *              in sight. Without "between" it stands at the chat's end. For a
- *              fold at the top, name the oldest entry under it, and for one at
- *              the bottom the newest.
+ *              in sight. For a fold at the top, name the oldest entry under it,
+ *              and for one at the bottom the newest. "atEnd" says that the
+ *              screen stands at the chat's end and goes along when more comes.
+ *              It names what it has in sight all the same, so that a gap there
+ *              closes. Leave "between" out until the screen has shown any entry;
+ *              it then counts as one at the end. The same again is no change, so
+ *              an app may say it after each drawing.
  *   "leaves"   the chat isn't on the screen any more.
  *   {"watch": bool}        whether the chat may have a watch.
  *   {"connection": bool}   the app's connection came or went.
