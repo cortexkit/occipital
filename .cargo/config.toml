@@ -3,8 +3,12 @@
 # code `cc` builds (SQLite, the OpenH264 video decoder) follows this flag and is
 # compiled with /MT. The release refuses a Windows binary that still imports
 # the Visual C++ runtime (`scripts/release/assets.py check-windows`).
+#
+# Windows gives a program's main thread 1 MB of stack, macOS and Linux 8 MB.
+# ck-occipital starts and serves on that thread, so it gets 8 MB here too: a
+# start that runs out of stack on Windows ends without a word.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/STACK:8388608"]
 
 [target.aarch64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/STACK:8388608"]
