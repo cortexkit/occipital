@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::*;
 
 /// A small generator, so a failure repeats.
@@ -288,12 +290,58 @@ fn play(seed: u64) {
 struct Screen {
     drawn: Drawn,
     rows: Vec<Entry>,
+    /// The last arrangement and what stood where in it.
+    stood: Option<(u64, View, Vec<Stood>)>,
+    /// Its last look, and what each entry it could draw said then.
+    looked: u64,
+    stood_in: Option<View>,
+    said: HashMap<String, Entry>,
 }
+
+/// A run's stretch, whether it's old, and its entries by name.
+type Stood = (Stretch, bool, Vec<String>);
 
 impl Screen {
     /// Draws, and answers how many rows it had to touch.
     fn draw(&mut self, held: &Held, view: View) -> usize {
         let runs = held.runs(view);
+        for run in &runs {
+            let sorted = |a: &&Entry, b: &&Entry| (&a.place, &a.id) < (&b.place, &b.id);
+            assert!(run.entries.is_sorted_by(sorted));
+            let mut entries = run.entries.iter();
+            assert!(entries.all(|entry| run.stretch.covers(&entry.place)));
+        }
+        let names = |run: &Run<'_>| run.entries.iter().map(|entry| entry.id.clone()).collect();
+        let stands = runs.iter();
+        let stands = stands.map(|run| (run.stretch.clone(), run.old, names(run)));
+        let stands = (held.arrangement(), view, stands.collect());
+        if let Some(stood) = self.stood.replace(stands.clone()) {
+            if (stood.0, stood.1) == (stands.0, stands.1) {
+                assert_eq!(stood, stands, "the same number for another arrangement");
+            }
+        }
+        let says = runs.iter().flat_map(|run| &run.entries);
+        let says = says.map(|entry| {
+            let entry = Entry {
+                rev: 0,
+                ..(*entry).clone()
+            };
+            (entry.id.clone(), entry)
+        });
+        let says: HashMap<String, Entry> = says.collect();
+        // Another view shows other entries, though none of them changed.
+        let same_view = self.stood_in.replace(view) == Some(view);
+        if let Some(changed) = held.changed_since(self.looked).filter(|_| same_view) {
+            for (id, entry) in &says {
+                let is_named = changed.contains(&id.as_str());
+                let before = self.said.get(id);
+                assert!(
+                    is_named || before.is_none_or(|before| before == entry),
+                    "{id} looks different and isn't named"
+                );
+            }
+        }
+        (self.looked, self.said) = (held.changes(), says);
         let mut touched = 0;
         if let Some(cut) = self.drawn.next(held, &runs) {
             let rows: Vec<Entry> = cut
@@ -650,4 +698,38 @@ fn withdrawn_entries_are_forgotten_in_time() {
         held.openings(),
     );
     assert!(held.is_withdrawn("x4999"));
+}
+
+/// What a screen asks for after a word: the one entry that grew. A list that
+/// took another's place knows nothing of that one's numbers.
+#[test]
+fn a_screen_learns_what_changed_since_its_last_look() {
+    let mut held = Held::new();
+    assert_eq!(held.changed_since(held.changes()), None);
+    held.opened(&three(1));
+    let (looked, arranged) = (held.changes(), held.arrangement());
+    assert_eq!(held.changed_since(looked), Some(vec![]));
+    let mut after = 1;
+    let mut tell = |held: &mut Held, id: &str, onto: u64| {
+        let notice = Answer {
+            log: "a".into(),
+            as_of: after + 1,
+            after: Some(after),
+            growth: vec![Growth::new(id, after + 1, onto, " more")],
+            ..Answer::default()
+        };
+        assert_eq!(held.noticed(&notice), Taken::Done);
+        after += 1;
+    };
+    tell(&mut held, "d", 1);
+    tell(&mut held, "d", 2);
+    assert_eq!(held.changed_since(looked), Some(vec!["d"]));
+    assert_eq!(held.arrangement(), arranged);
+    let later = held.changes();
+    tell(&mut held, "b", 1);
+    assert_eq!(held.changed_since(later), Some(vec!["b"]));
+    assert_eq!(held.changed_since(looked), Some(vec!["b", "d"]));
+    held.takes_over();
+    assert_eq!(held.changed_since(later), None);
+    assert_eq!(held.changed_since(held.changes()), Some(vec![]));
 }

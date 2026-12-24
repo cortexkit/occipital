@@ -1061,9 +1061,7 @@ fn a_word_costs_the_same_in_a_chat_of_any_length() {
             assert!(bench.tells(&moment).draw);
         })
     });
-    assert!(work[1].0 <= 2, "both views are sorted once: {work:?}");
-    assert!(work[1].1 <= 10, "{work:?}");
-    assert_eq!(work[0], work[1]);
+    assert_eq!(work, [(0, 0); 2], "nothing moved, so nothing is looked at");
 }
 
 #[test]

@@ -288,6 +288,8 @@ pub struct Follow {
     reads: Vec<Read>,
     /// The shape of [`Self::feed`]. `None` when that has changed since.
     shape: Option<Shape>,
+    /// The arrangement of what is held that the shape was made of.
+    shaped: u64,
 }
 
 #[derive(Debug)]
@@ -416,6 +418,7 @@ impl Follow {
             hurried: false,
             reads: Vec::new(),
             shape: None,
+            shaped: 0,
         }
     }
 
@@ -617,10 +620,11 @@ impl Follow {
 
     /// An answer was taken in.
     fn took(&mut self, answer: &Answer, out: &mut Output) {
-        if says_something(answer) {
+        // Words that come in change nothing about what is held, and where.
+        if self.shaped != self.feed().arrangement() {
             self.shape = None;
-            out.draw |= self.next.is_none();
         }
+        out.draw |= says_something(answer) && self.next.is_none();
     }
 
     /// Opens the watch again without a pause and without a word to the person.
@@ -906,6 +910,7 @@ impl Follow {
         if self.shape.is_none() {
             let (whole, limits) = (self.whole, self.limits);
             self.shape = Some(Shape::of(self.feed(), whole, limits));
+            self.shaped = self.feed().arrangement();
         }
     }
 
@@ -921,6 +926,7 @@ impl Follow {
         }
         if let Some(next) = self.next.take() {
             self.held = next.held;
+            self.held.takes_over();
         }
         for (window, between) in self.screens.values_mut().zip(moves) {
             let view = window.view;
