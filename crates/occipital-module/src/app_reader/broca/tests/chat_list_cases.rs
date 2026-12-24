@@ -394,6 +394,18 @@ async fn read(app: &mut App, extra: Value) -> Answer {
     serde_json::from_value(reply["result"].clone()).unwrap()
 }
 
+/// The runner can say where a message stands, as every real one can.
+fn finds_by_name(app: &App) {
+    let groups = [
+        "transcript_reads",
+        "read_display_facts",
+        "live_events",
+        "history_display",
+    ];
+    let describe = &app.places.here.route.describe;
+    *describe.lock().unwrap() = Some(super::describe_with(&groups));
+}
+
 fn lines(from: u64, to: u64) -> Vec<Value> {
     (from..=to)
         .map(|at| message(at, "assistant", &format!("Line {at}")))
@@ -485,6 +497,7 @@ async fn a_hole_is_never_hidden() {
 #[tokio::test(start_paused = true)]
 async fn reading_on_upwards_from_far_above() {
     let mut app = App::new("chat-list");
+    finds_by_name(&app);
     *app.places.here.route.entries.lock().unwrap() = lines(1, 1_800);
     let mut screen = Screen::open(&mut app, json!({})).await;
     screen.take(&app.settle().await);
@@ -578,13 +591,7 @@ async fn an_old_message_that_was_rewritten() {
 #[tokio::test(start_paused = true)]
 async fn an_entry_that_exists_is_never_called_unseen() {
     let mut app = App::new("chat-list");
-    let route = app.places.here.route.clone();
-    *route.describe.lock().unwrap() = Some(super::describe_with(&[
-        "transcript_reads",
-        "read_display_facts",
-        "live_events",
-        "history_display",
-    ]));
+    finds_by_name(&app);
     *app.places.here.route.entries.lock().unwrap() = lines(1, 400);
     let mut screen = Screen::open(&mut app, json!({})).await;
     screen.take(&app.settle().await);
@@ -601,6 +608,7 @@ async fn an_entry_that_exists_is_never_called_unseen() {
 #[tokio::test(start_paused = true)]
 async fn the_place_asked_for_is_in_the_answer() {
     let mut app = App::new("chat-list");
+    finds_by_name(&app);
     let long = "x".repeat(100_000);
     let mut entries = lines(1, 400);
     for at in (41..=60).chain(381..=400) {
@@ -620,6 +628,7 @@ async fn the_place_asked_for_is_in_the_answer() {
 #[tokio::test(start_paused = true)]
 async fn the_rest_of_long_words_far_above() {
     let mut app = App::new("chat-list");
+    finds_by_name(&app);
     let long = "word ".repeat(40_000);
     let mut entries = lines(1, 400);
     entries[39] = message(40, "assistant", &long);
