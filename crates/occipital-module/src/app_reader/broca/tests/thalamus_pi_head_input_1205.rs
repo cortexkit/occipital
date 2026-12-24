@@ -1,6 +1,6 @@
 //! Thalamus's `session.head` for Pi sessions once it reports the model's input
 //! facts from Pi, recorded from its serve path and copied unchanged into
-//! `tests/data/thalamus-pi-head-input-v1/` from the set Thalamus published for
+//! `tests/data/thalamus-pi-head-input-v2/` from the set Thalamus published for
 //! its readers. A model that takes images lists their types; a text-only model
 //! answers `attachments: "no"` with an empty `mime_types`; a model Pi knows
 //! nothing about answers only `attachments: "unknown"`. Occipital reads these
@@ -10,7 +10,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/thalamus-pi-head-input-v1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/thalamus-pi-head-input-v2")
 }
 
 fn head(name: &str) -> Value {
@@ -42,16 +42,13 @@ async fn pi_heads_say_which_files_the_model_takes() {
         let head = head(name);
         head_meta(&head).unwrap_or_else(|error| panic!("{name}: {error:?}"));
         let route = FakeRoute::new();
-        route
-            .head_extra
-            .lock()
-            .unwrap()
-            .insert("input".into(), head["input"].clone());
-        let input = BrocaSource::new(resolved(), route)
-            .head()
-            .await
-            .unwrap()
-            .input;
+        for member in ["input", "service_tier"] {
+            let extra = (member.into(), head[member].clone());
+            route.head_extra.lock().unwrap().extend([extra]);
+        }
+        let read = BrocaSource::new(resolved(), route).head().await.unwrap();
+        assert_eq!(read.service_tier.as_deref(), Some("standard"), "{name}");
+        let input = read.input;
         assert_eq!(input.accepts("image/png"), png, "{name}");
         assert_eq!(input.accepts("application/pdf"), pdf, "{name}");
         assert_eq!(
