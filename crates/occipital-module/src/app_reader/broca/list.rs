@@ -98,14 +98,18 @@ impl BrocaSource {
     }
 
     /// How the session's agent talks, read again when the kept answer is old.
-    /// Without an answer in time the kept one stands.
+    /// Without an answer in time the kept one stands, and without one a `say`
+    /// counts as the agent's message, as on a page.
     pub(crate) async fn manner(&self) -> Manner {
         match self.read_plan_facts(Some(super::PLAN_WAIT)).await {
             Ok(facts) => Manner {
                 tool: facts.tool,
                 closing_word: facts.turn_end_word,
             },
-            Err(_) => Manner::default(),
+            Err(_) => Manner {
+                tool: Some(crate::app_reader::message_tool::SAY),
+                closing_word: None,
+            },
         }
     }
 }

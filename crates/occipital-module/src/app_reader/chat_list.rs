@@ -887,7 +887,7 @@ impl<'a> Reader<'a> {
         }
         let limits = super::attachment_limits(self.app.model_names.get(), head).await;
         state["attachments"] = limits.to_json();
-        if let Some(tool) = self.source.manner().await.tool {
+        if let Some(tool) = self.source.message_tool().await {
             state["messageTool"] = json!(tool);
         }
         state["harness"] = json!(self.source.harness());

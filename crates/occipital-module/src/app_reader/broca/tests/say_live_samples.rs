@@ -373,3 +373,58 @@ async fn the_say_live_samples_are_what_the_reader_serves() {
     );
     served.check();
 }
+
+/// A running `say` is a message from its first words in both live feeds, also
+/// when the chat's plan can't be read: the run says how its agent talks, and
+/// while nothing says it, a call with that name counts as a message. The plan
+/// decides only for a run that names no method.
+#[tokio::test(start_paused = true)]
+async fn a_running_say_is_a_message_before_the_plan_was_read() {
+    for (method, plan, is_message) in [
+        (json!("say"), false, true),
+        (json!("say"), true, true),
+        (Value::Null, false, true),
+        (Value::Null, true, false),
+    ] {
+        let case = format!("{method} {plan}");
+        // The plan that can be read gives the agent no `say`.
+        let (app, route) = chat(false);
+        if !plan {
+            *route.plan_view.lock().unwrap() = None;
+        }
+        *route.run_state.lock().unwrap() = json!({"run_id": "r0", "state": "completed"});
+        let mut served = Served::new("phone-reader-say-live-v3", app.clone());
+        let session = json!({"session": SESSION, "harness": "broca", "acceptToolFrames": true,
+            "acceptMessageFrames": true});
+        let watch = json!({"method": super::super::super::DISPLAY_WATCH, "params": session});
+        served.send(1, &watch).await;
+        notices(&mut served).await;
+        let ask = json!({"session": SESSION, "harness": "broca", "count": 50});
+        let list = || crate::app_reader::chat_list::read(&app, &ask);
+        list().await.unwrap();
+        *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+        route
+            .emit(control(json!({"type": "run_started", "run_id": "r1",
+                "reply_method": method})))
+            .await;
+        let words = r#"{"text":"On it."}"#;
+        route.emit(chunk("call_live", Some("say"), words)).await;
+        route
+            .emit(control(json!({"type": "tool_started", "mid": "m8",
+                "tool_call_id": "call_live", "name": "say", "arguments": words,
+                "started_at": 1_794_400_001_000_u64, "call_key": "broca:call_live"})))
+            .await;
+        let bodies = notices(&mut served).await;
+        let bodies: Vec<Value> = bodies.iter().map(|body| decoded(body)).collect();
+        let calls = frames(&bodies)
+            .iter()
+            .filter(|frame| frame["callId"] == "call_live" && frame["tool"] == "say")
+            .count();
+        assert_eq!(calls == 0, is_message, "{case}: {bodies:?}");
+        let list = list().await.unwrap();
+        let entries = list["entries"].as_array().unwrap();
+        let entry = entries.iter().find(|entry| entry["message"] == "m8");
+        let kind = if is_message { "say" } else { "call" };
+        assert_eq!(entry.unwrap()["kind"], kind, "{case}: {list}");
+    }
+}

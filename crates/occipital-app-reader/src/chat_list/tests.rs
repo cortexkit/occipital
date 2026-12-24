@@ -882,6 +882,56 @@ fn a_message_whose_call_fails_is_a_failed_call() {
     }
 }
 
+/// A run says how its agent talks, so a `say` is a message from its first
+/// words, also before the chat's plan was read. One of another provider, in a
+/// run that says nothing, is a call.
+#[test]
+fn a_say_is_a_message_from_its_first_moment() {
+    let play = |method: Value, plan: Option<&str>| -> Vec<Kind> {
+        let mut live = live::Live::default();
+        live.message_tool = plan.map(str::to_owned);
+        let words = json!({"text": "On it."}).to_string();
+        let events = [
+            json!({"kind": "control", "event": {"type": "run_started", "run_id": "r",
+                "reply_method": method}}),
+            json!({"kind": "display", "event": {"type": "tool_input_delta", "mid": "m5",
+                "part": "0", "tool_call_id": "c", "tool_name": "say", "delta": words}}),
+            json!({"kind": "control", "event": {"type": "tool_started", "mid": "m5",
+                "tool_call_id": "c", "name": "say", "arguments": words, "started_at": 10}}),
+        ];
+        let mut kinds = Vec::new();
+        for event in events {
+            live.take(&event, 0);
+            kinds.extend(live.entries().iter().map(|entry| entry.kind));
+        }
+        kinds
+    };
+    assert_eq!(play(json!("say"), None), [Kind::Say, Kind::Say]);
+    assert_eq!(play(Value::Null, Some("say")), [Kind::Say, Kind::Say]);
+    assert_eq!(play(Value::Null, None), [Kind::Call, Kind::Call]);
+}
+
+/// The plan can be read only after the message's words came. They still show.
+#[test]
+fn a_message_known_late_shows_its_words() {
+    let mut live = live::Live::default();
+    let words = json!({"text": "On it."}).to_string();
+    for event in [
+        json!({"kind": "display", "event": {"type": "tool_input_delta", "mid": "m5",
+            "part": "0", "tool_call_id": "c", "tool_name": "say", "delta": words}}),
+        json!({"kind": "control", "event": {"type": "tool_started", "mid": "m5",
+            "tool_call_id": "c", "name": "say", "arguments": words, "started_at": 10}}),
+    ] {
+        live.take(&event, 0);
+    }
+    live.message_tool = Some("say".into());
+    let entries = live.entries();
+    assert_eq!(
+        (entries[0].kind, entries[0].text()),
+        (Kind::Say, Some("On it."))
+    );
+}
+
 /// A call to `ask` can also look an ask up or dismiss it, which its arguments
 /// say. A page can leave them out, and the entry still tells the two apart.
 #[test]
