@@ -88,57 +88,31 @@ The apps reach these operations through Callosum, and the desktop app directly:
 
 | Operation | Kind |
 | --- | --- |
-| `session.transcript_page`, `session.display_read`, `session.details`, `session.media` | read |
-| `display.views`, `display.template`, `session.tool_records`, `session.tool_detail`, `session.view_read` | read |
-| `session.notices`, `session.wake_records`, `session.request_context` | read |
 | `session.chat_watch` | watch |
 | `session.chat_read` | read |
-| `session.transcript_watch`, `session.display_watch`, `session.tool_records_watch`, `session.notices_watch` | watch |
+| `session.transcript_page`, `session.details`, `session.media`, `session.request_context` | read |
+| `display.views`, `display.template`, `session.tool_detail`, `session.view_read` | read |
 | `session.enqueue_user_message`, `session.stop`, `session.stop_all`, `session.promote_send`, `session.chat_take_back` | send |
 | `upload.begin`, `upload.chunk`, `upload.status`, `upload.finish`, `upload.abort`, `upload.place` | upload |
 | `commands.list`, `commands.preview` | read |
 | `commands.run` | send |
 | `chats.removal_preview`, `chats.removal_status` | read (desktop only) |
 
-`session.transcript_page` and `session.transcript_watch` take `view: "simple"`
-for the apps' Simple view: only the person's messages, the agent's `say`
-messages and the asks it files, the person's answers to asks, and the
-messages a voice call hands the agent, and the agent's plain words: every text
-part with words of a reply whose method is `text`, or, with no method
-recorded, of the reply that ends a turn with no `say` message in it, each
-trimmed to what the view draws. A hand-off's row carries `handOff: true`
-in either view. Simple pages and claims are their own stream, with a version
-ending `:simple:5`. A page reads back a bounded number of messages (a chat's
-first newest page only its newest 400) and says where it stopped, so it can
-hold fewer rows than asked; the apps page back while the screen isn't full.
-The sample sets `phone-reader-simple-v8` and
-`phone-reader-simple-hand-off-v8` show every case.
+`session.chat_watch` and `session.chat_read` serve a chat as one list of
+entries: stored messages, the step being written, calls with their records,
+notices, waiting messages and the chat's own state. The crate
+`cortexkit-occipital-chat-list` holds the types and the rule an app keeps them
+by, and its README describes both calls. With `view: "simple"` only the entries
+of the apps' Simple view come. The sample sets `chat-list-draft-*` show every
+kind of entry.
 
-A transcript page, claim answer or watch notice names in `liveIDs` the
-`live_id` that each of its rows was shown live under (Pi), so an app puts the
-stored row in place of the live one; `phone-reader-live-ids-v4` shows it.
+`session.transcript_page {session, harness?, messageOrdinal}` answers one
+message read whole, for a call's page and for copying.
 
-`session.display_watch` and `session.display_read` take `acceptOrderedFrames:
-true`, with `acceptToolFrames` and `acceptMessageFrames`, for the ordered feed:
-each block of a reply the runner orders (`block_order`) is placed by a `block`
-frame the moment it is announced, and its content carries its `order`; a
-reply streamed under a `live_id` is renamed to its stored `mid` by a `rekey`
-frame; ordered notices and reads carry `ring`,
-which a cursored `session.display_read` sends back as `sinceRing`, and `mode`:
-`ordered`, or `plain` on a chat whose runner doesn't order its blocks (a host
-that can't, such as Antigravity), whose notices carry the tool and message
-frames instead; a mode change comes on a new ring. In an ordered chat, a reply
-the runner didn't order shows only once stored. `phone-reader-ordered-v9` shows every
-case. Stored reply parts carry
-the same `order`. Without the opt-in the frames are as before.
-
-While a tool call runs, `session.tool_records` serves its provider's start
-record as `start` until its record arrives, and `session.tool_detail` serves
-what the call has produced so far as `live`, with its `seq`, until its detail
-arrives; asked with `after`, a `seq` the app shows already, it answers
-`unchanged` while there is nothing newer. `session.tool_records_watch` with `acceptLive: true` adds a notice
-`{callKey, liveSeq}` when that output grows. `phone-reader-tool-live-v2` shows
-every case.
+`session.tool_detail` serves what a running call has produced so far as `live`,
+with its `seq`, until its detail arrives; asked with `after`, a `seq` the app
+shows already, it answers `unchanged` while there is nothing newer.
+`phone-reader-tool-live-v2` shows it.
 
 `session.view_read {session, harness?, messageId, callKey, read}` answers one of
 a call's declared reads, the text its page shows now, such as a background
@@ -149,44 +123,6 @@ Nothing is kept. A read the view doesn't declare is refused
 `read_not_declared`, one whose ids the call doesn't hold `read_ids_absent`,
 and one the provider refuses `read_refused` with its code; `read_unavailable`
 is retried later. `phone-reader-view-read-v2` shows every case.
-
-With `acceptRunning: true` on either operation or on `session.details`, a reply
-carries `running`: the newest tool call still running (`{callKey, tool, pin,
-startedAtMs}`), from the chat's live view, so it is there only while an app
-watches the chat. A call of the agent's message tool is never it. An
-`unchanged` answer to a newest page read carries it too, and a watch claiming
-an empty page with `acceptRunning` sends its `unchanged` answer whenever the
-session facts in it change, `running` among them; without the opt-in it sends
-only claim verdicts. `phone-reader-running-v1` and
-`phone-reader-running-v4` (two calls at once, one without a pin, and the
-Simple view) show every case.
-
-With `acceptTurnEnds: true` on either operation, a reply carries `turnEnds`:
-the ids of the messages it covers that ended their run, as the runner
-attributes them. A page covers its rows. A claim answer also covers every
-message it compared, so an answer with no new rows still names a held message
-whose run just ended. The list sits beside the rows and is left out when the
-runner doesn't attribute messages to runs. `phone-reader-turn-ends-v1` shows
-every case.
-
-With `acceptTurnSaid: true` on either operation, a reply carries `turnSaid`:
-for each row it covers, as for `turnEnds`, that ends a turn whose reply method
-is unknown, whether that turn sent a `say` message (`{"<messageId>": true}`).
-A turn is a run, or in history with no run ids, from a person's message to the
-last reply before the next one. Occipital reads a turn back from the runner,
-up to 2,000 messages, when it starts before the rows it covers, and names it
-only once it has read it whole: a row not in the map is undecided, never
-`false`. A row the map names always ends a turn, so an app marks it
-`turnFinal` for `chat::items` even where `turnEnds` is absent, as in imported
-history with no run ids. The map sits beside the rows and is left out when it
-names none.
-`phone-reader-reply-method-v5` shows every case.
-
-With `acceptHeldCopy: true` on either operation, a newest page and every claim
-answer carry `heldCopy`, naming the copy of the chat they served. A claim that
-sends it back is checked against exactly that copy while it is kept, so one
-app's claim is never answered from another app's copy of the same chat. A page
-back carries none. `phone-reader-held-copy-v5` shows every case.
 
 An uploaded file goes into the model's prompt or into the session's project. An
 app that asks for the prompt (`prompt: true` on `upload.begin`) gets it unless
@@ -420,19 +356,17 @@ refusal `command_refused` with the module's code in `detail.moduleCode`.
 
 A notice is a module's message to the agent, such as Magic Context's
 reminders or prefrontal's status line. A runner delivers one either as its own
-message, which is a transcript entry like any other, or riding the next tool
-result, which makes no entry. Occipital keeps each riding notice it learns of,
+message, which is a stored message like any other, or riding the next tool
+result, which stores none. Occipital keeps each riding notice it learns of,
 from a page read's `notices` fact or the runner's `notice_delivered` event, in
-`notices.db` beside the store. The apps read a call's notices with
-`session.notices` and learn of new ones from `session.notices_watch`, beside
-the pages, as `{sender, text, deliveredAs}` in delivery order. `deliveredAs`
+`notices.db` beside the store. Each is an entry of its own in the chat list,
+behind the call it rode. `deliveredAs`
 is the runner's own name for the form, such as `tool_result` for a ride or a
 turn-scoped system note; a page read's form replaces one a live event left at
 its default. They are not
 tool records: no tool provider writes them. Engram backs up `notices.db`,
 since a runner may prune its own record of a notice. Notices are kept 180
-days. The apps' wire is pinned by the sample set
-`occipital-app-reader/test-vectors/phone-reader-notices-v1/`.
+days.
 
 A wake record says what a wake held, so the apps draw it as chips. The waking
 module writes it before the send, with `display.write` and `kind: "wake"` on
@@ -440,9 +374,8 @@ the tool-provider route, keyed by its own send id; the sender is the writer the
 daemon attests. Occipital declares `wake-record-display/v1` and keeps each
 record in `notices.db`, once and unchanged, for 180 days. A page read records
 which send each message came from, from the runner's `sender` and `send_id`
-read facts. The apps read records by message id with `session.wake_records`,
-and a riding notice carries its send's record as `wake` in `session.notices`.
-The wire is pinned by `phone-reader-wake-records-v1`.
+read facts. The record comes on the entry of its message, or of the notice that
+rode a call.
 
 A notice record is the data a module writes for one of its own notices, such
 as a background command that finished, so the apps draw the notice as a card
@@ -454,21 +387,16 @@ wake record. A record joins its row, or its riding notice, through the send
 the runner named, and only when its writer serves the view the record names:
 the notice view key `nv1:<writer>:<name>:<version>`, which Occipital keeps
 beside the tool views and serves only from the writer the key names. The apps
-ask for records with `acceptNoticeRecords: true`: `session.wake_records` then
-adds `notices` by message id, and `session.notices` adds `noticeRecord` to
-each notice. Without it both replies are unchanged. The apps fold notices that
-share a sender and `key`; Occipital doesn't. The wire is pinned by
-`phone-reader-notice-records-v1`.
+fold notices that share a sender and `key`; Occipital doesn't.
 
 A wake record may point at another module's notice record as
 `notice_record: {writer, id}`, such as prefrontal's wake for a background
 command AFT ran, whose record AFT keyed by an id it never sends. The wake's
-row, or its riding notice, then gets that record under `notices` or
-`noticeRecord`, in place of the wake's own card, only when the wake holds that
-one notice and nothing else (one item, no `omittedItems`), the record is kept
+row, or its riding notice, then gets that record in place of the wake's own
+card, only when the wake holds that one notice and nothing else (one item, no `omittedItems`), the record is kept
 for the wake's session under that writer, the writer serves its view, and its
-`data` fits the view's data schema. Otherwise the reply carries the wake record
-alone. The wire is pinned by `phone-reader-wake-notice-record-v2`.
+`data` fits the view's data schema. Otherwise the entry carries the wake record
+alone.
 
 ## Agent moves
 

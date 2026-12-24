@@ -7,7 +7,7 @@ A Cargo workspace of Rust crates, plus the Swift package the phone links. This f
 ```text
 crates/
   occipital-module/      the ck-occipital daemon module: app reader, sends, uploads, tool display, notices, reply teaching
-  occipital-app-reader/  the transcript engine: app rows, pages, claims, live-text ring, watches (no daemon code)
+  occipital-app-reader/  the transcript engine: stored messages as rows, and rows and live events as the chat list (no daemon code)
   occipital-lang/        the interface language: parser, checker, evaluator, layout, fact wording, chat levels and stretches (cortexkit-occipital-lang)
   occipital-ffi/         the C interface apps embed, with its round-trip vectors
   occipital-registry/    the tool template contract and the occipital-check command (cortexkit-occipital-registry)
@@ -36,18 +36,17 @@ licenses/                components.json, the parts of a release binary whose li
 - `serve.rs`: the module handler on `subc-client-rs`: opening the stores at HELLO_ACK, routing requests, watch pools, health, and the tool-provider route.
 - `manifest.rs`: the module manifest, capabilities and catalog.
 - `app_reader.rs`: the app operations' names, admission and dispatch.
-- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, pages, claims, live events, display facts). Despite the name it serves every runner. `broca/turns.rs` reads a turn back to decide `turnSaid`, `broca/turn_ends.rs` notes which messages ended their run, and `broca/calls.rs` files every call of a chat under it for a move.
+- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, windows of messages, live events, display facts). Despite the name it serves every runner. `broca/turns.rs` reads a turn back to decide whether it sent a message, `broca/runs.rs` notes which run each message belongs to, and `broca/calls.rs` files every call of a chat under it for a move.
 - `app_reader/resolve.rs`: Entorhinal lookups and which harnesses each runner hosts.
 - `app_reader/route.rs`: each app request's path back to the app (the `Exchange`), and reads and watches run over it.
 - `app_reader/observe.rs`: read deadlines, request logging and the slow-request warning.
 - `app_reader/chat_list.rs`: the chat list's one reader per chat, and its two calls. `app_reader/broca/list.rs` is what it takes from the session's source; `send_words.rs` keeps the words of messages that wait.
-- `app_reader/display_hub.rs`: one live subscription per open chat, shared by its watches.
 - `app_reader/send.rs`, `send/`: sends, Stop and Stop everything. `send_store.rs` keeps the receipts that answer a repeated send; `send_queue.rs` the sends a runner accepted but hasn't stored, or didn't deliver; `send_retry.rs` the sends kept for a runner that couldn't take them, which `send/resend.rs` sends again.
 - `app_reader/uploads.rs`, `uploads/`: uploads, their store, and placing files in a project.
 - `display.rs`, `display/`: `display.write` and the records pulled after a provider's bus event (`display/pull.rs`), the display stores, view fetching, call pins, the apps' tool reads, model names, and `display/daemon.rs`, the connection those view fetches and name lookups call other modules on (the app reader connects on its own to call runners and Entorhinal, in `app_reader/broca.rs`).
-- `notices.rs`: riding notices, their store, and the apps' notice reads.
-- `notices/wakes.rs`: wake records in the same file: the `display.write` wake kind, the sends page reads name, and `session.wake_records`.
-- `notices/notice_records.rs`: notice records in the same file: the `display.write` notice kind and the records `session.wake_records` and `session.notices` add when an app asks.
+- `notices.rs`: riding notices and their store.
+- `notices/wakes.rs`: wake records in the same file: the `display.write` wake kind, and the sends page reads name.
+- `notices/notice_records.rs`: notice records in the same file: the `display.write` notice kind, and which record a message or a riding notice gets.
 - `media.rs`: image reads and thumbnails. `media/video.rs`: video tiles, and the decode-only process (`--decode-frame`) that decodes a key frame.
 - `request_context.rs`: the plan's system text and tools, from the runner's `session.plan_view`.
 - `chat_calls.rs`: learning every tool call of whole chats before a move or a removal, by reading them.
@@ -66,10 +65,9 @@ licenses/                components.json, the parts of a release binary whose li
 - `broca_entries.rs`: stored messages to app rows, for every harness. `tool_input.rs` and `tool_times.rs` shape tool parts.
 - `say.rs`, `say_text.rs`, `reply_method.rs`, `turns.rs`, `turn_end.rs`: `say` calls as messages, their text while it streams, each reply's recorded reply method, where turns end and whether they sent a `say` message, and replies' closing lines.
 - `chat_list.rs`, `chat_list/`: a chat as one list: stored messages (`stored.rs`) and live events (`live.rs`) as entries, and what changed between two states.
-- `simple.rs`, `simple/`: the Simple view's rule and the rows it keeps between reads.
-- `page.rs`, `claim.rs`, `source.rs`, `details.rs`: pages, claims and session facts.
-- `display.rs`, `display_events.rs`, `display_watch.rs`: the live-text ring and its frames, including tool frames.
-- `transcript_watch.rs`, `watches.rs`, `signals.rs`: transcript watches, their per-route bookkeeping and per-session wakes. `activity.rs`: activity tokens.
+- `simple.rs`: the Simple view's rule.
+- `page.rs`, `source.rs`, `details.rs`: one whole message, what a session is read from, and its facts.
+- `watches.rs`: how many watches each route and the whole module may hold.
 - `send.rs`: the send request and its codes, which the module's send path uses.
 
 ## Tests and sample data
