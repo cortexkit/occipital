@@ -155,6 +155,44 @@ async fn a_reply_grows_and_stays_where_it_is() {
     }
 }
 
+/// The person stops a run in the middle of its second message. The first one
+/// is stored and stays; the words of the second, which no model will ever see,
+/// leave every app at once.
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_was_stopped_halfway_leaves() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    let mut first = Screen::open(&mut app, json!({})).await;
+    first.take(&app.settle().await);
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+    route
+        .emit(control(json!({"type": "run_started", "run_id": "r1"})))
+        .await;
+    route.emit(words("m4", "The first part.")).await;
+    store(&app, message(4, "assistant", "The first part."));
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m4"})))
+        .await;
+    route.emit(words("m5", "The second part is")).await;
+    first.take(&app.settle().await);
+    assert_eq!(
+        first.words(),
+        with(&["The first part.", "The second part is"])
+    );
+
+    *route.run_state.lock().unwrap() = Value::Null;
+    route
+        .emit(control(
+            json!({"type": "run_finished", "run_id": "r1", "outcome": "cancelled"}),
+        ))
+        .await;
+    first.take(&app.settle().await);
+    assert_eq!(first.words(), with(&["The first part."]));
+    let mut second = Screen::open(&mut app, json!({})).await;
+    second.take(&app.settle().await);
+    assert_eq!(second.words(), first.words());
+}
+
 /// The runner goes away during a reply, and the person writes meanwhile. The
 /// app's watch stays, says that the chat isn't followed, and shows the message
 /// waiting; when the runner is back, the reply it lost is gone and the new one

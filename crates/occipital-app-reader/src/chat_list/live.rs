@@ -79,6 +79,9 @@ struct Step {
     /// An earlier subscription told of it. It stays on screen until this one
     /// had time to tell of it again.
     old: bool,
+    /// Its run ended. It stays until what the run stored was read, which may
+    /// hold it.
+    over: bool,
 }
 
 #[derive(Debug, Default)]
@@ -107,6 +110,9 @@ impl Live {
     /// Everything stored so far was read, up to the number `newest`.
     pub fn caught_up(&mut self, newest: u64) {
         self.behind = false;
+        // A run stores what it keeps before it says that it ended. What is
+        // left was cut off, and no model ever sees it.
+        self.steps.retain(|step| !step.over);
         let mut last = newest;
         for step in self.steps.iter_mut().filter(|step| !step.old) {
             last = step.ordinal.unwrap_or(last.max(newest) + 1);
@@ -285,6 +291,10 @@ impl Live {
                 Next::Nothing
             }
             (Some("control"), Some("run_finished" | "run_paused")) => {
+                let run = text("run_id");
+                for step in &mut self.steps {
+                    step.over |= step.turn.is_none() || step.turn.as_deref() == run;
+                }
                 if self.turn.as_deref() == text("run_id") {
                     self.turn = None;
                 }
@@ -349,6 +359,7 @@ impl Live {
                 blocks: BTreeMap::new(),
                 ordered: false,
                 old: false,
+                over: false,
             });
             self.steps.len() - 1
         });
