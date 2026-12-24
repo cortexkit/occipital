@@ -139,7 +139,7 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
         return vec![entry];
     }
     let kind = match who::speaker(display, facts.answers_ask) {
-        Speaker::Agent => return step(display, &base),
+        Speaker::Agent => return step(row, &base),
         Speaker::Person => Kind::Person,
         Speaker::HandOff => Kind::HandOff,
         Speaker::AskAnswer => Kind::AskAnswer,
@@ -290,7 +290,8 @@ fn ended_at(ended: u64) -> Option<i64> {
 }
 
 /// The entries of a reply.
-fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
+fn step(row: &Row, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
+    let display = &row.display;
     let mut facts = display.as_object().cloned().unwrap_or_default();
     facts.retain(|name, _| STEP.contains(&name.as_str()));
     if let Some(model) = display.get(REPLY_MODEL) {
@@ -362,6 +363,13 @@ fn step(display: &Value, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entr
                 }
             }
             _ => {}
+        }
+        let result = row
+            .results
+            .iter()
+            .find(|(call, _)| part["callId"] == **call);
+        if let Some((_, mid)) = result {
+            content.insert("resultMessage".into(), json!(mid));
         }
         if !facts.is_empty() {
             content.insert("step".into(), facts.clone().into());

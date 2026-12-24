@@ -28,6 +28,7 @@ fn row(ordinal: u64, text: &str) -> Row {
         ordinal: Some(ordinal),
         written_at: Some(1_700_000_000_000),
         display: json!({"role":"assistant", "text":text, "blockSummaries":[], "parts":[]}),
+        results: Vec::new(),
     }
 }
 

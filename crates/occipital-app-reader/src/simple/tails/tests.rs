@@ -26,6 +26,7 @@ fn row(ordinal: u64, visible: bool) -> Row {
         ordinal: Some(ordinal),
         written_at: None,
         display,
+        results: Vec::new(),
     }
 }
 

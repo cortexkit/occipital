@@ -1356,6 +1356,7 @@ fn unreadable(raw: &Value, runner: &str) -> Result<Row, ReadError> {
         written_at: timestamp(raw),
         display: json!({"role":"unknown", "text":"[Unreadable transcript entry]", "unreadable":true,
             "blockSummaries":[], "parts":[{"type":"text", "text":"[Unreadable transcript entry]"}]}),
+        results: Vec::new(),
     })
 }
 
@@ -1578,6 +1579,8 @@ struct Outcome {
     content: Value,
     is_error: bool,
     media: Vec<Value>,
+    /// The message that holds it.
+    mid: String,
 }
 
 fn tool_outcomes(messages: &[Option<Parsed>], full: bool) -> HashMap<(usize, usize), Outcome> {
@@ -1619,6 +1622,7 @@ fn tool_outcomes(messages: &[Option<Parsed>], full: bool) -> HashMap<(usize, usi
                                 content: content.clone(),
                                 is_error: *is_error,
                                 media: media.clone(),
+                                mid: message.entry.mid.clone(),
                             },
                         );
                     }
@@ -1648,6 +1652,7 @@ fn project(
     let mut calls = Vec::new();
     let mut summaries = Vec::new();
     let mut incomplete = Vec::new();
+    let mut results = Vec::new();
     for (part_index, decoded) in message.parts.iter().enumerate() {
         let stored = decoded.stored;
         let mut value = match &decoded.part {
@@ -1710,6 +1715,9 @@ fn project(
                 let mut call =
                     json!({"name":name, "arguments":arguments, "argumentsTruncated":truncated});
                 if let Some(outcome) = outcomes.get(&(index, part_index)) {
+                    let id = decoded.call_id.clone();
+                    let id = id.filter(|_| outcome.mid != message.entry.mid);
+                    results.extend(id.map(|id| (id, outcome.mid.clone())));
                     value["outputBytes"] = json!(body(&outcome.content).len());
                     call["outputBytes"] = value["outputBytes"].clone();
                     if outcome.is_error {
@@ -1925,6 +1933,7 @@ fn project(
         ordinal: message.entry.ordinal,
         written_at: started,
         display,
+        results,
     }
 }
 

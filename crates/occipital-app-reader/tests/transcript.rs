@@ -111,6 +111,7 @@ fn row(ordinal: usize, bytes: usize) -> Row {
         ordinal: Some(ordinal as u64),
         written_at: Some(1700000000000),
         display: json!({"role": if ordinal.is_multiple_of(2) {"user"} else {"assistant"}, "text": "x".repeat(bytes), "blockSummaries": [], "parts": [], "clientMessageId": format!("client-{ordinal}")}),
+        results: Vec::new(),
     }
 }
 

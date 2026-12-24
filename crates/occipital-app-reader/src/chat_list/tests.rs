@@ -543,6 +543,7 @@ fn what_no_chat_draws_is_still_told() {
             ordinal: Some(ordinal),
             written_at: None,
             display,
+            results: Vec::new(),
         },
         facts: Facts::default(),
     };
@@ -734,4 +735,42 @@ fn what_is_kept_for_calls_stays_small() {
     }
     assert!(list.calls.len() <= HELD + 1, "{}", list.calls.len());
     assert!(list.live().kept() <= 1_000, "{}", list.live().kept());
+}
+
+/// A call names the stored message that holds its result, where that is
+/// another one than its own. What is known of a stored message, such as the
+/// tokens it takes, can then be asked for.
+#[test]
+fn a_call_names_the_message_that_holds_its_result() {
+    let call = |id: &str| json!({"type": "tool_call", "tool_call_id": id, "tool_name": "bash", "input": {}});
+    let result = |id: &str| {
+        json!({"type": "tool_result", "tool_call_id": id,
+            "output": {"kind": "text", "text": "ok"}, "is_error": false})
+    };
+    let entry = |ordinal: u64, role: &str, content: Value| {
+        json!({"mid": format!("m{ordinal}"), "ordinal": ordinal, "written_at": 1,
+            "message": {"role": role, "content": content}})
+    };
+    let entries = [
+        entry(
+            1,
+            "assistant",
+            json!([call("a"), result("a"), call("b"), call("c")]),
+        ),
+        entry(2, "tool", json!([result("b")])),
+    ];
+    let messages = rows(&entries, false).unwrap().into_iter();
+    let messages = messages.map(|row| Message {
+        row,
+        facts: Facts::default(),
+    });
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 2, messages.collect(), true);
+    list.change();
+    let shown = screen(&opened(&list));
+    let names: Vec<Option<&Value>> = shown[..3]
+        .iter()
+        .map(|entry| entry.content.get("resultMessage"))
+        .collect();
+    assert_eq!(names, [None, Some(&json!("m2")), None]);
 }

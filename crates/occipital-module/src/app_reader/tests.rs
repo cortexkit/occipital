@@ -32,6 +32,7 @@ impl FakeSource {
                 ordinal: Some(1),
                 written_at: Some(42),
                 display: json!({"role":"user", "text":"hello", "clientMessageId":"phone-1", "blockSummaries":[], "parts":[]}),
+                results: Vec::new(),
             }],
             history_version: Some(1),
             ..Default::default()

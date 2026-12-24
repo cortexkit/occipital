@@ -405,6 +405,9 @@ pub struct Row {
     pub written_at: Option<i64>,
     /// The app's display form, including optional clientMessageId and file references.
     pub display: Value,
+    /// The stored message that holds a call's result, where it is another one
+    /// than this: `(callId, mid)`. Only the chat list serves it.
+    pub results: Vec<(String, String)>,
 }
 
 impl Row {
