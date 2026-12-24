@@ -48,6 +48,7 @@ impl Chat {
         self.served.fetch_add(rows.len() as u64, Ordering::SeqCst);
         HistoryPage {
             empty_before: None,
+            begins: None,
             rows,
             older: older.then(|| "older".to_owned()),
             newer: None,

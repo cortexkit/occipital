@@ -255,7 +255,7 @@
       "simple": true
     }
   ],
-  "log": "inc-a",
+  "log": "inc-a:7",
   "stretches": [
     {}
   ],

@@ -126,6 +126,7 @@ impl BrocaSource {
             head_after: Some(after),
             entries,
             pruned_reasoning,
+            begins: None,
             older,
             newer,
         })
@@ -206,7 +207,10 @@ impl BrocaSource {
         let newer = head.last_ordinal.is_some_and(|last| end <= last);
         let served =
             entries.partition_point(|entry| entry["ordinal"].as_u64().is_some_and(|at| at < end));
-        self.project_window(head, served, entries, pruned_reasoning, older, newer)
-            .await
+        let mut window = self
+            .project_window(head, served, entries, pruned_reasoning, older, newer)
+            .await?;
+        window.begins = Some(from);
+        Ok(window)
     }
 }

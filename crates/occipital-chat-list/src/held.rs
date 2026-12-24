@@ -1,6 +1,6 @@
 //! What an app holds of a chat, and the rule by which an answer changes it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
@@ -28,7 +28,13 @@ pub struct Held {
     /// The version of entries that grew and aren't held at all, in case an
     /// older answer still brings them.
     grown: HashMap<String, u64>,
+    /// The withdrawn ones, in the order they went.
+    withdrawn: VecDeque<String>,
 }
+
+/// How many withdrawn entries are remembered while a watch is open. An answer
+/// that still brings one is never on its way for so long.
+const WITHDRAWN: usize = 1_024;
 
 /// An entry with what a screen needs to see whether it changed.
 #[derive(Clone, Debug)]
@@ -154,6 +160,7 @@ impl Held {
         }
         self.openings += 1;
         self.entries.retain(|_, entry| !entry.is_withdrawn());
+        self.withdrawn.clear();
         self.grown.clear();
         if answer.after.is_none() || answer.after != self.as_of {
             // What changed meanwhile isn't known outside this answer.
@@ -201,6 +208,18 @@ impl Held {
         self.wanted.keys().map(String::as_str)
     }
 
+    /// The entry was asked for by name and the answer didn't say anything about
+    /// it. So the place where it stands is read again, which says what is there.
+    pub(crate) fn is_unanswered(&mut self, id: &str) {
+        if self.wanted.remove(id).is_none() {
+            return;
+        }
+        if let Some(own) = self.entries.get(id) {
+            self.full.make_old(&own.entry.place);
+            self.simple.make_old(&own.entry.place);
+        }
+    }
+
     /// An entry by its name, unless it's withdrawn.
     pub fn entry(&self, id: &str) -> Option<&Entry> {
         let own = self.entries.get(id)?;
@@ -212,6 +231,11 @@ impl Held {
     /// watch was opened anew.
     pub fn is_withdrawn(&self, id: &str) -> bool {
         self.entries.get(id).is_some_and(|own| own.is_withdrawn())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn count(&self) -> usize {
+        self.entries.len()
     }
 
     pub(crate) fn look(&self, id: &str) -> Look {
@@ -388,6 +412,9 @@ impl Held {
                 Some(held) if held.rev >= entry.rev => {}
                 Some(held) if held.same_as(entry) => held.entry.rev = entry.rev,
                 _ => {
+                    if entry.is_withdrawn() {
+                        self.withdrawn.push_back(entry.id.clone());
+                    }
                     let own = Own::new(entry.clone());
                     self.entries.insert(entry.id.clone(), own);
                 }
@@ -419,7 +446,12 @@ impl Held {
             }
             held.look = next_look();
         }
-        for stretch in &answer.stretches {
+        // One that ends above its beginning covers nothing.
+        let is_real = |stretch: &&Stretch| {
+            let before = stretch.before.as_deref();
+            before.is_none_or(|before| starts(stretch) < before)
+        };
+        for stretch in answer.stretches.iter().filter(is_real) {
             let wanted = &mut self.wanted;
             self.entries.retain(|id, entry| {
                 let stays = entry.is_withdrawn()
@@ -446,9 +478,15 @@ impl Held {
             if self
                 .entries
                 .get(id)
-                .is_some_and(|own| own.rev <= answer.as_of)
+                .is_some_and(|own| own.rev <= answer.as_of && !own.is_withdrawn())
             {
                 self.entries.remove(id);
+            }
+        }
+        while self.withdrawn.len() > WITHDRAWN {
+            let first = self.withdrawn.pop_front();
+            if let Some(id) = first.filter(|id| self.is_withdrawn(id)) {
+                self.entries.remove(&id);
             }
         }
     }
@@ -473,6 +511,12 @@ impl Spans {
     fn all_old(&mut self) {
         for span in &mut self.0 {
             span.old = true;
+        }
+    }
+
+    fn make_old(&mut self, place: &str) {
+        for span in &mut self.0 {
+            span.old |= span.stretch.covers(place);
         }
     }
 

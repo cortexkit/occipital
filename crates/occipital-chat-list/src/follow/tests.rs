@@ -1112,7 +1112,7 @@ fn a_recorded_chat_ends_with_its_screen() {
 /// Also when Chat Views can't reach the runner, the watch stands and says so.
 #[test]
 fn what_the_chat_says_of_itself_is_no_failure() {
-    let states = fixture!("chat-list-draft-3/chat-states.json");
+    let states = fixture!("chat-list-draft-5/chat-states.json");
     let states: Map<String, Value> = serde_json::from_str(states).unwrap();
     let mut bench = Bench::shown(5, LIMITS);
     let id = bench.watch().id;
@@ -1140,10 +1140,10 @@ fn what_the_chat_says_of_itself_is_no_failure() {
 #[test]
 fn a_recorded_chat_with_every_kind_of_entry_is_held_as_it_came() {
     for (chat, view) in [
-        (fixture!("chat-list-draft-3/every-kind.json"), View::Full),
-        (fixture!("chat-list-draft-3/plain-text.json"), View::Full),
+        (fixture!("chat-list-draft-5/every-kind.json"), View::Full),
+        (fixture!("chat-list-draft-5/plain-text.json"), View::Full),
         (
-            fixture!("chat-list-draft-3/every-kind-simple.json"),
+            fixture!("chat-list-draft-5/every-kind-simple.json"),
             View::Simple,
         ),
     ] {

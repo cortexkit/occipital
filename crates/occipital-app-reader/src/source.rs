@@ -450,6 +450,9 @@ pub struct HistoryPage {
     /// entry): the oldest entry's ordinal, exclusive, so paging never stalls
     /// on a stretch with nothing to draw.
     pub empty_before: Option<u64>,
+    /// The number of the first runner entry this read covered, shown or not. A
+    /// page can begin later than asked while older messages can't be read.
+    pub begins: Option<u64>,
     pub newer: Option<String>,
     pub history_version: Option<u64>,
     pub incarnation: Option<String>,
@@ -806,6 +809,7 @@ impl TranscriptReader {
                     rows: found.rows,
                     older: None,
                     empty_before: None,
+                    begins: None,
                     newer: None,
                     history_version: head.history_version,
                     incarnation: head.incarnation.clone(),

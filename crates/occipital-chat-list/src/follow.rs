@@ -752,6 +752,11 @@ impl Follow {
             Taken::Late => return,
             _ => return self.open_again("a read answers for another log", now, out),
         }
+        if let Of::Entries(ids) = &read.of {
+            for id in ids {
+                self.feed().is_unanswered(id);
+            }
+        }
         self.took(&answer, out);
         for window in self.screens.values_mut() {
             window.answered(read.view, &read.of);

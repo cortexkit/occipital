@@ -385,3 +385,274 @@ async fn going_to_a_call_by_its_key() {
     let (_, reply) = app.ask(request).await;
     assert_eq!(reply["result"]["neverSeen"], json!(["ck_none"]));
 }
+
+/// Reads as an app does, and gives the answer.
+async fn read(app: &mut App, extra: Value) -> Answer {
+    let request = app.request(READ, extra);
+    let (_, reply) = app.ask(request).await;
+    assert!(reply["result"].is_object(), "{reply}");
+    serde_json::from_value(reply["result"].clone()).unwrap()
+}
+
+fn lines(from: u64, to: u64) -> Vec<Value> {
+    (from..=to)
+        .map(|at| message(at, "assistant", &format!("Line {at}")))
+        .collect()
+}
+
+fn shown(from: u64, to: u64) -> Vec<String> {
+    (from..=to).map(|at| format!("Line {at}")).collect()
+}
+
+fn ended(arrived: &[(u64, FrameType, Value)], corr: u64) -> bool {
+    arrived
+        .iter()
+        .any(|(at, ty, _)| *at == corr && *ty == FrameType::StreamEnd)
+}
+
+/// More messages come in at once than one look at the chat's end covers. None
+/// is missing, with the watch open and after nobody had the chat open.
+#[tokio::test(start_paused = true)]
+async fn many_messages_at_once_leave_no_hole() {
+    for (held, more) in [(100, 9), (100, 180), (0, 9), (0, 130)] {
+        let mut app = App::new("chat-list");
+        let route = app.places.here.route.clone();
+        *route.entries.lock().unwrap() = lines(1, held);
+        let mut screen = Screen::open(&mut app, json!({})).await;
+        screen.take(&app.settle().await);
+        route
+            .entries
+            .lock()
+            .unwrap()
+            .extend(lines(held + 1, held + more));
+        route.updated_at.fetch_add(10, Ordering::Relaxed);
+        route
+            .emit(control(json!({"type": "message_finished", "mid": "m"})))
+            .await;
+        screen.take(&app.settle().await);
+        let first = (held + 1).saturating_sub(30).max(1);
+        assert_eq!(screen.words(), shown(first, held + more), "{held} {more}");
+
+        app.served.cancel(screen.corr);
+        app.quiet(Duration::from_secs(90)).await;
+        route
+            .entries
+            .lock()
+            .unwrap()
+            .extend(lines(held + more + 1, held + more + 150));
+        route.updated_at.fetch_add(10, Ordering::Relaxed);
+        screen.reopen(&mut app).await;
+        screen.take(&app.settle().await);
+        assert_eq!(
+            screen.words(),
+            shown(first, held + more + 150),
+            "{held} {more}"
+        );
+    }
+}
+
+/// So many messages that the reader doesn't close the hole itself: the watch
+/// ends, and the app opens it anew and knows that something is missing.
+#[tokio::test(start_paused = true)]
+async fn a_hole_is_never_hidden() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.entries.lock().unwrap() = lines(1, 50);
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    route.entries.lock().unwrap().extend(lines(51, 700));
+    route.updated_at.fetch_add(10, Ordering::Relaxed);
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m700"})))
+        .await;
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    assert!(ended(&arrived, screen.corr), "{arrived:?}");
+    screen.reopen(&mut app).await;
+    screen.take(&app.settle().await);
+    let runs = screen.held.runs(View::Full);
+    assert_eq!(runs.len(), 2);
+    assert!(runs[0].old && !runs[1].old, "{runs:?}");
+    let newest = runs[1].entries.iter().filter_map(|entry| entry.text());
+    assert_eq!(
+        newest.map(str::to_owned).collect::<Vec<_>>(),
+        shown(671, 700)
+    );
+}
+
+/// A place far above what the chat's reader holds is read upwards, page by
+/// page, down to the chat's beginning.
+#[tokio::test(start_paused = true)]
+async fn reading_on_upwards_from_far_above() {
+    let mut app = App::new("chat-list");
+    *app.places.here.route.entries.lock().unwrap() = lines(1, 1_800);
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let around = read(&mut app, json!({"around": "m300", "count": 20})).await;
+    assert_eq!(screen.held.read(&around, 1), Taken::Done);
+    for _ in 0..20 {
+        let runs = screen.held.runs(View::Full);
+        assert_eq!(runs.len(), 2);
+        let Some(before) = runs[0].stretch.from.clone() else {
+            break;
+        };
+        let page = read(&mut app, json!({"before": before, "count": 60})).await;
+        let stretch = &page.stretches[0];
+        assert!(stretch.from.as_deref().unwrap_or("") < before.as_str());
+        assert_eq!(screen.held.read(&page, 1), Taken::Done);
+    }
+    let runs = screen.held.runs(View::Full);
+    let above = runs[0].entries.iter().filter_map(|entry| entry.text());
+    let above: Vec<String> = above.map(str::to_owned).collect();
+    assert_eq!(above, shown(1, above.len() as u64));
+    assert!((300..320).contains(&above.len()), "{}", above.len());
+}
+
+/// The runner's history begins anew under another name while the chat is open.
+/// The app never gets it under the old one.
+#[tokio::test(start_paused = true)]
+async fn another_history_never_comes_under_the_old_name() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let before = screen.words();
+    let old = screen.held.resume(View::Full).unwrap().0.to_owned();
+    // The same messages stand one lower now, behind a new first one.
+    let mut entries = route.entries.lock().unwrap().clone();
+    for (at, entry) in entries.iter_mut().enumerate() {
+        entry["ordinal"] = json!(at + 2);
+    }
+    entries.insert(0, message(1, "assistant", "A new beginning"));
+    entries[0]["mid"] = json!("m0");
+    *route.entries.lock().unwrap() = entries;
+    route.history.fetch_add(1, Ordering::Relaxed);
+    route.updated_at.fetch_add(10, Ordering::Relaxed);
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m3"})))
+        .await;
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    assert_eq!(screen.words(), before);
+    assert!(ended(&arrived, screen.corr), "{arrived:?}");
+
+    let mut again = Screen::open(&mut app, json!({})).await;
+    again.take(&app.settle().await);
+    assert_ne!(again.held.resume(View::Full).unwrap().0, old);
+    assert_eq!(again.words().len(), before.len() + 1);
+}
+
+/// An old message is rewritten while nobody looks at the end. Every app gets
+/// the new words, and what is gone goes.
+#[tokio::test(start_paused = true)]
+async fn an_old_message_that_was_rewritten() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.entries.lock().unwrap() = lines(1, 180);
+    let mut screen = Screen::open(&mut app, json!({"count": 200})).await;
+    screen.take(&app.settle().await);
+    let before = screen.held.runs(View::Full)[0].stretch.from.clone();
+    if let Some(before) = before {
+        let page = read(&mut app, json!({"before": before, "count": 200})).await;
+        assert_eq!(screen.held.read(&page, 1), Taken::Done);
+    }
+    assert_eq!(screen.words().len(), 180);
+    {
+        let mut entries = route.entries.lock().unwrap();
+        entries[19] = message(20, "assistant", "Other words");
+        entries[29] = message(30, "assistant", "A new branch");
+        entries[29]["mid"] = json!("m30-new");
+    }
+    route.history.fetch_add(1, Ordering::Relaxed);
+    // A watch says something every 20 seconds, so it's never quiet for longer.
+    for _ in 0..4 {
+        screen.take(&app.quiet(Duration::from_secs(12)).await);
+    }
+    let words = screen.words();
+    assert_eq!(words.len(), 180);
+    assert_eq!((&*words[19], &*words[29]), ("Other words", "A new branch"));
+}
+
+/// What an app asks for by name is said to have never been there only when
+/// that is sure.
+#[tokio::test(start_paused = true)]
+async fn an_entry_that_exists_is_never_called_unseen() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.describe.lock().unwrap() = Some(super::describe_with(&[
+        "transcript_reads",
+        "read_display_facts",
+        "live_events",
+        "history_display",
+    ]));
+    *app.places.here.route.entries.lock().unwrap() = lines(1, 400);
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let answer = read(&mut app, json!({"ids": ["m40#k0", "m9999#k0"]})).await;
+    assert_eq!(answer.entries[0].text(), Some("Line 40"));
+    assert_eq!(answer.entries.len(), 1);
+    assert!(answer.never_seen.is_empty(), "{:?}", answer.never_seen);
+    // The whole chat was looked through for this one.
+    let answer = read(&mut app, json!({"around": "nobody"})).await;
+    assert_eq!(answer.never_seen, ["nobody"]);
+}
+
+/// Going to a message brings it, though what follows it would fill an answer.
+#[tokio::test(start_paused = true)]
+async fn the_place_asked_for_is_in_the_answer() {
+    let mut app = App::new("chat-list");
+    let long = "x".repeat(100_000);
+    let mut entries = lines(1, 400);
+    for at in (41..=60).chain(381..=400) {
+        entries[at as usize - 1] = message(at, "assistant", &long);
+    }
+    *app.places.here.route.entries.lock().unwrap() = entries;
+    for name in ["m40", "m380"] {
+        let answer = read(&mut app, json!({"around": name, "count": 30})).await;
+        let is_it = |entry: &&Entry| entry.message.as_deref() == Some(name);
+        let entry = answer.entries.iter().find(is_it);
+        let entry = entry.unwrap_or_else(|| panic!("{name}: {:?}", answer.stretches));
+        assert!(answer.stretches[0].covers(&entry.place));
+    }
+}
+
+/// The rest of long words can be read wherever the message stands.
+#[tokio::test(start_paused = true)]
+async fn the_rest_of_long_words_far_above() {
+    let mut app = App::new("chat-list");
+    let long = "word ".repeat(40_000);
+    let mut entries = lines(1, 400);
+    entries[39] = message(40, "assistant", &long);
+    *app.places.here.route.entries.lock().unwrap() = entries;
+    let answer = read(&mut app, json!({"around": "m40", "count": 10})).await;
+    let entry = answer.entries.iter().find(|entry| entry.id == "m40#k0");
+    let entry = entry.unwrap();
+    let start = entry.text().unwrap().len();
+    assert!(start < long.len());
+    let request = app.request(READ, json!({"text": "m40#k0", "from": start}));
+    let (_, reply) = app.ask(request).await;
+    assert_eq!(reply["result"]["text"], long[start..], "{reply}");
+}
+
+/// The connection breaks while words are written, and the first try to go on
+/// fails after it was made. The words stay on the screen.
+#[tokio::test(start_paused = true)]
+async fn words_stay_while_there_is_trouble() {
+    let mut app = App::new("chat-list");
+    let place = app.places.here.clone();
+    let route = place.route.clone();
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    route.emit(words("m4", "The logs are ")).await;
+    screen.take(&app.settle().await);
+    assert_eq!(screen.words(), with(&["The logs are "]));
+    // It can be subscribed to, and answers no read.
+    route.unavailable.store(true, Ordering::Relaxed);
+    let feed = route.senders.lock().unwrap().last().unwrap().clone();
+    let gone = super::ReadError::new("provider_unavailable", "Broca route lost");
+    feed.send(Err(gone)).await.unwrap();
+    for _ in 0..12 {
+        screen.take(&app.quiet(Duration::from_millis(100)).await);
+        assert!(screen.words().len() >= 4, "{:?}", screen.words());
+    }
+}

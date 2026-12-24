@@ -308,6 +308,10 @@ fn wall_clock() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
+/// The list of waiting messages couldn't be read.
+#[derive(Debug)]
+pub struct Unreadable;
+
 impl Sender {
     pub fn new(targets: Arc<dyn SendTargets>, receipts: Option<Arc<Receipts>>) -> Self {
         Self::with_clock(targets, receipts, Arc::new(wall_clock))
@@ -374,13 +378,21 @@ impl Sender {
 
     /// The session's sends not yet delivered, and those that ended unsent.
     pub async fn queued(&self, session: &str) -> Option<(Value, bool)> {
-        let receipts = self.receipts.clone()?;
+        self.listed(session).await.ok().flatten()
+    }
+
+    /// As [`Self::queued`], with `Err` when the list couldn't be read, which
+    /// doesn't say that nothing waits.
+    pub async fn listed(&self, session: &str) -> Result<Option<(Value, bool)>, Unreadable> {
+        let Some(receipts) = self.receipts.clone() else {
+            return Ok(None);
+        };
         let (session, now) = (session.to_owned(), (self.clock)());
         match tokio::task::spawn_blocking(move || receipts.queue().list(&session, now)).await {
-            Ok(Ok(list)) => list,
+            Ok(Ok(list)) => Ok(list),
             _ => {
                 tracing::warn!(target: "app_send", reason = "queued_sends_unreadable", "queued app sends could not be read");
-                None
+                Err(Unreadable)
             }
         }
     }

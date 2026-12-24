@@ -5,7 +5,7 @@
 //! stored one takes over in place. The entries are worked out anew from what
 //! was received each time, which leaves nothing to keep in step.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use occipital_chat_list::{Entry, Kind, State};
 use occipital_lang::chat::who;
@@ -14,6 +14,10 @@ use serde_json::{json, Map, Value};
 use super::stored::{block_id, call_state, opening, place, slot};
 use crate::say_text::SayText;
 use crate::turn_end::{form, Form};
+
+/// How many calls and names may stand before those that say nothing any more
+/// are let go.
+const KEPT: usize = 512;
 
 /// What an event asks of the list beyond drawing it again.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +43,12 @@ pub struct Live {
     /// What is known of each call from its events, by its message's first name
     /// and its id.
     calls: HashMap<(String, String), Map<String, Value>>,
+    /// Those of `calls` that an earlier subscription told of. They stand until
+    /// this one had time to tell of them again.
+    old_calls: HashSet<(String, String)>,
+    /// The first names of the newest stored messages. Events that were on their
+    /// way while their message was read say nothing new.
+    read: HashSet<String>,
     /// The first name of each message that got another when it was stored.
     first_names: HashMap<String, String>,
     turn: Option<String>,
@@ -66,6 +76,9 @@ struct Step {
     /// The runner announces this step's blocks, so none is missing before one
     /// that is announced.
     ordered: bool,
+    /// An earlier subscription told of it. It stays on screen until this one
+    /// had time to tell of it again.
+    old: bool,
 }
 
 #[derive(Debug, Default)]
@@ -95,7 +108,7 @@ impl Live {
     pub fn caught_up(&mut self, newest: u64) {
         self.behind = false;
         let mut last = newest;
-        for step in &mut self.steps {
+        for step in self.steps.iter_mut().filter(|step| !step.old) {
             last = step.ordinal.unwrap_or(last.max(newest) + 1);
             step.ordinal = Some(last);
         }
@@ -108,6 +121,13 @@ impl Live {
             value.filter(|value| !value.is_empty())
         };
         let message = text("mid").or_else(|| text("live_id"));
+        let writes = matches!(
+            event["type"].as_str(),
+            Some("block_started" | "text_delta" | "reasoning_delta" | "tool_input_delta")
+        );
+        if writes && message.is_some_and(|message| self.read.contains(self.first_name(message))) {
+            return Next::Nothing;
+        }
         match (envelope["kind"].as_str(), event["type"].as_str()) {
             (Some("display"), Some("block_started")) => {
                 let (Some(message), Some(order)) = (message, event["order"].as_u64()) else {
@@ -150,6 +170,12 @@ impl Live {
                 let order = event["order"].as_u64().map(|order| order as u32);
                 let talks = tool.is_some() && tool == self.message_tool.as_deref();
                 let step = self.step(message, newest);
+                let is_known = |block: &Block| {
+                    block.begun
+                        && block.call.as_deref() == Some(call)
+                        && (tool.is_none() || block.tool.is_some())
+                };
+                let known = step.blocks.values().any(is_known);
                 let block = step.call(call, order);
                 if let Some(part) = part {
                     block.part = part.to_owned();
@@ -166,6 +192,9 @@ impl Live {
                         block.text.push_str(&words);
                         Next::Words
                     }
+                    // The call shows from here on, and settles what stands
+                    // above it. Its arguments aren't shown as they come.
+                    None if !known => Next::Draw,
                     None => Next::Nothing,
                 }
             }
@@ -205,7 +234,14 @@ impl Live {
                     known.insert("input".into(), input);
                 }
                 let order = event["order"].as_u64().map(|order| order as u32);
-                self.calls.insert(self.call_key(message, call), known);
+                let key = self.call_key(message, call);
+                let is_old = self.old_calls.remove(&key);
+                let before = self.calls.remove(&key).filter(|_| !is_old);
+                // Told twice, a call that has ended doesn't run again.
+                for (member, value) in before.unwrap_or_default() {
+                    known.entry(member).or_insert(value);
+                }
+                self.calls.insert(key, known);
                 if let Some(step) = self.known_step(message) {
                     let tool = text("name").map(str::to_owned);
                     let block = step.call(call, order);
@@ -217,7 +253,9 @@ impl Live {
                 let (Some(message), Some(call)) = (text("mid"), text("tool_call_id")) else {
                     return Next::Nothing;
                 };
-                let known = self.calls.entry(self.call_key(message, call)).or_default();
+                let key = self.call_key(message, call);
+                self.old_calls.remove(&key);
+                let known = self.calls.entry(key).or_default();
                 if let Some(at) = event["finished_at"].as_u64().filter(|at| *at > 0) {
                     known.insert("finishedAtMs".into(), json!(at));
                 }
@@ -292,9 +330,11 @@ impl Live {
             .get(message)
             .map_or(message, String::as_str)
             .to_owned();
+        // What it was before comes again from its beginning.
+        self.steps.retain(|step| !step.old || step.name != name);
         let at = self.steps.iter().position(|step| step.name == name);
         let at = at.unwrap_or_else(|| {
-            let last = match self.steps.last() {
+            let last = match self.steps.iter().rfind(|step| !step.old) {
                 Some(step) => step.ordinal,
                 None => Some(newest),
             };
@@ -307,6 +347,7 @@ impl Live {
                 stamps: self.stamps.clone(),
                 blocks: BTreeMap::new(),
                 ordered: false,
+                old: false,
             });
             self.steps.len() - 1
         });
@@ -346,16 +387,52 @@ impl Live {
         self.steps.retain(|step| step.name != name);
     }
 
-    /// Everything is read anew: what was live comes again.
+    /// A new subscription begins, and the running step comes again. What is on
+    /// screen stands until [`Self::replayed`], or as long as there is trouble.
     pub fn forget(&mut self) {
         self.behind = true;
-        self.steps.clear();
-        self.calls.clear();
+        self.steps.iter_mut().for_each(|step| step.old = true);
+        self.old_calls = self.calls.keys().cloned().collect();
     }
 
-    /// A stored call's facts are all in its row now.
-    pub fn settled(&mut self, mid: &str, call: &str) {
-        self.calls.remove(&self.call_key(mid, call));
+    /// What didn't come again since [`Self::forget`] isn't live any more.
+    pub fn replayed(&mut self) {
+        self.steps.retain(|step| !step.old);
+        for key in self.old_calls.drain() {
+            self.calls.remove(&key);
+        }
+    }
+
+    /// Keeps only what still says something. `newest` are the mids of the
+    /// newest stored messages, and `held` those of all that are held.
+    pub fn prune<'a>(
+        &mut self,
+        newest: impl Iterator<Item = &'a str>,
+        held: impl Iterator<Item = &'a str>,
+    ) {
+        self.read = newest.map(|mid| self.first_name(mid).to_owned()).collect();
+        if self.calls.len().max(self.first_names.len()) < KEPT {
+            return;
+        }
+        let held: HashSet<&str> = held.collect();
+        let names: HashSet<String> = held
+            .iter()
+            .map(|mid| self.first_name(mid).to_owned())
+            .collect();
+        let live: HashSet<&str> = self.steps.iter().map(|step| step.name.as_str()).collect();
+        self.calls.retain(|(name, _), known| {
+            // An older message's row has the times of a call that ended.
+            live.contains(name.as_str())
+                || self.read.contains(name)
+                || (names.contains(name) && !known.contains_key("finishedAtMs"))
+        });
+        self.first_names
+            .retain(|mid, name| held.contains(mid.as_str()) || live.contains(name.as_str()));
+    }
+
+    #[cfg(test)]
+    pub(super) fn kept(&self) -> usize {
+        self.calls.len()
     }
 
     fn call_key(&self, message: &str, call: &str) -> (String, String) {

@@ -30,10 +30,16 @@ pub const MOST_WORDS: usize = 128 * 1024;
 /// The same for a run's instructions, which can be very long and which hardly
 /// anybody opens.
 const MOST_INSTRUCTIONS: usize = 2 * 1024;
+/// How many bytes the waiting messages may have together, since every page
+/// brings them all. With more, each is cut to so many bytes of words.
+const MOST_WAITING: usize = 512 * 1024;
+const WAITING_WORDS: usize = 16 * 1024;
 
 /// How many stored messages are held, and to how many they are cut back.
 const HELD: usize = 1_500;
 const CUT_TO: usize = 1_000;
+/// Live events can still be on their way for so many of the newest messages.
+const NEWEST: usize = 200;
 /// How many changes a watch can be behind and still go on.
 const WITHDRAWN: usize = 4_096;
 
@@ -74,6 +80,8 @@ pub struct ChatList {
     /// notices.
     calls: HashMap<String, Map<String, Value>>,
     waiting: Vec<Entry>,
+    /// Messages that no longer wait and whose stored row wasn't read yet.
+    delivered: Vec<Entry>,
     chat: Map<String, Value>,
     /// The list as it was last told, by name.
     told: HashMap<String, Entry>,
@@ -110,6 +118,7 @@ impl ChatList {
             stored_running: None,
             calls: HashMap::new(),
             waiting: Vec::new(),
+            delivered: Vec::new(),
             chat: Map::new(),
             told: HashMap::new(),
             places: HashMap::new(),
@@ -150,6 +159,12 @@ impl ChatList {
     /// comes after. It can be one that no app shows, such as a plan's text.
     pub fn newest(&self) -> u64 {
         self.last
+    }
+
+    /// The running step had time to come again under a new subscription.
+    pub fn replayed(&mut self) {
+        self.only_words = false;
+        self.live.replayed();
     }
 
     /// Takes the number of the runner's newest message, as its head names it.
@@ -195,10 +210,15 @@ impl ChatList {
     /// `last` is the
     /// number of the history's newest one, shown or not. `start` says that
     /// nothing stands before them.
-    pub fn read(&mut self, from: u64, last: u64, messages: Vec<Message>, start: bool) {
+    ///
+    /// `false` when messages between these and the ones held before are
+    /// missing. Then the older ones are let go, and a watch can't go on: a
+    /// notice has no way to say that something is missing in the middle.
+    pub fn read(&mut self, from: u64, last: u64, messages: Vec<Message>, start: bool) -> bool {
         self.only_words = false;
-        // Messages before a gap can't stay: what stands between isn't known.
-        let gap = self.last > 0 && from > self.last + 1;
+        // Messages before a gap can't stay: what stands between isn't known. A
+        // chat that was empty has nothing held, and yet its beginning.
+        let gap = self.first > 0 && from > self.last + 1;
         self.messages.retain(|ordinal, _| *ordinal < from && !gap);
         if self.first == 0 || gap || from < self.first {
             self.first = from;
@@ -222,6 +242,74 @@ impl ChatList {
             }
             self.first = self.messages.keys().next().copied().unwrap_or(from);
             self.from_start = false;
+            self.prune_calls();
+        }
+        fn mids(messages: &BTreeMap<u64, Message>) -> impl Iterator<Item = &str> {
+            let messages = messages.values().rev();
+            messages.map(|message| message.row.mid.as_str())
+        }
+        let held = mids(&self.messages);
+        self.live.prune(mids(&self.messages).take(NEWEST), held);
+        if gap {
+            self.restart_from(self.n);
+        }
+        !gap
+    }
+
+    /// Lets go what is kept for calls that aren't held any more.
+    fn prune_calls(&mut self) {
+        let parts = self.messages.values();
+        let parts = parts.filter_map(|message| message.row.display["parts"].as_array());
+        let mut keys: HashSet<&str> = parts
+            .flatten()
+            .filter_map(|part| part["callKey"].as_str())
+            .collect();
+        let live = self.live.entries();
+        let live = live.iter().filter_map(|entry| entry.content.get("callKey"));
+        keys.extend(live.filter_map(Value::as_str));
+        self.calls.retain(|key, _| keys.contains(key.as_str()));
+    }
+
+    /// Whether so many messages are held that a read further back shouldn't
+    /// add more. [`Self::above`] serves those.
+    pub fn is_full(&self) -> bool {
+        self.messages.len() >= HELD
+    }
+
+    /// Which of these rows, read from `from` up to `end`, differ from what is
+    /// held there. `None` when a message has another number now.
+    pub fn differing(&self, from: u64, end: u64, rows: Vec<Row>) -> Option<Vec<Row>> {
+        let held: HashMap<&str, &Message> = self
+            .messages
+            .values()
+            .map(|message| (message.row.mid.as_str(), message))
+            .collect();
+        let is_moved = |row: &Row| {
+            let held = held.get(row.mid.as_str());
+            held.is_some_and(|held| held.row.ordinal != row.ordinal)
+        };
+        if rows.iter().any(is_moved) {
+            return None;
+        }
+        let is_same = |row: &Row| {
+            let held = held.get(row.mid.as_str());
+            held.is_some_and(|held| held.row.display == row.display)
+        };
+        let in_range = |row: &Row| row.ordinal.is_some_and(|at| (from..end).contains(&at));
+        let rows = rows.into_iter().filter(|row| in_range(row));
+        Some(rows.filter(|row| !is_same(row)).collect())
+    }
+
+    /// Takes messages that were rewritten, among those numbered `from` up to
+    /// `end`. `there` are the numbers that still have a message.
+    pub fn rewrite(&mut self, from: u64, end: u64, there: &HashSet<u64>, messages: Vec<Message>) {
+        self.only_words = false;
+        self.messages
+            .retain(|ordinal, _| !(from..end).contains(ordinal) || there.contains(ordinal));
+        for message in messages {
+            if let Some(ordinal) = message.row.ordinal {
+                self.messages.insert(ordinal, message);
+            }
         }
     }
 
@@ -251,6 +339,40 @@ impl ChatList {
         self.calls.insert(key, facts);
     }
 
+    /// Works something out with these facts of calls that may not be held here.
+    pub fn beside<T>(
+        &mut self,
+        calls: &[(String, Map<String, Value>)],
+        work: impl FnOnce(&Self) -> T,
+    ) -> T {
+        let mut before = Vec::new();
+        for (key, facts) in calls {
+            before.push((key, self.calls.insert(key.clone(), facts.clone())));
+        }
+        let done = work(self);
+        for (key, facts) in before.into_iter().rev() {
+            match facts {
+                Some(facts) => self.calls.insert(key.clone(), facts),
+                None => self.calls.remove(key),
+            };
+        }
+        done
+    }
+
+    /// The name of the entry this message has for the call `key`.
+    pub fn name_of_call(&self, row: &Row, key: &str) -> Option<String> {
+        let message = Message {
+            row: row.clone(),
+            facts: Facts::default(),
+        };
+        let mut entries = self.message_entries(&message).into_iter();
+        let entry = entries.find(|entry| {
+            matches!(entry.kind, Kind::Call | Kind::Say)
+                && entry.content.get("callKey").and_then(Value::as_str) == Some(key)
+        });
+        entry.map(|entry| entry.id)
+    }
+
     /// The keys of the calls in the list that `asks` picks by their content.
     pub fn calls(&self, asks: impl Fn(&Map<String, Value>) -> bool) -> Vec<String> {
         self.told
@@ -267,10 +389,16 @@ impl ChatList {
             return;
         }
         self.only_words = false;
-        self.n = n;
-        self.since = n;
+        self.restart_from(n);
         self.told.clear();
         self.withdrawn.clear();
+    }
+
+    /// Nobody can go on from a number up to `n`: what changed since isn't
+    /// known. An app that names one gets the newest entries anew.
+    fn restart_from(&mut self, n: u64) {
+        self.n = n + 1;
+        self.since = self.n;
     }
 
     /// The entry of the call `key`, by name.
@@ -298,9 +426,34 @@ impl ChatList {
     }
 
     /// The person's messages that aren't stored yet, in the order of sending.
-    pub fn waiting(&mut self, waiting: Vec<Entry>) {
+    /// One that waited and is gone now was delivered. It stays until its stored
+    /// row can be read, or it would vanish for a moment; `true` says that this
+    /// read is needed.
+    pub fn waiting(&mut self, waiting: Vec<Entry>) -> bool {
         self.only_words = false;
+        let waits = |id: &str| waiting.iter().any(|entry| entry.id == id);
+        self.delivered.retain(|entry| !waits(&entry.id));
+        let before = self.delivered.len();
+        let gone = std::mem::take(&mut self.waiting).into_iter();
+        self.delivered
+            .extend(gone.filter(|entry| entry.state == State::Waiting && !waits(&entry.id)));
         self.waiting = waiting;
+        self.delivered.len() > before
+    }
+
+    /// The delivered messages that were kept so far, to name in
+    /// [`Self::arrived`] after a read that begins now.
+    pub fn delivered(&self) -> Vec<String> {
+        self.delivered
+            .iter()
+            .map(|entry| entry.id.clone())
+            .collect()
+    }
+
+    /// The stored rows of these delivered messages were read.
+    pub fn arrived(&mut self, ids: &[String]) {
+        self.only_words = false;
+        self.delivered.retain(|entry| !ids.contains(&entry.id));
     }
 
     /// The chat's own state. It ends what [`Self::trouble`] said.
@@ -326,12 +479,17 @@ impl ChatList {
             );
             self.stored_running = running(&entries).cloned();
             let stored: HashSet<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
-            let waits = self.waiting.iter();
+            let waits = self.waiting.iter().chain(&self.delivered);
             waiting.extend(
                 waits
                     .filter(|entry| !stored.contains(entry.id.as_str()))
                     .cloned(),
             );
+            if waiting.iter().map(size).sum::<usize>() > MOST_WAITING {
+                waiting
+                    .iter_mut()
+                    .for_each(|entry| cut_words(entry, WAITING_WORDS));
+            }
         }
         let live = self.with_kept(self.live.entries());
         let mut chat = Entry::new("chat", Kind::Chat);
@@ -357,16 +515,36 @@ impl ChatList {
     /// [`MOST_WORDS`], and how many bytes it has.
     pub fn words(&self, id: &str, from: usize) -> Option<(String, usize)> {
         let told = self.told.get(id)?;
-        let whole = told
-            .ordinal
-            .and_then(|ordinal| self.messages.get(&ordinal))
-            .map(|message| self.message_entries(message))
-            .unwrap_or_else(|| self.live.entries())
-            .into_iter()
-            .find(|entry| entry.id == id)?;
-        let text = whole.text()?;
-        let rest = text.get(from.min(text.len())..)?;
-        Some((rest[..fits(rest, MOST_WORDS)].to_owned(), text.len()))
+        let whole = match told.ordinal.and_then(|at| self.messages.get(&at)) {
+            Some(message) => self.message_entries(message),
+            None if told.place.starts_with('~') => self.waiting.clone(),
+            None => self.live.entries(),
+        };
+        words_of(whole, id, from)
+    }
+
+    /// As [`Self::words`], of an entry of messages apart from those held here.
+    pub fn words_apart(
+        &self,
+        messages: &[Message],
+        id: &str,
+        from: usize,
+    ) -> Option<(String, usize)> {
+        let entries = messages.iter().flat_map(|one| self.message_entries(one));
+        words_of(entries.collect(), id, from)
+    }
+
+    /// Whether `name` names this message or an entry of it.
+    pub fn is_called(&self, row: &Row, name: &str) -> bool {
+        let message = Message {
+            row: row.clone(),
+            facts: Facts::default(),
+        };
+        row.mid == name
+            || self
+                .message_entries(&message)
+                .iter()
+                .any(|entry| entry.id == name || entry.message.as_deref() == Some(name))
     }
 
     /// The entries of a stored message, with what the live side adds: the
@@ -412,10 +590,12 @@ impl ChatList {
         let mut growth = Vec::new();
         let mut simple = HashSet::new();
         let mut named = HashSet::new();
+        let mut new = HashSet::new();
         let only_words = self.only_words;
         let live = std::mem::take(&mut self.live_names);
         for mut entry in self.drawn() {
             named.insert(entry.id.clone());
+            self.stand_below(&mut entry, &new);
             self.keep_place(&mut entry);
             let Some(told) = self.told.get(&entry.id) else {
                 self.n += 1;
@@ -424,6 +604,7 @@ impl ChatList {
                     simple.insert(entry.id.clone());
                 }
                 entries.push(entry.clone());
+                new.insert(entry.id.clone());
                 self.told.insert(entry.id.clone(), entry);
                 continue;
             };
@@ -491,6 +672,26 @@ impl ChatList {
     fn is_whole(&mut self) -> bool {
         self.only_words = false;
         self.change().is_none()
+    }
+
+    /// A notice that rode a call's result can become known late, when more of
+    /// the step is on screen. Then it stands below that. `new` are the entries
+    /// that come in together with it.
+    fn stand_below(&self, entry: &mut Entry, new: &HashSet<String>) {
+        if !entry.id.starts_with("rode/") || self.places.contains_key(&entry.id) {
+            return;
+        }
+        let step = |place: &str| place.get(..10).map(str::to_owned);
+        let shown = self.told.values().filter(|told| !new.contains(&told.id));
+        let below = shown
+            .map(|told| told.place.as_str())
+            .filter(|place| step(place) == step(&entry.place) && *place > entry.place.as_str())
+            .max();
+        if let Some(below) = below {
+            // By when their calls ended, as `stored::riders` puts them.
+            let own = entry.place.get(17..).unwrap_or_default();
+            entry.place = format!("{below}.{own}");
+        }
     }
 
     /// An entry keeps the place it began at. Only a message that waited gets
@@ -626,27 +827,77 @@ impl ChatList {
         let at = entries
             .iter()
             .position(|entry| entry.id == name || entry.message.as_deref() == Some(name))?;
-        let half = count.clamp(2, MOST_ENTRIES) / 2;
-        let end = (at + half + 1).min(entries.len());
-        let before = entries.get(end).map(|entry| entry.place.clone());
-        Some(self.page(view, before.as_deref(), count).0)
+        let start = (!self.from_start).then(|| self.oldest().map(first_place).unwrap_or_default());
+        let mut answer = cut_around(self.answer(view), &entries, at, start, None, count);
+        if answer.stretches.iter().any(|one| one.before.is_none()) {
+            // Up to the chat's end, so with what stands there.
+            let end = self.told.values().filter(|entry| {
+                entry.place.starts_with('~') && (view == View::Full || entry.simple)
+            });
+            answer.entries.extend(end.cloned());
+        }
+        Some(answer)
     }
 
-    /// A stretch of messages apart from those held here, numbered `from` to
-    /// `to`.
+    /// As [`Self::around`], of messages apart from those held here, numbered
+    /// `from` to `to`. Where no entry has the name, it is the message `ordinal`.
+    #[allow(clippy::too_many_arguments)]
     pub fn island(
         &self,
         messages: &[Message],
-        from: u64,
-        to: u64,
+        (from, to): (u64, u64),
         start: bool,
         view: View,
+        name: &str,
+        ordinal: u64,
+        count: usize,
     ) -> Answer {
         let entries = self.apart(messages);
+        let is_named = |entry: &Entry| entry.id == name || entry.message.as_deref() == Some(name);
+        let shown: Vec<&Entry> = entries
+            .iter()
+            .filter(|entry| view == View::Full || entry.simple || entry.id == name)
+            .collect();
+        let at = shown.iter().position(|entry| is_named(entry));
+        let at = at.unwrap_or_else(|| {
+            let below = |entry: &&Entry| entry.place >= first_place(ordinal);
+            let below = shown.iter().position(below);
+            below.unwrap_or(shown.len().saturating_sub(1))
+        });
         let start = (!start).then(|| first_place(from));
-        let before = first_place(to + 1);
-        let held = entries.iter().collect();
-        cut(self.answer(view), held, start, Some(&before), MOST_ENTRIES).0
+        let end = Some(first_place(to + 1));
+        cut_around(self.answer(view), &shown, at, start, end, count)
+    }
+
+    /// The `count` entries before the place `before`, of messages apart from
+    /// those held here that begin at the number `from`. The second value says
+    /// that the page isn't full and that more stand above.
+    pub fn above(
+        &self,
+        messages: &[Message],
+        from: u64,
+        start: bool,
+        view: View,
+        before: &str,
+        count: usize,
+    ) -> (Answer, bool) {
+        let entries = self.apart(messages);
+        let above = entries.iter().filter(|entry| entry.place.as_str() < before);
+        let start = (!start).then(|| first_place(from));
+        cut(
+            self.answer(view),
+            above.collect(),
+            start,
+            Some(before),
+            count,
+        )
+    }
+
+    /// These entries of messages apart from those held here, by name.
+    pub fn named_apart(&self, messages: &[Message], ids: &[String]) -> Vec<Entry> {
+        let mut entries = self.apart(messages);
+        entries.retain(|entry| ids.contains(&entry.id));
+        entries
     }
 
     /// The entries an app asks for by name: those held here, and those that
@@ -729,6 +980,10 @@ fn shorten(entry: &mut Entry) {
         Kind::Instructions => MOST_INSTRUCTIONS,
         _ => MOST_WORDS,
     };
+    cut_words(entry, most);
+}
+
+fn cut_words(entry: &mut Entry, most: usize) {
     let Some(text) = entry.text().filter(|text| text.len() > most) else {
         return;
     };
@@ -736,17 +991,29 @@ fn shorten(entry: &mut Entry) {
     entry.content.insert("text".into(), short.into());
     // The same words stand in a message's parts.
     if let Some(parts) = entry.content.get_mut("parts").and_then(Value::as_array_mut) {
+        let mut left = most;
         for part in parts {
-            if let Some(text) = part["text"].as_str().filter(|text| text.len() > most) {
-                part["text"] = text[..fits(text, most)].into();
+            if let Some(text) = part["text"].as_str() {
+                let fits = fits(text, left);
+                left -= fits;
+                if fits < text.len() {
+                    part["text"] = text[..fits].into();
+                }
             }
         }
     }
     // While it is still being written, its length isn't told: it would change
-    // with each word.
-    if entry.state != State::Writing {
+    // with each word. One that was cut before has it.
+    if entry.state != State::Writing && !entry.content.contains_key("length") {
         entry.content.insert("length".into(), length.into());
     }
+}
+
+fn words_of(entries: Vec<Entry>, id: &str, from: usize) -> Option<(String, usize)> {
+    let whole = entries.into_iter().find(|entry| entry.id == id)?;
+    let text = whole.text()?;
+    let rest = text.get(from.min(text.len())..)?;
+    Some((rest[..fits(rest, MOST_WORDS)].to_owned(), text.len()))
 }
 
 /// The words `new` has more than `old`, when that is all that differs.
@@ -828,22 +1095,73 @@ fn cut(
         false => Some(shown[from].place.clone()),
     };
     let mut stretch = Stretch::new(begin, before.map(str::to_owned));
-    if let Some(turn) = shown.get(from).and_then(|entry| entry.turn.clone()) {
-        let above = shown[..from]
-            .iter()
-            .filter(|entry| entry.turn.as_ref() == Some(&turn))
-            .count();
-        let goes_on = above == from && start.is_some();
-        if above > 0 || goes_on {
-            let mut part = Above::default();
-            part.turn = turn;
-            part.entries = (!goes_on).then_some(above as u32);
-            stretch.above = Some(part);
-        }
-    }
+    stretch.above = turn_above(&shown, from, start.is_some());
     answer.stretches = vec![stretch];
     answer.entries = shown[from..].iter().map(|entry| (*entry).clone()).collect();
     (answer, whole && start.is_some() && counted < count)
+}
+
+/// How much of the turn that `shown[from]` belongs to stands above it. `more`
+/// says that entries stand above `shown` that aren't in it.
+fn turn_above(shown: &[&Entry], from: usize, more: bool) -> Option<Above> {
+    let turn = shown.get(from)?.turn.clone()?;
+    let above = shown[..from]
+        .iter()
+        .filter(|entry| entry.turn.as_ref() == Some(&turn))
+        .count();
+    let goes_on = above == from && more;
+    (above > 0 || goes_on).then(|| {
+        let mut part = Above::default();
+        part.turn = turn;
+        part.entries = (!goes_on).then_some(above as u32);
+        part
+    })
+}
+
+/// Cuts sorted entries, held from `start` to `end`, to a page with `shown[at]`
+/// in its middle, as far as they and the bytes of one answer go.
+fn cut_around(
+    mut answer: Answer,
+    shown: &[&Entry],
+    at: usize,
+    start: Option<String>,
+    end: Option<String>,
+    count: usize,
+) -> Answer {
+    let count = count.clamp(1, MOST_ENTRIES);
+    let (mut from, mut to) = (at, (at + 1).min(shown.len()));
+    let mut bytes = shown.get(at).map_or(0, |entry| size(entry));
+    let (mut up, mut down) = (true, true);
+    while (up || down) && to - from < count {
+        up = up && from > 0;
+        if up {
+            let more = size(shown[from - 1]);
+            up = bytes + more <= MOST_BYTES;
+            from -= usize::from(up);
+            bytes += more * usize::from(up);
+        }
+        down = down && to < shown.len();
+        if down && to - from < count {
+            let more = size(shown[to]);
+            down = bytes + more <= MOST_BYTES;
+            to += usize::from(down);
+            bytes += more * usize::from(down);
+        }
+    }
+    let more = start.is_some();
+    let begin = match from {
+        0 => start,
+        from => Some(shown[from].place.clone()),
+    };
+    let end = shown.get(to).map(|entry| entry.place.clone()).or(end);
+    let mut stretch = Stretch::new(begin, end);
+    stretch.above = turn_above(shown, from, more);
+    answer.stretches = vec![stretch];
+    answer.entries = shown[from..to]
+        .iter()
+        .map(|entry| (*entry).clone())
+        .collect();
+    answer
 }
 
 #[cfg(test)]

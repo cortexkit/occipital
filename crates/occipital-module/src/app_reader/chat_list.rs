@@ -16,12 +16,14 @@
 //!   more than its text has came shortened: `text` (its name) with `from` (a
 //!   byte) answers the rest.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use occipital_app_reader::chat_list::{live::Next, stored::Facts, Change, ChatList, Message};
-use occipital_app_reader::source::{Anchor, Head, ReadError, Row, TranscriptSource};
+use occipital_app_reader::source::{
+    Anchor, Head, HistoryPage, Positioned, ReadError, Row, TranscriptSource,
+};
 use occipital_app_reader::watches::WatchSlot;
 use occipital_chat_list::{Answer, Entry, Kind, State, View};
 use serde_json::{json, Map, Value};
@@ -39,6 +41,9 @@ pub const METHODS: [&str; 2] = [WATCH, READ];
 
 /// How many messages the first read of a chat takes, and a read further back.
 const PAGE: u32 = 100;
+/// The most messages one read of the newest ones takes, so that it reaches
+/// those read before.
+const CATCH_UP: u64 = 500;
 /// How many messages a read further back looks through at most for the entries
 /// it was asked for. The Simple view shows few of a busy chat's.
 const LOOK_BACK: u64 = 1_000;
@@ -50,6 +55,11 @@ const SEARCH_PAGES: usize = 10;
 const WORDS: Duration = Duration::from_millis(100);
 /// What arrives within this time is told as one change.
 const GATHER: Duration = Duration::from_millis(20);
+/// How soon after a rewritten history the older messages held here are compared
+/// with it, and how long until the next time. Some hosts rewrite their newest
+/// message several times in a turn.
+const COMPARE: Duration = Duration::from_secs(2);
+const COMPARE_AGAIN: Duration = Duration::from_secs(30);
 /// How long a chat no app watches is followed on.
 const LINGER: Duration = Duration::from_secs(60);
 /// How often the head is read when nothing says that it changed.
@@ -65,13 +75,16 @@ const REMEMBERED: usize = 32;
 const BEHIND: usize = 1_024;
 /// The largest notice. A watch with more to say ends, and the app opens it
 /// again and gets the newest entries.
-const MOST_BYTES: usize = 1024 * 1024;
+const MOST_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone)]
 enum Told {
     Change(Arc<Change>),
     /// Say up to where everything was told, even if there is nothing to show.
     Now,
+    /// This list can't be gone on with: the app opens the watch again and gets
+    /// the newest entries.
+    Anew,
     /// The chat can't be followed any more.
     Refused(Arc<ReadError>),
 }
@@ -94,6 +107,9 @@ struct Chat {
     told: broadcast::Sender<Told>,
     users: watch::Sender<usize>,
     standing: watch::Sender<Standing>,
+    /// The history version the list was last known to agree with, once it is
+    /// known.
+    version: Mutex<Option<Option<u64>>>,
     /// Whether its reader runs, and when an app last had it open.
     runs: Mutex<(bool, Option<Instant>)>,
 }
@@ -127,21 +143,10 @@ fn since_epoch() -> Duration {
 }
 
 impl Chats {
-    fn chat(&self, key: Key, session: &str, harness: Option<&str>) -> Arc<Chat> {
+    /// The chat, counted as open before anyone can let it go.
+    fn open(&self, key: Key, session: &str, harness: Option<&str>) -> User {
         let mut chats = self.0.guard();
-        if !chats.contains_key(&key) {
-            let mut idle: Vec<(Option<Instant>, Key)> = chats
-                .values()
-                .filter(|chat| *chat.users.borrow() == 0)
-                .map(|chat| (chat.runs.guard().1, chat.key.clone()))
-                .collect();
-            idle.sort();
-            let many = (idle.len() + 1).saturating_sub(REMEMBERED);
-            for (_, key) in idle.into_iter().take(many) {
-                chats.remove(&key);
-            }
-        }
-        chats
+        let chat = chats
             .entry(key.clone())
             .or_insert_with(|| {
                 Arc::new(Chat {
@@ -152,10 +157,32 @@ impl Chats {
                     told: broadcast::channel(BEHIND).0,
                     users: watch::channel(0).0,
                     standing: watch::channel(Standing::Opening).0,
+                    version: Mutex::new(None),
                     runs: Mutex::new((false, None)),
                 })
             })
-            .clone()
+            .clone();
+        chat.users.send_modify(|users| *users += 1);
+        let_go(&mut chats);
+        User(chat)
+    }
+}
+
+/// Lets go of the chats that nobody has open and nobody follows, but for those
+/// used last.
+fn let_go(chats: &mut HashMap<Key, Arc<Chat>>) {
+    let mut idle: Vec<(Option<Instant>, Key)> = chats
+        .values()
+        .filter(|chat| *chat.users.borrow() == 0)
+        .filter_map(|chat| {
+            let runs = chat.runs.guard();
+            (!runs.0).then(|| (runs.1, chat.key.clone()))
+        })
+        .collect();
+    idle.sort();
+    let many = idle.len().saturating_sub(REMEMBERED);
+    for (_, key) in idle.into_iter().take(many) {
+        chats.remove(&key);
     }
 }
 
@@ -208,11 +235,10 @@ async fn open(app: &Arc<AppReader>, asked: &Asked) -> Result<User, ReadError> {
     )
     .await?;
     let key = (reference.runner, reference.session);
-    let chat = app
+    let user = app
         .chats
-        .chat(key, &asked.session, asked.harness.as_deref());
-    chat.users.send_modify(|users| *users += 1);
-    let user = User(chat.clone());
+        .open(key, &asked.session, asked.harness.as_deref());
+    let chat = user.0.clone();
     let mut standing = chat.standing.subscribe();
     {
         let mut runs = chat.runs.guard();
@@ -263,6 +289,10 @@ fn is_final(error: &ReadError) -> bool {
     )
 }
 
+/// The pauses grow up to this step, two seconds, while the subscription only
+/// ends too soon and nothing is wrong.
+const MOST_CLEAN: u32 = 3;
+
 /// Follows the chat for as long as an app has it open, and a little longer.
 async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
     let mut failed = 0_u32;
@@ -272,14 +302,21 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
         let ended = Reader::run(&app, &chat, &mut queue).await;
         match ended {
             Ok(End::Idle) => break,
-            Ok(End::Again) => {}
+            // What was read is told, though the next try may end as soon.
+            Ok(End::Again) => {
+                chat.publish(|_| ());
+                failed = failed.min(MOST_CLEAN);
+            }
             Err(error) if is_final(&error) || chat.list.guard().is_none() => {
                 tracing::warn!(target: "app_reader", session = %chat.session, code = %error.code,
                     reason = %error.message, "chat list refused");
                 let error = Arc::new(error);
+                // Under the list's lock, so a watch that begins now either
+                // hears of it or finds no list.
+                let mut list = chat.list.guard();
                 chat.standing.send_replace(Standing::Refused(error.clone()));
                 let _ = chat.told.send(Told::Refused(error));
-                *chat.list.guard() = None;
+                *list = None;
                 break;
             }
             // The app keeps what it has; the chat says that it isn't followed.
@@ -301,8 +338,9 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
                 _ = tokio::time::sleep_until(again) => break,
                 changed = heard(&mut queue) => {
                     if changed.is_none_or(|session| session == chat.session) {
-                        let waiting = waiting(&app, &chat.session).await;
-                        chat.publish(|list| list.waiting(waiting));
+                        if let Some(waiting) = waiting(&app, &chat.session).await {
+                            chat.publish(|list| list.waiting(waiting));
+                        }
                     }
                 }
             }
@@ -325,6 +363,7 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
         // unknown.
         chat.publish(|list| list.chat(Map::new()));
     }
+    let_go(&mut app.chats.0.guard());
 }
 
 fn boxed_follow(
@@ -372,6 +411,15 @@ struct Reader<'a> {
     heads: Instant,
     calls: BTreeSet<String>,
     calls_at: Option<Instant>,
+    /// No page was read under this subscription yet.
+    is_first: bool,
+    /// The history version the older messages held here were last known to
+    /// agree with, and when they are compared next.
+    version: Option<u64>,
+    compares: Option<Instant>,
+    compared: Option<Instant>,
+    /// The messages held here have other numbers now.
+    is_renumbered: bool,
 }
 
 async fn due(at: Option<Instant>) {
@@ -423,8 +471,13 @@ impl<'a> Reader<'a> {
             heads: now + RECHECK,
             calls: BTreeSet::new(),
             calls_at: None,
+            is_first: true,
+            version: chat.version.guard().unwrap_or_default(),
+            compares: None,
+            compared: None,
+            is_renumbered: false,
         };
-        reader.read(PAGE).await?;
+        reader.read().await?;
         // A step that ended while the subscription was being opened can be
         // missing from both; the head says so.
         reader.heads = Instant::now() + Duration::from_secs(1);
@@ -442,10 +495,24 @@ impl<'a> Reader<'a> {
                     Some(event) => if let Some(end) = reader.take(&event) { return Ok(end) },
                     None => return Ok(End::Again),
                 },
-                _ = due(reader.holds) => { reader.holds = None; reader.tell(); }
+                _ = due(reader.holds) => {
+                    reader.holds = None;
+                    reader.chat.change_silently(ChatList::replayed);
+                    reader.tell();
+                }
                 _ = due(reader.words) => { reader.words = None; reader.tell(); }
-                _ = due(reader.reads) => { reader.reads = None; reader.read_changed().await?; }
+                _ = due(reader.reads) => { reader.reads = None; reader.read().await?; }
                 _ = due(reader.calls_at) => { reader.calls_at = None; reader.read_calls().await; }
+                _ = due(reader.compares) => {
+                    reader.compares = None;
+                    // Often the history just changed once more. What is shown
+                    // stands, and the next time finds it.
+                    if let Err(error) = reader.compare().await {
+                        tracing::debug!(target: "app_reader", session = %chat.session,
+                            code = %error.code, "older messages not compared");
+                        reader.compares = Some(Instant::now() + COMPARE_AGAIN);
+                    }
+                }
                 _ = tokio::time::sleep_until(reader.heads) => reader.read_head().await?,
                 changed = heard(queue) => {
                     if changed.is_none_or(|session| session == chat.session) {
@@ -470,6 +537,11 @@ impl<'a> Reader<'a> {
         }
     }
 
+    fn soon(&mut self) {
+        let at = Instant::now() + GATHER;
+        self.words = Some(self.words.map_or(at, |words| words.min(at)));
+    }
+
     fn take(&mut self, event: &Value) -> Option<End> {
         let (next, calls) = self.chat.change_silently(|list| {
             let next = list.take(event);
@@ -480,7 +552,8 @@ impl<'a> Reader<'a> {
             Next::Words => {
                 self.words.get_or_insert(Instant::now() + WORDS);
             }
-            Next::Draw => self.tell(),
+            // Several calls that begin or end at once are one change.
+            Next::Draw => self.soon(),
             Next::Read => {
                 self.reads.get_or_insert(Instant::now() + GATHER);
             }
@@ -519,56 +592,68 @@ impl<'a> Reader<'a> {
         self.want(calls.unwrap_or_default());
     }
 
-    /// Reads what can have changed: from the oldest message with a call whose
-    /// end isn't stored, to the newest.
-    async fn read_changed(&mut self) -> Result<(), ReadError> {
-        let open = self
-            .chat
-            .change_silently(|list| list.newest().saturating_sub(list.open_from().unwrap_or(0)))
-            .unwrap_or_default();
-        // The newest held message and those that came since are read again.
-        let count = u32::try_from(open).unwrap_or(PAGE).saturating_add(8);
-        self.read(count.min(PAGE)).await
+    /// How many of the newest messages to read, up to `last`: a whole page
+    /// first, and then what can have changed, from the oldest message with a
+    /// call whose end isn't stored. Always enough to reach what is held.
+    fn count(&self, last: u64) -> u32 {
+        let held = self.chat.change_silently(|list| {
+            let newest = list.newest();
+            (newest, list.open_from().unwrap_or(newest))
+        });
+        let least = u64::from(PAGE);
+        let Some((newest, open)) = held else {
+            return PAGE;
+        };
+        let missed = (last + 1).saturating_sub(newest);
+        let count = match self.is_first {
+            true => missed.max(least),
+            // A call that runs very long is told of by its events.
+            false => (last + 8).saturating_sub(open).min(least).max(missed + 7),
+        };
+        count.min(CATCH_UP) as u32
     }
 
-    /// Reads the newest `count` messages and everything kept beside them.
-    async fn read(&mut self, count: u32) -> Result<(), ReadError> {
+    /// Reads the newest messages and everything kept beside them.
+    async fn read(&mut self) -> Result<(), ReadError> {
+        let delivered = self.chat.change_silently(|list| list.delivered());
         let head = self.source.head().await?;
-        let page = self.source.newest_from(&head, count).await?;
         let last = head.last_ordinal.unwrap_or(0);
+        let count = self.count(last);
+        let page = self.source.newest_from(&head, count).await?;
         let from = (last + 1).saturating_sub(u64::from(count)).max(1);
-        let start = page.older.is_none() && page.empty_before.is_none();
+        // Later, when the messages before can't be read at the moment.
+        let from = page.begins.unwrap_or(from).max(from);
+        let start = from == 1 && is_start(&page);
         let (messages, calls) = messages(self.app, &self.source, &self.chat.key, page.rows).await;
         let state = self.state(&head).await;
         let manner = self.source.manner().await;
         let run = self.source.run_now();
         let waiting = waiting(self.app, &self.chat.session).await;
-        let log = head.incarnation.clone().unwrap_or_default();
+        let mut needs_read = false;
         {
             let mut held = self.chat.list.guard();
             let other = held.as_ref().is_some_and(|list| {
-                list.log() != log && !list.log().starts_with(&format!("{log}:"))
-                    || list.renumbered(&messages)
+                self.is_renumbered || !is_of(list.log(), &head) || list.renumbered(&messages)
             });
             if other || held.is_none() {
-                let name = match (other, head.history_version) {
-                    (true, Some(version))
-                        if held.as_ref().is_some_and(|list| list.log() == log) =>
-                    {
-                        format!("{log}:{version}")
-                    }
-                    _ => log,
-                };
+                let mut name = name_of(&head);
+                let old = held.take();
+                if old.as_ref().is_some_and(|old| old.log() == name) {
+                    name.push('+');
+                }
                 let mut list = ChatList::new(name, first_number());
-                if let Some(old) = held.take() {
+                if let Some(old) = old {
                     *list.live_mut() = old.into_live();
                 }
                 *held = Some(list);
+                self.is_renumbered = false;
+                self.version = head.history_version;
             }
             let Some(list) = held.as_mut() else {
                 return Ok(());
             };
-            if self.holds.is_some() && !matches!(*self.chat.standing.borrow(), Standing::Open) {
+            if std::mem::take(&mut self.is_first) {
+                // The run may have begun while nobody followed.
                 list.live_mut()
                     .join(run.turn, run.rich_ui, run.reply_method);
             }
@@ -577,10 +662,24 @@ impl<'a> Reader<'a> {
             for (key, facts) in calls {
                 list.call(key, facts);
             }
-            list.read(from, last, messages, start);
+            let goes_on = list.read(from, last, messages, start);
             list.chat(state);
-            list.waiting(waiting);
+            list.arrived(&delivered.unwrap_or_default());
+            if let Some(waiting) = waiting {
+                needs_read = list.waiting(waiting);
+            }
+            if other || !goes_on {
+                // A notice can't say that its list is another one, or that
+                // something is missing in the middle. So the watches end, and
+                // the apps open them again on a list that stands.
+                let _ = list.change();
+                let _ = self.chat.told.send(Told::Anew);
+            }
         }
+        if needs_read {
+            self.reads.get_or_insert(Instant::now() + GATHER);
+        }
+        self.rewritten(&head);
         self.heads = Instant::now() + RECHECK;
         if matches!(*self.chat.standing.borrow(), Standing::Open) {
             self.tell();
@@ -592,7 +691,67 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// Reads the head, and the messages when it names newer ones.
+    /// Has the older messages compared when the runner changed a stored one.
+    fn rewritten(&mut self, head: &Head) {
+        if self.version != head.history_version && self.compares.is_none() {
+            let soon = Instant::now() + COMPARE;
+            let next = self.compared.map(|at| at + COMPARE_AGAIN);
+            self.compares = Some(next.map_or(soon, |next| next.max(soon)));
+        }
+        *self.chat.version.guard() = Some(self.version);
+    }
+
+    /// Reads every older message held here again, and takes those that differ.
+    /// The newest ones are read whenever something happens.
+    async fn compare(&mut self) -> Result<(), ReadError> {
+        self.compared = Some(Instant::now());
+        let head = self.source.head().await?;
+        let held = self
+            .chat
+            .change_silently(|list| (list.oldest(), list.newest()));
+        let Some((Some(oldest), newest)) = held else {
+            return Ok(());
+        };
+        let mut end = newest.min(head.last_ordinal.unwrap_or(0)) + 1;
+        while end > oldest {
+            let count = (end - oldest).min(CATCH_UP) as u32;
+            let anchor = Anchor::Ordinal(end);
+            let page = match end > head.last_ordinal.unwrap_or(0) {
+                true => self.source.newest_from(&head, count).await?,
+                false => self.source.older_from(&head, &anchor, count).await?,
+            };
+            let from = page.begins.unwrap_or(end - u64::from(count));
+            let there: HashSet<u64> = page.rows.iter().filter_map(|row| row.ordinal).collect();
+            let differing = self
+                .chat
+                .change_silently(|list| list.differing(from, end, page.rows));
+            let Some(differing) = differing.flatten() else {
+                self.is_renumbered = true;
+                self.reads.get_or_insert(Instant::now());
+                return Ok(());
+            };
+            let (messages, calls) =
+                messages(self.app, &self.source, &self.chat.key, differing).await;
+            self.chat.change_silently(|list| {
+                for (key, facts) in calls {
+                    list.call(key, facts);
+                }
+                list.rewrite(from, end, &there, messages);
+            });
+            if from >= end || from > end - u64::from(count) {
+                // The rest can't be read at the moment.
+                break;
+            }
+            end = from;
+        }
+        self.version = head.history_version;
+        *self.chat.version.guard() = Some(self.version);
+        self.tell();
+        Ok(())
+    }
+
+    /// Reads the head, and the messages when it names newer ones or another
+    /// version of them.
     async fn read_head(&mut self) -> Result<(), ReadError> {
         let head = self.source.head().await?;
         self.heads = Instant::now() + RECHECK;
@@ -600,9 +759,9 @@ impl<'a> Reader<'a> {
         let last = head.last_ordinal.unwrap_or(0);
         let more = self.chat.change_silently(|list| {
             list.chat(state);
-            list.newest() != last
+            list.newest() != last || !is_of(list.log(), &head)
         });
-        if more == Some(true) {
+        if more == Some(true) || self.version != head.history_version && self.compares.is_none() {
             self.reads.get_or_insert(Instant::now() + GATHER);
         }
         self.tell();
@@ -629,8 +788,13 @@ impl<'a> Reader<'a> {
     }
 
     async fn read_waiting(&mut self) {
-        let waiting = waiting(self.app, &self.chat.session).await;
-        self.chat.change_silently(|list| list.waiting(waiting));
+        let Some(waiting) = waiting(self.app, &self.chat.session).await else {
+            return;
+        };
+        let delivered = self.chat.change_silently(|list| list.waiting(waiting));
+        if delivered == Some(true) {
+            self.reads.get_or_insert(Instant::now() + GATHER);
+        }
         self.tell();
     }
 
@@ -646,38 +810,58 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// The messages the person sent that aren't stored yet, in the order they were
-/// sent.
-async fn waiting(app: &AppReader, session: &str) -> Vec<Entry> {
-    let list = app.sends.queued(session).await.map(|(list, _)| list);
-    let Some(Value::Array(list)) = list else {
-        return Vec::new();
-    };
-    if list.is_empty() {
-        return Vec::new();
+/// What this module calls the runner's log. It changes whenever the runner
+/// changed a stored message while nobody compared, since the numbers may then be
+/// other ones, too: an app that kept a copy under the old name builds the new
+/// list aside and changes over to it.
+fn name_of(head: &Head) -> String {
+    let log = head.incarnation.as_deref().unwrap_or_default();
+    match head.history_version {
+        Some(version) => format!("{log}:{version}"),
+        None => log.to_owned(),
     }
+}
+
+/// Whether the list named `name` is of the runner's present log.
+fn is_of(name: &str, head: &Head) -> bool {
+    let log = head.incarnation.as_deref().unwrap_or_default();
+    let rest = name.strip_prefix(log);
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '+']))
+}
+
+/// Whether nothing stands before the page.
+fn is_start(page: &HistoryPage) -> bool {
+    page.older.is_none() && page.empty_before.is_none()
+}
+
+/// The messages the person sent that aren't stored yet, in the order they were
+/// sent. `None` when the list can't be read, which says nothing about them.
+async fn waiting(app: &AppReader, session: &str) -> Option<Vec<Entry>> {
+    let list = match app.sends.listed(session).await.ok()? {
+        Some((Value::Array(list), _)) if !list.is_empty() => list,
+        _ => return Some(Vec::new()),
+    };
     let mut words = app.sends.words(session).await;
-    list.into_iter()
-        .filter_map(|sent| {
-            let id = sent["clientMessageId"].as_str()?;
-            let at = sent["acceptedAtMs"].as_i64();
-            let mut entry = Entry::new(id, Kind::Person);
-            entry.place = format!("~{:015}", at.unwrap_or_default().max(0));
-            entry.simple = true;
-            entry.at_ms = at;
-            entry.state = match sent["state"].as_str() {
-                Some("unsent") => State::Refused,
-                Some("unknown") => State::Unknown,
-                _ => State::Waiting,
-            };
-            entry.content = sent.as_object().cloned().unwrap_or_default();
-            entry.content.remove("clientMessageId");
-            if let Some(Value::Object(words)) = words.remove(id) {
-                entry.content.extend(words);
-            }
-            Some(entry)
-        })
-        .collect()
+    let entries = list.into_iter().filter_map(|sent| {
+        let id = sent["clientMessageId"].as_str()?;
+        let at = sent["acceptedAtMs"].as_i64();
+        let mut entry = Entry::new(id, Kind::Person);
+        entry.place = format!("~{:015}", at.unwrap_or_default().max(0));
+        entry.simple = true;
+        entry.at_ms = at;
+        entry.state = match sent["state"].as_str() {
+            Some("unsent") => State::Refused,
+            Some("unknown") => State::Unknown,
+            _ => State::Waiting,
+        };
+        entry.content = sent.as_object().cloned().unwrap_or_default();
+        entry.content.remove("clientMessageId");
+        if let Some(Value::Object(words)) = words.remove(id) {
+            entry.content.extend(words);
+        }
+        Some(entry)
+    });
+    Some(entries.collect())
 }
 
 type Kept = Vec<(String, Map<String, Value>)>;
@@ -790,14 +974,17 @@ pub(super) async fn read(app: &Arc<AppReader>, params: &Value) -> Result<Value, 
     if let Some(id) = params["text"].as_str() {
         let from = params["from"].as_u64().unwrap_or(0) as usize;
         let words = chat.change_silently(|list| list.words(id, from));
-        let (text, length) = words.ok_or_else(stopped)?.ok_or_else(|| {
-            ReadError::new("message_unknown", "no such words are open in this chat")
-        })?;
+        let words = match words.ok_or_else(stopped)? {
+            Some(words) => Some(words),
+            None => words_apart(app, chat, id, from).await?,
+        };
+        let (text, length) = words
+            .ok_or_else(|| ReadError::new("message_unknown", "this chat has no such words"))?;
         return Ok(json!({ "id": id, "from": from, "text": text, "length": length }));
     }
     let answer = if let Some(ids) = params.get("ids").filter(|ids| !ids.is_null()) {
         let ids = crate::display::app::ids(&json!({ "ids": ids }), "ids", 100)?;
-        named(app, chat, &ids).await
+        named(app, chat, &ids).await?
     } else if let Some(around) = params["around"].as_str() {
         around_name(app, chat, &asked, around).await?
     } else if let Some(key) = params["aroundCall"].as_str() {
@@ -818,6 +1005,32 @@ fn stopped() -> ReadError {
         .with_detail(json!({ "retryable": true }))
 }
 
+/// Changes the list if it is still the one named `log`. A list that took its
+/// place counts otherwise, so what was read for the old one says nothing there.
+fn same_list<T>(
+    chat: &Chat,
+    log: &str,
+    change: impl FnOnce(&mut ChatList) -> T,
+) -> Result<T, ReadError> {
+    let done = chat.change_silently(|list| (list.log() == log).then(|| change(list)));
+    done.flatten().ok_or_else(stopped)
+}
+
+async fn source_of(app: &Arc<AppReader>, chat: &Chat) -> Result<Arc<BrocaSource>, ReadError> {
+    app.resolver
+        .list_source(&chat.session, chat.harness.as_deref())
+        .await
+}
+
+/// What a page asks of the list before it can answer.
+enum Reads {
+    Nothing(Answer),
+    /// The messages before this one, to go on with what is held.
+    Before(u64),
+    /// The place stands above what is held.
+    Apart,
+}
+
 async fn page(
     app: &Arc<AppReader>,
     chat: &Arc<Chat>,
@@ -826,25 +1039,39 @@ async fn page(
 ) -> Result<Answer, ReadError> {
     let mut looked = 0;
     loop {
-        let (answer, more, oldest) = chat
+        let (reads, log) = chat
             .change_silently(|list| {
+                let log = list.log().to_owned();
+                let oldest = list.oldest().filter(|oldest| *oldest > 1);
+                let held = oldest.map(occipital_app_reader::chat_list::stored::first_place);
+                let is_apart = |before: &str| {
+                    let held = held.as_deref().unwrap_or("");
+                    before < held || (before == held && list.is_full())
+                };
+                if !list.from_start() && before.is_some_and(is_apart) {
+                    return (Reads::Apart, log);
+                }
                 let (answer, more) = list.page(asked.view, before, asked.count);
-                (answer, more, list.oldest())
+                let goes_on = more && looked < LOOK_BACK && !list.is_full();
+                let reads = match oldest.filter(|_| goes_on) {
+                    Some(oldest) => Reads::Before(oldest),
+                    None => Reads::Nothing(answer),
+                };
+                (reads, log)
             })
             .ok_or_else(stopped)?;
-        let Some(oldest) = oldest.filter(|oldest| more && *oldest > 1 && looked < LOOK_BACK) else {
-            return Ok(answer);
+        let oldest = match reads {
+            Reads::Nothing(answer) => return Ok(answer),
+            Reads::Before(oldest) => oldest,
+            Reads::Apart => return above(app, chat, asked, before.unwrap_or_default(), &log).await,
         };
-        let source = app
-            .resolver
-            .list_source(&chat.session, chat.harness.as_deref())
-            .await?;
+        let source = source_of(app, chat).await?;
         let page = source.older(&Anchor::Ordinal(oldest), PAGE).await?;
-        let from = oldest.saturating_sub(u64::from(PAGE)).max(1);
+        let from = begins(&page, oldest, PAGE);
         looked += oldest - from;
-        let start = page.older.is_none() && page.empty_before.is_none();
+        let start = from == 1 && is_start(&page);
         let (messages, calls) = messages(app, &source, &chat.key, page.rows).await;
-        chat.change_silently(|list| {
+        same_list(chat, &log, |list| {
             for (key, facts) in calls {
                 list.call(key, facts);
             }
@@ -852,7 +1079,53 @@ async fn page(
             if list.oldest() == Some(oldest) {
                 list.extend(from, messages, start);
             }
-        });
+        })?;
+    }
+}
+
+/// The number a page back from `before` begins at. While what stands above
+/// can't be read it begins later than asked, so no entry is taken for missing.
+fn begins(page: &HistoryPage, before: u64, count: u32) -> u64 {
+    let asked = before.saturating_sub(u64::from(count)).max(1);
+    page.begins.unwrap_or(asked).clamp(asked, before)
+}
+
+/// The entries before a place that stands above what this chat holds. They are
+/// read from the runner, as a stretch of its own.
+async fn above(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    asked: &Asked,
+    before: &str,
+    log: &str,
+) -> Result<Answer, ReadError> {
+    let at = occipital_app_reader::chat_list::stored::ordinal(before)
+        .ok_or_else(|| malformed("before"))?;
+    let source = source_of(app, chat).await?;
+    // The place can stand in the middle of its message.
+    let mut from = at + 1;
+    let mut rows = Vec::new();
+    let mut calls = Vec::new();
+    loop {
+        let page = source.older(&Anchor::Ordinal(from), PAGE).await?;
+        let begin = begins(&page, from, PAGE);
+        if begin == from {
+            return Err(stopped());
+        }
+        from = begin;
+        let start = from == 1 && is_start(&page);
+        let (mut some, facts) = messages(app, &source, &chat.key, page.rows).await;
+        some.append(&mut rows);
+        rows = some;
+        calls.extend(facts);
+        let (answer, more) = same_list(chat, log, |list| {
+            list.beside(&calls, |list| {
+                list.above(&rows, from, start, asked.view, before, asked.count)
+            })
+        })?;
+        if !more || from == 1 || at - from.min(at) >= LOOK_BACK {
+            return Ok(answer);
+        }
     }
 }
 
@@ -866,28 +1139,26 @@ async fn below(
 ) -> Result<Answer, ReadError> {
     let from = occipital_app_reader::chat_list::stored::ordinal(after)
         .ok_or_else(|| malformed("after"))?;
-    let held = chat
-        .change_silently(|list| list.below(asked.view, after, asked.count))
+    let (held, log) = chat
+        .change_silently(|list| {
+            let log = list.log().to_owned();
+            (list.below(asked.view, after, asked.count), log)
+        })
         .ok_or_else(stopped)?;
     if let Some(answer) = held {
         return Ok(answer);
     }
-    let source = app
-        .resolver
-        .list_source(&chat.session, chat.harness.as_deref())
-        .await?;
+    let source = source_of(app, chat).await?;
     let found = source.after(from.saturating_sub(1), PAGE).await?;
     let end = from + u64::from(PAGE);
     let (messages, calls) = messages(app, &source, &chat.key, found.page.rows).await;
-    chat.change_silently(|list| {
-        for (key, facts) in calls {
-            list.call(key, facts);
-        }
+    same_list(chat, &log, |list| {
         // The read may have reached what is held here.
         let end = list.oldest().map_or(end, |oldest| end.min(oldest));
-        list.island_below(&messages, after, end, asked.view, asked.count)
+        list.beside(&calls, |list| {
+            list.island_below(&messages, after, end, asked.view, asked.count)
+        })
     })
-    .ok_or_else(stopped)
 }
 
 /// The entries around an entry or a message, by its name. One that this chat
@@ -904,50 +1175,161 @@ async fn around_name(
     if let Some(answer) = held {
         return Ok(answer);
     }
-    let source = app
-        .resolver
-        .list_source(&chat.session, chat.harness.as_deref())
-        .await?;
-    let mid = name.split_once('#').map_or(name, |(mid, _)| mid);
     let half = u32::try_from(asked.count / 2).unwrap_or(PAGE).clamp(1, 50);
-    let unknown = || never_seen(chat, asked.view, name);
-    let Some(found) = source.around(mid, half).await? else {
-        return unknown();
-    };
-    if found.page.rows.iter().all(|row| row.ordinal.is_none()) {
-        return unknown();
+    match look_for(app, chat, name, half).await? {
+        Some(found) => island(app, chat, asked, name, found).await,
+        None => never_seen(chat, asked.view, name),
     }
-    let start = found.page.older.is_none() && found.page.empty_before.is_none();
-    island(app, chat, &source, asked.view, found.page.rows, start).await
 }
 
-/// These rows as a stretch of their own. `start` says that nothing stands
-/// before them.
+/// Messages apart from those held here, with the one that was looked for.
+struct Found {
+    log: String,
+    source: Arc<BrocaSource>,
+    rows: Vec<Row>,
+    /// The number of the message that was looked for.
+    at: u64,
+    /// Nothing stands before them.
+    start: bool,
+}
+
+/// Reads the message that `name` or one of its entries is called, with `half`
+/// messages on each side. `None` when the chat has none of that name.
+///
+/// A runner finds a message by its own name only. A person's message is called
+/// by the app's name for it, and some hosts give a message its name once it is
+/// written; those are looked for among the messages before the ones held here.
+async fn look_for(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    name: &str,
+    half: u32,
+) -> Result<Option<Found>, ReadError> {
+    let log = chat
+        .change_silently(|list| list.log().to_owned())
+        .ok_or_else(stopped)?;
+    let source = source_of(app, chat).await?;
+    let mid = name.split_once('#').map_or(name, |(mid, _)| mid);
+    if let Some(found) = by_name(&source, mid, half).await? {
+        let numbered = found.page.rows.iter().any(|row| row.ordinal.is_some());
+        if let Some(at) = found.anchor.filter(|_| numbered) {
+            let start = is_start(&found.page);
+            return Ok(Some(Found {
+                log,
+                source,
+                rows: found.page.rows,
+                at,
+                start,
+            }));
+        }
+    }
+    // A notice that rode a call's result is only named with what is kept for the
+    // call, so such a name can't be looked for.
+    if name.starts_with("rode/") {
+        return Err(not_found());
+    }
+    search(chat, log, source, half as usize, |list, row| {
+        list.is_called(row, name)
+    })
+    .await
+}
+
+/// The message `mid` and those around it, if the runner can say where it is.
+async fn by_name(
+    source: &BrocaSource,
+    mid: &str,
+    half: u32,
+) -> Result<Option<Positioned>, ReadError> {
+    match source.around(mid, half).await {
+        Err(error) if error.code == "unsupported" => Ok(None),
+        found => found,
+    }
+}
+
+/// Looks through the messages before those held here, for a while.
+async fn search(
+    chat: &Arc<Chat>,
+    log: String,
+    source: Arc<BrocaSource>,
+    half: usize,
+    is_it: impl Fn(&ChatList, &Row) -> bool,
+) -> Result<Option<Found>, ReadError> {
+    let mut oldest = chat
+        .change_silently(|list| list.oldest())
+        .ok_or_else(stopped)?;
+    for _ in 0..SEARCH_PAGES {
+        let Some(before) = oldest.filter(|oldest| *oldest > 1) else {
+            return Ok(None);
+        };
+        let page = source.older(&Anchor::Ordinal(before), SEARCH_PAGE).await?;
+        let begin = begins(&page, before, SEARCH_PAGE);
+        if begin == before {
+            break;
+        }
+        let found = same_list(chat, &log, |list| {
+            page.rows.iter().rposition(|row| is_it(list, row))
+        })?;
+        if let Some(at) = found {
+            let from = at.saturating_sub(half);
+            let start = from == 0 && begin == 1 && is_start(&page);
+            let number = page.rows[at].ordinal.unwrap_or_default();
+            let rows = page.rows.into_iter().skip(from).take(2 * half + 1);
+            return Ok(Some(Found {
+                log,
+                source,
+                rows: rows.collect(),
+                at: number,
+                start,
+            }));
+        }
+        oldest = Some(begin);
+    }
+    Err(not_found())
+}
+
+fn not_found() -> ReadError {
+    ReadError::new(
+        "message_unknown",
+        "nothing of that name is among the chat's newer messages",
+    )
+}
+
+/// These rows as a stretch of their own, around what was looked for.
 async fn island(
     app: &Arc<AppReader>,
     chat: &Arc<Chat>,
-    source: &Arc<BrocaSource>,
-    view: View,
-    rows: Vec<Row>,
-    start: bool,
+    asked: &Asked,
+    name: &str,
+    found: Found,
 ) -> Result<Answer, ReadError> {
-    let mut ordinals = rows.iter().filter_map(|row| row.ordinal);
-    let from = ordinals.next().unwrap_or_default();
+    let mut ordinals = found.rows.iter().filter_map(|row| row.ordinal);
+    let from = ordinals.next().unwrap_or(found.at);
     let to = ordinals.next_back().unwrap_or(from);
-    let (messages, calls) = messages(app, source, &chat.key, rows).await;
-    chat.change_silently(|list| {
-        for (key, facts) in calls {
-            list.call(key, facts);
-        }
-        list.island(&messages, from, to, start, view)
+    let (messages, calls) = messages(app, &found.source, &chat.key, found.rows).await;
+    same_list(chat, &found.log, |list| {
+        list.beside(&calls, |list| {
+            list.island(
+                &messages,
+                (from, to),
+                found.start,
+                asked.view,
+                name,
+                found.at,
+                asked.count,
+            )
+        })
     })
-    .ok_or_else(stopped)
 }
 
+/// Says that the chat has nothing called `name`. An entry that isn't stored,
+/// such as a message that waits, or one that was withdrawn is still answered as
+/// what it is.
 fn never_seen(chat: &Chat, view: View, name: &str) -> Result<Answer, ReadError> {
     chat.change_silently(|list| {
         let mut answer = list.nothing(view);
-        answer.never_seen.push(name.to_owned());
+        let (named, rest) = list.named(&[name.to_owned()]);
+        answer.entries = named.entries;
+        answer.never_seen = rest;
         answer
     })
     .ok_or_else(stopped)
@@ -961,53 +1343,89 @@ async fn around_call(
     asked: &Asked,
     key: &str,
 ) -> Result<Answer, ReadError> {
-    let (held, mut oldest) = chat
-        .change_silently(|list| (list.call_entry(key), list.oldest()))
+    let (held, log) = chat
+        .change_silently(|list| (list.call_entry(key), list.log().to_owned()))
         .ok_or_else(stopped)?;
     if let Some(name) = held {
         return around_name(app, chat, asked, &name).await;
     }
-    let source = app
-        .resolver
-        .list_source(&chat.session, chat.harness.as_deref())
-        .await?;
-    for _ in 0..SEARCH_PAGES {
-        let Some(before) = oldest.filter(|oldest| *oldest > 1) else {
-            return never_seen(chat, asked.view, key);
-        };
-        let page = source.older(&Anchor::Ordinal(before), SEARCH_PAGE).await?;
-        let found = page.rows.iter().rposition(|row| {
-            let mut parts = row.display["parts"].as_array().into_iter().flatten();
-            parts.any(|part| part["callKey"] == key)
-        });
-        if let Some(at) = found {
-            let half = (asked.count / 2).clamp(1, 50);
-            let from = at.saturating_sub(half);
-            let start = from == 0 && page.older.is_none() && page.empty_before.is_none();
-            let rows = page.rows.into_iter().skip(from).take(2 * half + 1);
-            return island(app, chat, &source, asked.view, rows.collect(), start).await;
-        }
-        oldest = Some(before.saturating_sub(u64::from(SEARCH_PAGE)).max(1));
-    }
-    Err(ReadError::new(
-        "message_unknown",
-        "no such call is among the chat's newer messages",
-    ))
+    let source = source_of(app, chat).await?;
+    let half = (asked.count / 2).clamp(1, 50);
+    let found = search(chat, log, source, half, |_, row| {
+        let mut parts = row.display["parts"].as_array().into_iter().flatten();
+        parts.any(|part| part["callKey"] == key)
+    });
+    let Some(found) = found.await? else {
+        return never_seen(chat, asked.view, key);
+    };
+    // The call's own entry is what the page is cut around.
+    let name = same_list(chat, &found.log, |list| {
+        found
+            .rows
+            .iter()
+            .find_map(|row| list.name_of_call(row, key))
+    })?;
+    island(app, chat, asked, name.as_deref().unwrap_or(key), found).await
 }
 
+/// The rest of the words of an entry this chat doesn't hold any more.
+async fn words_apart(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    id: &str,
+    from: usize,
+) -> Result<Option<(String, usize)>, ReadError> {
+    let Some(found) = look_for(app, chat, id, 1).await? else {
+        return Ok(None);
+    };
+    let (messages, _) = messages(app, &found.source, &chat.key, found.rows).await;
+    same_list(chat, &found.log, |list| {
+        list.words_apart(&messages, id, from)
+    })
+}
+
+/// How many messages a read by name looks up that this chat doesn't hold.
+const MOST_NAMED: usize = 20;
+
 /// The entries of these names. One that isn't held is looked up by the message
-/// its name begins with; one that no message has, and that this computer never
-/// accepted, was never seen.
-async fn named(app: &Arc<AppReader>, chat: &Arc<Chat>, ids: &[String]) -> Answer {
-    let (mut answer, rest) = chat
-        .change_silently(|list| list.named(ids))
-        .unwrap_or_default();
-    for id in rest {
-        if !app.sends.accepted(&chat.session, &id).await {
-            answer.never_seen.push(id);
+/// its name begins with. `neverSeen` names only what the chat surely doesn't
+/// have: the whole of it is held here, and this computer never accepted such a
+/// message. About any other name the answer says nothing.
+async fn named(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    ids: &[String],
+) -> Result<Answer, ReadError> {
+    let ((mut answer, rest), whole, log) = chat
+        .change_silently(|list| (list.named(ids), list.from_start(), list.log().to_owned()))
+        .ok_or_else(stopped)?;
+    if whole {
+        for id in rest {
+            if !app.sends.accepted(&chat.session, &id).await {
+                answer.never_seen.push(id);
+            }
         }
+        return Ok(answer);
     }
-    answer
+    let mids: BTreeSet<&str> = rest
+        .iter()
+        .filter_map(|id| id.split_once('#').map(|(mid, _)| mid))
+        .collect();
+    if mids.is_empty() {
+        return Ok(answer);
+    }
+    let source = source_of(app, chat).await?;
+    for mid in mids.into_iter().take(MOST_NAMED) {
+        let Some(found) = by_name(&source, mid, 1).await? else {
+            continue;
+        };
+        let (messages, calls) = messages(app, &source, &chat.key, found.page.rows).await;
+        let entries = same_list(chat, &log, |list| {
+            list.beside(&calls, |list| list.named_apart(&messages, &rest))
+        })?;
+        answer.entries.extend(entries);
+    }
+    Ok(answer)
 }
 
 /// Serves `session.chat_watch` until the app or the route ends it.
@@ -1064,7 +1482,12 @@ async fn watch_chat(
     let resume = params["log"].as_str().zip(params["after"].as_u64());
     let (first, log, mut told) = {
         let mut list = chat.list.guard();
-        let list = list.as_mut().ok_or_else(stopped)?;
+        let list = list
+            .as_mut()
+            .ok_or_else(|| match &*chat.standing.borrow() {
+                Standing::Refused(error) => copy(error),
+                _ => stopped(),
+            })?;
         if let Some((_, n)) = resume.filter(|(log, _)| *log == list.log()) {
             if n > list.n() {
                 list.raise(n);
@@ -1101,6 +1524,7 @@ async fn watch_chat(
             }
             Ok(Told::Now) => Answer::told(&log, asked.view, after, as_of),
             Ok(Told::Refused(error)) => return Err(copy(&error)),
+            Ok(Told::Anew) => return Ok(()),
             // Too far behind, or the chat is gone: the app opens it again.
             Err(_) => return Ok(()),
         };

@@ -407,18 +407,29 @@ fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
         time("c", 30, Some(50))
     ]);
     list.call("c".into(), notice("n2"));
-    list.read(1, 1, message(ended), true);
+    list.read(1, 1, message(ended.clone()), true);
     list.change();
     let [a, b, c] = [&before[0], &before[1], &before[2]].map(String::as_str);
     let after = opened(&list);
-    let expected = [a, b, "rode/aft/n1", c, "rode/aft/n2"];
+    // The third call was on the screen before it began, so the notice of the
+    // first one, which ended before that, comes in below it.
+    let expected = [a, b, c, "rode/aft/n1", "rode/aft/n2"];
     assert_eq!(ids(&after), expected);
+    // A list that begins now goes by the times alone.
+    let mut fresh = ChatList::new("log".into(), 1);
+    for (key, send) in [("a", "n1"), ("c", "n2")] {
+        fresh.call(key.into(), notice(send));
+    }
+    fresh.read(1, 1, message(ended), true);
+    fresh.change();
+    let expected = [a, b, "rode/aft/n1", c, "rode/aft/n2"];
+    assert_eq!(ids(&opened(&fresh)), expected);
     let shown = screen(&after);
     assert_eq!(shown[0].content["rode"], 1);
     assert!(shown[0].content.get("notices").is_none());
-    assert_eq!(shown[2].kind, Kind::Arrival);
-    assert_eq!(shown[2].content["rode"], a);
-    assert_eq!(shown[2].content["notice"]["sender"], "aft");
+    assert_eq!(shown[3].kind, Kind::Arrival);
+    assert_eq!(shown[3].content["rode"], a);
+    assert_eq!(shown[3].content["notice"]["sender"], "aft");
 }
 
 /// A Pi step keeps the name it had while it was written, also in a list that
@@ -558,4 +569,169 @@ fn what_no_chat_draws_is_still_told() {
     assert_eq!(screen[0].content["length"], long.len());
     let (rest, _) = list.words("m1", short.len()).unwrap();
     assert_eq!(format!("{short}{rest}"), long);
+}
+
+fn passage(ordinal: u64, mid: &str, text: &str) -> Message {
+    let entry = json!({"mid": mid, "ordinal": ordinal, "written_at": 1,
+        "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}});
+    Message {
+        row: rows(&[entry], false).unwrap().remove(0),
+        facts: Facts::default(),
+    }
+}
+
+fn display(event: Value) -> Value {
+    json!({"kind": "display", "event": event})
+}
+
+/// Events that were on their way while their message was read already say
+/// nothing new, and take nothing away.
+#[test]
+fn events_that_come_after_their_message_was_read() {
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 1, vec![passage(1, "m1", "All of it.")], true);
+    list.change();
+    let mut held = opened(&list);
+    let before = screen(&held);
+    for event in [
+        json!({"type": "block_started", "mid": "m1", "order": 0, "kind": "text"}),
+        json!({"type": "text_delta", "mid": "m1", "order": 0, "part": "0", "delta": "All "}),
+        json!({"type": "tool_input_delta", "mid": "m1", "order": 1, "tool_call_id": "a",
+            "tool_name": "say", "delta": "{"}),
+        json!({"type": "block_started", "mid": "m1", "order": 2, "kind": "text"}),
+    ] {
+        assert_eq!(list.take(&display(event)), Next::Nothing);
+        if let Some(change) = list.change() {
+            let after = held.resume(View::Full).unwrap().1;
+            held.noticed(&change.notice("log", View::Full, after));
+        }
+        assert_eq!(screen(&held), before);
+    }
+}
+
+/// A notice that rode a result becomes known only after a later call of the
+/// step is on the screen. It comes in below that call.
+#[test]
+fn a_notice_known_late_pushes_nothing_down() {
+    let time = |id: &str, from: u64, to: Option<u64>| {
+        let mut time = json!({"tool_call_id": id, "call_key": id, "started_at": from});
+        if let Some(to) = to {
+            time["finished_at"] = json!(to);
+            time["outcome"] = json!("ok");
+        }
+        time
+    };
+    let call = |id: &str| {
+        json!({"type": "tool_call", "tool_call_id": id, "tool_name": "bash",
+            "input": {"command": "ls"}})
+    };
+    let entry = json!({"mid": "m1", "ordinal": 1, "written_at": 1,
+        "tool_times": [time("a", 1, Some(10)), time("b", 20, None)],
+        "message": {"role": "assistant", "content": [call("a"), call("b")]}});
+    let message = Message {
+        row: rows(&[entry], false).unwrap().remove(0),
+        facts: Facts::default(),
+    };
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 1, vec![message], true);
+    list.change();
+    let shown = |list: &ChatList| -> Vec<String> {
+        let entries = screen(&opened(list)).into_iter().map(|entry| entry.id);
+        entries.filter(|id| id != "chat").collect()
+    };
+    let before = shown(&list);
+    for (count, send) in ["n1", "n2"].into_iter().enumerate() {
+        let notices: Vec<Value> = ["n1", "n2"][..=count]
+            .iter()
+            .map(|send| {
+                json!({"sender": "aft", "sendId": send, "text": "Done.",
+                "deliveredAs": "tool_result"})
+            })
+            .collect();
+        let mut facts = Map::new();
+        facts.insert("notices".into(), json!(notices));
+        list.call("a".into(), facts);
+        list.change();
+        let after = shown(&list);
+        assert_eq!(after[..2], before, "{after:?}");
+        assert_eq!(after.last().unwrap(), &format!("rode/aft/{send}"));
+    }
+    assert!(list.is_whole());
+}
+
+/// The computer's clock was set back, so an app names a higher number than
+/// this list has. It gets the newest entries, not only what is new: what went
+/// meanwhile isn't known.
+#[test]
+fn a_number_from_a_clock_that_was_set_back() {
+    let mut list = ChatList::new("log".into(), 10);
+    list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+    list.change();
+    list.raise(1_000);
+    list.change();
+    let first = list.opened(View::Full, Some(("log", 1_000)), 30);
+    assert_eq!(first.after, None);
+    assert!(first.as_of > 1_000);
+    let next = list.opened(View::Full, Some(("log", first.as_of)), 30);
+    assert_eq!(next.after, Some(first.as_of));
+}
+
+/// A message that waited is delivered. It stays until its row was read, and
+/// one that was refused goes at once.
+#[test]
+fn a_delivered_message_stays_until_it_is_stored() {
+    let sent = |id: &str, state: State| {
+        let mut entry = Entry::new(id, Kind::Person);
+        entry.place = "~000000000000001".into();
+        entry.state = state;
+        entry
+    };
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+    list.waiting(vec![
+        sent("c-1", State::Waiting),
+        sent("c-2", State::Refused),
+    ]);
+    list.change();
+    let ids = |list: &ChatList| -> Vec<String> {
+        let entries = screen(&opened(list)).into_iter().map(|entry| entry.id);
+        entries.filter(|id| id != "chat").collect()
+    };
+    assert!(list.waiting(Vec::new()), "a read is needed");
+    list.change();
+    assert_eq!(ids(&list), ["m1#k0", "c-1"]);
+    let delivered = list.delivered();
+    assert!(!list.waiting(Vec::new()));
+    list.read(2, 2, vec![passage(2, "m2", "Read.")], false);
+    list.arrived(&delivered);
+    list.change();
+    assert_eq!(ids(&list), ["m1#k0", "m2#k0"]);
+}
+
+/// A chat that is open for weeks: what is kept for its calls doesn't grow with
+/// all the calls there ever were.
+#[test]
+fn what_is_kept_for_calls_stays_small() {
+    let mut list = ChatList::new("log".into(), 1);
+    for at in 1..=6_000_u64 {
+        let (mid, id) = (format!("m{at}"), format!("call-{at}"));
+        for event in [
+            json!({"type": "tool_started", "mid": mid, "tool_call_id": id, "call_key": id,
+                "name": "bash", "started_at": 1}),
+            json!({"type": "tool_finished", "mid": mid, "tool_call_id": id, "finished_at": 2}),
+        ] {
+            list.take(&json!({"kind": "control", "event": event}));
+        }
+        let entry = json!({"mid": mid, "ordinal": at, "written_at": 1,
+            "tool_times": [{"tool_call_id": id, "call_key": id, "started_at": 1,
+                "finished_at": 2, "outcome": "ok"}],
+            "message": {"role": "assistant", "content": [{"type": "tool_call",
+                "tool_call_id": id, "tool_name": "bash", "input": {}}]}});
+        let row = rows(&[entry], false).unwrap().remove(0);
+        let facts = Facts::default();
+        list.call(id, Map::from_iter([("record".into(), json!({"n": at}))]));
+        list.read(at, at, vec![Message { row, facts }], at == 1);
+    }
+    assert!(list.calls.len() <= HELD + 1, "{}", list.calls.len());
+    assert!(list.live().kept() <= 1_000, "{}", list.live().kept());
 }

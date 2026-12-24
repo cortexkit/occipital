@@ -2657,6 +2657,7 @@ impl BrocaSource {
             head_after: None,
             entries: Vec::new(),
             pruned_reasoning: Vec::new(),
+            begins: None,
             older: false,
             newer: false,
         }
@@ -3026,6 +3027,8 @@ struct Snapshot {
     head_after: Option<Head>,
     entries: Vec<Value>,
     pruned_reasoning: Vec<PrunedReasoning>,
+    /// The number of the first entry a numbered window covers.
+    begins: Option<u64>,
     older: bool,
     newer: bool,
 }
@@ -3171,6 +3174,7 @@ impl Snapshot {
                 .first()
                 .filter(|_| self.rows.is_empty() && self.older)
                 .and_then(|entry| entry["ordinal"].as_u64()),
+            begins: self.begins,
             older: ((start > 0 || self.older) && start < end).then(|| self.cursor(start, false)),
             newer: ((end < self.rows.len() || self.newer) && end > start)
                 .then(|| self.cursor(end - 1, true)),
@@ -3345,6 +3349,7 @@ impl TranscriptSource for BrocaSource {
                     rows: Vec::new(),
                     older: None,
                     empty_before: None,
+                    begins: None,
                     newer: None,
                     history_version: head.history_version,
                     incarnation: head.incarnation.clone(),

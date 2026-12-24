@@ -564,3 +564,90 @@ fn an_older_answer_leaves_a_newer_wish() {
     held.read(&older, held.openings());
     assert_eq!(held.wanted().collect::<Vec<_>>(), ["d"]);
 }
+
+/// A stretch that ends above its beginning says nothing. What is held stays
+/// as it is, once.
+#[test]
+fn a_stretch_that_ends_above_its_beginning() {
+    let mut held = Held::new();
+    held.opened(&three(1));
+    let before: Vec<Entry> = held.runs(View::Full)[0]
+        .entries
+        .iter()
+        .map(|entry| (*entry).clone())
+        .collect();
+    let wrong = Answer {
+        log: "a".into(),
+        as_of: 1,
+        stretches: vec![
+            Stretch::new(Some("d".into()), Some("b".into())),
+            Stretch::new(Some("c".into()), Some("c".into())),
+        ],
+        ..Answer::default()
+    };
+    for _ in 0..3 {
+        held.read(&wrong, held.openings());
+        let runs = held.runs(View::Full);
+        assert_eq!(runs.len(), 1);
+        assert!(runs[0].entries.iter().copied().eq(before.iter()));
+    }
+}
+
+/// The computer can't say anything about an entry this app has an old version
+/// of. The place is read again instead of asking for the name for ever.
+#[test]
+fn a_name_without_an_answer_makes_its_place_old() {
+    let mut held = Held::new();
+    held.opened(&three(1));
+    held.noticed(&Answer {
+        log: "a".into(),
+        as_of: 5,
+        after: Some(1),
+        growth: vec![Growth::new("d", 5, 4, "more")],
+        ..Answer::default()
+    });
+    assert!(!held.runs(View::Full)[0].old);
+    held.is_unanswered("b");
+    assert!(!held.runs(View::Full)[0].old);
+    held.is_unanswered("d");
+    assert_eq!(held.wanted().count(), 0);
+    assert!(held.runs(View::Full)[0].old);
+    let mut again = three(5);
+    again.after = None;
+    held.read(&again, held.openings());
+    assert!(!held.runs(View::Full)[0].old);
+    assert_eq!(held.entry("d").unwrap().rev, 5);
+}
+
+/// A watch that is open for weeks sees many entries go. Only the last of them
+/// are remembered.
+#[test]
+fn withdrawn_entries_are_forgotten_in_time() {
+    let mut held = Held::new();
+    held.opened(&three(1));
+    for at in 2..5_000 {
+        let mut gone = Entry::new(format!("x{at}"), Kind::Person);
+        (gone.rev, gone.state) = (at, State::Withdrawn);
+        held.noticed(&Answer {
+            log: "a".into(),
+            as_of: at,
+            after: Some(at - 1),
+            entries: vec![gone],
+            ..Answer::default()
+        });
+    }
+    assert!(held.is_withdrawn("x4999"));
+    assert!(!held.is_withdrawn("x2"));
+    assert!(held.count() < 1_100, "{}", held.count());
+    // An answer that names one as never seen doesn't bring it back.
+    held.read(
+        &Answer {
+            log: "a".into(),
+            as_of: 4_999,
+            never_seen: vec!["x4999".into()],
+            ..Answer::default()
+        },
+        held.openings(),
+    );
+    assert!(held.is_withdrawn("x4999"));
+}
