@@ -16,7 +16,7 @@ An entry is one thing on screen: a passage, a thought, a call, a message, a noti
 | `rev` | A number that rises with every change. It counts over the whole chat. |
 | `simple` | Whether the apps' Simple view shows the entry. |
 | `turn`, `step`, `message` | What the entry belongs to. `message` is the stored name, which search and links use. |
-| `state` | A message is `waiting`, `taken`, `stored`, `refused` or `withdrawn`; a passage or a thought `writing`, `finished` or `stored`; a call `running`, `done`, `failed` or `unanswered`. |
+| `state` | A message is `waiting`, `taken`, `stored`, `refused` or `withdrawn`; a passage or a thought `writing`, `finished`, `stored` or `stopped` (the unfinished part of an answer the person stopped, which stays until the chat goes on); a call `running`, `done`, `failed` or `unanswered`. |
 
 What decides a row's height comes with the entry's first form: its kind, whether a reply is rich, the size of a picture or video, a call's tool. The one exception is a picture a model writes into its text.
 
