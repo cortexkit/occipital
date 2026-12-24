@@ -217,19 +217,32 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           rm -f "$CERTIFICATE_PATH"
 
-      - name: Sign, package and notarize the macOS archive
+      - name: Write the notarization key
         if: runner.os == 'macOS'
         env:
           APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
         run: |
           : "${APP_STORE_CONNECT_API_KEY:?missing App Store Connect API key}"
-          export APP_STORE_CONNECT_API_KEY_PATH="$RUNNER_TEMP/notary-key.p8"
           umask 077
-          printf '%s' "$APP_STORE_CONNECT_API_KEY" > "$APP_STORE_CONNECT_API_KEY_PATH"
-          unset APP_STORE_CONNECT_API_KEY
-          bash scripts/release/macos-sign-notarize.sh target/release target/release-assets "$RELEASE_TARGET"
+          printf '%s' "$APP_STORE_CONNECT_API_KEY" > "$RUNNER_TEMP/notary-key.p8"
+
+      # macOS names a bare program by its file name when it asks the person for
+      # something. An app can bring the name CortexKit and a sentence that says
+      # why. The shared step makes, signs, notarizes and packs it, with the
+      # hardened runtime and without entitlements.
+      - name: Make the macOS app
+        id: app
+        if: runner.os == 'macOS'
+        uses: cortexkit/commons/.github/actions/macos-module-app@260ca168caea30dab40578c5e002dce05ab8092c
+        with:
+          module-id: occipital
+          program: target/release/ck-occipital
+          version: ${{ needs.verify.outputs.version }}
+          notices: target/release/THIRD-PARTY-NOTICES.md
+          output: target/macos-app
+          api-key-path: ${{ runner.temp }}/notary-key.p8
+          api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          api-issuer-id: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
 
       - name: Remove signing credentials
         if: always() && runner.os == 'macOS'
@@ -243,6 +256,23 @@ jobs:
       - name: Package the Linux or Windows archive
         if: runner.os != 'macOS'
         run: python scripts/release/assets.py pack "$RELEASE_DIR" target/release-assets "$RELEASE_TARGET"
+
+      - name: Check the finished macOS ZIP
+        if: runner.os == 'macOS'
+        uses: cortexkit/commons/.github/actions/macos-module-app@260ca168caea30dab40578c5e002dce05ab8092c
+        with:
+          mode: check
+          module-id: occipital
+          archive: ${{ steps.app.outputs.archive }}
+          version: ${{ needs.verify.outputs.version }}
+          notices: target/release/THIRD-PARTY-NOTICES.md
+          team-id: 5R5846NBPW
+
+      - name: Take the macOS ZIP
+        if: runner.os == 'macOS'
+        env:
+          ARCHIVE: ${{ steps.app.outputs.archive }}
+        run: mkdir -p target/release-assets && cp "$ARCHIVE" target/release-assets/
 
       - name: Check third-party notices in the ZIP
         uses: cortexkit/commons/.github/actions/third-party-notices@515876ab5958063bb4d0a41f7d2fa00908c88d6e

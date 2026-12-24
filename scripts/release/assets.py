@@ -1,7 +1,9 @@
 """Packs and verifies ck-occipital's release files on the release runners.
 
 Each target's file is a ZIP holding only the binary and the license texts of
-everything in it (`THIRD-PARTY-NOTICES.md`), with a `.zip.sha256` sidecar.
+everything in it (`THIRD-PARTY-NOTICES.md`), with a `.zip.sha256` sidecar. The
+macOS one holds them inside an app, which commons' shared `macos-module-app`
+step makes, signs and checks.
 `ck setup` installs from them and reads `release-manifest.json` for the core
 floor, the databases and the revision each binary reports. The release also
 carries the module's documentation page, `module-occipital.md`, with its own
@@ -27,6 +29,11 @@ BINARY = "ck-occipital"
 # third-party-notices step of the release workflow before packing.
 NOTICES = "THIRD-PARTY-NOTICES.md"
 MODULE_ID = "occipital"
+# The app in the macOS ZIP. macOS shows its name when it asks the person
+# something; several modules share it.
+APP = "CortexKit.app"
+APP_BINARY = f"{APP}/Contents/MacOS/{BINARY}"
+APP_NOTICES = f"{APP}/Contents/Resources/{NOTICES}"
 TARGETS = ("darwin-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
 TRIPLET = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 # Each database and its format number, which a module test ties to the migrations.
@@ -79,10 +86,19 @@ def checksum(path, name=None):
 
 
 def archive_member(archive, target):
-    expected = member_name(target)
     entries = archive.infolist()
-    if [entry.filename for entry in entries] != [expected, NOTICES] or not all(entry.file_size for entry in entries):
-        raise ValueError(f"{archive.filename}: expected only a nonempty {expected} and {NOTICES} at the ZIP root")
+    if target.startswith("darwin-"):
+        # The shared step has checked every other file of the app on the Mac.
+        expected = APP_BINARY
+        needed = [entry for entry in entries if entry.filename in (APP_BINARY, APP_NOTICES)]
+        beside = [entry.filename for entry in entries if not entry.filename.startswith(f"{APP}/")]
+        if beside or len(needed) != 2 or not all(entry.file_size for entry in needed):
+            raise ValueError(f"{archive.filename}: expected only {APP}, with a nonempty {BINARY} and {NOTICES}")
+        entries = sorted(needed, key=lambda entry: entry.filename != APP_BINARY)
+    else:
+        expected = member_name(target)
+        if [entry.filename for entry in entries] != [expected, NOTICES] or not all(entry.file_size for entry in entries):
+            raise ValueError(f"{archive.filename}: expected only a nonempty {expected} and {NOTICES} at the ZIP root")
     if not target.startswith("windows-"):
         mode = entries[0].external_attr >> 16
         if not stat.S_ISREG(mode) or not mode & stat.S_IXUSR:
@@ -101,11 +117,17 @@ def verify_target(args):
     path = archive_path(args.directory, args.target)
     with tempfile.TemporaryDirectory() as scratch, ZipFile(path) as archive:
         member = archive_member(archive, args.target)
-        # The `ck-` names are kept for installed programs, so the archived
-        # bytes run under a `ckdev-` name.
-        executable = Path(scratch) / f"ckdev-{member.filename.removeprefix('ck-')}"
-        with archive.open(member) as source, executable.open("xb") as destination:
-            shutil.copyfileobj(source, destination)
+        if args.target.startswith("darwin-"):
+            # Its signature covers the whole app, so macOS ends the program at
+            # once when it runs from anywhere else or under another name.
+            archive.extractall(scratch)
+            executable = Path(scratch) / APP_BINARY
+        else:
+            # The `ck-` names are kept for installed programs, so the archived
+            # bytes run under a `ckdev-` name.
+            executable = Path(scratch) / f"ckdev-{member.filename.removeprefix('ck-')}"
+            with archive.open(member) as source, executable.open("xb") as destination:
+                shutil.copyfileobj(source, destination)
         executable.chmod(0o755)
         version = probe(executable, "--version")
         if version != f"{BINARY} {args.version} {args.revision}":
