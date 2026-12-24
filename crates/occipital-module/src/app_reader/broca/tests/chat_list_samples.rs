@@ -655,3 +655,37 @@ async fn each_step_names_its_model() {
         ]
     );
 }
+
+/// A runner can offer something else after a restart with other settings,
+/// though its build is the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restarted_runner_is_asked_again_what_it_offers() {
+    let c = super::simple_samples::chat(
+        false,
+        vec![super::simple_samples::person(1, "Is the page ready?")],
+    )
+    .await;
+    let ask = json!({"session": "alfonso:head", "harness": "broca", "count": 10});
+    crate::app_reader::chat_list::read(&c.app, &ask)
+        .await
+        .unwrap();
+    assert_eq!(*c.route.block_orders.lock().unwrap(), [false]);
+    *c.route.describe.lock().unwrap() = Some(super::describe_with(&[
+        "attachments",
+        "transcript_reads",
+        "plan_view",
+        "live_events",
+        "read_display_facts",
+        "block_order",
+    ]));
+    // The feed breaks off as the runner goes away.
+    c.route.senders.lock().unwrap().clear();
+    let begun = std::time::Instant::now();
+    while c.route.block_orders.lock().unwrap().len() < 2 {
+        assert!(begun.elapsed().as_secs() < 30, "never followed again");
+        // With no app on the chat, the next one that asks has it followed.
+        let _ = crate::app_reader::chat_list::read(&c.app, &ask).await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(*c.route.block_orders.lock().unwrap(), [false, true]);
+}

@@ -31,6 +31,9 @@ impl BrocaSource {
     /// returns holds everything that ended before them, so nothing falls
     /// between the two.
     pub(crate) async fn follow(&self) -> Result<Box<dyn EventStream>, ReadError> {
+        // The last subscription may have ended with the runner, and the same
+        // build can offer something else after a restart with other settings.
+        *self.describe.guard() = None;
         let describe = self.describe().await;
         let declares = |group: &str| describe.as_ref().is_some_and(|d| d.declares(group));
         let opt_ins = LiveOptIns {
