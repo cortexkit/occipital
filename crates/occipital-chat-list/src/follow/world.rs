@@ -12,7 +12,7 @@
 //! `LIST_WORLD_CASES=50000` plays more of them, `LIST_WORLD_CASE=17` one again,
 //! and `LIST_WORLD_LOUD=1` with it tells its story.
 
-use super::service::{bytes, App, Dice, Service};
+use super::service::{bytes, call_key, App, Dice, Service};
 use super::*;
 use std::collections::VecDeque;
 
@@ -238,14 +238,17 @@ impl World {
         let Some((target, n)) = self.going.take() else {
             panic!("nobody went anywhere: {found:?}");
         };
-        let (Target::Entry(name) | Target::Message(name)) = &target;
         match found {
             Found::Here(id) => {
                 let view = self.app.follow.view();
                 let rows = self.rows(view);
                 let row = rows.iter().find(|row| row.id == *id);
                 let row = row.expect("what was found can be drawn");
-                assert!(row.id == *name || row.message.as_ref() == Some(name));
+                assert!(match &target {
+                    Target::Entry(name) | Target::Message(name) =>
+                        row.id == *name || row.message.as_ref() == Some(name),
+                    Target::Call(key) => call_key(&row.id) == *key,
+                });
                 let top = (row.id.clone(), row.place.clone());
                 let mut panes = self.panes.iter_mut().filter(|(_, pane)| pane.view == view);
                 if let Some((_, pane)) = panes.next() {
@@ -254,7 +257,7 @@ impl World {
                 self.draws();
             }
             Found::Gone => {
-                let thing = self.service.find(name);
+                let thing = self.service.finds(&target);
                 let was_there = thing
                     .is_some_and(|thing| thing.rev <= n && thing.is_in(self.app.follow.view()));
                 assert!(!was_there, "{target:?} is there");
@@ -456,7 +459,8 @@ impl World {
         let target = match (any, self.dice.below(8)) {
             (None, _) | (_, 0) => Target::Entry("nothing".into()),
             (_, 1) => Target::Message("nothing".into()),
-            (Some(thing), 2 | 3) => Target::Entry(thing.id),
+            (Some(thing), 2) => Target::Entry(thing.id),
+            (Some(thing), 3) => Target::Call(call_key(&thing.id)),
             (Some(thing), _) => match thing.message {
                 Some(message) => Target::Message(message),
                 None => Target::Entry(thing.id),

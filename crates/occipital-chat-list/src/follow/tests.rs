@@ -11,7 +11,7 @@ macro_rules! fixture {
     };
 }
 
-use super::service::{bytes, App, Service};
+use super::service::{bytes, call_key, App, Service};
 use super::shape::work;
 use super::*;
 use serde_json::{json, Map};
@@ -536,6 +536,21 @@ fn rule_6_a_place_is_read_around_and_the_hole_closes_from_the_readers_side() {
     bench.app.give(Event::Shows(ONE, sees("e92", "e94")));
     let before = Of::Before(bench.place("e91"));
     assert_eq!(bench.asked(), [(Need::Near, 10, before)]);
+}
+
+/// A notice about one of the Fonso's messages knows nothing but its call.
+#[test]
+fn rule_6_a_call_is_found_by_its_key() {
+    let mut bench = Bench::shown(100, LIMITS);
+    let call = Target::Call(call_key("e32"));
+    bench.app.give(Event::Find(call.clone()));
+    let around = Of::Around(call.clone());
+    assert_eq!(bench.asked(), [(Need::OnScreen, 10, around)]);
+    assert_eq!(bench.answer().found, Some(Found::Here("e32".into())));
+    let out = bench.app.give(Event::Find(call));
+    assert_eq!(out.found, Some(Found::Here("e32".into())), "it's held now");
+    bench.app.give(Event::Find(Target::Call("nothing".into())));
+    assert_eq!(bench.answer().found, Some(Found::Gone));
 }
 
 #[test]

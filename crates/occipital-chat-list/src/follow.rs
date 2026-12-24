@@ -148,6 +148,19 @@ pub enum Target {
     Entry(String),
     /// What a stored message became, by the message's name.
     Message(String),
+    /// A call, or a message sent with one, by the call's key.
+    Call(String),
+}
+
+impl Target {
+    /// Whether `entry` is it, or a part of it.
+    fn is(&self, entry: &Entry) -> bool {
+        match self {
+            Self::Entry(id) => entry.id == *id,
+            Self::Message(name) => entry.message.as_ref() == Some(name),
+            Self::Call(key) => entry.content.get("callKey").and_then(Value::as_str) == Some(key),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -799,11 +812,7 @@ impl Follow {
         let runs = runs(&self.held, view);
         let mut first = None;
         for run in &runs {
-            let is_it = |entry: &&Entry| match target {
-                Target::Entry(id) => entry.id == *id,
-                Target::Message(name) => entry.message.as_ref() == Some(name),
-            };
-            if let Some(at) = run.entries.iter().position(is_it) {
+            if let Some(at) = run.entries.iter().position(|entry| target.is(entry)) {
                 // The run may begin in the middle of the message.
                 let is_cut =
                     at == 0 && run.stretch.from.is_some() && matches!(target, Target::Message(_));
