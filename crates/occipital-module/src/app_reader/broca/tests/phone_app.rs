@@ -220,7 +220,6 @@ impl Entorhinal for Records {
 /// An app with the chat open.
 pub(super) struct App {
     pub(super) places: Arc<Places>,
-    pub(super) sender: Arc<Sender>,
     pub(super) receipts: Arc<Receipts>,
     pub(super) served: Served,
     /// The last request id; each request gets a new one.
@@ -249,11 +248,10 @@ impl App {
                 Arc::new(Resolver::new(Arc::new(Records))),
                 places.clone(),
             )),
-            sender.clone(),
+            sender,
         ));
         Self {
             places,
-            sender,
             receipts,
             served: Served::new(case, app),
             corr: 0,

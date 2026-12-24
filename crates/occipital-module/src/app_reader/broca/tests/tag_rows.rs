@@ -233,10 +233,6 @@ fn reader(entries: &[Value]) -> Arc<AppReader> {
     ))))
 }
 
-fn parse(bytes: &[u8]) -> Value {
-    serde_json::from_slice(bytes).unwrap()
-}
-
 /// A page handler's reply, unwrapped from the route's `{"result":…}` envelope the
 /// way a device read receives it.
 async fn page(app: &Arc<AppReader>, params: &Value) -> Value {

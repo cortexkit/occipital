@@ -97,7 +97,7 @@ impl Recording {
             "call-only",
             "final-text-first",
             "reasoning-first",
-            "text-before-call",
+            "text-first",
         ];
         let arrival = |case: &str| {
             Self::broca_reads(

@@ -1435,22 +1435,6 @@ async fn lazy_consumers_share_failed_attempts_retry_and_cache_success() {
     assert_eq!(connector.calls.load(Ordering::Relaxed), 3);
 }
 
-struct NetworkLookup(AtomicBool);
-#[async_trait]
-impl Entorhinal for NetworkLookup {
-    async fn request(&self, method: &str, params: Value) -> Result<Value, ReadError> {
-        let mut reply = Lookup.request(method, params).await?;
-        if self.0.load(Ordering::Relaxed) {
-            reply["result"]["network"] = json!("no");
-            reply["result"]["network_history"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"network":"no", "since_ms":710}));
-        }
-        Ok(reply)
-    }
-}
-
 struct SerialLookup {
     denied: AtomicBool,
     block: AtomicBool,

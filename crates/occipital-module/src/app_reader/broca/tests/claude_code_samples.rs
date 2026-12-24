@@ -69,28 +69,6 @@ fn entries(case: &str) -> Vec<Value> {
 /// `magic-context`, the context-management module, riding the call's result.
 const RIDDEN_CALL: &str = "msg_notices_call/toolu_notices_echo";
 
-/// The time the set's tool frames name as `asOfMs`, when the computer served them.
-const AS_OF_MS: &str = "1794208800000";
-
-/// `body` with every tool frame's `asOfMs` fixed at [`AS_OF_MS`]. The watch
-/// stamps it from the computer's clock as it serves each notice, so it is the
-/// one member that would change the set's bytes from run to run. Only the
-/// digits are replaced, so the rest of the body is the bytes the app receives.
-pub(super) fn fixed_clock(body: Vec<u8>) -> Vec<u8> {
-    let text = String::from_utf8(body).unwrap();
-    let mut fixed = String::with_capacity(text.len());
-    let mut rest = text.as_str();
-    while let Some(at) = rest.find("\"asOfMs\":") {
-        let start = at + "\"asOfMs\":".len();
-        fixed.push_str(&rest[..start]);
-        fixed.push_str(AS_OF_MS);
-        let digits = rest[start..].bytes().take_while(u8::is_ascii_digit).count();
-        rest = &rest[start + digits..];
-    }
-    fixed.push_str(rest);
-    fixed.into_bytes()
-}
-
 /// A part as the host-note tests compare it: type, `host`, `hostCode`.
 type ShownPart = (Value, Value, Value);
 
