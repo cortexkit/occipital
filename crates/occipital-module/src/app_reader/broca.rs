@@ -1752,10 +1752,15 @@ impl BrocaSource {
 
     /// Settle each row's `say` calls by what the row itself recorded: its reply
     /// method, or prefrontal's message record for the call
-    /// (`occipital_app_reader::say::resolve`). Today's plan never decides it.
-    fn settle_say(rows: &mut [Row]) {
+    /// (`occipital_app_reader::say::resolve`). The plan is read only for a call
+    /// that still runs and has neither. While it can't be read, with no answer
+    /// kept, such a call is a tool card.
+    async fn settle_say(&self, rows: &mut [Row]) {
+        use occipital_app_reader::say;
+        let planned = rows.iter().any(|row| say::needs_plan(&row.display))
+            && self.message_tool().await.is_some();
         for row in rows {
-            occipital_app_reader::say::resolve(&mut row.display);
+            say::resolve(&mut row.display, planned);
         }
     }
 
@@ -3390,7 +3395,7 @@ impl TranscriptSource for BrocaSource {
         // Start result pairing at the selected message, as the full-message read
         // does, so an older unanswered call cannot consume an id-less result.
         let mut rows = self.rows(&snapshot.entries, true, &snapshot.pruned_reasoning)?;
-        Self::settle_say(&mut rows);
+        self.settle_say(&mut rows).await;
         self.mark_turns(
             &snapshot.head,
             &mut rows,

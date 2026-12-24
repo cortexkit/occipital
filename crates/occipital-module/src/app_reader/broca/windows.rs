@@ -75,7 +75,7 @@ impl BrocaSource {
         })?;
         entries.truncate(served);
         self.size_images(&mut rows).await;
-        Self::settle_say(&mut rows);
+        self.settle_say(&mut rows).await;
         let at_start = entries
             .first()
             .and_then(|entry| entry["ordinal"].as_u64())

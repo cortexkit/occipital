@@ -245,8 +245,10 @@ writes each call's message record before answering it (`display.write` with
 and the part takes from it the message it answers (`replyTo`, with the quote
 prefrontal verified), its media and how it alerted. A `say` still running is
 already a `message` part, marked `pending: true` and holding only its text,
-since a runner may store the step before its calls run; one that failed stays
-a tool card. The sample set `phone-reader-say-v5` shows each case, and
+since a runner may store the step before its calls run. Prefrontal's record
+isn't there yet then, so in a reply that records no `say` method the plan in
+force tells whose call it is. One that failed stays
+a tool card. The sample set `phone-reader-say-v6` shows each case, and
 `phone-reader-say-pending-v1` one Model Runner turn on both watches.
 
 A runner declaring `call_outcomes` (runner contract §4.7.2) records how each

@@ -1,11 +1,11 @@
-//! The sample set `phone-reader-say-v5`: an agent's `say` calls as the apps
+//! The sample set `phone-reader-say-v6`: an agent's `say` calls as the apps
 //! get them. In a reply whose recorded method is `say`, or for a call with
 //! prefrontal's message record, an answered call is the agent's message, a
 //! `message` part in the call's place; a call that failed stays a tool card;
-//! one still running is the message already, marked `pending`. Any other call
-//! named `say` is a tool card.
-//! Today's plan never decides it. `session.details` names the chat's message
-//! tool now to an app that asks. Its README says what each file shows.
+//! one still running is the message already, marked `pending`, also when only
+//! the plan in force says so. Any other call named `say` is a tool card.
+//! `session.details` names the chat's message tool now to an app that asks.
+//! Its README says what each file shows.
 
 use super::served_samples::{decoded, Served};
 use super::tool_display_samples::{pin, reserved};
@@ -183,7 +183,7 @@ async fn the_say_samples_are_what_the_reader_serves() {
     let (app, route) = chat_of(stamped(entries()), true);
     // The frozen v1, v2 and v3 sets drew calls by the plan in force; v4 by
     // each reply's recorded method or the call's message record.
-    let mut served = Served::new("phone-reader-say-v5", app);
+    let mut served = Served::new("phone-reader-say-v6", app);
     let newest = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION}});
 
@@ -255,7 +255,8 @@ async fn the_say_samples_are_what_the_reader_serves() {
     served.keep("05-details-without-say", &details, reply);
 
     // Replies that record no method, with no message record: nothing says
-    // a call named `say` is prefrontal's, so each is a tool card.
+    // that a call that ended was prefrontal's `say`, so each is a tool card.
+    // The plan tells for the one still running.
     let (unknown, _) = chat(true);
     served.serve_with(unknown);
     let reply = served.read(6, &newest).await;
@@ -265,7 +266,7 @@ async fn the_say_samples_are_what_the_reader_serves() {
         "{page}"
     );
     assert_eq!(parts(&page, "m2")[2]["type"], "tool", "{page}");
-    assert_eq!(parts(&page, "m7")[0]["type"], "tool", "{page}");
+    assert_eq!(parts(&page, "m7"), [running_message()], "{page}");
     served.keep("06-newest-page-unknown-method", &newest, reply);
 
     check_say_record_samples(served).await;
@@ -350,7 +351,7 @@ fn chat_with_records(
     (app, store, dir, task)
 }
 
-/// The keyed half of `phone-reader-say-v5`: the messages with prefrontal's
+/// The keyed half of `phone-reader-say-v6`: the messages with prefrontal's
 /// records joined, in replies that record no method, so the record alone
 /// makes each call a message. The first answers the person's message with a
 /// verified quote, carries a picture and a link, and alerts; the second
@@ -411,8 +412,9 @@ async fn check_say_record_samples(mut served: Served) {
             "{marker}"
         );
     }
-    // The running call has no record yet, so it is a tool card.
-    assert_eq!(parts(&page, "m7")[0]["type"], "tool", "{page}");
+    // The running call has no record yet; the plan says it is a message.
+    assert_eq!(parts(&page, "m7")[0]["type"], "message", "{page}");
+    assert_eq!(parts(&page, "m7")[0]["pending"], true, "{page}");
     served.keep("07-newest-page-with-records", &newest, reply);
 
     let exact = json!({"method": super::super::super::TRANSCRIPT_PAGE,
@@ -430,7 +432,7 @@ fn sha(digit: char) -> String {
     digit.to_string().repeat(40)
 }
 
-/// `phone-reader-say-diff-v3`: messages whose records carry `diff` media, as
+/// `phone-reader-say-diff-v4`: messages whose records carry `diff` media, as
 /// prefrontal writes them (tool-display contract §9). The first carries a
 /// pull request's changes and a commit's, with a renamed and a binary file in
 /// each list; the second a range in a local checkout, which names no host or
@@ -476,9 +478,7 @@ async fn the_say_diff_samples_are_what_the_reader_serves() {
             "level": "chat"}),
     );
     let (app, _store, _dir, _task) = chat_with_records(&[&first, &later]);
-    // The diff pages of v1 and v2 are frozen; v3 draws the running call that
-    // has no record, in a reply that records no method, as a tool card.
-    let mut served = Served::new("phone-reader-say-diff-v3", app);
+    let mut served = Served::new("phone-reader-say-diff-v4", app);
 
     let newest = json!({"method": super::super::super::TRANSCRIPT_PAGE,
         "params": {"session": SESSION}});
@@ -581,4 +581,29 @@ async fn an_unread_description_isnt_taken_for_a_runner_without_plans() {
         .await
         .unwrap();
     assert_eq!(kinds(&page, "m2"), ["text", "tool", "tool"], "{page}");
+}
+
+/// Prefrontal restarts while a call of `say` waits for it, so no record tells
+/// whose call it is, and the reply was written under a plan that names no
+/// method. The plan in force does: the message stays a message, not a tool card.
+#[tokio::test]
+async fn a_message_that_waits_for_prefrontal_is_no_tool_card() {
+    let read = json!({"session": SESSION, "harness": "broca", "limit": 50});
+    let method = super::super::super::TRANSCRIPT_PAGE;
+    for (with_say, expected) in [(true, "message"), (false, "tool")] {
+        let (app, _) = chat(with_say);
+        let page = app.read(method, read.clone()).await.unwrap();
+        let rows = page["messages"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["messageId"] == "m7").unwrap();
+        assert_eq!(row["parts"][0]["type"], expected, "{row}");
+    }
+    // The chat list shows it as the message it is, waiting for its answer.
+    let (app, _) = chat(true);
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 50});
+    let list = crate::app_reader::chat_list::read(&app, &ask)
+        .await
+        .unwrap();
+    let entries = list["entries"].as_array().unwrap();
+    let entry = entries.iter().find(|entry| entry["message"] == "m7");
+    assert_eq!(entry.unwrap()["kind"], "say", "{list}");
 }

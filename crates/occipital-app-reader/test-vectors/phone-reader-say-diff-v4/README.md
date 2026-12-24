@@ -1,8 +1,6 @@
-# phone-reader-say-diff-v3
+# phone-reader-say-diff-v4
 
-This set replaces `phone-reader-say-diff-v2`, which stays frozen. The chat's replies record no reply method, so a call named `say` is drawn as a message only when prefrontal's message record for it exists. `m7`, still running with no record, is now a tool card.
-
-This set supersedes `phone-reader-say-diff-v1`, which remains frozen. The `activityToken` now includes the joined message material; this changes how an app checks for a new record, not the shape of the diff media.
+This set replaces `phone-reader-say-diff-v3`, which stays frozen under its tag. `m7`, a `say` call still running with no record from prefrontal, is now a pending message by the plan in force, as `phone-reader-say-v6` describes. The `diff` media items are the same as in v3.
 
 `say` messages whose records carry `diff` media. It's the chat of
 `phone-reader-say-v2`, with different records. What `phone-reader-say-v1` and
