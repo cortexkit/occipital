@@ -37,6 +37,8 @@ struct World {
     /// with its result.
     later: Vec<Later>,
     log: Vec<String>,
+    /// The history's version before any message was rewritten.
+    rewritten: u64,
 }
 
 enum Later {
@@ -264,7 +266,7 @@ impl World {
     }
 
     async fn happens(&mut self) {
-        match self.dice.roll(12) {
+        match self.dice.roll(13) {
             0..=4 => self.step().await,
             5 | 6 => {
                 self.stored(|ordinal| person(ordinal, &format!("Question {ordinal}")))
@@ -287,6 +289,20 @@ impl World {
                 self.c.route.unavailable.store(true, Ordering::Relaxed);
                 self.pause().await;
                 self.c.route.unavailable.store(false, Ordering::Relaxed);
+            }
+            // Once in a chat: the second time, older messages are compared only
+            // half a minute later.
+            10 if self.c.route.history.load(Ordering::Relaxed) == self.rewritten => {
+                let stored = self.c.route.entries.lock().unwrap().len() as u64;
+                let ordinal = 1 + self.dice.roll(stored);
+                self.log.push(format!("rewrote {ordinal}"));
+                self.change(ordinal, |entry| {
+                    let content = &mut entry["message"]["content"];
+                    if content[0]["type"] == "text" {
+                        content[0]["text"] = json!("It says something else now.");
+                    }
+                });
+                self.c.route.history.fetch_add(1, Ordering::Relaxed);
             }
             _ => self.some_later().await,
         }
@@ -322,7 +338,9 @@ async fn live(seed: u64) {
         dice: Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
         later: Vec::new(),
         log: Vec::new(),
+        rewritten: 0,
     };
+    world.rewritten = world.c.route.history.load(Ordering::Relaxed);
     assert_eq!(says(&world.c.app).await.len(), 1);
     for _ in 0..14 {
         world.happens().await;

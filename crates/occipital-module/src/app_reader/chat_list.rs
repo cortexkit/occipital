@@ -602,7 +602,7 @@ impl<'a> Reader<'a> {
             Some(Hint::Write { call_key, .. }) => {
                 let said = self.chat.change_silently(|list| list.said_with(&call_key));
                 if let Some(said) = said.flatten() {
-                    // Its files and what it answers came after the message.
+                    // Its files and the message it answers became known late.
                     self.said.insert(said);
                     self.calls_at.get_or_insert(Instant::now() + GATHER);
                 }
