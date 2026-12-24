@@ -68,7 +68,8 @@ pub const STOP: &str = send::stop::OPERATION;
 pub const STOP_ALL: &str = send::stop_all::OPERATION;
 /// The apps' "Send now": a waiting message into the running turn (`send::promote`).
 pub const PROMOTE: &str = send::promote::OPERATION;
-pub const TAKE_BACK: &str = send::TAKE_BACK;
+/// The person takes messages back that wait or weren't delivered (`send::take_back`).
+pub const TAKE_BACK: &str = send::take_back::OPERATION;
 
 /// The tool display reads (`crate::display::app`): views by pin, templates by
 /// digest, a session's records, a call's detail and its declared reads, and

@@ -84,6 +84,9 @@ fn describe_with(groups: &[&str]) -> Value {
     if groups.contains(&"live_events") {
         served.push(ops::SESSION_SUBSCRIBE.into());
     }
+    if groups.contains(&"retract") {
+        served.push(ops::SESSION_RETRACT.into());
+    }
     // Both groups add members to `session.read`, so a runner declaring either
     // must serve it.
     if (groups.contains(&"rich_ui_stamp") || groups.contains(&"read_display_facts"))
@@ -2516,6 +2519,7 @@ mod steer_stored_samples;
 mod switch_samples;
 mod tag_read_history_describe;
 mod tag_rows;
+mod take_back_samples;
 mod thalamus_live_join;
 mod thalamus_pi_head_input_1205;
 mod thalamus_reply_method_v1;

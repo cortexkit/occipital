@@ -46,13 +46,6 @@ use super::{
     uploads::{RunnerUpload, Uploads},
 };
 
-/// `session.chat_take_back {session, harness?, ids}`: the person removes
-/// messages of theirs that didn't reach the agent, or may not have, from every
-/// app's chat.
-pub const TAKE_BACK: &str = "session.chat_take_back";
-/// The most messages taken back at once.
-const MAX_TAKE_BACK: usize = 100;
-
 /// Only a backstop if the runner cannot retract: the follower normally withdraws
 /// a worker steer when its target run ends, not while a long tool call is running.
 pub const WORKER_STEER_EXPIRY: Duration = Duration::from_secs(30 * 60);
@@ -287,6 +280,9 @@ pub struct Sender {
     me: std::sync::OnceLock<Weak<Sender>>,
     /// The sessions whose kept sends a resender is working through.
     resending: Mutex<std::collections::HashSet<String>>,
+    /// The sends a runner didn't answer, and since when this process sends.
+    unanswered: Mutex<take_back::Unanswered>,
+    began: i64,
 }
 
 /// How [`Sender::deliver`] ended.
@@ -322,6 +318,7 @@ impl Sender {
         receipts: Option<Arc<Receipts>>,
         clock: Clock,
     ) -> Self {
+        let began = clock();
         Self {
             targets: Arc::new(Observed(targets)),
             receipts,
@@ -340,6 +337,8 @@ impl Sender {
             notices_live: Arc::default(),
             me: std::sync::OnceLock::new(),
             resending: Mutex::default(),
+            unanswered: Mutex::default(),
+            began,
         }
     }
 
@@ -406,36 +405,6 @@ impl Sender {
         let (session, id, now) = (session.to_owned(), id.to_owned(), (self.clock)());
         let read = tokio::task::spawn_blocking(move || receipts.get(&session, &id, now));
         !matches!(read.await, Ok(Ok(None)))
-    }
-
-    /// Answers [`TAKE_BACK`]: `{gone}`, those of `ids` that aren't on the
-    /// session's list any more. One that still waits for the runner stays.
-    pub async fn take_back(&self, params: Value) -> Result<Value, ReadError> {
-        let session = params["session"].as_str().unwrap_or_default().to_owned();
-        if session.is_empty() {
-            return Err(
-                ReadError::new("invalid_request", format!("{TAKE_BACK} needs a session"))
-                    .with_detail(json!({ "field": "session" })),
-            );
-        }
-        let ids = crate::display::app::ids(&params, "ids", MAX_TAKE_BACK)?;
-        let unavailable = || {
-            ReadError::new(
-                "provider_unavailable",
-                "the list of sent messages can't be changed",
-            )
-            .with_detail(json!({ "retryable": true }))
-        };
-        let receipts = self.receipts.clone().ok_or_else(unavailable)?;
-        let (of, asked) = (session.clone(), ids.clone());
-        let taken = tokio::task::spawn_blocking(move || receipts.queue().take_back(&of, &asked));
-        let waiting = match taken.await {
-            Ok(Ok(waiting)) => waiting,
-            _ => return Err(unavailable()),
-        };
-        let _ = self.queue_changed.send(session);
-        let gone: Vec<String> = ids.into_iter().filter(|id| !waiting.contains(id)).collect();
-        Ok(json!({ "gone": gone }))
     }
 
     /// What the person wrote in the session's newer messages, by their ids:
@@ -551,7 +520,8 @@ impl Sender {
                         message: error.message,
                         detail: error.detail,
                     })?;
-                if stored.digest != digest || stored.mode != requested.as_str() {
+                let taken_back = stored.receipt["code"] == super::send_store::TAKEN_BACK;
+                if !taken_back && (stored.digest != digest || stored.mode != requested.as_str()) {
                     return Err(conflict());
                 }
                 crate::app_reader::observe::answer(format!(
@@ -850,7 +820,10 @@ impl Sender {
                     // under the same send id, which the runner answers with the
                     // send it already has if this one did reach it.
                     Err(RunnerError::Unreachable(message)) => {
-                        return Ok(Delivered::Unreachable { message, admitted })
+                        if let Some(id) = &request.client_message_id {
+                            self.unanswered.guard().note(&request.session, id);
+                        }
+                        return Ok(Delivered::Unreachable { message, admitted });
                     }
                     Err(RunnerError::Refused {
                         code,
@@ -2376,5 +2349,6 @@ pub mod promote;
 mod resend;
 pub mod stop;
 pub mod stop_all;
+pub mod take_back;
 #[cfg(test)]
 pub(crate) mod tests;

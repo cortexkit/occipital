@@ -304,7 +304,7 @@ async fn jumping_up_and_reading_down() {
 }
 
 /// The person takes back a message that didn't arrive: it goes from every
-/// screen, with its words. One that still waits stays.
+/// screen, with its words. So does one that waits, and only that one.
 #[tokio::test(start_paused = true)]
 async fn taking_back_a_refused_message() {
     let mut app = App::new("chat-list");
@@ -341,14 +341,23 @@ async fn taking_back_a_refused_message() {
         "{before:?}"
     );
 
-    let ids = json!({ "ids": ["c-refused", "c-waits", "c-never"] });
+    let ids = json!({ "ids": ["c-refused", "c-never"] });
     let take = app.request(crate::app_reader::TAKE_BACK, ids);
     let (_, reply) = app.ask(take).await;
-    assert_eq!(reply["result"], json!({ "gone": ["c-refused", "c-never"] }));
+    assert_eq!(
+        reply["result"],
+        json!({"gone": ["c-refused", "c-never"], "stays": {}})
+    );
     screen.take(&app.settle().await);
     assert_eq!(last(&screen), [waits]);
     let words = app.receipts.words(HERE, 1).unwrap();
     assert_eq!(words.keys().collect::<Vec<_>>(), ["c-waits"]);
+
+    let take = app.request(crate::app_reader::TAKE_BACK, json!({ "ids": ["c-waits"] }));
+    let (_, reply) = app.ask(take).await;
+    assert_eq!(reply["result"], json!({"gone": ["c-waits"], "stays": {}}));
+    screen.take(&app.settle().await);
+    assert_eq!(last(&screen), []);
 }
 
 /// An alert knows only the key of the call that sent it. The read finds it

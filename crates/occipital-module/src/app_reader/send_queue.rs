@@ -97,6 +97,17 @@ pub struct Queued {
     pub steer_until: Option<i64>,
 }
 
+/// A message in the list, for the person to take back.
+#[derive(Debug, Clone)]
+pub(super) struct Listed {
+    /// It waits; otherwise it ended undelivered or unknown.
+    pub waits: bool,
+    pub send_id: String,
+    pub harness: Option<String>,
+    /// Since when it is kept to be resent, if it is (`super::send_retry`).
+    pub kept_at: Option<i64>,
+}
+
 /// The run that would have carried a queued send ended in an error the runner
 /// contract names, such as an account wait. The apps show it on the unsent entry
 /// as `runnerCode`, and for an account wait `retryAfterMs`: how long after the
@@ -389,37 +400,26 @@ impl SendQueue {
         Ok(Some((Value::Array(shown), truncated)))
     }
 
-    /// Remove those of `ids` that ended undelivered or unknown, with their
-    /// words, and return the ones that still wait for the runner. An id that
-    /// isn't listed is no fault: the person may have pressed twice.
-    pub fn take_back(&self, session: &str, ids: &[String]) -> Result<Vec<String>, crate::Error> {
-        Ok(self.0.with_conn(|conn| {
-            let tx = conn.unchecked_transaction()?;
-            let mut waiting = Vec::new();
-            for id in ids {
-                let waits: bool = tx.query_row(
-                    "SELECT EXISTS (SELECT 1 FROM harness_app_send_queue \
-                     WHERE session=?1 AND client_message_id=?2 AND state='queued')",
-                    params![session, id],
-                    |row| row.get(0),
-                )?;
-                if waits {
-                    waiting.push(id.clone());
-                    continue;
-                }
-                for table in [
-                    "harness_app_send_queue",
-                    "harness_app_send_wait",
-                    "harness_app_send_words",
-                ] {
-                    tx.execute(
-                        &format!("DELETE FROM {table} WHERE session=?1 AND client_message_id=?2"),
-                        params![session, id],
-                    )?;
-                }
-            }
-            tx.commit()?;
-            Ok(waiting)
+    /// The message's entry in the list, if it has one.
+    pub(super) fn listed(&self, session: &str, id: &str) -> Result<Option<Listed>, crate::Error> {
+        use rusqlite::OptionalExtension;
+        Ok(self.0.with_read(|conn| {
+            conn.query_row(
+                "SELECT q.state='queued', q.send_id, q.harness, r.kept_at \
+                 FROM harness_app_send_queue q LEFT JOIN harness_app_send_retry r \
+                 ON r.session=q.session AND r.client_message_id=q.client_message_id \
+                 WHERE q.session=?1 AND q.client_message_id=?2",
+                params![session, id],
+                |row| {
+                    Ok(Listed {
+                        waits: row.get(0)?,
+                        send_id: row.get(1)?,
+                        harness: row.get(2)?,
+                        kept_at: row.get(3)?,
+                    })
+                },
+            )
+            .optional()
         })?)
     }
 

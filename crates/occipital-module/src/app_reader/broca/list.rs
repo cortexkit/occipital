@@ -69,6 +69,15 @@ impl BrocaSource {
         }
     }
 
+    /// Whether the session's runner lets this module take back a message that
+    /// waits there.
+    pub(crate) async fn takes_back(&self) -> bool {
+        use cortexkit_role_llm_runner::capabilities::{RETRACT, RETRACT_OWN_SEND};
+        self.describe()
+            .await
+            .is_some_and(|d| d.declares(RETRACT) && d.declares(RETRACT_OWN_SEND))
+    }
+
     pub(crate) fn run_of(&self, mid: &str) -> Option<String> {
         self.turn_ends.guard().run_of(mid)
     }

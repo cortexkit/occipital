@@ -1,0 +1,58 @@
+{
+  "asOf": 2,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1797940800000,
+      "content": {
+        "acceptedAtMs": 1797940800000,
+        "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+        "parts": [],
+        "state": "queued",
+        "text": "And the hour before that?"
+      },
+      "id": "c-1",
+      "kind": "person",
+      "place": "~001797940800000",
+      "rev": 1,
+      "simple": true,
+      "state": "waiting"
+    },
+    {
+      "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
+        "activity": {
+          "atMs": 730,
+          "state": "idle"
+        },
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "lastRun": {
+          "runId": "r0",
+          "state": "completed"
+        },
+        "sender": {
+          "interrupt": true,
+          "modes": [
+            "steer",
+            "idle_start"
+          ],
+          "takeBack": true
+        }
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 2,
+      "simple": true
+    }
+  ]
+}

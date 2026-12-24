@@ -192,6 +192,10 @@ impl Sender {
         let requested = request.mode.unwrap_or(Mode::Queue);
         let lock = self.lock(&request.session, &kept.client_message_id);
         let _guard = lock.lock().await;
+        // The person may have taken it back meanwhile.
+        if !self.is_kept(&kept.session, &kept.client_message_id).await {
+            return Ok(true);
+        }
         if let Some(cuts) = self.moves.get() {
             cuts.check_readable()?;
         }

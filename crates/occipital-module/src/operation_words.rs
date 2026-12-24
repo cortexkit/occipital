@@ -136,7 +136,7 @@ pub const GROUPS: &[Group] = &[
             (
                 "session.chat_take_back",
                 "Take back a message",
-                "Removes your message that didn't reach a Fonso, or may not have.",
+                "Removes your message that a Fonso hasn't read yet, such as one that waits.",
             ),
             (
                 "session.stop",

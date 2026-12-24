@@ -287,6 +287,17 @@ item, and its still comes from `session.media` naming the `artifact` and the
 picture sent with `say` (`phone-reader-say-picture-v1`); the original is read from
 prefrontal by its artifact id.
 
+`session.chat_take_back {session, harness?, ids}` takes back messages the person
+sent, named by their `clientMessageId`s: one that waits is withdrawn at its
+runner, one that ended undelivered is taken off the list. It answers
+`{gone, stays}`. `gone` never run, and asking again answers the same. `stays`
+names why each other one stays: `delivered` (too late), `unavailable` (it goes
+on waiting; try again), `unsupported`, or `unknown` (the runner's answer got
+lost; the chat list says how it went once Chat Views found out). A send that
+comes after it was taken back is refused `taken_back`. The chat entry's `sender`
+carries `takeBack: true` when a waiting message can be taken back.
+`phone-chat-take-back-v1` shows every answer.
+
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its
 `clientMessageId`, and Occipital asks the runner's `session.promote` about the

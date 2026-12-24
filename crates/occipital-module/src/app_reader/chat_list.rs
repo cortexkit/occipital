@@ -800,6 +800,9 @@ impl<'a> Reader<'a> {
         if let Some((activity, at)) = self.source.activity() {
             state["activity"] = json!({ "state": activity, "atMs": at });
         }
+        if state["sender"].is_object() && self.source.takes_back().await {
+            state["sender"]["takeBack"] = json!(true);
+        }
         let limits = super::attachment_limits(self.app.model_names.get(), head).await;
         state["attachments"] = limits.to_json();
         if let Some(tool) = self.source.manner().await.tool {

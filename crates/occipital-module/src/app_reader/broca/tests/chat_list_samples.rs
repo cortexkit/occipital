@@ -32,7 +32,7 @@ fn keep(name: &str, value: &Value) {
 /// The answer with its versions counted from the top, so that the file stays
 /// the same whenever it is written, and whether or not what is kept beside the
 /// page came with the first answer.
-fn steady(mut answer: Value) -> Value {
+pub(super) fn steady(mut answer: Value) -> Value {
     let entries = answer["entries"].as_array_mut().into_iter().flatten();
     let mut n = 0;
     for entry in entries {

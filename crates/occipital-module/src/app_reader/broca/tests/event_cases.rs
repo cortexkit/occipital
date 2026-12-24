@@ -55,6 +55,10 @@ pub(super) struct Place {
     /// The refusal every send gets now, as during a switch.
     refuses: Mutex<Option<&'static str>>,
     sends: Mutex<Vec<Value>>,
+    /// What the runner says of any send, and what it answers when one is to be
+    /// withdrawn.
+    pub(super) status: Mutex<Value>,
+    pub(super) withdraws: Mutex<Result<Value, RunnerError>>,
     /// Holds back the answer of the next read from the chat's first message.
     slow_first_page: Mutex<Option<Arc<tokio::sync::Notify>>>,
 }
@@ -79,6 +83,8 @@ impl Place {
             sends_here: AtomicBool::new(false),
             refuses: Mutex::default(),
             sends: Mutex::default(),
+            status: Mutex::new(json!({"state": "pending", "submission_id": "sub-1"})),
+            withdraws: Mutex::new(Ok(json!("retracted"))),
             slow_first_page: Mutex::default(),
         })
     }
@@ -119,7 +125,8 @@ impl SendTarget for Place {
                 self.sends.lock().unwrap().push(params);
                 Ok(json!({"state": "pending", "submission_id": "sub-1"}))
             }
-            "session.send_status" => Ok(json!({"state": "pending", "submission_id": "sub-1"})),
+            "session.send_status" => Ok(self.status.lock().unwrap().clone()),
+            "session.retract" => self.withdraws.lock().unwrap().clone(),
             other => panic!("not in these cases: {other}"),
         }
     }

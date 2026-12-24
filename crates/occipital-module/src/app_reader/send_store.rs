@@ -49,6 +49,10 @@ CREATE TABLE harness_app_send_run (
 );",
 }];
 
+/// The code of the receipt of a message that the person took back: the same
+/// send is refused with it from then on.
+pub const TAKEN_BACK: &str = "taken_back";
+
 /// The apps retry a send for up to 47 hours, so a receipt answers repeats for 48.
 /// A repeat after that is treated as a new send; the runner's own `send_id`
 /// check still keeps it from being delivered twice.
@@ -253,6 +257,17 @@ impl Receipts {
     ) -> Result<bool, crate::Error> {
         Ok(self.0.with_conn(|conn| {
             let tx = conn.unchecked_transaction()?;
+            let taking_back: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM harness_app_send WHERE session=?1 AND client_message_id=?2 \
+                 AND json_extract(receipt_json,'$.takingBack'))",
+                params![session, id],
+                |row| row.get(0),
+            )?;
+            if taking_back && matches!(end, End::Unsent(_)) {
+                Self::took_back(&tx, session, id, now)?;
+                tx.commit()?;
+                return Ok(true);
+            }
             tx.execute("UPDATE harness_app_send SET receipt_json=COALESCE(?3,receipt_json), follow_until=NULL WHERE session=?1 AND client_message_id=?2 AND follow_until IS NOT NULL",params![session,id,receipt.map(Value::to_string)])?;
             tx.execute("DELETE FROM harness_app_send_run WHERE session=?1 AND client_message_id=?2", params![session,id])?;
             let changed = SendQueue::update(&tx, session,id,end,ended,now)?;
@@ -346,6 +361,66 @@ impl Receipts {
             }
             super::send_retry::remove(&tx, session, id)?;
             tx.commit()
+        })?;
+        Ok(())
+    }
+
+    /// Take a message off the apps' list with everything kept to send it. Its
+    /// receipt stays, or is made, so the same send is refused if it comes again
+    /// or only now.
+    pub(super) fn take_back(&self, session: &str, id: &str, now: i64) -> Result<(), crate::Error> {
+        self.0.with_conn(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            Self::took_back(&tx, session, id, now)?;
+            tx.commit()
+        })?;
+        Ok(())
+    }
+
+    fn took_back(
+        tx: &rusqlite::Transaction<'_>,
+        session: &str,
+        id: &str,
+        now: i64,
+    ) -> rusqlite::Result<()> {
+        for table in [
+            "harness_app_send_queue",
+            "harness_app_send_wait",
+            "harness_app_send_words",
+            "harness_app_send_retry",
+            "harness_app_send_run",
+        ] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE session=?1 AND client_message_id=?2"),
+                params![session, id],
+            )?;
+        }
+        let receipt = serde_json::json!({"ok": false, "code": TAKEN_BACK, "terminal": true});
+        tx.execute(
+            "INSERT INTO harness_app_send(session,client_message_id,content_digest,mode,send_id,receipt_json,follow_until,created_at) \
+             VALUES(?1,?2,'','','',?3,NULL,?4) \
+             ON CONFLICT(session,client_message_id) DO UPDATE SET \
+             receipt_json=excluded.receipt_json,follow_until=NULL,created_at=excluded.created_at",
+            params![session, id, receipt.to_string(), now],
+        )?;
+        Ok(())
+    }
+
+    /// Note that the runner is being asked to withdraw this message, or that it
+    /// declined. While it is noted, a message that ends undelivered was taken
+    /// back, though the runner's answer was lost.
+    pub(super) fn taking_back(
+        &self,
+        session: &str,
+        id: &str,
+        asked: bool,
+    ) -> Result<(), crate::Error> {
+        self.0.with_conn(|conn| {
+            conn.execute(
+                "UPDATE harness_app_send SET receipt_json=json_set(receipt_json,'$.takingBack',json(?3)) \
+                 WHERE session=?1 AND client_message_id=?2",
+                params![session, id, if asked { "true" } else { "false" }],
+            )
         })?;
         Ok(())
     }
