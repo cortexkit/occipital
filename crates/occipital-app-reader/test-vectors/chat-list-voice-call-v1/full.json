@@ -1,0 +1,220 @@
+{
+  "asOf": 7,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "I'll call you.",
+            "type": "text"
+          }
+        ],
+        "text": "I'll call you."
+      },
+      "id": "m1",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 2000,
+      "content": {
+        "handOff": true,
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "The person said on the call:\nThen please publish it.\nAnswer with say, replying to this message.",
+            "type": "text"
+          }
+        ],
+        "sentBy": {
+          "module": "colliculus"
+        },
+        "text": "The person said on the call:\nThen please publish it.\nAnswer with say, replying to this message."
+      },
+      "id": "m2",
+      "kind": "handOff",
+      "message": "m2",
+      "ordinal": 2,
+      "place": "0000000002.00000",
+      "rev": 2,
+      "simple": true,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 3000,
+      "content": {
+        "network": "unknown",
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 3000,
+          "replyMethod": "say"
+        },
+        "text": "Working on it."
+      },
+      "id": "m3#k0",
+      "kind": "passage",
+      "message": "m3",
+      "ordinal": 3,
+      "part": "0",
+      "place": "0000000003.00001",
+      "rev": 3,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 4000,
+      "content": {
+        "handOff": true,
+        "network": "unknown",
+        "noticeRecord": {
+          "data": {
+            "call_id": "example-gpt-live-call",
+            "camera": true,
+            "duration_ms": 45250,
+            "lines": [
+              {
+                "text": "Is the release ready?",
+                "who": "person"
+              },
+              {
+                "text": "Yes, it's been ready since this morning.",
+                "who": "fonso"
+              },
+              {
+                "text": "Then please publish it.",
+                "who": "person"
+              },
+              {
+                "text": "I've passed it on. \"Publish\" it is.",
+                "who": "fonso"
+              }
+            ],
+            "omitted_lines": 0,
+            "passed_on": [
+              "vf-0a0fe00a0fa784142c9913fd7b2d0147c81f10f46e250adfcf299c240e278f79-1"
+            ],
+            "started_at_ms": 1800000000000
+          },
+          "sender": "colliculus",
+          "view": "nv1:colliculus:call:1"
+        },
+        "passedOn": [
+          "m2"
+        ],
+        "sentBy": {
+          "module": "colliculus"
+        }
+      },
+      "id": "m4",
+      "kind": "voiceCall",
+      "message": "m4",
+      "ordinal": 4,
+      "place": "0000000004.00000",
+      "rev": 4,
+      "simple": true,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 5000,
+      "content": {
+        "network": "unknown",
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 5000,
+          "replyMethod": "say"
+        },
+        "text": "Working on it."
+      },
+      "id": "m5#k0",
+      "kind": "passage",
+      "message": "m5",
+      "ordinal": 5,
+      "part": "0",
+      "place": "0000000005.00001",
+      "rev": 5,
+      "turn": "run_1"
+    },
+    {
+      "atMs": 6000,
+      "content": {
+        "handOff": true,
+        "network": "unknown",
+        "noticeRecord": {
+          "data": {
+            "call_id": "example-gemini-call",
+            "camera": false,
+            "duration_ms": 12000,
+            "lines": [
+              {
+                "text": "Good morning.",
+                "who": "person"
+              },
+              {
+                "text": "Good morning! What's up?",
+                "who": "fonso"
+              },
+              {
+                "text": "Just checking the line.",
+                "who": "person"
+              }
+            ],
+            "omitted_lines": 0,
+            "passed_on": [],
+            "started_at_ms": 1800000000000
+          },
+          "sender": "colliculus",
+          "view": "nv1:colliculus:call:1"
+        },
+        "passedOn": [],
+        "sentBy": {
+          "module": "colliculus"
+        }
+      },
+      "id": "m6",
+      "kind": "voiceCall",
+      "message": "m6",
+      "ordinal": 6,
+      "place": "0000000006.00000",
+      "rev": 6,
+      "simple": true,
+      "turn": "run_1"
+    },
+    {
+      "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "messageTool": "say"
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 7,
+      "simple": true
+    }
+  ],
+  "log": "inc-a:7",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}

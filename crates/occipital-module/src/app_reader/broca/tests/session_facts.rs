@@ -512,14 +512,6 @@ async fn role_describe_is_read_once_per_session_and_again_when_it_is_followed_an
     assert_eq!(calls(&route, "role.describe"), 2);
 }
 
-/// The page of up to two messages before `ordinal`.
-async fn before(app: &AppReader, ordinal: u64) -> Result<Value, ReadError> {
-    let mut request = params();
-    request["limit"] = json!(2);
-    request["beforeOrdinal"] = json!(ordinal);
-    app.read(TRANSCRIPT_PAGE, request).await
-}
-
 /// A Broca entry stamped with the runner's per-entry `written_at`, or with no write
 /// time at all.
 fn written(mid: &str, ordinal: u64, at: Option<i64>) -> Value {

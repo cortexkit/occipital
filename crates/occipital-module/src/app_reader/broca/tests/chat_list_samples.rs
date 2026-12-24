@@ -312,6 +312,90 @@ async fn a_chat_with_every_kind_of_entry() {
     keep("every-kind-simple", &steady(simple));
 }
 
+/// A finished voice call is an entry of its own, with the record its module
+/// wrote for it and the entries it handed the agent. The calls are Voice and
+/// Media's own recordings (`colliculus-call-card-v1`).
+#[tokio::test]
+async fn a_finished_voice_call_is_an_entry_of_its_own() {
+    const CALL_VIEW: &str = "nv1:colliculus:call:1";
+    let recorded = |name: &str| -> Value {
+        let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/colliculus-call-card-v1")
+            .join(name);
+        serde_json::from_slice(&std::fs::read(folder).unwrap()).unwrap()
+    };
+    let calls = [
+        recorded("display_write_gpt_live_camera.json"),
+        recorded("display_write_gemini_no_camera.json"),
+    ];
+    let send = |call: &Value| call["arguments"]["send_id"].as_str().unwrap().to_owned();
+    let passed_on = &calls[0]["arguments"]["body"]["data"]["passed_on"][0];
+    let transcript = "The call has ended. This is what was said on it.";
+    let mut entries = vec![
+        person(1, "I'll call you."),
+        hand_off(2, passed_on.as_str().unwrap(), "Then please publish it."),
+        prose(3),
+        hand_off(4, &send(&calls[0]), transcript),
+        prose(5),
+        hand_off(6, &send(&calls[1]), transcript),
+    ];
+    for entry in &mut entries {
+        entry["run"] = json!({"run_id": "run_1", "episode": "1", "final": false});
+    }
+    let c = chat(true, entries).await;
+    c.route
+        .voice_fronts
+        .lock()
+        .unwrap()
+        .insert(VOICE.to_owned());
+    let view: cortexkit_role_tool_provider::views::NoticeView =
+        serde_json::from_value(recorded("tool_views.json")["answer"]["views"][CALL_VIEW].clone())
+            .unwrap();
+    let state = crate::display::store::ViewState::View {
+        manifest: serde_jcs::to_vec(&view).unwrap(),
+        input_schema: serde_jcs::to_vec(&view.notice.data_schema).unwrap(),
+    };
+    c.store
+        .keep_view(VOICE, CALL_VIEW, &state, "1.0", 1)
+        .unwrap();
+    for call in &calls {
+        let mut write = call["arguments"].clone();
+        write["session"] = json!(SESSION);
+        write["runner"]["module_id"] = json!("broca");
+        let writer = Principal::Reserved {
+            module_id: VOICE.into(),
+        };
+        crate::notices::notice_records::store(Some(&c.notices), None, Some(writer), &write)
+            .await
+            .unwrap();
+    }
+
+    for view in ["full", "simple"] {
+        let ask = json!({"session": SESSION, "harness": "broca", "count": 200, "view": view});
+        let told = with_kept(&c.app, &ask, Kind::VoiceCall, "noticeRecord").await;
+        let answer: Answer = serde_json::from_value(told.clone()).unwrap();
+        let entries: Vec<_> = answer
+            .entries
+            .iter()
+            .filter(|entry| matches!(entry.kind, Kind::HandOff | Kind::VoiceCall))
+            .collect();
+        let [handed, first, second] = entries[..] else {
+            panic!("{entries:#?}");
+        };
+        assert_eq!(handed.kind, Kind::HandOff);
+        assert_eq!(first.content["passedOn"], json!([handed.id]));
+        assert_eq!(second.content["passedOn"], json!([]));
+        for (entry, call) in [(first, &calls[0]), (second, &calls[1])] {
+            assert!(entry.simple && entry.kind == Kind::VoiceCall, "{entry:?}");
+            let record = &entry.content["noticeRecord"];
+            assert_eq!(record["view"], CALL_VIEW);
+            assert_eq!(record["data"], call["arguments"]["body"]["data"]);
+            assert!(entry.content.get("text").is_none(), "{entry:?}");
+        }
+        keep_in("chat-list-voice-call-v1", view, &steady(told));
+    }
+}
+
 /// A module's notice can reach the agent with the result of a call that is
 /// stored already. It gets its entry when it arrives, not with the next
 /// message.
