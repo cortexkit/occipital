@@ -542,6 +542,22 @@ pub trait SourceResolver: Send + Sync {
         ))
     }
 
+    /// File every call of the session `reference` names under it in `store`,
+    /// so that its records are known to be that chat's, for the move of its
+    /// agent. `named` keeps how far that got.
+    async fn name_calls(
+        &self,
+        _reference: &resolve::SessionRef,
+        _oldest: i64,
+        _named: &mut broca::NamedCalls,
+        _store: &Arc<crate::display::store::DisplayStore>,
+    ) -> Result<(), ReadError> {
+        Err(ReadError::new(
+            "provider_unavailable",
+            "no runner connection is configured for reading a chat's calls",
+        ))
+    }
+
     /// The runner hosting the app's session, and the session as that runner
     /// keys it, resolved as a read resolves it. Tool display reads key calls
     /// this way.
@@ -639,6 +655,10 @@ impl Default for AppReader {
 }
 
 impl AppReader {
+    pub(crate) fn resolver(&self) -> &Arc<dyn SourceResolver> {
+        &self.resolver
+    }
+
     pub fn new(resolver: Arc<dyn SourceResolver>) -> Self {
         Self::with_sender(
             resolver,

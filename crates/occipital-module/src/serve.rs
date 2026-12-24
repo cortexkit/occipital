@@ -860,16 +860,21 @@ impl OccipitalHandler {
         if let Ok(mut tasks) = self.background.lock() {
             tasks.push(("move records recovery", task));
         }
-        let (Some(crate::display::State::Open(display)), Some(notices), Some(calls)) = (
+        let (Some(crate::display::State::Open(display)), Some(notices), Some(calls), Some(app)) = (
             self.display.get(),
             self.notice_store.get(),
             self.daemon_calls(),
+            self.app.get(),
         ) else {
             return;
         };
         let moves = crate::moves::Moves::new(
             cuts,
             Arc::new(crate::moves::remote::DaemonRemote(calls)),
+            Arc::new(crate::moves::AppChats {
+                app: app.clone(),
+                display: display.clone(),
+            }),
             Arc::new(crate::moves::Stores {
                 display: display.clone(),
                 notices: notices.clone(),

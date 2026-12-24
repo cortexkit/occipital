@@ -67,7 +67,14 @@ async fn paused_send(timeout: bool) {
     tokio::select! { _ = target.at_head.notified() => {}, result = &mut send => panic!("send did not reach head: {result:?}") }
     let prepare = source.op("agent_data.prepare", &cut);
     tokio::pin!(prepare);
-    assert!(futures_util::poll!(&mut prepare).is_pending());
+    // The moving chats are read first, and only then does nothing new get in.
+    while source.cuts.hold("s").is_none() {
+        let a_moment = tokio::time::sleep(std::time::Duration::from_millis(1));
+        tokio::select! {
+            answered = &mut prepare => panic!("prepare answered before the send: {answered:?}"),
+            _ = a_moment => {}
+        }
+    }
     assert_eq!(source.cuts.hold("s"), Some(Hold::Moving));
     if timeout {
         let refused = prepare.await.unwrap_err();

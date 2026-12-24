@@ -306,6 +306,17 @@ impl SourceResolver for LazyBrocaSources {
         SourceResolver::list_source(sources.as_ref(), session, harness).await
     }
 
+    async fn name_calls(
+        &self,
+        reference: &SessionRef,
+        oldest: i64,
+        named: &mut NamedCalls,
+        store: &Arc<crate::display::store::DisplayStore>,
+    ) -> Result<(), ReadError> {
+        let sources = self.connected().await?;
+        SourceResolver::name_calls(sources.as_ref(), reference, oldest, named, store).await
+    }
+
     async fn reference(
         &self,
         session: &str,
@@ -1514,6 +1525,17 @@ impl SourceResolver for BrocaSources {
         })
     }
 
+    async fn name_calls(
+        &self,
+        reference: &SessionRef,
+        oldest: i64,
+        named: &mut NamedCalls,
+        store: &Arc<crate::display::store::DisplayStore>,
+    ) -> Result<(), ReadError> {
+        let source = self.source(reference).await?;
+        source.name_calls(oldest, named, store).await
+    }
+
     async fn list_source(
         &self,
         session: &str,
@@ -1591,7 +1613,9 @@ pub struct BrocaSource {
     turns_said: Arc<Mutex<turns::TurnsSaid>>,
 }
 
+mod calls;
 pub(crate) mod list;
+pub use calls::NamedCalls;
 mod turn_ends;
 mod turns;
 mod windows;
