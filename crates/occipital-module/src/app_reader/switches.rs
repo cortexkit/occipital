@@ -93,6 +93,29 @@ mod tests {
         assert_eq!(before(&back, &a), ["b"]);
     }
 
+    /// Prefrontal's own recordings: what its operation is asked and answers.
+    #[test]
+    fn prefrontals_recorded_answers_are_read() {
+        let third = place("opencode2", "ses_third");
+        let second = place("claude-code", "ses_second");
+        for (name, now, earlier) in [
+            ("never-switched", &second, &[][..]),
+            ("one-switch", &second, &["ses_first"][..]),
+            ("there-and-back", &second, &["ses_first"][..]),
+            ("there-and-back", &third, &["ses_second", "ses_first"][..]),
+        ] {
+            let folder = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/data/prefrontal-chat-switches-v1"
+            );
+            let told = std::fs::read(format!("{folder}/{name}.json")).unwrap();
+            let told: Value = serde_json::from_slice(&told).unwrap();
+            assert_eq!(told["request"], request("agent_example_switches"));
+            let answer = of(Ok(told["reply"].to_string().into_bytes())).unwrap();
+            assert_eq!(before(&answer, now), earlier, "{name}");
+        }
+    }
+
     #[test]
     fn prefrontals_answer_names_the_switches_or_none() {
         let told = json!({"result": {"switches": [{
