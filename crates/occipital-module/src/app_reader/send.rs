@@ -593,7 +593,8 @@ impl Sender {
         }
         let request = SendRequest::parse(&params)?;
         let key = send_key(&request)?;
-        let digest = self.digest(device, &request).await?;
+        let files = self.files(device, &request).await?;
+        let digest = content_digest(&request, &files);
         let requested = request.mode.unwrap_or(Mode::Queue);
         // Concurrent attempts for one message are answered one after the other,
         // so the second sees the first one's receipt instead of racing it.
@@ -630,7 +631,11 @@ impl Sender {
         }
         if let (Some(id), Some(receipts)) = (&request.client_message_id, &self.receipts) {
             let (receipts, now) = (receipts.clone(), (self.clock)());
-            let (session, id, content) = (request.session.clone(), id.clone(), request.content());
+            let (session, id, content) = (
+                request.session.clone(),
+                id.clone(),
+                request.content_to_show(&files),
+            );
             // Only for showing: a send goes on without it.
             let kept = tokio::task::spawn_blocking(move || {
                 receipts.keep_words(&session, &id, &content, now)
@@ -729,45 +734,41 @@ impl Sender {
         }
     }
 
-    /// The send's content digest, over its text and each named file's bytes,
-    /// which a repeat must match: the files are uploads `device` opened.
-    async fn digest(
+    /// The digest and size of each file the send names, in order: the files are
+    /// uploads `device` opened.
+    async fn files(
         &self,
         device: Option<&str>,
         request: &SendRequest,
-    ) -> Result<String, SendRefusal> {
-        let content = if request.attachments().is_empty() {
-            request.content()
-        } else {
-            let Some(uploads) = self.uploads.clone() else {
-                return Err(SendRefusal::new(
-                    "provider_unavailable",
-                    "upload storage is unavailable",
-                ));
-            };
-            let Some(device) = device else {
-                return Err(SendRefusal::new(
-                    super::uploads::codes::UPLOAD_NOT_YOURS,
-                    "only the device that uploaded a file may send it",
-                ));
-            };
-            let (device, session, ids) = (
-                device.to_owned(),
-                request.session.clone(),
-                request.attachments().to_vec(),
-            );
-            let digests =
-                tokio::task::spawn_blocking(move || uploads.digests(&device, &session, &ids))
-                    .await
-                    .map_err(|error| store_error(error.to_string()))?
-                    .map_err(|error| SendRefusal {
-                        code: error.code,
-                        message: error.message,
-                        detail: error.detail,
-                    })?;
-            request.content_by_bytes(&digests)
+    ) -> Result<Vec<(String, u64)>, SendRefusal> {
+        if request.attachments().is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(uploads) = self.uploads.clone() else {
+            return Err(SendRefusal::new(
+                "provider_unavailable",
+                "upload storage is unavailable",
+            ));
         };
-        Ok(format!("{:x}", Sha256::digest(content.to_string())))
+        let Some(device) = device else {
+            return Err(SendRefusal::new(
+                super::uploads::codes::UPLOAD_NOT_YOURS,
+                "only the device that uploaded a file may send it",
+            ));
+        };
+        let (device, session, ids) = (
+            device.to_owned(),
+            request.session.clone(),
+            request.attachments().to_vec(),
+        );
+        tokio::task::spawn_blocking(move || uploads.digests(&device, &session, &ids))
+            .await
+            .map_err(|error| store_error(error.to_string()))?
+            .map_err(|error| SendRefusal {
+                code: error.code,
+                message: error.message,
+                detail: error.detail,
+            })
     }
 
     /// Send `request` to the runner session `target`, under `head_id` for a
@@ -2256,6 +2257,19 @@ async fn within(
                 SEND_ANSWER_WAIT.as_secs()
             )))
         })
+}
+
+/// The send's content digest, over its text and each named file's bytes, which a
+/// repeat must match.
+fn content_digest(request: &SendRequest, files: &[(String, u64)]) -> String {
+    let content = match files {
+        [] => request.content(),
+        files => {
+            let digests: Vec<String> = files.iter().map(|(sha256, _)| sha256.clone()).collect();
+            request.content_by_bytes(&digests)
+        }
+    };
+    format!("{:x}", Sha256::digest(content.to_string()))
 }
 
 fn store_error(message: String) -> SendRefusal {

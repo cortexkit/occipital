@@ -188,7 +188,8 @@ impl Sender {
     async fn send_kept(&self, kept: &Kept) -> Result<bool, SendRefusal> {
         let request = SendRequest::parse(&kept.params)?;
         let key = send_key(&request)?;
-        let digest = self.digest(kept.device.as_deref(), &request).await?;
+        let files = self.files(kept.device.as_deref(), &request).await?;
+        let digest = super::content_digest(&request, &files);
         let requested = request.mode.unwrap_or(Mode::Queue);
         let lock = self.lock(&request.session, &kept.client_message_id);
         let _guard = lock.lock().await;

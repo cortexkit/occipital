@@ -164,6 +164,18 @@ impl SendRequest {
         }
         json!({"text": self.text, "parts": parts})
     }
+
+    /// [`Self::content`] as the apps show it while the message waits: each file
+    /// names its digest and size under a stored file part's names, so a device
+    /// that has the picture already can draw it.
+    pub fn content_to_show(&self, files: &[(String, u64)]) -> Value {
+        let mut parts = self.parts.clone();
+        for (part, (sha256, size)) in parts.as_array_mut().into_iter().flatten().zip(files) {
+            part["sha256"] = json!(sha256);
+            part["byteCount"] = json!(size);
+        }
+        json!({"text": self.text, "parts": parts})
+    }
 }
 
 /// The `attachment_id` of each file part, in order. Absent, `null` and `[]` carry

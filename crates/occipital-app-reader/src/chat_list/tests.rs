@@ -119,21 +119,32 @@ impl Recording {
         }
     }
 
-    /// A chat whose person allowed two modules to change their messages.
-    fn changed_by_modules() -> Self {
-        let folder = "broca-changed-by-v1";
-        let page: Value =
-            serde_json::from_str(&recorded(&format!("{folder}/session.read.reply.json"))).unwrap();
+    /// Model Runner's recording of one turn, with the history it `read` after.
+    fn broca_turn(name: &str, folder: &str, read: &str) -> Self {
+        let page: Value = serde_json::from_str(&recorded(&format!("{folder}/{read}"))).unwrap();
         let events = recorded(&format!("{folder}/session.subscribe.frames.jsonl"));
         let events = events
             .lines()
             .map(|line| serde_json::from_str(line).unwrap());
         Self {
-            name: "changed by modules".into(),
+            name: name.into(),
             events: events.collect(),
             history: page["result"]["messages"].as_array().unwrap().clone(),
             profile: None,
         }
+    }
+
+    /// A chat whose person allowed two modules to change their messages.
+    fn changed_by_modules() -> Self {
+        let read = "session.read.reply.json";
+        Self::broca_turn("changed by modules", "broca-changed-by-v1", read)
+    }
+
+    /// A turn with three calls at once: one ended, and the person stopped the
+    /// other two.
+    fn stopped_calls() -> Self {
+        let read = "session.read.2-turn-stopped.reply.json";
+        Self::broca_turn("model-runner", "broca-call-outcomes-v1.1/stopped", read)
     }
 
     fn all() -> Vec<Self> {
@@ -425,11 +436,14 @@ fn the_apps_samples_are_what_the_list_says() {
     for recording in Recording::all() {
         sample("chat-list-played-draft-6", &recording);
     }
-    let screen = sample("chat-list-stopped-call-v1", &Recording::call_endings());
-    let stopped = screen
-        .iter()
-        .find(|entry| entry.content.get("unanswered") == Some(&json!("cancelled")));
-    assert_eq!(stopped.unwrap().state, State::Unanswered);
+    let states = |recording: &Recording| -> Vec<State> {
+        let screen = sample("chat-list-stopped-call-v2", recording).into_iter();
+        let stopped = json!("cancelled");
+        let stopped = screen.filter(|entry| entry.content.get("unanswered") == Some(&stopped));
+        stopped.map(|entry| entry.state).collect()
+    };
+    assert_eq!(states(&Recording::call_endings()), [State::Unanswered]);
+    assert_eq!(states(&Recording::stopped_calls()), [State::Unanswered; 2]);
 }
 
 /// Plays the recording for an app that has the chat open, compares its file in
@@ -1165,7 +1179,7 @@ fn a_call_that_the_person_stopped_did_not_fail() {
     let call = |tool: &str, state: State, why: Value| (tool.to_owned(), state, why);
     let stopped = json!("cancelled");
     let found = calls(
-        "broca-call-outcomes-v1/stopped/session.read.2-turn-stopped.reply.json",
+        "broca-call-outcomes-v1.1/stopped/session.read.2-turn-stopped.reply.json",
         None,
     );
     assert_eq!(

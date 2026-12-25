@@ -934,7 +934,7 @@ impl Uploads {
         }
     }
 
-    /// The SHA-256 of each file `attachment_ids` names, in order, for a send from
+    /// The SHA-256 and size of each file `attachment_ids` names, in order, for a send from
     /// `device` to `session`: a send's duplicate check matches files by their bytes.
     /// A sent upload still answers, so a repeat of an accepted message is recognized.
     pub(crate) fn digests(
@@ -942,7 +942,7 @@ impl Uploads {
         device: &str,
         session: &str,
         attachment_ids: &[String],
-    ) -> Result<Vec<String>, ReadError> {
+    ) -> Result<Vec<(String, u64)>, ReadError> {
         attachment_ids
             .iter()
             .map(|id| {
@@ -950,7 +950,7 @@ impl Uploads {
                 if row.session != session {
                     return Err(refusal(codes::UPLOAD_UNKNOWN, "no such upload"));
                 }
-                Ok(row.sha256)
+                Ok((row.sha256, row.size))
             })
             .collect()
     }

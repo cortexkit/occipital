@@ -1,4 +1,4 @@
-//! Model Runner's recorded `call_outcomes` (`tests/data/broca-call-outcomes-v1/`,
+//! Model Runner's recorded `call_outcomes` (`tests/data/broca-call-outcomes-v1.1/`,
 //! copied byte for byte; runner contract 0.10.52 §4.7.2): a call carries its
 //! end, outcome and output size as soon as it ends, while slower calls of its
 //! step still run and no result is stored. Through Chat Views' real handlers,
@@ -14,7 +14,7 @@ use subc_protocol::FrameType;
 
 fn data(case: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/broca-call-outcomes-v1")
+        .join("tests/data/broca-call-outcomes-v1.1")
         .join(case)
 }
 
@@ -26,16 +26,23 @@ fn reply(case: &str, name: &str) -> Value {
 
 #[test]
 fn the_call_outcome_recordings_keep_their_checksums() {
-    let root = data("");
-    let sums = std::fs::read(root.join("SHA256SUMS")).unwrap();
-    assert_eq!(
-        format!("{:x}", Sha256::digest(&sums)),
-        "1afb24ffb359e1c021b477b87f7378729cac640a01456bcd9cd30817b5f26e2f"
-    );
-    for line in String::from_utf8(sums).unwrap().lines() {
-        let (expected, name) = line.split_once("  ").unwrap();
-        let bytes = std::fs::read(root.join(name)).unwrap();
-        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    for (case, sums_of) in [
+        (
+            "finished",
+            "0550656d895837bd98818d05d7f5ab1b85b66f9678c74dc78783fc794f3e501b",
+        ),
+        (
+            "stopped",
+            "d405d229ce4048bee9736fdc50e51463799528712b5af66853732149750d711d",
+        ),
+    ] {
+        let sums = std::fs::read(data(case).join("SHA256SUMS")).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(&sums)), sums_of, "{case}");
+        for line in String::from_utf8(sums).unwrap().lines() {
+            let (expected, name) = line.split_once("  ").unwrap();
+            let bytes = std::fs::read(data(case).join(name)).unwrap();
+            assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+        }
     }
 }
 

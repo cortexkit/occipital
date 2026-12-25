@@ -455,6 +455,13 @@ async fn each_file_reaches_the_runner_in_the_messages_order() {
         .await
         .unwrap();
     assert_eq!(receipt["ok"], true, "{receipt}");
+    // While it waits, every device can tell the files by their bytes.
+    let words = p.sender.words("s").await;
+    for (part, data) in [(0, &large), (1, &small)] {
+        let part = &words["m1"]["parts"][part];
+        assert_eq!(part["sha256"], format!("{:x}", Sha256::digest(data)));
+        assert_eq!(part["byteCount"], data.len());
+    }
     assert_eq!(
         p.runner.methods(),
         [
