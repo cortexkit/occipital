@@ -22,9 +22,8 @@ concurrency:
 
 env:
   # The oldest public core a release supports. A tag can't publish without it.
-  # An older one doesn't recognise this module as CortexKit's own on a new
-  # computer, so paired phones wouldn't get the operations its manifest declares.
-  OCCIPITAL_REQUIRES_CORE: '0.25.19'
+  # An older one can't place a program that comes as a macOS app.
+  OCCIPITAL_REQUIRES_CORE: '0.25.36'
 
 jobs:
   verify:
@@ -233,7 +232,7 @@ jobs:
       - name: Make the macOS app
         id: app
         if: runner.os == 'macOS'
-        uses: cortexkit/commons/.github/actions/macos-module-app@260ca168caea30dab40578c5e002dce05ab8092c
+        uses: cortexkit/commons/.github/actions/macos-module-app@43dd56f680310f2eef22b11b272d2497ef17caf0
         with:
           module-id: occipital
           program: target/release/ck-occipital
@@ -259,7 +258,7 @@ jobs:
 
       - name: Check the finished macOS ZIP
         if: runner.os == 'macOS'
-        uses: cortexkit/commons/.github/actions/macos-module-app@260ca168caea30dab40578c5e002dce05ab8092c
+        uses: cortexkit/commons/.github/actions/macos-module-app@43dd56f680310f2eef22b11b272d2497ef17caf0
         with:
           mode: check
           module-id: occipital
