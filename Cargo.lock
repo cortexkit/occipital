@@ -661,9 +661,9 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-role-agent-data"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7397d255c93c2c0ebe0b23f659f24ceca265ebfe6a6c9fb7206817191e04d7aa"
+checksum = "924b721beaef2be36cc2df07f5e6f900968089bf0aa51f8edaa2654ccfde5645"
 dependencies = [
  "serde",
  "serde_json",
@@ -681,9 +681,9 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-role-llm-runner"
-version = "0.10.76"
+version = "0.10.78"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ac1cff364545c69cb7d3bcd4cca9b67f19a8501cc4a5e85796ceef19cedfa0b"
+checksum = "4cdf22cdfc211764bf01af7f8fff0dd86a301677c671d99b11e3480a1f3c0fb2"
 dependencies = [
  "base64 0.22.1",
  "cortexkit-rich-ui-syntax",
