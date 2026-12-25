@@ -340,6 +340,7 @@ fn play(seed: u64) {
             let notice = change.notice(list.log(), View::Full, after);
             assert_eq!(app.noticed(&notice), Taken::Done);
         }
+        assert_eq!(list.unsteady(), [], "seed {seed}, {tells:?}");
         checks += 1;
         // Only sometimes, as it makes the next change work out everything.
         assert!(checks % 3 != 0 || list.is_whole(), "seed {seed}");

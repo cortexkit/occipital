@@ -1416,6 +1416,45 @@ fn what_the_chat_says_of_itself_is_no_failure() {
     }
 }
 
+/// While the runner is off, each attempt gets one answer and then the refusal.
+/// The app's line about the refusal stands still through all of them.
+#[test]
+fn a_recorded_answer_before_a_refusal_ends_no_trouble() {
+    let recorded = fixture!("chat-list-runner-away-v1/runner-away.json");
+    let recorded: Value = serde_json::from_str(recorded).unwrap();
+    let mut app = App::new(None, LIMITS);
+    app.give(Event::Shows(ONE, end(View::Full)));
+    app.give(Event::Watch(true));
+    let id = app.watch.as_ref().unwrap().id;
+    for step in ["opened", "runnerOff"] {
+        for answer in recorded[step].as_array().unwrap() {
+            app.give(Event::Notice(id, bytes(answer)));
+        }
+    }
+    app.give(Event::Connection(false));
+    app.give(Event::Connection(true));
+    let refusal: Failure = Failure::Refused {
+        code: recorded["thenRefused"][0]["code"].as_str().unwrap().into(),
+        message: "no".into(),
+        detail: Some(recorded["thenRefused"][0]["detail"].clone()),
+    };
+    let mut answer = recorded["openedAgain"][0].clone();
+    for attempt in 0..5 {
+        let id = app.watch.as_ref().unwrap().id;
+        app.give(Event::Notice(id, bytes(&answer)));
+        let told = (attempt > 1).then_some(&refusal);
+        assert_eq!(app.follow.trouble(), told, "attempt {attempt}");
+        app.give(Event::Ended(id, Err(refusal.clone())));
+        app.now += 60_000;
+        app.give(Event::Tick);
+        // The next one goes on from here, with nothing new.
+        answer["after"] = answer["asOf"].clone();
+    }
+    let id = app.watch.as_ref().unwrap().id;
+    app.give(Event::Notice(id, bytes(&recorded["runnerBack"][0])));
+    assert_eq!(app.follow.trouble(), None);
+}
+
 #[test]
 fn a_recorded_chat_with_every_kind_of_entry_is_held_as_it_came() {
     for (chat, view) in [
