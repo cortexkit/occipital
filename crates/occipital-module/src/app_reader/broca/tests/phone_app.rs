@@ -6,6 +6,7 @@ use super::served_samples::{decoded, Served};
 use super::*;
 use crate::app_reader::send::{SendTarget, SendTargets, Sender};
 use crate::app_reader::send_store::Receipts;
+use crate::app_reader::switches::{self as chats, Switch};
 use std::sync::atomic::{AtomicBool, Ordering};
 use subc_protocol::FrameType;
 
@@ -42,6 +43,8 @@ pub(super) fn before() -> Vec<Value> {
 pub(super) struct Places {
     pub(super) here: Arc<Place>,
     there: Arc<Place>,
+    /// Whether prefrontal can be asked for the switch between the two.
+    pub(super) tells_the_switch: AtomicBool,
 }
 
 pub(super) struct Place {
@@ -86,6 +89,10 @@ impl Place {
             withdraws: Mutex::new(Ok(json!("retracted"))),
             slow_first_page: Mutex::default(),
         })
+    }
+
+    pub(super) fn got(&self) -> usize {
+        self.sends.lock().unwrap().len()
     }
 
     /// The runner goes away or comes back, for reads and sends alike.
@@ -163,6 +170,21 @@ impl BrocaRoutes for Places {
         let sends = place.sends_here.load(Ordering::SeqCst);
         sends.then(|| place.clone() as Arc<dyn SendTarget>)
     }
+
+    async fn switches(&self, agent: &str) -> Result<Vec<Switch>, ReadError> {
+        assert_eq!(agent, "agent-test");
+        if !self.tells_the_switch.load(Ordering::SeqCst) {
+            return Err(ReadError::new("provider_unavailable", "restarting"));
+        }
+        let place = |harness: &str, session: &str| chats::Place {
+            harness: harness.into(),
+            session: session.into(),
+        };
+        Ok(vec![Switch {
+            from: place("broca", HERE),
+            to: place("opencode2", THERE),
+        }])
+    }
 }
 
 /// A place's runner. The one after the switch serves the messages that another
@@ -237,6 +259,7 @@ impl App {
         let places = Arc::new(Places {
             here: Place::new(BROCA_RUNNER_MODULE_ID, HERE),
             there: Place::new(THALAMUS_RUNNER_MODULE_ID, THERE),
+            tells_the_switch: AtomicBool::new(true),
         });
         let sender = Arc::new(Sender::with_clock(
             places.clone(),
@@ -259,6 +282,12 @@ impl App {
             harness: "broca",
             _store: store,
         }
+    }
+
+    /// The agent changed its harness: its chat goes on in the other session.
+    pub(super) fn switches(&mut self) -> Arc<Place> {
+        (self.session, self.harness) = (THERE, "opencode2");
+        self.places.there.clone()
     }
 
     pub(super) fn request(&self, method: &str, extra: Value) -> Value {

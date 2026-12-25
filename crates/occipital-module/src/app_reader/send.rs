@@ -437,6 +437,44 @@ impl Sender {
         super::send_queue::attach(reply, list);
     }
 
+    /// Whether any other chat has a message that `session` could inherit, when
+    /// its agent changed its harness.
+    pub async fn others_wait(&self, session: &str) -> bool {
+        let Some(receipts) = self.receipts.clone() else {
+            return false;
+        };
+        let (session, now) = (session.to_owned(), (self.clock)());
+        let asked = tokio::task::spawn_blocking(move || receipts.queue().others(&session, now));
+        matches!(asked.await, Ok(Ok(true)))
+    }
+
+    /// Puts what was never delivered in the chats `from` onto the list of
+    /// `session`, in which their history goes on. Nothing is sent: that is for
+    /// the person to say.
+    pub async fn bring(&self, from: Vec<String>, session: &str, harness: Option<&str>) {
+        let Some(receipts) = self.receipts.clone().filter(|_| !from.is_empty()) else {
+            return;
+        };
+        let (to, of) = (session.to_owned(), harness.map(str::to_owned));
+        let old = from.clone();
+        let brought =
+            tokio::task::spawn_blocking(move || receipts.queue().bring(&from, &to, of.as_deref()));
+        match brought.await {
+            Ok(Ok(0)) => {}
+            Ok(Ok(messages)) => {
+                tracing::info!(target: "app_send", %session, messages,
+                    "undelivered messages brought along from before a harness switch");
+                for chat in old.into_iter().chain([session.to_owned()]) {
+                    let _ = self.queue_changed.send(chat);
+                }
+            }
+            _ => {
+                tracing::warn!(target: "app_send", %session,
+                    "undelivered messages couldn't be brought along")
+            }
+        }
+    }
+
     /// These messages can be read in the chat, so they were delivered, whatever
     /// the runner says of their sends. Not for one that is kept for a runner
     /// that was away: its resender ends that.
@@ -1484,15 +1522,20 @@ impl Sender {
                     let awaits = send_awaits(reply);
                     note_awaits(&receipts, &changed, &session, id, awaits.as_ref());
                 }
-                // A send whose state can't be read stays listed as queued, so
-                // the log says why, once for each reason in a row.
-                let unreadable = unreadable_state(&answer);
-                if unreadable.is_some() && unreadable != told {
-                    tracing::warn!(target: "app_send", session = %session, %send_id,
-                        reason = unreadable.as_deref().unwrap_or_default(),
-                        "a queued send's state can't be read");
+                // What the runner says decides what the person sees of their
+                // message, so the log has each answer, once while it stays.
+                let now_told = told_of(&answer);
+                if told.as_ref() != Some(&now_told) {
+                    let (is_read, state) = &now_told;
+                    if *is_read {
+                        tracing::info!(target: "app_send", session = %session, %send_id,
+                            %state, "a queued send's state");
+                    } else {
+                        tracing::warn!(target: "app_send", session = %session, %send_id,
+                            reason = %state, "a queued send's state can't be read");
+                    }
                 }
-                told = unreadable;
+                told = Some(now_told);
                 // A head send's answer, kept to ask why its run ended without it.
                 let head_answer = match &follow {
                     Follow::Head { .. } => answer.as_ref().ok().cloned(),
@@ -1738,19 +1781,25 @@ enum Fate {
 
 use super::send_queue::End;
 
-/// Why an answer of `session.send_status` says nothing about a send the runner
-/// took: the code of a refusal that doesn't, or `undecodable`. A runner that is
-/// away isn't named, since that passes.
-fn unreadable_state(answer: &Result<Value, RunnerError>) -> Option<String> {
+/// What an answer of `session.send_status` says, for the log: the send's state,
+/// with where it was delivered, or why there is none. `false` when the answer
+/// leaves open what became of a send the runner took.
+fn told_of(answer: &Result<Value, RunnerError>) -> (bool, String) {
     match answer {
-        Ok(reply) => serde_json::from_value::<SendReply>(reply.clone())
-            .is_err()
-            .then(|| "undecodable".to_owned()),
+        Ok(reply) => match serde_json::from_value::<SendReply>(reply.clone()) {
+            Ok(read) => match reply["delivered"]["as"].as_str() {
+                Some(place) => (true, format!("{}:{place}", read.state)),
+                None => (true, read.state),
+            },
+            Err(_) => (false, "undecodable".into()),
+        },
         Err(RunnerError::Refused { code, .. }) => {
             let fate = head_fate(answer.as_ref());
-            matches!(fate, Fate::Unanswered | Fate::Unconfirmed).then(|| code.clone())
+            let is_open = matches!(fate, Fate::Unanswered | Fate::Unconfirmed);
+            (!is_open, code.clone())
         }
-        Err(RunnerError::Unreachable(_)) => None,
+        // It may only be restarting, and is asked again.
+        Err(RunnerError::Unreachable(_)) => (true, "unreachable".into()),
     }
 }
 
