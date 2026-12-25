@@ -22,9 +22,9 @@ concurrency:
 
 env:
   # The oldest public core a release supports. A tag can't publish without it.
-  # An older one can't place a program that comes as a macOS app, or doesn't
-  # recognise it as CortexKit's own.
-  OCCIPITAL_REQUIRES_CORE: '0.25.37'
+  # An older one doesn't recognise this module as CortexKit's own on a new
+  # computer, so paired phones wouldn't get the operations its manifest declares.
+  OCCIPITAL_REQUIRES_CORE: '0.25.19'
 
 jobs:
   verify:
@@ -217,32 +217,19 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           rm -f "$CERTIFICATE_PATH"
 
-      - name: Write the notarization key
+      - name: Sign, package and notarize the macOS archive
         if: runner.os == 'macOS'
         env:
           APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
         run: |
           : "${APP_STORE_CONNECT_API_KEY:?missing App Store Connect API key}"
+          export APP_STORE_CONNECT_API_KEY_PATH="$RUNNER_TEMP/notary-key.p8"
           umask 077
-          printf '%s' "$APP_STORE_CONNECT_API_KEY" > "$RUNNER_TEMP/notary-key.p8"
-
-      # macOS names a bare program by its file name when it asks the person for
-      # something. An app can bring the name CortexKit and a sentence that says
-      # why. The shared step makes, signs, notarizes and packs it, with the
-      # hardened runtime and without entitlements.
-      - name: Make the macOS app
-        id: app
-        if: runner.os == 'macOS'
-        uses: cortexkit/commons/.github/actions/macos-module-app@43dd56f680310f2eef22b11b272d2497ef17caf0
-        with:
-          module-id: occipital
-          program: target/release/ck-occipital
-          version: ${{ needs.verify.outputs.version }}
-          notices: target/release/THIRD-PARTY-NOTICES.md
-          output: target/macos-app
-          api-key-path: ${{ runner.temp }}/notary-key.p8
-          api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          api-issuer-id: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          printf '%s' "$APP_STORE_CONNECT_API_KEY" > "$APP_STORE_CONNECT_API_KEY_PATH"
+          unset APP_STORE_CONNECT_API_KEY
+          bash scripts/release/macos-sign-notarize.sh target/release target/release-assets "$RELEASE_TARGET"
 
       - name: Remove signing credentials
         if: always() && runner.os == 'macOS'
@@ -256,23 +243,6 @@ jobs:
       - name: Package the Linux or Windows archive
         if: runner.os != 'macOS'
         run: python scripts/release/assets.py pack "$RELEASE_DIR" target/release-assets "$RELEASE_TARGET"
-
-      - name: Check the finished macOS ZIP
-        if: runner.os == 'macOS'
-        uses: cortexkit/commons/.github/actions/macos-module-app@43dd56f680310f2eef22b11b272d2497ef17caf0
-        with:
-          mode: check
-          module-id: occipital
-          archive: ${{ steps.app.outputs.archive }}
-          version: ${{ needs.verify.outputs.version }}
-          notices: target/release/THIRD-PARTY-NOTICES.md
-          team-id: 5R5846NBPW
-
-      - name: Take the macOS ZIP
-        if: runner.os == 'macOS'
-        env:
-          ARCHIVE: ${{ steps.app.outputs.archive }}
-        run: mkdir -p target/release-assets && cp "$ARCHIVE" target/release-assets/
 
       - name: Check third-party notices in the ZIP
         uses: cortexkit/commons/.github/actions/third-party-notices@515876ab5958063bb4d0a41f7d2fa00908c88d6e
@@ -292,36 +262,6 @@ jobs:
           name: build-${{ matrix.target }}
           path: target/release-assets/
           if-no-files-found: error
-
-  # The build runs on a newer macOS than the oldest one people may have.
-  start-on-macos-15:
-    name: Start the finished program on macOS 15
-    needs: [verify, build]
-    runs-on: macos-15
-    timeout-minutes: 15
-    env:
-      RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: build-darwin-arm64
-          path: package
-      - name: Unpack it as a browser's download and start it
-        run: |
-          set -euxo pipefail
-          sw_vers
-          cd package
-          unzip -q ck-occipital-darwin-arm64.zip
-          app=CortexKit.app
-          program="$app/Contents/MacOS/ck-occipital"
-          # With this mark macOS checks the app with Apple before its first start.
-          xattr -wr com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$app"
-          codesign --verify --strict --deep --verbose=2 "$app"
-          codesign --verify --check-notarization --test-requirement='=notarized' --verbose=2 "$app"
-          xcrun stapler validate "$app"
-          "$program" --version | grep -F "$RELEASE_REVISION"
-          "$program" --manifest | python3 -m json.tool > /dev/null
-          "$program" doctor check --json | python3 -m json.tool
 
   assemble:
     name: Verify all assets and write the release manifest
@@ -384,7 +324,7 @@ jobs:
   publish:
     name: Verify the uploaded draft and publish the release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [verify, assemble, start-on-macos-15]
+    needs: [verify, assemble]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

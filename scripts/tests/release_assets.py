@@ -32,21 +32,7 @@ class ReleaseAssets(unittest.TestCase):
         self.page.write_text("# Chat Views\n", encoding="utf-8")
 
     def pack(self, target):
-        if target == "darwin-arm64":
-            return self.pack_app()
         assets.pack(argparse.Namespace(source=self.source, directory=self.built, target=target))
-
-    def pack_app(self, *extra):
-        """The app as commons' shared step packs it, but for its signature."""
-        self.built.mkdir(parents=True, exist_ok=True)
-        contents = "CortexKit.app/Contents"
-        with ZipFile(self.built / "ck-occipital-darwin-arm64.zip", "x") as archive:
-            archive.writestr("CortexKit.app/", "")
-            archive.writestr(f"{contents}/Info.plist", "<plist/>")
-            archive.write(self.source / "ck-occipital", f"{contents}/MacOS/ck-occipital")
-            archive.write(self.source / "THIRD-PARTY-NOTICES.md", f"{contents}/Resources/THIRD-PARTY-NOTICES.md")
-            for name in extra:
-                archive.writestr(name, "extra")
 
     def verify(self, target):
         assets.verify_target(argparse.Namespace(directory=self.built, target=target, revision=REVISION,
@@ -60,8 +46,7 @@ class ReleaseAssets(unittest.TestCase):
         binary = self.source / "ck-occipital"
         binary.write_text(f'''#!/usr/bin/env python3
 import pathlib, sys
-path = pathlib.Path(sys.argv[0])
-assert path.name == "ckdev-occipital" or path.parts[-4:] == ("CortexKit.app", "Contents", "MacOS", "ck-occipital")
+assert pathlib.Path(sys.argv[0]).name == "ckdev-occipital"
 if sys.argv[1] == "--version":
     print("ck-occipital {version} {revision}")
 elif sys.argv[1] == "--manifest":
@@ -78,25 +63,6 @@ else:
         archive = self.built / "ck-occipital-linux-x64.zip"
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         self.assertEqual(archive.with_suffix(".zip.sha256").read_text(), f"{digest}  {archive.name}\n")
-
-    def test_the_macos_program_runs_inside_its_app(self):
-        self.build("darwin-arm64")
-        self.verify("darwin-arm64")
-        archive = self.built / "ck-occipital-darwin-arm64.zip"
-        self.assertTrue(archive.with_suffix(".zip.sha256").exists())
-
-    def test_the_macos_archive_holds_the_app_alone_with_its_notices(self):
-        self.build("darwin-arm64")
-        archive = self.built / "ck-occipital-darwin-arm64.zip"
-        archive.unlink()
-        self.pack_app("ck-occipital")
-        with self.assertRaisesRegex(ValueError, "expected only CortexKit.app"):
-            self.verify("darwin-arm64")
-        archive.unlink()
-        (self.source / "THIRD-PARTY-NOTICES.md").write_text("", encoding="utf-8")
-        self.pack_app()
-        with self.assertRaisesRegex(ValueError, "with a nonempty ck-occipital and THIRD-PARTY-NOTICES.md"):
-            self.verify("darwin-arm64")
 
     def test_a_binary_reporting_another_release_gets_no_checksum(self):
         cases = {
@@ -120,9 +86,8 @@ else:
             path.chmod(0o755)
             self.pack(target)
             archive = self.built / f"ck-occipital-{target}.zip"
-            if target != "darwin-arm64":
-                with ZipFile(archive) as zipped:
-                    self.assertEqual(zipped.namelist(), [name, "THIRD-PARTY-NOTICES.md"])
+            with ZipFile(archive) as zipped:
+                self.assertEqual(zipped.namelist(), [name, "THIRD-PARTY-NOTICES.md"])
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")
 
