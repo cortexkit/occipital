@@ -1,0 +1,408 @@
+{
+  "opened": [
+    {
+      "asOf": 4,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Are the logs clean?",
+                "type": "text"
+              }
+            ],
+            "text": "Are the logs clean?"
+          },
+          "id": "m1",
+          "kind": "person",
+          "message": "m1",
+          "ordinal": 1,
+          "place": "0000000001.00000",
+          "rev": 1,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "final": true,
+            "network": "unknown",
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 2000
+            },
+            "text": "I'll look."
+          },
+          "id": "m2#k0",
+          "kind": "passage",
+          "message": "m2",
+          "ordinal": 2,
+          "part": "0",
+          "place": "0000000002.00001",
+          "rev": 2,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Please check the last hour, too.",
+                "type": "text"
+              }
+            ],
+            "text": "Please check the last hour, too."
+          },
+          "id": "m3",
+          "kind": "person",
+          "message": "m3",
+          "ordinal": 3,
+          "place": "0000000003.00000",
+          "rev": 3,
+          "simple": true
+        },
+        {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "idle"
+            },
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "runId": "r0",
+              "state": "completed"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 4,
+          "simple": true
+        }
+      ],
+      "log": "inc-a:7",
+      "stretches": [
+        {}
+      ],
+      "view": "full"
+    }
+  ],
+  "openedAgain": [
+    {
+      "after": 7,
+      "asOf": 8,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "acceptedAtMs": 1797940800000,
+            "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+            "endedAtMs": 1797941400000,
+            "held": {
+              "sinceMs": 1797940800000,
+              "untilMs": 1797941400000
+            },
+            "parts": [],
+            "reason": "runner_unavailable",
+            "state": "unsent",
+            "text": "And the hour before that?"
+          },
+          "id": "c-1",
+          "kind": "person",
+          "place": "~001797940800000",
+          "rev": 8,
+          "simple": true,
+          "state": "refused"
+        }
+      ],
+      "log": "inc-a:7",
+      "view": "full"
+    }
+  ],
+  "runnerBack": [
+    {
+      "asOf": 14,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Are the logs clean?",
+                "type": "text"
+              }
+            ],
+            "text": "Are the logs clean?"
+          },
+          "id": "m1",
+          "kind": "person",
+          "message": "m1",
+          "ordinal": 1,
+          "place": "0000000001.00000",
+          "rev": 9,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "final": true,
+            "network": "unknown",
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 2000
+            },
+            "text": "I'll look."
+          },
+          "id": "m2#k0",
+          "kind": "passage",
+          "message": "m2",
+          "ordinal": 2,
+          "part": "0",
+          "place": "0000000002.00001",
+          "rev": 10,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Please check the last hour, too.",
+                "type": "text"
+              }
+            ],
+            "text": "Please check the last hour, too."
+          },
+          "id": "m3",
+          "kind": "person",
+          "message": "m3",
+          "ordinal": 3,
+          "place": "0000000003.00000",
+          "rev": 11,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "final": true,
+            "network": "unknown",
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 4000
+            },
+            "text": "All clean."
+          },
+          "id": "m4#k0",
+          "kind": "passage",
+          "message": "m4",
+          "ordinal": 4,
+          "part": "0",
+          "place": "0000000004.00001",
+          "rev": 12,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "acceptedAtMs": 1797940800000,
+            "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+            "endedAtMs": 1797941400000,
+            "held": {
+              "sinceMs": 1797940800000,
+              "untilMs": 1797941400000
+            },
+            "parts": [],
+            "reason": "runner_unavailable",
+            "state": "unsent",
+            "text": "And the hour before that?"
+          },
+          "id": "c-1",
+          "kind": "person",
+          "place": "~001797940800000",
+          "rev": 13,
+          "simple": true,
+          "state": "refused"
+        },
+        {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "idle"
+            },
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "runId": "r0",
+              "state": "completed"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 14,
+          "simple": true
+        }
+      ],
+      "log": "inc-a:7",
+      "stretches": [
+        {}
+      ],
+      "view": "full"
+    }
+  ],
+  "runnerOff": [
+    {
+      "after": 4,
+      "asOf": 5,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "idle"
+            },
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "runId": "r0",
+              "state": "completed"
+            },
+            "trouble": "provider_unavailable"
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 5,
+          "simple": true
+        }
+      ],
+      "log": "inc-a:7",
+      "view": "full"
+    },
+    {
+      "after": 5,
+      "asOf": 6,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "acceptedAtMs": 1797940800000,
+            "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+            "held": {
+              "sinceMs": 1797940800000,
+              "untilMs": 1797941400000
+            },
+            "parts": [],
+            "state": "queued",
+            "text": "And the hour before that?"
+          },
+          "id": "c-1",
+          "kind": "person",
+          "place": "~001797940800000",
+          "rev": 6,
+          "simple": true,
+          "state": "waiting"
+        }
+      ],
+      "log": "inc-a:7",
+      "view": "full"
+    },
+    {
+      "after": 6,
+      "asOf": 7,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "idle"
+            },
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "runId": "r0",
+              "state": "completed"
+            },
+            "trouble": "provider_unavailable",
+            "troubleDetail": {
+              "cause": "runner_away",
+              "runner": "broca"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 7,
+          "simple": true
+        }
+      ],
+      "log": "inc-a:7",
+      "view": "full"
+    }
+  ],
+  "thenRefused": [
+    {
+      "code": "provider_unavailable",
+      "detail": {
+        "cause": "runner_away",
+        "runner": "broca"
+      },
+      "message": "Broca route lost"
+    }
+  ]
+}

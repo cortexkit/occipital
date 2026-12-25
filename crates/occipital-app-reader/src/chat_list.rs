@@ -494,9 +494,14 @@ impl ChatList {
         self.chat = chat;
     }
 
-    /// Says why the chat can't be followed at the moment.
-    pub fn trouble(&mut self, code: &str) {
+    /// Says why the chat can't be followed at the moment: the refusal's code,
+    /// and its detail, which names a runner that isn't running.
+    pub fn trouble(&mut self, code: &str, detail: Option<&Value>) {
         self.chat.insert("trouble".into(), code.into());
+        match detail {
+            Some(detail) => self.chat.insert("troubleDetail".into(), detail.clone()),
+            None => self.chat.remove("troubleDetail"),
+        };
     }
 
     /// The list as it is now, without versions; only what can have changed

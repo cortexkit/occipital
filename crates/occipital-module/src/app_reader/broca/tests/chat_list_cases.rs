@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use subc_protocol::FrameType;
 
 use super::event_cases::{control, message, words, App, HERE};
+use super::BROCA_RUNNER_MODULE_ID;
 use crate::app_reader::chat_list::{READ, WATCH};
 use std::sync::atomic::Ordering;
 
@@ -435,9 +436,15 @@ async fn a_step_sent_again_keeps_nothing_of_the_first_try() {
     assert_eq!(screen.words(), with(&["All is"]));
 }
 
-/// A file of the sample set `chat-list-stopped-v2`, with its versions counted from the
-/// first one named and one time throughout.
+/// A file of the sample set `chat-list-stopped-v2`.
 fn keep_stopped(name: &str, told: Heard) {
+    keep_told("chat-list-stopped-v2", name, told);
+}
+
+/// A file of a sample set. Its versions are counted from one, in their order,
+/// and every time is the same, so that it stays the same whenever it's written.
+fn keep_told(set: &str, name: &str, told: Heard) {
+    const AT: u64 = 1_797_940_800_000;
     fn walk(value: &mut Value, change: &mut impl FnMut(&str, &mut Value)) {
         match value {
             Value::Object(object) => {
@@ -450,24 +457,26 @@ fn keep_stopped(name: &str, told: Heard) {
             _ => {}
         }
     }
-    let versions = ["rev", "asOf", "after"];
+    let is_version = |name: &str| ["rev", "asOf", "after"].contains(&name);
     let mut told: Value = told
         .into_iter()
         .map(|(name, answers)| (name.to_owned(), json!(answers)))
         .collect::<serde_json::Map<_, _>>()
         .into();
-    let mut least = u64::MAX;
+    let mut versions = std::collections::BTreeSet::new();
     walk(&mut told, &mut |name, value| {
-        if let Some(n) = value.as_u64().filter(|_| versions.contains(&name)) {
-            least = least.min(n);
-        }
+        versions.extend(value.as_u64().filter(|_| is_version(name)));
     });
-    walk(&mut told, &mut |name, value| match value.as_u64() {
-        Some(n) if versions.contains(&name) => *value = json!(n - least + 1),
-        Some(_) if name == "atMs" => *value = json!(1_797_940_800_000_u64),
+    walk(&mut told, &mut |name, value| match (name, value.as_u64()) {
+        (_, Some(n)) if is_version(name) => *value = json!(versions.range(..=n).count()),
+        ("atMs" | "acceptedAtMs" | "sinceMs", Some(_)) => *value = json!(AT),
+        ("untilMs" | "endedAtMs", Some(_)) => *value = json!(AT + 600_000),
+        ("place", _) if value.as_str().is_some_and(|at| at.starts_with("~0")) => {
+            *value = json!(format!("~{AT:015}"));
+        }
         _ => {}
     });
-    super::chat_list_samples::keep_in("chat-list-stopped-v2", name, &told);
+    super::chat_list_samples::keep_in(set, name, &told);
 }
 
 /// When no app has had the chat open for a minute, nobody knows whether it
@@ -544,59 +553,81 @@ async fn a_runner_that_goes_away_and_comes_back() {
     assert_eq!(ids[3..], ["m5#k0", "c-1"], "{ids:?}");
 }
 
-/// The person opens a chat whose runner is off, and Chat Views itself was
-/// started since. The app shows its copy, in which a message stands as being
-/// sent. That one wasn't delivered, and the app learns it before the watch is
-/// refused; the rest of its copy stays, and is right again with the runner.
+/// The runner is switched off while the chat is open: the chat says which one
+/// is missing, and the person's message waits. Later the person opens the chat
+/// anew, when nothing here holds it any more. The app shows its copy, in which
+/// the message still waits. It wasn't delivered, and the app learns it before
+/// the watch is refused; the rest of its copy stays, and is right again with
+/// the runner. The answers are the sample set `chat-list-runner-away-v1`.
 #[tokio::test(start_paused = true)]
 async fn a_chat_opened_while_its_runner_is_off() {
     let mut app = App::new("chat-list");
     let place = app.places.here.clone();
     let mut screen = Screen::open(&mut app, json!({})).await;
-    screen.take(&app.settle().await);
-    place.away(true);
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    let mut told: Heard = vec![("opened", heard(&arrived, screen.corr))];
+
+    place.off(true);
+    let feed = place.route.senders.lock().unwrap().last().cloned().unwrap();
+    let gone = super::ReadError::new("provider_unavailable", "Broca route lost");
+    feed.send(Err(gone)).await.unwrap();
     let send =
         json!({"clientMessageId": "c-1", "text": "And the hour before that?", "mode": "queue"});
     let send = app.request(crate::app_reader::SEND, send);
     app.send(send).await;
-    screen.take(&app.quiet(Duration::from_secs(12)).await);
+    let arrived = app.quiet(Duration::from_secs(12)).await;
+    screen.take(&arrived);
+    told.push(("runnerOff", heard(&arrived, screen.corr)));
     let last = |screen: &Screen| {
         let last = screen.entries().pop().unwrap();
         (last.id.clone(), last.state)
     };
     assert_eq!(last(&screen), ("c-1".into(), State::Waiting));
+    let away = json!({"cause": "runner_away", "runner": BROCA_RUNNER_MODULE_ID});
+    let chat = &screen.held.chat().unwrap().content;
+    assert_eq!(chat["trouble"], "provider_unavailable", "{chat:?}");
+    assert_eq!(chat["troubleDetail"], away, "{chat:?}");
+
     app.served.cancel(screen.corr);
     app.quiet(Duration::from_secs(70)).await;
     app.reader.chats.forget();
-    let now = since_epoch_ms();
     let queue = app.receipts.queue().clone();
     queue
-        .unsent(HERE, "c-1", "runner_unavailable", None, now)
+        .unsent(HERE, "c-1", "runner_unavailable", None, since_epoch_ms())
         .unwrap();
 
     screen.reopen(&mut app).await;
     let arrived = app.quiet(Duration::from_secs(40)).await;
     assert_eq!(screen.take(&arrived), 1, "{arrived:?}");
+    let (refusal, first) = arrived.split_last().unwrap();
+    told.push(("openedAgain", heard(first, screen.corr)));
     assert_eq!(last(&screen), ("c-1".into(), State::Refused));
     assert_eq!(screen.words(), with(&["And the hour before that?"]));
-    let (_, end, refused) = arrived.last().unwrap();
+    let (_, end, refused) = refusal;
     assert_eq!(*end, FrameType::Error, "{arrived:?}");
     assert_eq!(refused["code"], "provider_unavailable");
+    assert_eq!(refused["detail"], away);
+    told.push(("thenRefused", vec![refused.clone()]));
 
     // An app without a copy of the chat has nothing to put it on.
     let mut new = Screen::open(&mut app, json!({})).await;
     let arrived = app.quiet(Duration::from_secs(40)).await;
     assert_eq!(new.take(&arrived), 0, "{arrived:?}");
 
-    place.away(false);
+    place.off(false);
     store(&app, message(4, "assistant", "All clean."));
     screen.reopen(&mut app).await;
-    screen.take(&app.quiet(Duration::from_secs(8)).await);
+    let arrived = app.quiet(Duration::from_secs(8)).await;
+    screen.take(&arrived);
+    told.push(("runnerBack", heard(&arrived, screen.corr)));
     assert_eq!(
         screen.words(),
         with(&["All clean.", "And the hour before that?"])
     );
     assert_eq!(last(&screen), ("c-1".into(), State::Refused));
+    assert!(screen.held.chat().unwrap().content.get("trouble").is_none());
+    keep_told("chat-list-runner-away-v1", "runner-away", told);
 }
 
 fn since_epoch_ms() -> i64 {
