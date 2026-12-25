@@ -10,16 +10,17 @@
 //!
 //! Any other argument is refused by name before anything else, so a mistyped
 //! command does nothing. `--manifest` and `--version` are handled before
-//! anything else too: neither reads
-//! the launch nonce, opens the store or connects to the daemon, so the placement script
-//! can probe a staged binary safely. `--decode-frame` is how the serving module
+//! anything else too: neither takes
+//! what the daemon hands a start, opens the store or connects to the daemon, so the
+//! placement script can probe a staged binary safely. `--decode-frame` is how the serving module
 //! decodes a video's key frame in a process of its own (see `media`): it reads
 //! one request, writes one picture and exits, touching nothing else. Every
-//! other start reads the launch nonce first, before the process spawns or
-//! opens anything, and refuses to go on without one.
+//! other start first proves that the daemon made it, before the process spawns
+//! or opens anything, and refuses to go on otherwise ([`require_daemon_start`]).
 
 use std::process::ExitCode;
 
+use subc_os::registration_channel::{self, RegistrationRefusal};
 use subc_os::{LaunchNonce, LaunchNonceError, LaunchNonceSource};
 
 /// The exit status when the launch nonce is missing or unreadable.
@@ -59,6 +60,30 @@ impl Fatal {
         eprintln!("{}", self.line);
         ExitCode::from(self.code)
     }
+}
+
+/// Refuse a start the daemon didn't make. Its proof is the registration
+/// channel, a connection the daemon left open for this process and whose peer
+/// `subc_os` has checked, or the launch nonce. A daemon that protects its
+/// settings gives only the channel; an older one gives only the nonce.
+pub fn require_daemon_start(
+    has_channel: bool,
+    refusal: Option<RegistrationRefusal>,
+    read: Result<Option<LaunchNonce>, LaunchNonceError>,
+) -> Result<(), Fatal> {
+    if has_channel {
+        return Ok(());
+    }
+    let mut refused = match require_launch_nonce(read) {
+        Ok(_) => return Ok(()),
+        Err(fatal) => fatal,
+    };
+    // The start had a channel that isn't the daemon's, which says more than
+    // the missing nonce.
+    if let Some(refusal) = refusal {
+        refused.line.push_str(&format!("; {refusal}"));
+    }
+    Err(refused)
 }
 
 /// Decide whether the nonce this process read may be used.
@@ -107,17 +132,19 @@ pub enum Mode {
     /// Check Chat Views' data on disk for `ck doctor` and exit
     /// (`crate::doctor`), with the arguments after `doctor`.
     Doctor,
-    /// Read the nonce and serve. The SDK reads `--subc <file>` itself.
+    /// Check that the daemon made this start, and serve. The SDK reads
+    /// `--subc <file>` itself.
     Serve,
     /// Refuse this argument by name and exit, doing nothing else.
     Unexpected(String),
 }
 
 /// Only `--manifest`, `--version`, `--decode-frame`, `--help` or `-h` on its
-/// own, or `doctor` first, skips the launch nonce, the secret the daemon
-/// hands only a process it started. `--subc <file>` is a start that must prove that nonce; any other
-/// argument is refused by name, and the process stops without serving, so a
-/// mistyped command can never serve without the nonce check.
+/// own, or `doctor` first, runs without proof that the daemon started it.
+/// `--subc <file>` is a start that must have that proof
+/// ([`require_daemon_start`]); any other argument is refused by name, and the
+/// process stops without serving, so a mistyped command can never serve
+/// without the check.
 pub fn mode(args: &[String]) -> Mode {
     match args {
         [first, ..] if first == "doctor" => Mode::Doctor,
@@ -201,9 +228,15 @@ pub fn run(args: &[String]) -> ExitCode {
         Mode::Serve => {}
     }
     // The daemon client proves this module's identity on its own connections,
-    // from the registration claim or else this same cached nonce, so the nonce
-    // is only checked here, never passed on.
-    if let Err(fatal) = require_launch_nonce(subc_os::launch_nonce()) {
+    // from the registration channel or else this same cached nonce, so both are
+    // only checked here, never passed on. Reading the nonce also closes its
+    // descriptor, so it is read under a channel, too.
+    let started = require_daemon_start(
+        registration_channel::supervised(),
+        registration_channel::registration_refusal(),
+        subc_os::launch_nonce(),
+    );
+    if let Err(fatal) = started {
         return fatal.report();
     }
     // The fleet log, installed before anything that logs. A start the daemon
@@ -512,6 +545,30 @@ mod tests {
         );
         assert!(
             fatal.line.contains("SUBC_LAUNCH_NONCE_FD"),
+            "{}",
+            fatal.line
+        );
+    }
+
+    /// A daemon that protects its settings hands over a channel and no nonce,
+    /// or one whose descriptor can't be read any more.
+    #[test]
+    fn a_registration_channel_is_proof_enough() {
+        let unreadable = Err(LaunchNonceError::NotOpen { fd: 3, errno: 9 });
+        for nonce in [Ok(None), unreadable] {
+            assert_eq!(require_daemon_start(true, None, nonce.clone()), Ok(()));
+            let fatal = require_daemon_start(false, None, nonce.clone()).unwrap_err();
+            assert_eq!(fatal, require_launch_nonce(nonce).unwrap_err());
+        }
+        // A channel that isn't the daemon's proves nothing, and the line says so.
+        let refusal = Some(RegistrationRefusal::WrongPeer);
+        let fatal = require_daemon_start(false, refusal, Ok(None)).unwrap_err();
+        assert_eq!(fatal.code, EXIT_NONCE_UNAVAILABLE);
+        assert!(
+            fatal.line.starts_with(NONCE_UNAVAILABLE_PREFIX)
+                && fatal
+                    .line
+                    .ends_with("registration peer is not the expected process"),
             "{}",
             fatal.line
         );

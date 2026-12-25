@@ -51,9 +51,9 @@ cortexkit-log = "0.3.8"
 cortexkit-doctor = "0.7.1"
 cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
-cortexkit-role-agent-data = "=0.5.2"
+cortexkit-role-agent-data = "=0.5.3"
 cortexkit-role-budget = "=0.1.11"
-cortexkit-role-llm-runner = "=0.10.76"
+cortexkit-role-llm-runner = "=0.10.78"
 cortexkit-role-tool-display = "=0.1.19"
 cortexkit-role-tool-provider = "=0.15.41"
 # The person's commands: their declarations, previews, runs and facts.
@@ -100,12 +100,14 @@ cortexkit-test-support = "0.1.6"
 # The in-memory daemon stand-in that drives the real handler. Enabled only
 # here, so the harness never reaches a production build.
 subc-client-rs = { version = ">=0.52.23, <0.53", features = ["test-support"] }
+# The daemon's end of the connection a real start registers over.
+subc-transport = "0.20.2"
 # The contract's own wake vectors, for the wake record tests.
 cortexkit-role-tool-display = { version = "=0.1.19", features = ["test-vectors"] }
 # The tool-provider contract's own vectors, for the paired-row view tests.
 cortexkit-role-tool-provider = { version = "=0.15.41", features = ["test-vectors"] }
 # The runner contract's own vectors, for the host-written part tests.
-cortexkit-role-llm-runner = { version = "=0.10.76", features = ["test-vectors"] }
+cortexkit-role-llm-runner = { version = "=0.10.78", features = ["test-vectors"] }
 tempfile = "3"
 # The doctor/v1 rules every adopter passes, and the log-template manifest check.
 cortexkit-doctor-conformance = "0.7.1"
