@@ -4,11 +4,13 @@
 //! file is the whole registration. Its paths are relative to the data folder.
 //!
 //! - **The store** is captured whole while the module keeps writing, through
-//!   SQLite's online backup. A restored older copy is safe to serve: the module
-//!   never sends a message again on its own (it only asks the runner how a held
-//!   send went), and a repeat from an app derives the same runner key from the
-//!   app's message id, which the llm-runner contract answers with the existing
-//!   send instead of delivering it again. An upload row
+//!   SQLite's online backup. A restored older copy is safe to serve. Of a send
+//!   the runner took, the module only asks the runner how it went. One kept for
+//!   a runner that was away is sent again only within ten minutes, so after a
+//!   restore from an earlier day it is listed as undelivered. A repeat from an
+//!   app derives the same runner key from the app's message id, which the
+//!   llm-runner contract answers with the existing send instead of delivering
+//!   it again. An upload row
 //!   whose partial file is missing lowers its committed bytes, and the app
 //!   resumes from there.
 //! - **Partial uploads** are left out. They are useless after their 24 hours.
