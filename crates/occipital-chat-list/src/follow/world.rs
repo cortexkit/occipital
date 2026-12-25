@@ -329,6 +329,10 @@ impl World {
             self.going = None;
         }
         self.give(Event::Leaves(screen));
+        if self.dice.once_in(2) {
+            let most = self.dice.below(40);
+            self.give(Event::Rests(most));
+        }
     }
 
     /// Who leaves and comes back finds everything as it was.

@@ -992,6 +992,47 @@ fn rule_8_who_comes_back_finds_what_was_there() {
     assert!(bench.drawn().contains(&names(75, 87)), "{}", bench.drawn());
 }
 
+/// An app that runs for days has many chats that nobody looks at. Such a chat
+/// keeps its end and the place it was read at, and nothing while it's shown.
+#[test]
+fn rule_8_a_chat_that_rests_keeps_its_end_and_its_place() {
+    let limits = Limits {
+        held: 1_000,
+        ..LIMITS
+    };
+    let mut bench = Bench::shown(200, limits);
+    let mut top = 194;
+    while top > 80 {
+        top -= 3;
+        let shows = sees(&format!("e{top}"), &format!("e{}", top + 4));
+        bench.app.give(Event::Shows(ONE, shows));
+        bench.answers();
+    }
+    let all = bench.drawn();
+    bench.app.give(Event::Rests(30));
+    assert_eq!(bench.drawn(), all, "a screen shows it");
+    bench.app.give(Event::Leaves(ONE));
+    bench.app.give(Event::Rests(30));
+    let rests = bench.drawn();
+    let shape = Shape::of(bench.app.follow.held(), true, limits);
+    assert!(shape.entries <= 30, "{}: {rests}", shape.entries);
+    assert!(rests.ends_with(&names(191, 200)), "{rests}");
+    assert!(rests.contains(&names(top - 5, top + 9)), "{rests}");
+
+    // The watch goes on, and who comes back reads what is missing.
+    let moment = bench.service.adds("passage", "settled");
+    bench.tells(&moment);
+    assert!(bench.drawn().ends_with(&names(191, 201)));
+    while top < 190 {
+        top += 3;
+        let shows = sees(&format!("e{top}"), &format!("e{}", top + 4));
+        bench.app.give(Event::Shows(ONE, shows));
+        bench.answers();
+    }
+    let drawn = format!(" {} ", bench.drawn());
+    assert!(drawn.contains(&format!(" {} ", names(80, 201))), "{drawn}");
+}
+
 /// A screen's place counts from the moment it was named, also while there is no
 /// watch and its first entry goes with the next answer.
 #[test]

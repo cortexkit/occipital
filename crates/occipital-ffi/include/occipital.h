@@ -653,6 +653,10 @@ int32_t occ_chat_follow_new(const uint8_t *kept, size_t len, const char *limits_
  *              it then counts as one at the end. The same again is no change, so
  *              an app may say it after each drawing.
  *   "leaves"   the chat isn't on the screen any more.
+ *   {"rests": entries}     nobody has looked at the chat for a while: about so
+ *              many entries stay, the newest ones and those around the place
+ *              that was shown last. It does nothing while the screen shows the
+ *              chat, and an app may say it again.
  *   {"watch": bool}        whether the chat may have a watch.
  *   {"connection": bool}   the app's connection came or went.
  *   {"find": {"entry": id} or {"message": id} or {"call": key}}   a place to go to.

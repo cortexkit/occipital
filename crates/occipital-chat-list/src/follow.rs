@@ -176,6 +176,11 @@ pub enum Event {
     /// of a scroll: one that leaves nothing to do costs next to nothing.
     Shows(Screen, Sees),
     Leaves(Screen),
+    /// Nobody has looked at the chat for a while: of what is held, about so
+    /// many entries stay, namely the newest ones and those around the place
+    /// that was shown last. It does nothing while a screen shows the chat, and
+    /// what comes afterwards adds to it, so an app may say it again.
+    Rests(usize),
     /// Whether the chat may have a watch. Without one it keeps what is held.
     Watch(bool),
     /// The app's connection went away or came back.
@@ -503,6 +508,11 @@ impl Follow {
                 if self.screens.is_empty() {
                     self.find = None;
                     self.drop_reads(&mut out);
+                }
+            }
+            Event::Rests(most) => {
+                if self.screens.is_empty() && self.find.is_none() {
+                    self.cut_to(most, &mut out);
                 }
             }
             Event::Watch(allowed) => {
@@ -989,12 +999,23 @@ impl Follow {
             return;
         }
         // Only what was just taken in can be too much.
-        if self.shape.is_some() {
+        if self.shape.is_none() {
+            self.cut_to(self.limits.held, out);
+        }
+    }
+
+    /// Lets go what is farthest from every screen until about `most` entries
+    /// are left, or only those that are needed.
+    fn cut_to(&mut self, most: usize, out: &mut Output) {
+        if self.next.is_some() {
             return;
         }
+        let limits = Limits {
+            held: most,
+            ..self.limits
+        };
         loop {
             self.look();
-            let most = self.limits.held;
             if self
                 .shape
                 .as_ref()
@@ -1006,7 +1027,7 @@ impl Follow {
                 window.find(&self.held);
             }
             let windows = self.screens.values().chain(&self.stays);
-            let stretch = farthest(&self.held, self.view(), windows, self.limits);
+            let stretch = farthest(&self.held, self.view(), windows, limits);
             let Some(stretch) = stretch else { return };
             self.held.let_go(&stretch);
             self.shape = None;
