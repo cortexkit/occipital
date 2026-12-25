@@ -251,4 +251,12 @@ fn the_newest_descriptions_pass() {
     keeps_checksums(ordered, "09ecf70ddd23ad9c", 4);
     let checked = check_describe(&answer_in(ordered, "role-describe.reply.json")).unwrap();
     assert!(checked.declares("block_order"));
+    let sealed = "thalamus-sealed-history-describe-v5.2";
+    keeps_checksums(sealed, "111bfedcd1e12048", 3);
+    for (file, reads_sealed) in [("with", true), ("without", false)] {
+        let file = format!("{file}-sealed-history.json");
+        let checked = check_describe(&answer_in(sealed, &file)).unwrap();
+        assert_eq!(checked.declares("sealed_history"), reads_sealed, "{file}");
+        assert!(checked.declares("pre_user_replace"), "{file}");
+    }
 }

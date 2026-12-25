@@ -103,3 +103,83 @@ async fn the_recorded_changed_messages_name_their_modules() {
         super::chat_list_samples::keep_in("chat-list-changed-by-v1", view, &kept);
     }
 }
+
+/// The same on Third-Party Harnesses' real hosts (`thalamus-changed-by-v1.1`,
+/// without its move packages): the page and the live feed name the module on
+/// the same message, and every frame around it is read.
+#[tokio::test(start_paused = true)]
+async fn the_hosts_changed_messages_name_their_module() {
+    super::antigravity_samples::keeps_checksums("thalamus-changed-by-v1.1", "1e55cadfbd625dce", 33);
+    for host in ["opencode2", "pi", "claude-code", "antigravity"] {
+        let recorded = |op: &str| -> Value {
+            let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/data/thalamus-changed-by-v1.1")
+                .join(host)
+                .join(format!("{op}.reply.json"));
+            serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+        };
+        let mut read = recorded("session-read");
+        let mut events: Vec<Value> = serde_json::from_value(recorded("session-subscribe")).unwrap();
+        // A frame with `"event": null` has no event, like one without it.
+        for frame in &mut events {
+            if frame.get("event").is_none() {
+                frame["event"] = Value::Null;
+            }
+        }
+        let changed: Vec<Value> = events
+            .iter()
+            .filter(|frame| frame["event"]["changed_by"].is_array())
+            .map(|frame| frame["event"]["mid"].clone())
+            .collect();
+        let messages = read["messages"].as_array_mut().unwrap();
+        let (one, others) = messages
+            .iter_mut()
+            .partition::<Vec<_>, _>(|message| message["changed_by"].is_array());
+        let [message] = one.try_into().unwrap();
+        assert!(others.len() > 1);
+        assert_eq!(changed, [message["mid"].clone(), message["mid"].clone()]);
+        // The recording's message came from another module; the apps' come
+        // from this one.
+        message["sender"] = json!("occipital");
+        let mid = message["mid"].clone();
+
+        let (app, route) = super::ordered_samples::plain_chat(host);
+        super::ordered_samples::store(&route, &read);
+        let session = super::say_samples::SESSION;
+        let ask = json!({"session": session, "harness": host, "count": 50});
+        let list = crate::app_reader::chat_list::read(&app, &ask)
+            .await
+            .unwrap();
+        let named: Vec<(&Value, &Value)> = list["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["content"]["changedBy"].is_array())
+            .map(|entry| (&entry["message"], &entry["content"]["changedBy"]))
+            .collect();
+        assert_eq!(named, [(&mid, &json!(["key-guard"]))], "{host}: {list}");
+
+        let (app, route) = super::ordered_samples::plain_chat(host);
+        let mut served = super::served_samples::Served::new("unused", app);
+        let watched =
+            super::ordered_samples::watch_case_on(&mut served, &route, host, host, 1, &events)
+                .await;
+        let frames: Vec<Value> = watched
+            .iter()
+            .flat_map(|body| {
+                let frames = super::served_samples::decoded(body)["frames"].clone();
+                frames.as_array().cloned().unwrap_or_default()
+            })
+            .collect();
+        let count = |kind: &str, phase: &Value| {
+            let frames = frames.iter().map(|sequenced| &sequenced["frame"]);
+            frames
+                .filter(|frame| frame["kind"] == kind && frame["phase"] == *phase)
+                .count()
+        };
+        assert_eq!(count("display_gap", &Value::Null), 0, "{host}: {frames:?}");
+        for phase in ["running", "answered"] {
+            assert_eq!(count("tool", &json!(phase)), 1, "{host}: {frames:?}");
+        }
+    }
+}

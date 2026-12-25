@@ -3667,11 +3667,12 @@ const LEGACY_UNIT_EVENTS: [(&str, &str); 7] = [
     ("RunPaused", "run_paused"),
 ];
 
-/// Whether a subscription frame carries a live event: a typed `event`, or, from an older
-/// Broca, a unit named for one. A unit of any other type (a run's held-call `status`,
-/// say) is a durable record with no live event, so it never reaches the display.
+/// Whether a subscription frame carries a live event: a typed `event`, where `null`
+/// is none, or, from an older Broca, a unit named for one. A unit of any other type
+/// (a run's held-call `status`, say) is a durable record with no live event, so it
+/// never reaches the display.
 fn carries_live_event(envelope: &Value) -> bool {
-    if envelope.get("event").is_some() {
+    if envelope.get("event").is_some_and(|event| !event.is_null()) {
         return true;
     }
     let unit = &envelope["unit"];
