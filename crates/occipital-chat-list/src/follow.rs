@@ -66,7 +66,7 @@ mod window;
 use crate::calls;
 #[cfg(doc)]
 use crate::Run;
-use crate::{Answer, Entry, Held, Taken, View};
+use crate::{Answer, Entry, Held, Kind, Taken, View};
 use another_log::Next;
 use letting_go::farthest;
 use pause::{Failing, Quiet};
@@ -611,7 +611,13 @@ impl Follow {
         };
         if is_opening {
             open.opened = Some(now);
-            self.failing.heard();
+            // Every opening brings the entry `chat`, except the one answer that
+            // comes right before a refusal, with only the messages that wait or
+            // weren't delivered. That one ends no trouble, or the app's line about
+            // it would go and come back with every attempt.
+            if answer.entries.iter().any(|entry| entry.kind == Kind::Chat) {
+                self.failing.heard();
+            }
             return self.opened(&answer, out);
         }
         match self.feed().noticed(&answer) {
