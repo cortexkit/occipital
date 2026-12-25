@@ -293,6 +293,36 @@ jobs:
           path: target/release-assets/
           if-no-files-found: error
 
+  # The build runs on a newer macOS than the oldest one people may have.
+  start-on-macos-15:
+    name: Start the finished program on macOS 15
+    needs: [verify, build]
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-darwin-arm64
+          path: package
+      - name: Unpack it as a browser's download and start it
+        run: |
+          set -euxo pipefail
+          sw_vers
+          cd package
+          unzip -q ck-occipital-darwin-arm64.zip
+          app=CortexKit.app
+          program="$app/Contents/MacOS/ck-occipital"
+          # With this mark macOS checks the app with Apple before its first start.
+          xattr -wr com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$app"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          codesign --verify --check-notarization --test-requirement='=notarized' --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          "$program" --version | grep -F "$RELEASE_REVISION"
+          "$program" --manifest | python3 -m json.tool > /dev/null
+          "$program" doctor check --json | python3 -m json.tool
+
   assemble:
     name: Verify all assets and write the release manifest
     needs: [verify, build]
@@ -354,7 +384,7 @@ jobs:
   publish:
     name: Verify the uploaded draft and publish the release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [verify, assemble]
+    needs: [verify, assemble, start-on-macos-15]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
