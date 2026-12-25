@@ -72,7 +72,7 @@ A copy kept on disk is a set of stretches like any other, but its `chat` entry i
 
 ## When the runner is away
 
-An open watch stays open. The entry `chat` says `trouble` until the runner is back, and messages the person sends meanwhile stand as `waiting`.
+An open watch stays open. The entry `chat` says `trouble` until the runner is back, with `troubleDetail` naming a runner that isn't running, and messages the person sends meanwhile stand as `waiting`.
 
 A chat that Chat Views doesn't hold can't be opened then. The call is refused `provider_unavailable`, with the detail `{cause: "runner_away", runner}` when the runner isn't running or isn't ready yet, and the app asks again. An app that names its `log` and `after` first gets one answer with the messages that wait or were refused, so its own copy says the truth about them.
 

@@ -348,7 +348,7 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
             Err(error) => {
                 tracing::warn!(target: "app_reader", session = %chat.session, code = %error.code,
                     reason = %error.message, "chat list interrupted");
-                chat.publish(|list| list.trouble(error.code));
+                chat.publish(|list| list.trouble(error.code, error.detail.as_ref()));
             }
         }
         if from.elapsed() > Duration::from_secs(60) {

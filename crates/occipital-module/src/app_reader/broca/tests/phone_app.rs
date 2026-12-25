@@ -52,6 +52,8 @@ pub(super) struct Place {
     pub(super) route: Arc<FakeRoute>,
     /// The runner is restarting: no call reaches it.
     down: AtomicBool,
+    /// The daemon says that the runner isn't running.
+    is_off: AtomicBool,
     /// Whether this module has a way to send here.
     pub(super) sends_here: AtomicBool,
     /// The refusal every send gets now, as during a switch.
@@ -82,6 +84,7 @@ impl Place {
             },
             route,
             down: AtomicBool::new(false),
+            is_off: AtomicBool::new(false),
             sends_here: AtomicBool::new(false),
             refuses: Mutex::default(),
             sends: Mutex::default(),
@@ -89,6 +92,19 @@ impl Place {
             withdraws: Mutex::new(Ok(json!("retracted"))),
             slow_first_page: Mutex::default(),
         })
+    }
+
+    /// The runner is stopped or started, and the daemon refuses its routes.
+    pub(super) fn off(&self, off: bool) {
+        self.away(off);
+        self.is_off.store(off, Ordering::SeqCst);
+    }
+
+    fn refusal(&self, error: ReadError) -> ReadError {
+        match self.is_off.load(Ordering::SeqCst) {
+            true => super::super::away(&self.reference.runner, error.message),
+            false => error,
+        }
     }
 
     pub(super) fn got(&self) -> usize {
@@ -199,7 +215,8 @@ impl BrocaRoute for Runner {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
         let page = matches!(op, ReadOp::Read | ReadOp::History);
         let slow = matches!(op, ReadOp::Read) && params["from_ordinal"] == 1;
-        let mut reply = self.place.route.read(op, params).await?;
+        let read = self.place.route.read(op, params).await;
+        let mut reply = read.map_err(|error| self.place.refusal(error))?;
         if page && self.closed {
             reply["row_shape"] = json!("broca");
         }
@@ -214,7 +231,8 @@ impl BrocaRoute for Runner {
     }
 
     async fn subscribe(&self, opt_ins: LiveOptIns) -> Result<Box<dyn EventStream>, ReadError> {
-        self.place.route.subscribe(opt_ins).await
+        let events = self.place.route.subscribe(opt_ins).await;
+        events.map_err(|error| self.place.refusal(error))
     }
 }
 
