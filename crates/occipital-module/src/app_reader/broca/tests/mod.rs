@@ -2642,6 +2642,7 @@ mod thalamus_tool_errors_1216;
 mod thalamus_tool_media_1129;
 mod thalamus_tool_routes_1129;
 mod tool_display_samples;
+mod tool_error_code;
 mod tool_live_samples;
 mod tool_routes_1128;
 mod tool_times_samples;
