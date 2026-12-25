@@ -79,6 +79,8 @@ const RESUME: Duration = Duration::from_millis(500);
 const REMEMBERED: usize = 32;
 /// How many notices a slow watch can be behind.
 const BEHIND: usize = 1_024;
+/// How many entries of one change are logged that didn't stay as they were.
+const MOST_UNSTEADY: usize = 5;
 /// The largest notice. A watch with more to say ends, and the app opens it
 /// again and gets the newest entries.
 const MOST_BYTES: usize = 2 * 1024 * 1024;
@@ -417,6 +419,10 @@ impl Chat {
         let done = change(list);
         if let Some(change) = list.change() {
             let _ = self.told.send(Told::Change(Arc::new(change)));
+        }
+        for entry in list.unsteady().iter().take(MOST_UNSTEADY) {
+            tracing::warn!(target: "app_reader", session = %self.session, entry = %entry.id,
+                kind = ?entry.kind, what = entry.what, "a chat list entry didn't stay as it was");
         }
         Some(done)
     }
@@ -826,6 +832,7 @@ impl<'a> Reader<'a> {
                 // something is missing in the middle. So the watches end, and
                 // the apps open them again on a list that stands.
                 let _ = list.change();
+                let _ = list.unsteady();
                 let _ = self.chat.told.send(Told::Anew);
             }
         }

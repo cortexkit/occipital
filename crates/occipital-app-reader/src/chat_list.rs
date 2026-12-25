@@ -88,6 +88,19 @@ pub struct ChatList {
     /// The first place of each entry that began live.
     places: HashMap<String, String>,
     withdrawn: VecDeque<(u64, String, bool)>,
+    /// What didn't stay as it should have, since somebody last asked.
+    unsteady: Vec<Unsteady>,
+}
+
+/// An entry that broke the list's promise to whoever looks at it: what is on
+/// screen keeps its name and its place, and nothing comes in above it. Nothing
+/// is mended by this; it is for the log, so that a fault in a real chat is
+/// found without anybody having to see it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsteady {
+    pub what: &'static str,
+    pub id: String,
+    pub kind: Kind,
 }
 
 /// What changed at one moment.
@@ -123,6 +136,7 @@ impl ChatList {
             told: HashMap::new(),
             places: HashMap::new(),
             withdrawn: VecDeque::new(),
+            unsteady: Vec::new(),
         }
     }
 
@@ -670,6 +684,7 @@ impl ChatList {
         };
         gone.sort();
         self.only_words = true;
+        self.watch_steadiness(&new, &gone, &live);
         let oldest = self.oldest().filter(|_| !self.from_start).map(first_place);
         for id in gone {
             let Some(told) = self.told.remove(&id) else {
@@ -702,6 +717,50 @@ impl ChatList {
             growth,
             simple,
         })
+    }
+
+    /// What didn't stay as it should have, once.
+    pub fn unsteady(&mut self) -> Vec<Unsteady> {
+        std::mem::take(&mut self.unsteady)
+    }
+
+    /// Notes the entries in `new` that came in above one that was there, and
+    /// those in `gone` that were `live` and seem to go on under another name.
+    fn watch_steadiness(&mut self, new: &HashSet<String>, gone: &[String], live: &HashSet<String>) {
+        if new.is_empty() {
+            return;
+        }
+        let stands = |entry: &&Entry| !entry.place.starts_with('~');
+        let (came, was): (Vec<&Entry>, Vec<&Entry>) = self
+            .told
+            .values()
+            .filter(stands)
+            .partition(|entry| new.contains(&entry.id));
+        let stayed = was.iter().filter(|entry| !gone.contains(&entry.id));
+        let lowest = stayed.map(|entry| entry.place.as_str()).max();
+        let above = came
+            .iter()
+            .filter(|entry| lowest.is_some_and(|lowest| entry.place.as_str() < lowest))
+            .map(|entry| ("came in above another", *entry));
+        let is_written = |entry: &Entry| {
+            matches!(
+                entry.kind,
+                Kind::Passage | Kind::Thinking | Kind::Call | Kind::Say
+            )
+        };
+        let renamed = was
+            .iter()
+            .filter(|entry| gone.contains(&entry.id) && live.contains(&entry.id))
+            .filter(|entry| is_written(entry) && entry.state != State::Stopped)
+            .filter(|entry| came.iter().any(|came| came.kind == entry.kind))
+            .map(|entry| ("came back under another name", *entry));
+        let found = above.chain(renamed).map(|(what, entry)| Unsteady {
+            what,
+            id: entry.id.clone(),
+            kind: entry.kind,
+        });
+        let found: Vec<_> = found.collect();
+        self.unsteady.extend(found);
     }
 
     /// Whether the list that was told last is the one that working out
@@ -739,7 +798,20 @@ impl ChatList {
             return;
         }
         match self.places.get(&entry.id) {
-            Some(place) => entry.place.clone_from(place),
+            Some(place) => {
+                if *place != entry.place && !entry.id.starts_with("rode/") {
+                    // Another device that opens the chat later sees it elsewhere.
+                    let told = self.told.get(&entry.id);
+                    if told.is_some_and(|told| told.ordinal != entry.ordinal) {
+                        self.unsteady.push(Unsteady {
+                            what: "was stored at another place",
+                            id: entry.id.clone(),
+                            kind: entry.kind,
+                        });
+                    }
+                }
+                entry.place.clone_from(place);
+            }
             None => {
                 self.places.insert(entry.id.clone(), entry.place.clone());
             }

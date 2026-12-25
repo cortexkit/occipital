@@ -204,6 +204,7 @@ fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
                 assert_eq!(app.noticed(&notice), Taken::Done);
             }
         }
+        assert_eq!(list.unsteady(), [], "{} {at}", recording.name);
         // Only sometimes, as it makes the next change work out everything.
         assert!(at % 3 != 0 || list.is_whole(), "{} {at}", recording.name);
         apps.push(opened(&list));
@@ -686,6 +687,33 @@ fn passage(ordinal: u64, mid: &str, text: &str) -> Message {
 
 fn display(event: Value) -> Value {
     json!({"kind": "display", "event": event})
+}
+
+/// What breaks the list's promise is noted once, for the log: a message that
+/// comes in above another, and words that are stored under another name.
+#[test]
+fn what_does_not_stay_is_noted() {
+    let noted = |list: &mut ChatList| -> Vec<(&str, String)> {
+        list.change();
+        let noted = list.unsteady().into_iter();
+        noted.map(|entry| (entry.what, entry.id)).collect()
+    };
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(2, 2, vec![passage(2, "m2", "Second.")], true);
+    assert_eq!(noted(&mut list), []);
+    list.rewrite(1, 2, &HashSet::from([1]), vec![passage(1, "m1", "First.")]);
+    let above = ("came in above another", "m1#k0".to_owned());
+    assert_eq!(noted(&mut list), [above]);
+    assert_eq!(noted(&mut list), []);
+
+    let words = json!({"type": "text_delta", "mid": "m3", "part": "0", "delta": "Third."});
+    list.take(&display(words));
+    assert_eq!(noted(&mut list), []);
+    list.live_mut().forget();
+    list.replayed();
+    list.read(1, 3, vec![passage(3, "m9", "Third.")], true);
+    let renamed = ("came back under another name", "m3#k0".to_owned());
+    assert_eq!(noted(&mut list), [renamed]);
 }
 
 /// Events that were on their way while their message was read already say
