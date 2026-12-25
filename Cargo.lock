@@ -771,6 +771,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cortexkit-windows-program-info"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18a5d44ed91a5fe8bfbc1f879af600488ae4149d3f3461e0dd0eea0d7526c8c5"
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1717,6 +1723,7 @@ dependencies = [
  "cortexkit-store",
  "cortexkit-store-types",
  "cortexkit-test-support",
+ "cortexkit-windows-program-info",
  "futures-util",
  "getrandom 0.3.4",
  "hmac-sha256",

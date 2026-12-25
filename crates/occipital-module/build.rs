@@ -12,6 +12,7 @@
 //! A build script failure would stop every build, so any git problem becomes
 //! one of the honest "no commit" answers instead.
 
+use cortexkit_windows_program_info::{embed, module_name, Program};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -57,6 +58,13 @@ fn watch(dir: &Path) {
 }
 
 fn main() {
+    // What Windows shows a person in place of the file's name, such as in the
+    // Task Manager; nothing on other systems.
+    embed(&Program {
+        file: "ck-occipital",
+        description: module_name("occipital"),
+        version: env!("CARGO_PKG_VERSION"),
+    });
     let dir = std::env::var_os("CARGO_MANIFEST_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
