@@ -623,6 +623,79 @@ async fn a_worker_on_another_harness_is_refused_before_a_send() {
     assert!(f.receipts.get("worker", "w1", START).unwrap().is_none());
 }
 
+/// The runner took the message and knows nothing of it afterwards, as Model
+/// Runner up to 0.4.285 answered for a message that interrupts a turn. It may
+/// have run, so it's listed as unknown and never as undelivered.
+#[tokio::test]
+async fn a_message_the_runner_took_and_forgot_is_unknown() {
+    let f = granted_fixture(Kind::Head);
+    let pending = Ok(json!({"state": "pending", "submission_id": "sub-1"}));
+    f.runner.scripted.lock().unwrap().push_back(pending);
+    let refused = json!({"code": "unknown_send",
+        "message": "send_id is not recorded for this caller"});
+    let captured = &f.runner.captured;
+    captured
+        .lock()
+        .unwrap()
+        .insert("session.send_status", refused);
+    let sent = json!({"session": "s", "text": "Stop, do this.", "mode": "interrupt",
+        "clientMessageId": "c-1"});
+    let sent = f.sender.send(sent).await.unwrap();
+    assert_eq!(sent["ok"], true, "{sent}");
+    assert!(f.sender.nudge(sent["effectId"].as_str().unwrap()));
+    let state = || {
+        let (list, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+        list[0]["state"].clone()
+    };
+    eventually(|| state() != "queued").await;
+    assert_eq!(state(), "unknown");
+}
+
+/// The runner never says that it delivered the message, but the message stands
+/// in the chat. The read that brings it takes it off the waiting list, and its
+/// follower asks no more. One that isn't in the chat goes on waiting.
+#[tokio::test(start_paused = true)]
+async fn a_message_that_can_be_read_waits_no_more() {
+    let f = granted_fixture(Kind::Head);
+    let pending = json!({"state": "pending", "submission_id": "sub-1"});
+    let status = json!({"result": pending.clone()});
+    let captured = &f.runner.captured;
+    captured
+        .lock()
+        .unwrap()
+        .insert("session.send_status", status);
+    for id in ["c-1", "c-2"] {
+        let scripted = Ok(pending.clone());
+        f.runner.scripted.lock().unwrap().push_back(scripted);
+        f.sender.send(message(id, id)).await.unwrap();
+    }
+    let listed = |reply: &Value| -> Vec<Value> {
+        let sends = reply["queuedSends"].as_array().into_iter().flatten();
+        sends.map(|send| send["clientMessageId"].clone()).collect()
+    };
+    let mut before = json!({"messages": [{"role": "user", "clientMessageId": "c-0"}]});
+    f.sender.attach_queued(&mut before, "s").await;
+    assert_eq!(listed(&before), ["c-1", "c-2"]);
+    let mut page = json!({"messages": [{"role": "user", "clientMessageId": "c-1"}]});
+    f.sender.attach_queued(&mut page, "s").await;
+    assert_eq!(listed(&page), ["c-2"]);
+    let mut later = json!({"messages": []});
+    f.sender.attach_queued(&mut later, "s").await;
+    assert_eq!(listed(&later), ["c-2"]);
+
+    let asked = || -> Vec<Value> {
+        let calls = f.runner.calls().into_iter();
+        let calls = calls.filter(|(method, _)| method == "session.send_status");
+        calls.map(|(_, params)| params["send_id"].clone()).collect()
+    };
+    tokio::time::sleep(Duration::from_secs(90)).await;
+    let some = asked().len();
+    tokio::time::sleep(Duration::from_secs(90)).await;
+    let last: std::collections::HashSet<String> =
+        asked()[some..].iter().map(ToString::to_string).collect();
+    assert_eq!(last.len(), 1, "{last:?}");
+}
+
 #[tokio::test]
 async fn granted_interrupts_require_a_head_and_its_interrupt_permission() {
     for kind in [Kind::Head, Kind::Worker] {

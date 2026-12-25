@@ -2,7 +2,7 @@
   "goesOn": [
     {
       "after": 9,
-      "asOf": 11,
+      "asOf": 12,
       "atMs": 1797940800000,
       "entries": [
         {
@@ -28,9 +28,38 @@
           "simple": true
         },
         {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "idle"
+            },
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "reason": "cancelled",
+              "runId": "r1",
+              "state": "cancelled"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 11,
+          "simple": true
+        },
+        {
           "id": "g1.9#0",
           "kind": "say",
-          "rev": 11,
+          "rev": 12,
           "simple": true,
           "state": "withdrawn"
         }
@@ -176,6 +205,10 @@
               "pdf"
             ],
             "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "idle"
+            },
             "attachments": {
               "maxFiles": 4,
               "maxImages": 4
@@ -185,7 +218,7 @@
             "lastRun": {
               "reason": "cancelled",
               "runId": "r1",
-              "state": "idle"
+              "state": "cancelled"
             }
           },
           "id": "chat",

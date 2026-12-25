@@ -786,6 +786,7 @@ impl<'a> Reader<'a> {
         if needs_read {
             self.reads.get_or_insert(Instant::now() + GATHER);
         }
+        self.settle_stored().await;
         self.rewritten(&head);
         self.heads = Instant::now() + RECHECK;
         if matches!(*self.chat.standing.borrow(), Standing::Open) {
@@ -897,6 +898,14 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// A message that can be read in the chat doesn't wait any more, also when
+    /// the runner never says so.
+    async fn settle_stored(&self) {
+        let stored = self.chat.change_silently(|list| list.stored_waiting());
+        let stored = stored.unwrap_or_default();
+        self.app.sends.can_be_read(&self.chat.session, stored).await;
+    }
+
     async fn read_waiting(&mut self) {
         let Some(waiting) = waiting(self.app, &self.chat.session).await else {
             return;
@@ -905,6 +914,7 @@ impl<'a> Reader<'a> {
         if delivered == Some(true) {
             self.reads.get_or_insert(Instant::now() + GATHER);
         }
+        self.settle_stored().await;
         self.tell();
     }
 

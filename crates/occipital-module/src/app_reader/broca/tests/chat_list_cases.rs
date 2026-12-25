@@ -368,7 +368,7 @@ async fn a_message_stopped_on_an_ordered_feed_stays_readable() {
         Some((Kind::Say, State::Writing, words.clone()))
     );
 
-    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "idle",
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "cancelled",
         "reason": "cancelled"});
     route.emit(reset()).await;
     let ended = json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"});

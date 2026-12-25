@@ -18,7 +18,7 @@
 
 use crate::app_reader::Guard as _;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
@@ -279,7 +279,7 @@ pub struct Sender {
     /// runner can start that session's resender (`resend`).
     me: std::sync::OnceLock<Weak<Sender>>,
     /// The sessions whose kept sends a resender is working through.
-    resending: Mutex<std::collections::HashSet<String>>,
+    resending: Mutex<HashSet<String>>,
     /// The sends a runner didn't answer, and since when this process sends.
     unanswered: Mutex<take_back::Unanswered>,
     began: i64,
@@ -421,10 +421,67 @@ impl Sender {
         }
     }
 
-    /// Put the session's queued and unsent sends on an app reply (`queuedSends`).
+    /// Put the session's queued and unsent sends on an app reply
+    /// (`queuedSends`), without those whose message the reply holds.
     pub async fn attach_queued(&self, reply: &mut Value, session: &str) {
-        let list = self.queued(session).await;
+        let mut list = self.queued(session).await;
+        if let Some((Value::Array(sends), _)) = &mut list {
+            let rows = reply["messages"].as_array();
+            let rows = rows.into_iter().flatten();
+            let read: HashSet<&str> = rows
+                .filter_map(|row| row["clientMessageId"].as_str())
+                .collect();
+            // One listed as unknown stays, as the apps know it: they show the
+            // row in its place.
+            let is_read = |send: &Value| {
+                let id = send["clientMessageId"].as_str();
+                send.get("held").is_none()
+                    && send["state"] != "unknown"
+                    && id.is_some_and(|id| read.contains(id))
+            };
+            let stored: Vec<String> = sends
+                .iter()
+                .filter(|send| is_read(send))
+                .filter_map(|send| send["clientMessageId"].as_str().map(str::to_owned))
+                .collect();
+            sends.retain(|send| !is_read(send));
+            if sends.is_empty() {
+                list = None;
+            }
+            self.can_be_read(session, stored).await;
+        }
         super::send_queue::attach(reply, list);
+    }
+
+    /// These messages can be read in the chat, so they were delivered, whatever
+    /// the runner says of their sends. Not for one that is kept for a runner
+    /// that was away: its resender ends that.
+    pub async fn can_be_read(&self, session: &str, ids: Vec<String>) {
+        let Some(receipts) = self.receipts.clone().filter(|_| !ids.is_empty()) else {
+            return;
+        };
+        for id in ids {
+            let (receipts, of, asked) = (receipts.clone(), session.to_owned(), id.clone());
+            let listed =
+                tokio::task::spawn_blocking(move || receipts.queue().listed(&of, &asked)).await;
+            let settled = dequeue(
+                &self.receipts,
+                session,
+                Some(&id),
+                End::Delivered,
+                None,
+                None,
+                (self.clock)(),
+            );
+            if settled.await != Some(true) {
+                continue;
+            }
+            if let Ok(Ok(Some(listed))) = listed {
+                let key = (session.to_owned(), listed.send_id);
+                self.following.guard().remove(&key);
+            }
+            let _ = self.queue_changed.send(session.to_owned());
+        }
     }
 
     /// Remove expired receipts in bounded chunks, every [`PRUNE_INTERVAL`].
@@ -1432,6 +1489,10 @@ impl Sender {
                     first = false;
                 }
                 wait = true;
+                // Its message was read in the chat meanwhile.
+                if !following.guard().contains_key(&key) {
+                    return;
+                }
                 let past = clock() > settle_after;
                 let answer = target
                     .call(SESSION_SEND_STATUS, json!({"send_id": send_id}))
@@ -1701,16 +1762,17 @@ enum Fate {
 
 use super::send_queue::End;
 
-/// Why an answer of `session.send_status` says nothing about the send: the code
-/// of a refusal that doesn't, or `undecodable`. A runner that is away isn't
-/// named, since that passes.
+/// Why an answer of `session.send_status` says nothing about a send the runner
+/// took: the code of a refusal that doesn't, or `undecodable`. A runner that is
+/// away isn't named, since that passes.
 fn unreadable_state(answer: &Result<Value, RunnerError>) -> Option<String> {
     match answer {
         Ok(reply) => serde_json::from_value::<SendReply>(reply.clone())
             .is_err()
             .then(|| "undecodable".to_owned()),
         Err(RunnerError::Refused { code, .. }) => {
-            (head_fate(answer.as_ref()) == Fate::Unanswered).then(|| code.clone())
+            let fate = head_fate(answer.as_ref());
+            matches!(fate, Fate::Unanswered | Fate::Unconfirmed).then(|| code.clone())
         }
         Err(RunnerError::Unreachable(_)) => None,
     }
@@ -1856,10 +1918,13 @@ fn head_fate(answer: Result<&Value, &RunnerError>) -> Fate {
         {
             Fate::Unsent(SESSION_ENDED.into())
         }
+        // The runner took the send and says now that it has no record of it. So
+        // nobody knows, and offering to send the words again could run them
+        // twice.
         Err(RunnerError::Refused { code, .. })
             if code == cortexkit_role_llm_runner::errors::UNKNOWN_SEND =>
         {
-            Fate::Unsent(NOT_SENT_REASON.into())
+            Fate::Unconfirmed
         }
         // Withdrawn before it ran, so the words never reached the agent.
         Err(RunnerError::Refused { code, .. })
@@ -1906,9 +1971,6 @@ fn not_delivered_reason(reply: &SendReply) -> String {
         .unwrap_or_else(|| NOT_SENT_REASON.into())
 }
 
-/// Take a followed send off the queued list: delivered removes it, an undelivered
-/// end keeps it as unsent, with the code its run ended with when there is one, and
-/// an unconfirmed one keeps it as unknown. Whether the list changed.
 /// What a runner's `session.send_status` answer says the send waits on. An
 /// answer whose `send_awaits` doesn't decode names nothing.
 fn send_awaits(reply: &Value) -> Option<cortexkit_role_llm_runner::awaits::RunAwaits> {
@@ -1931,6 +1993,9 @@ fn note_awaits(
     }
 }
 
+/// Take a followed send off the queued list: delivered removes it, an undelivered
+/// end keeps it as unsent, with the code its run ended with when there is one, and
+/// an unconfirmed one keeps it as unknown. Whether the list changed.
 async fn dequeue(
     receipts: &Option<Arc<Receipts>>,
     session: &str,

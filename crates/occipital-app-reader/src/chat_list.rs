@@ -445,11 +445,7 @@ impl ChatList {
         self.only_words = false;
         // A runner may say late that it delivered a message that can be read
         // already.
-        let is_stored = |id: &str| {
-            let mut stored = self.messages.values().rev();
-            stored.any(|message| message.row.display["clientMessageId"] == id)
-        };
-        let is_new = |entry: &Entry| entry.state == State::Waiting && !is_stored(&entry.id);
+        let is_new = |entry: &Entry| entry.state == State::Waiting && !self.is_stored(&entry.id);
         if waiting.iter().any(is_new) {
             self.live.go_on();
         }
@@ -461,6 +457,21 @@ impl ChatList {
             .extend(gone.filter(|entry| entry.state == State::Waiting && !waits(&entry.id)));
         self.waiting = waiting;
         self.delivered.len() > before
+    }
+
+    /// Whether the person's message `id` stands among the stored ones held here.
+    fn is_stored(&self, id: &str) -> bool {
+        let mut stored = self.messages.values().rev();
+        stored.any(|message| message.row.display["clientMessageId"] == id)
+    }
+
+    /// The messages on the waiting list that can be read in the chat already.
+    pub fn stored_waiting(&self) -> Vec<String> {
+        self.waiting
+            .iter()
+            .filter(|entry| !entry.content.contains_key("held") && self.is_stored(&entry.id))
+            .map(|entry| entry.id.clone())
+            .collect()
     }
 
     /// The delivered messages that were kept so far, to name in
