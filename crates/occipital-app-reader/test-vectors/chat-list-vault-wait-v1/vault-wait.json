@@ -1,0 +1,302 @@
+{
+  "refused": {
+    "asOf": 7,
+    "atMs": 1797940800000,
+    "entries": [
+      {
+        "atMs": 699,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "old-a"
+        },
+        "id": "old-a#k0",
+        "kind": "passage",
+        "message": "old-a",
+        "ordinal": 18,
+        "part": "0",
+        "place": "0000000018.00001",
+        "rev": 1
+      },
+      {
+        "atMs": 700,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "old-b"
+        },
+        "id": "old-b#k0",
+        "kind": "passage",
+        "message": "old-b",
+        "ordinal": 19,
+        "part": "0",
+        "place": "0000000019.00001",
+        "rev": 2
+      },
+      {
+        "atMs": 705,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "m20"
+        },
+        "id": "m20#k0",
+        "kind": "passage",
+        "message": "m20",
+        "ordinal": 20,
+        "part": "0",
+        "place": "0000000020.00001",
+        "rev": 3
+      },
+      {
+        "atMs": 710,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "m21"
+        },
+        "id": "m21#k0",
+        "kind": "passage",
+        "message": "m21",
+        "ordinal": 21,
+        "part": "0",
+        "place": "0000000021.00001",
+        "rev": 4
+      },
+      {
+        "atMs": 720,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "m22"
+        },
+        "id": "m22#k0",
+        "kind": "passage",
+        "message": "m22",
+        "ordinal": 22,
+        "part": "0",
+        "place": "0000000022.00001",
+        "rev": 5
+      },
+      {
+        "atMs": 1797191954000,
+        "content": {
+          "acceptedAtMs": 1797191954000,
+          "effectId": "app-0c2167f186a773e260074eb76116d76c31715609a5e06325de2c276642a6a5fe",
+          "endedAtMs": 1797191954000,
+          "parts": [],
+          "reason": "credential_vault_unavailable",
+          "runnerCode": "credential_vault_unavailable",
+          "state": "unsent",
+          "text": "Is the release ready?"
+        },
+        "id": "c-first",
+        "kind": "person",
+        "place": "~001797191954000",
+        "rev": 6,
+        "simple": true,
+        "state": "refused"
+      },
+      {
+        "content": {
+          "acceptedModalities": [
+            "image",
+            "pdf"
+          ],
+          "acceptsAttachments": true,
+          "activity": {
+            "atMs": 730,
+            "state": "idle"
+          },
+          "attachments": {
+            "maxFiles": 4,
+            "maxImages": 4
+          },
+          "harness": "broca",
+          "incarnation": "inc-a",
+          "lastRun": {
+            "awaits": {
+              "party": "caller",
+              "sinceMs": 1800000300000
+            },
+            "error": {
+              "class": "credential_vault_unavailable",
+              "providerCode": "credential_vault_unavailable"
+            },
+            "reason": "error",
+            "runId": "sample-waiting-run",
+            "state": "error"
+          }
+        },
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 7,
+        "simple": true
+      }
+    ],
+    "log": "inc-a:7",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  },
+  "waiting": {
+    "asOf": 7,
+    "atMs": 1797940800000,
+    "entries": [
+      {
+        "atMs": 699,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "old-a"
+        },
+        "id": "old-a#k0",
+        "kind": "passage",
+        "message": "old-a",
+        "ordinal": 18,
+        "part": "0",
+        "place": "0000000018.00001",
+        "rev": 1
+      },
+      {
+        "atMs": 700,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "old-b"
+        },
+        "id": "old-b#k0",
+        "kind": "passage",
+        "message": "old-b",
+        "ordinal": 19,
+        "part": "0",
+        "place": "0000000019.00001",
+        "rev": 2
+      },
+      {
+        "atMs": 705,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "m20"
+        },
+        "id": "m20#k0",
+        "kind": "passage",
+        "message": "m20",
+        "ordinal": 20,
+        "part": "0",
+        "place": "0000000020.00001",
+        "rev": 3
+      },
+      {
+        "atMs": 710,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "m21"
+        },
+        "id": "m21#k0",
+        "kind": "passage",
+        "message": "m21",
+        "ordinal": 21,
+        "part": "0",
+        "place": "0000000021.00001",
+        "rev": 4
+      },
+      {
+        "atMs": 720,
+        "content": {
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completion": "unknown"
+          },
+          "text": "m22"
+        },
+        "id": "m22#k0",
+        "kind": "passage",
+        "message": "m22",
+        "ordinal": 22,
+        "part": "0",
+        "place": "0000000022.00001",
+        "rev": 5
+      },
+      {
+        "atMs": 1797191954000,
+        "content": {
+          "acceptedAtMs": 1797191954000,
+          "awaits": {
+            "deadlineMs": 1800000300000,
+            "party": "runner",
+            "reason": "credential_vault_unavailable",
+            "sinceMs": 1800000000000
+          },
+          "effectId": "app-0c2167f186a773e260074eb76116d76c31715609a5e06325de2c276642a6a5fe",
+          "parts": [],
+          "state": "queued",
+          "text": "Is the release ready?"
+        },
+        "id": "c-first",
+        "kind": "person",
+        "place": "~001797191954000",
+        "rev": 6,
+        "simple": true,
+        "state": "waiting"
+      },
+      {
+        "content": {
+          "acceptedModalities": [
+            "image",
+            "pdf"
+          ],
+          "acceptsAttachments": true,
+          "attachments": {
+            "maxFiles": 4,
+            "maxImages": 4
+          },
+          "harness": "broca",
+          "incarnation": "inc-a"
+        },
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 7,
+        "simple": true
+      }
+    ],
+    "log": "inc-a:7",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  }
+}
