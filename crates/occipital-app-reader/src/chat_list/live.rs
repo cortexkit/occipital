@@ -91,6 +91,10 @@ struct Step {
 enum StepEnd {
     #[default]
     Running,
+    /// Its run goes on, but the runner withdrew what was written (a
+    /// `display_reset`). It does so at a stop as well, and only the event after
+    /// it tells the two apart, so the words stand until then.
+    Withdrawn,
     /// It has, and the step stays until what the run stored was read, which may
     /// hold it. `stopped` says that the person stopped it.
     Ended { stopped: bool },
@@ -117,9 +121,35 @@ impl Live {
     /// Takes one event. `newest` is the number of the newest stored message.
     /// After [`Next::Read`] and the read, [`Self::caught_up`] has to follow.
     pub fn take(&mut self, envelope: &Value, newest: u64) -> Next {
-        let next = self.event(envelope, newest);
+        let gone = self.drop_withdrawn(envelope);
+        let next = match self.event(envelope, newest) {
+            Next::Nothing | Next::Words if gone => Next::Draw,
+            next => next,
+        };
         self.behind |= next == Next::Read;
         next
+    }
+
+    /// Lets go what a reset withdrew once an event says that the run goes on
+    /// without it. Whether anything went.
+    fn drop_withdrawn(&mut self, envelope: &Value) -> bool {
+        let goes_on = matches!(
+            envelope["event"]["type"].as_str(),
+            Some(
+                "block_started"
+                    | "text_delta"
+                    | "reasoning_delta"
+                    | "tool_input_delta"
+                    | "message_started"
+                    | "run_started"
+                    | "run_status"
+            )
+        );
+        let before = self.steps.len();
+        if goes_on {
+            self.steps.retain(|step| step.end != StepEnd::Withdrawn);
+        }
+        self.steps.len() < before
     }
 
     /// Everything stored so far was read, up to the number `newest`.
@@ -129,7 +159,7 @@ impl Live {
         // left was cut off, and no model ever sees it.
         let shows = self.shows_stopped;
         self.steps.retain_mut(|step| match step.end {
-            StepEnd::Running => true,
+            StepEnd::Running | StepEnd::Withdrawn => true,
             StepEnd::Ended { stopped } => {
                 step.end = StepEnd::Stopped;
                 stopped && shows
@@ -321,7 +351,7 @@ impl Live {
                 let stopped = text("reason") == Some("cancelled");
                 for step in &mut self.steps {
                     let is_its = step.turn.is_none() || step.turn.as_deref() == run;
-                    if is_its && step.end == StepEnd::Running {
+                    if is_its && matches!(step.end, StepEnd::Running | StepEnd::Withdrawn) {
                         step.end = StepEnd::Ended { stopped };
                     }
                 }
@@ -338,7 +368,16 @@ impl Live {
             // `display_reset`, and an event this version doesn't know, which
             // the runner contract makes a reader take for one.
             _ => {
-                self.steps.clear();
+                // What an earlier subscription told of has its own end
+                // ([`Self::replayed`]): every subscription begins with a reset.
+                // And a step whose run is over isn't being written.
+                let is_written = |step: &Step| !step.old && step.end == StepEnd::Running;
+                if self.shows_stopped {
+                    let written = self.steps.iter_mut().filter(|step| is_written(step));
+                    written.for_each(|step| step.end = StepEnd::Withdrawn);
+                    return Next::Nothing;
+                }
+                self.steps.retain(|step| !is_written(step));
                 Next::Draw
             }
         }

@@ -192,6 +192,7 @@ async fn stopped_halfway(app: &mut App) -> (Screen, Heard) {
         with(&["The first part.", "The second part is"])
     );
     *route.run_state.lock().unwrap() = Value::Null;
+    route.emit(reset()).await;
     route
         .emit(control(
             json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"}),
@@ -201,6 +202,13 @@ async fn stopped_halfway(app: &mut App) -> (Screen, Heard) {
     screen.take(&arrived);
     told.push(("stopped", heard(&arrived, screen.corr)));
     (screen, told)
+}
+
+/// The runner withdraws the live words of the step it drops, as Model Runner
+/// does at a stop before it says that the run ended, and before it sends a step
+/// again.
+fn reset() -> Value {
+    json!({"kind": "display", "event": {"type": "display_reset"}})
 }
 
 /// A runner that doesn't promise to keep the unfinished part from the model:
@@ -294,6 +302,7 @@ async fn a_message_stopped_while_it_was_written_stays_readable() {
         let writing = Some((Kind::Say, State::Writing, words.clone()));
         assert_eq!(shown(&screen), writing);
         *route.run_state.lock().unwrap() = Value::Null;
+        route.emit(reset()).await;
         let ended = json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"});
         route.emit(control(ended)).await;
         screen.take(&app.settle().await);
@@ -357,6 +366,7 @@ async fn a_message_stopped_on_an_ordered_feed_stays_readable() {
 
     *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "idle",
         "reason": "cancelled"});
+    route.emit(reset()).await;
     let ended = json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"});
     route.emit(control(ended)).await;
     let status = json!({"type": "run_status", "run_id": "r1"});
@@ -367,6 +377,44 @@ async fn a_message_stopped_on_an_ordered_feed_stays_readable() {
         let stopped = Some((Kind::Say, State::Stopped, words.clone()));
         assert_eq!(shown(&screen), stopped, "after {seconds} s");
     }
+}
+
+/// A step that the provider broke off is sent again from its beginning. The
+/// words of the first try go once the runner says so or writes anew, and never
+/// come back, also when the person stops the second try.
+#[tokio::test(start_paused = true)]
+async fn a_step_sent_again_keeps_nothing_of_the_first_try() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    promise_stopped_reply(&route);
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+    let started = json!({"type": "run_started", "run_id": "r1"});
+    route.emit(control(started)).await;
+    route.emit(words("m4", "The logs are")).await;
+    screen.take(&app.settle().await);
+    assert_eq!(screen.words(), with(&["The logs are"]));
+
+    route.emit(reset()).await;
+    let waits = json!({"type": "run_status", "run_id": "r1", "status": "provider_error"});
+    let waits = json!({"kind": "display", "event": waits});
+    route.emit(waits).await;
+    screen.take(&app.settle().await);
+    assert_eq!(screen.words(), with(&[]));
+
+    route.emit(words("m4", "I've read")).await;
+    route.emit(reset()).await;
+    route.emit(words("m4", "All is")).await;
+    screen.take(&app.settle().await);
+    assert_eq!(screen.words(), with(&["All is"]));
+
+    *route.run_state.lock().unwrap() = Value::Null;
+    route.emit(reset()).await;
+    let ended = json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"});
+    route.emit(control(ended)).await;
+    screen.take(&app.settle().await);
+    assert_eq!(screen.words(), with(&["All is"]));
 }
 
 /// The sample set `chat-list-stopped-v1`, with its versions counted from the

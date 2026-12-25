@@ -1413,6 +1413,7 @@ impl Sender {
                 Follow::Head { give_up_at } => *give_up_at,
             };
             let mut retractable = None;
+            let mut told = None;
             // A row recovered after its deadline is settled at once.
             let mut wait = clock() <= settle_after;
             let mut first = true;
@@ -1439,6 +1440,15 @@ impl Sender {
                     let awaits = send_awaits(reply);
                     note_awaits(&receipts, &changed, &session, id, awaits.as_ref());
                 }
+                // A send whose state can't be read stays listed as queued, so
+                // the log says why, once for each reason in a row.
+                let unreadable = unreadable_state(&answer);
+                if unreadable.is_some() && unreadable != told {
+                    tracing::warn!(target: "app_send", session = %session, %send_id,
+                        reason = unreadable.as_deref().unwrap_or_default(),
+                        "a queued send's state can't be read");
+                }
+                told = unreadable;
                 // A head send's answer, kept to ask why its run ended without it.
                 let head_answer = match &follow {
                     Follow::Head { .. } => answer.as_ref().ok().cloned(),
@@ -1690,6 +1700,21 @@ enum Fate {
 }
 
 use super::send_queue::End;
+
+/// Why an answer of `session.send_status` says nothing about the send: the code
+/// of a refusal that doesn't, or `undecodable`. A runner that is away isn't
+/// named, since that passes.
+fn unreadable_state(answer: &Result<Value, RunnerError>) -> Option<String> {
+    match answer {
+        Ok(reply) => serde_json::from_value::<SendReply>(reply.clone())
+            .is_err()
+            .then(|| "undecodable".to_owned()),
+        Err(RunnerError::Refused { code, .. }) => {
+            (head_fate(answer.as_ref()) == Fate::Unanswered).then(|| code.clone())
+        }
+        Err(RunnerError::Unreachable(_)) => None,
+    }
+}
 
 /// A held worker steer's fate from one `session.send_status` answer. Past its deadline, an
 /// answer of `pending` or an unknown send settles it as expired.

@@ -443,7 +443,14 @@ impl ChatList {
     /// read is needed.
     pub fn waiting(&mut self, waiting: Vec<Entry>) -> bool {
         self.only_words = false;
-        if waiting.iter().any(|entry| entry.state == State::Waiting) {
+        // A runner may say late that it delivered a message that can be read
+        // already.
+        let is_stored = |id: &str| {
+            let mut stored = self.messages.values().rev();
+            stored.any(|message| message.row.display["clientMessageId"] == id)
+        };
+        let is_new = |entry: &Entry| entry.state == State::Waiting && !is_stored(&entry.id);
+        if waiting.iter().any(is_new) {
             self.live.go_on();
         }
         let waits = |id: &str| waiting.iter().any(|entry| entry.id == id);
