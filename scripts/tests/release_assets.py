@@ -2,7 +2,9 @@
 without building Rust: a small Python stand-in plays ck-occipital."""
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -126,39 +128,97 @@ else:
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")
 
-    def assemble(self, output, *, dry_run=False):
-        assets.assemble(argparse.Namespace(directory=self.built, output=output, revision=REVISION,
-                                           page=self.page, dry_run=dry_run))
+    def assemble(self, output):
+        assets.assemble(argparse.Namespace(directory=self.built, output=output, revision=REVISION, page=self.page))
 
-    def test_a_tag_needs_the_core_floor_and_a_rehearsal_does_not(self):
+    def test_a_release_holds_every_target_the_page_and_the_manifest(self):
         self.make_inventory()
-        dry = self.root / "dry"
         release = self.root / "release"
         with patch.dict(os.environ, {"OCCIPITAL_REQUIRES_CORE": ""}):
             with self.assertRaisesRegex(ValueError, "OCCIPITAL_REQUIRES_CORE must be set"):
                 self.assemble(release)
-            self.assemble(dry, dry_run=True)
         with patch.dict(os.environ, {"OCCIPITAL_REQUIRES_CORE": "1.2.3"}):
             self.assemble(release)
         stores = json.loads(assets.STORES.read_text())
         self.assertEqual(sorted(stores), ["display-details.db", "display.db", "notices.db", "store.db"])
         self.assertTrue(all(type(number) is int and number > 0 for number in stores.values()), stores)
-        manifest = {"binaries": {"ck-occipital": {"reports": REVISION}}, "stores": stores}
-        self.assertEqual(json.loads((dry / "release-manifest.json").read_text()), manifest)
         self.assertEqual(json.loads((release / "release-manifest.json").read_text()),
-                         {**manifest, "requires_core": "1.2.3"})
+                         {"binaries": {"ck-occipital": {"reports": REVISION}}, "stores": stores,
+                          "requires_core": "1.2.3"})
         # Every target ships, Windows included: five ZIPs and five sidecars.
-        for output in (dry, release):
-            self.assertEqual(sorted(p.name for p in output.glob("*.zip")),
-                             sorted(f"ck-occipital-{target}.zip" for target in TARGETS))
-            self.assertEqual(len(list(output.glob("*.zip.sha256"))), 5)
-            # The documentation page, under its release name, with a sidecar
-            # that names it so.
-            page = output / "module-occipital.md"
-            self.assertEqual(page.read_bytes(), self.page.read_bytes())
-            digest = hashlib.sha256(page.read_bytes()).hexdigest()
-            self.assertEqual((output / "module-occipital.md.sha256").read_text(),
-                             f"{digest}  module-occipital.md\n")
+        self.assertEqual(sorted(p.name for p in release.glob("*.zip")),
+                         sorted(f"ck-occipital-{target}.zip" for target in TARGETS))
+        self.assertEqual(len(list(release.glob("*.zip.sha256"))), 5)
+        # The documentation page, under its release name, with a sidecar that
+        # names it so.
+        page = release / "module-occipital.md"
+        self.assertEqual(page.read_bytes(), self.page.read_bytes())
+        digest = hashlib.sha256(page.read_bytes()).hexdigest()
+        self.assertEqual((release / "module-occipital.md.sha256").read_text(), f"{digest}  module-occipital.md\n")
+
+    def test_a_finished_release_is_published_only_as_it_was_made(self):
+        self.make_inventory()
+        release = self.root / "release"
+
+        def check(revision=REVISION, floor="1.2.3"):
+            with patch.dict(os.environ, {"OCCIPITAL_REQUIRES_CORE": floor}):
+                assets.check_release(argparse.Namespace(directory=release, revision=revision, page=self.page))
+
+        with patch.dict(os.environ, {"OCCIPITAL_REQUIRES_CORE": "1.2.3"}):
+            self.assemble(release)
+        check()
+        for wrong in ({"revision": "b" * 40}, {"floor": "1.2.4"}):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, "isn't the manifest"):
+                check(**wrong)
+        text = self.page.read_bytes()
+        self.page.write_text("# Another page\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "module-occipital.md: differs"):
+            check()
+        self.page.write_bytes(text)
+        archive = release / "ck-occipital-linux-x64.zip"
+        packed = archive.read_bytes()
+        archive.write_bytes(packed + b"more")
+        with self.assertRaisesRegex(ValueError, "checksum does not match the ZIP"):
+            check()
+        archive.write_bytes(packed)
+        (release / "extra.txt").write_text("extra")
+        with self.assertRaisesRegex(ValueError, "unexpected .*extra.txt"):
+            check()
+
+    def test_a_tag_takes_the_packages_of_the_one_run_that_made_them(self):
+        made = {"event": "workflow_dispatch", "conclusion": "success", "path": ".github/workflows/release.yml@main"}
+        runs = {
+            1: made,
+            2: made | {"conclusion": "failure"},
+            3: made | {"event": "push"},
+            4: made | {"path": ".github/workflows/other.yml"},
+            5: made,
+            6: made,
+        }
+
+        def found(*artifacts):
+            """The run that is named when these runs have packages."""
+            listed = [{"expired": expired, "workflow_run": {"id": run, "head_sha": revision}}
+                      for run, revision, expired in artifacts]
+
+            def answer(path):
+                if "/artifacts?" in path:
+                    return {"artifacts": listed}
+                return runs[int(path.rpartition("/")[2])]
+
+            printed = io.StringIO()
+            with patch.object(assets, "github", answer), patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}):
+                with contextlib.redirect_stdout(printed):
+                    assets.tested_run(argparse.Namespace(revision=REVISION))
+            return printed.getvalue().strip()
+
+        others = [(2, REVISION, False), (3, REVISION, False), (4, REVISION, False), (5, "b" * 40, False),
+                  (6, REVISION, True)]
+        self.assertEqual(found((1, REVISION, False), *others), "1")
+        with self.assertRaisesRegex(ValueError, "no finished run made packages"):
+            found(*others)
+        with self.assertRaisesRegex(ValueError, r"runs \[1, 5\] all made packages"):
+            found((1, REVISION, False), (5, REVISION, False))
 
     def test_assembly_refuses_an_empty_page(self):
         self.make_inventory()

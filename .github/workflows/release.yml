@@ -1,17 +1,21 @@
 name: Release
 
-# Publishes ck-occipital for the five targets `ck setup` installs on. A tag
-# `v<version>` releases the commit it names, once that commit's push CI passed
-# its tests on every target. Each file is built and checked on its own native
-# runner, macOS files are signed and notarized, and the release stays a draft
-# until the uploaded bytes match what was built.
+# Makes and publishes ck-occipital for the five targets `ck setup` installs on.
+# A run started by hand builds the packages: each file is built and checked on
+# its own native runner, and the macOS one is signed and notarized. Those are the
+# files that get tested. A tag `v<version>` on the same commit builds nothing: it
+# publishes the packages of that one run, once the commit's push CI passed its
+# tests on every target. The release stays a draft until the uploaded bytes match.
 
 on:
   push:
     tags: ['v*']
-  # A manual run rehearses the same build, signing and checks without writing
-  # to GitHub Releases, even before the core floor is set.
   workflow_dispatch:
+    inputs:
+      rehearse_publishing:
+        description: Do what a tag does with the packages of an earlier run on this commit, but delete the draft instead of publishing it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,8 +64,8 @@ jobs:
           fi
           printf 'revision=%s\nversion=%s\n' "$revision" "$version" >> "$GITHUB_OUTPUT"
 
-      - name: Require a core floor and green push CI for a publishable tag
-        if: github.event_name == 'push'
+      - name: Require a core floor and green push CI before publishing
+        if: github.event_name == 'push' || inputs.rehearse_publishing
         shell: bash
         env:
           REVISION: ${{ steps.source.outputs.revision }}
@@ -89,6 +93,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.target }}
+    if: github.event_name == 'workflow_dispatch' && !inputs.rehearse_publishing
     needs: verify
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -345,18 +350,13 @@ jobs:
         env:
           RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
         run: |
-          flags=()
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            flags+=(--dry-run)
-          fi
           python3 scripts/release/assets.py assemble built-assets release-assets "$RELEASE_REVISION" \
-            --page docs/module/occipital.md "${flags[@]}"
+            --page docs/module/occipital.md
 
       # The shared step words every module's release alike. `first-version` is
       # the first public version and stays as it is; every later one needs its
       # file of changes. A tag stops here while the docs address doesn't answer.
       - name: Write the release's title and text
-        id: release-text
         uses: cortexkit/commons/.github/actions/release-text@fb38d47a94ec9b57926f247efc2aab981f929244
         with:
           module-id: occipital
@@ -382,38 +382,87 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Verify the uploaded draft and publish the release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [verify, assemble, start-on-macos-15]
+    name: Publish the tested packages
+    if: github.event_name == 'push' && github.ref_type == 'tag' || inputs.rehearse_publishing
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
+    env:
+      RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.verify.outputs.revision }}
+          persist-credentials: false
+
+      - name: Find the run whose packages were tested
+        id: tested
+        run: |
+          run=$(python3 scripts/release/assets.py tested-run "$RELEASE_REVISION")
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "The packages are those of run $run." >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/download-artifact@v4
         with:
           name: release-assets
           path: release-assets
+          run-id: ${{ steps.tested.outputs.run }}
+          github-token: ${{ github.token }}
 
-      - uses: actions/download-artifact@v4
+      - name: Check the packages against this commit
+        run: |
+          python3 scripts/release/assets.py check-release release-assets "$RELEASE_REVISION" \
+            --page docs/module/occipital.md
+
+      - name: Write the release's title and text
+        uses: cortexkit/commons/.github/actions/release-text@fb38d47a94ec9b57926f247efc2aab981f929244
         with:
-          name: release-text
-          path: release-text
+          module-id: occipital
+          version: ${{ needs.verify.outputs.version }}
+          page: docs/module/occipital.md
+          manifest: release-assets/release-manifest.json
+          first-version: 0.1.0
+          changes: .cortexkit/release-notes/v${{ needs.verify.outputs.version }}.md
 
+      # A rehearsal goes as far as the compared draft, which only people who may
+      # write to the repository can see, and deletes it.
       - name: Upload to a draft, verify the remote bytes, then publish
         shell: bash
         env:
-          RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          PUBLISH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/* --draft --verify-tag \
+          if [[ "$PUBLISH" == true ]]; then
+            name=$GITHUB_REF_NAME
+            flags=(--verify-tag)
+          else
+            name=rehearsal-$GITHUB_RUN_ID
+            flags=(--target "$RELEASE_REVISION")
+          fi
+          # A run that stopped halfway leaves its draft behind.
+          if draft=$(gh release view "$name" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" != true ]]; then
+              echo "::error::$name is published already"
+              exit 1
+            fi
+            gh release delete "$name" --yes
+          fi
+          gh release create "$name" release-assets/* --draft "${flags[@]}" \
             --title "$(cat release-text/title.txt)" --notes-file release-text/text.md
-          gh release download "$GITHUB_REF_NAME" --pattern '*' --dir draft-assets
+          gh release download "$name" --pattern '*' --dir draft-assets
           diff -r release-assets draft-assets
-          tag_revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$PUBLISH" != true ]]; then
+            gh release delete "$name" --yes
+            echo "Rehearsed: the draft held the tested files and is deleted." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          tag_revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$name" --jq .sha)
           if [[ "$tag_revision" != "$RELEASE_REVISION" ]]; then
-            echo "::error::tag $GITHUB_REF_NAME no longer refers to $RELEASE_REVISION; leaving the release as a draft"
+            echo "::error::tag $name no longer refers to $RELEASE_REVISION; leaving the release as a draft"
             exit 1
           fi
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release edit "$name" --draft=false --latest

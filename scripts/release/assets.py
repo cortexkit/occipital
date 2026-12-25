@@ -40,6 +40,11 @@ TRIPLET = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 STORES = Path(__file__).resolve().parents[2] / "crates/occipital-module/release-stores.json"
 FLOOR_VARIABLE = "OCCIPITAL_REQUIRES_CORE"
 PAGE = f"module-{MODULE_ID}.md"
+MANIFEST = "release-manifest.json"
+# What a release holds beside the ZIPs and their sidecars.
+BESIDE = {PAGE, f"{PAGE}.sha256", MANIFEST}
+# The workflow whose runs make the packages.
+WORKFLOW = ".github/workflows/release.yml"
 # The oldest glibc a Linux binary may need: core's floor, so CortexKit runs on
 # the same older distributions everywhere.
 GLIBC_FLOOR = (2, 28)
@@ -271,31 +276,41 @@ def validate_revision(revision):
         raise ValueError("expected a full 40-character Git commit SHA")
 
 
-def core_floor(dry_run):
+def core_floor():
     floor = os.environ.get(FLOOR_VARIABLE, "")
-    if not floor and dry_run:
-        return None
     if not re.fullmatch(TRIPLET, floor):
         raise ValueError(f"{FLOOR_VARIABLE} must be set to the confirmed MAJOR.MINOR.PATCH floor before publishing")
     return floor
 
 
-def assemble(args):
-    """Checks that every target's ZIP and sidecar is present and matches, then
-    copies them beside a release manifest and the documentation page. A
-    rehearsal may leave the floor out, never the page."""
-    validate_revision(args.revision)
-    floor = core_floor(args.dry_run)
-    page = args.page.read_text(encoding="utf-8")
-    if not page.strip():
-        raise ValueError(f"{args.page}: the documentation page is empty")
-    archives = [archive_path(args.directory, target) for target in TARGETS]
-    expected = {path.name for path in archives} | {f"{path.name}.sha256" for path in archives}
-    actual = {path.name for path in args.directory.iterdir()}
+def release_manifest(revision):
+    """What `ck` reads before it installs this release. `ck upgrade` copies a
+    database before an update that moves its number, so undoing the update puts
+    back data the older program can open."""
+    manifest = {
+        "binaries": {BINARY: {"reports": revision}},
+        "stores": json.loads(STORES.read_text(encoding="utf-8")),
+        "requires_core": core_floor(),
+    }
+    return json.dumps(manifest, indent=2) + "\n"
+
+
+def archive_files():
+    names = {archive_path(Path(), target).name for target in TARGETS}
+    return names | {f"{name}.sha256" for name in names}
+
+
+def check_inventory(directory, expected):
+    actual = {path.name for path in directory.iterdir()}
     if actual != expected:
         raise ValueError(f"wrong asset inventory: missing {sorted(expected - actual)}; unexpected {sorted(actual - expected)}")
-    args.output.mkdir(parents=True)
-    for target, path in zip(TARGETS, archives):
+
+
+def check_archives(directory):
+    """Each target's ZIP and sidecar, once both are checked."""
+    checked = []
+    for target in TARGETS:
+        path = archive_path(directory, target)
         sidecar = path.with_suffix(".zip.sha256")
         if sidecar.read_bytes() != checksum(path):
             raise ValueError(f"{sidecar}: checksum does not match the ZIP")
@@ -303,22 +318,76 @@ def assemble(args):
             archive_member(archive, target)
             if archive.testzip() is not None:
                 raise ValueError(f"{path}: ZIP integrity check failed")
-        shutil.copyfile(path, args.output / path.name)
-        shutil.copyfile(sidecar, args.output / sidecar.name)
+        checked += [path, sidecar]
+    return checked
 
+
+def assemble(args):
+    """Checks that every target's ZIP and sidecar is present and matches, then
+    copies them beside a release manifest and the documentation page."""
+    validate_revision(args.revision)
+    manifest = release_manifest(args.revision)
+    if not args.page.read_text(encoding="utf-8").strip():
+        raise ValueError(f"{args.page}: the documentation page is empty")
+    check_inventory(args.directory, archive_files())
+    checked = check_archives(args.directory)
+    args.output.mkdir(parents=True)
+    for path in checked:
+        shutil.copyfile(path, args.output / path.name)
     shutil.copyfile(args.page, args.output / PAGE)
     (args.output / f"{PAGE}.sha256").write_bytes(checksum(args.page, PAGE))
+    (args.output / MANIFEST).write_text(manifest, encoding="utf-8")
+    check_inventory(args.output, archive_files() | BESIDE)
+    print(f"Verified {len(TARGETS)} ZIPs and sidecars; prepared the release in {args.output}")
 
-    # `ck upgrade` copies a database before an update that moves its number, so
-    # undoing the update puts back data the older program can open.
-    manifest: dict[str, object] = {
-        "binaries": {BINARY: {"reports": args.revision}},
-        "stores": json.loads(STORES.read_text(encoding="utf-8")),
+
+def check_release(args):
+    """Checks that a finished folder holds this commit's release and nothing else."""
+    validate_revision(args.revision)
+    check_inventory(args.directory, archive_files() | BESIDE)
+    checked = check_archives(args.directory)
+    page = args.directory / PAGE
+    if page.read_bytes() != args.page.read_bytes():
+        raise ValueError(f"{page}: differs from {args.page} at {args.revision}")
+    if (args.directory / f"{PAGE}.sha256").read_bytes() != checksum(page):
+        raise ValueError(f"{page}.sha256: checksum does not match the page")
+    manifest = args.directory / MANIFEST
+    if manifest.read_text(encoding="utf-8") != release_manifest(args.revision):
+        raise ValueError(f"{manifest}: isn't the manifest of {args.revision}")
+    for path in [manifest, *checked[::2]]:
+        print(checksum(path).decode("ascii"), end="")
+
+
+def github(path):
+    return json.loads(subprocess.run(["gh", "api", path], check=True, stdout=subprocess.PIPE).stdout)
+
+
+def tested_run(args):
+    """Prints the id of the one run that made this commit's packages.
+
+    The packages of a run that was started by hand are what people install and
+    test, and a tag publishes exactly those. With two such runs nobody could tell
+    which files were tested, so that stops the release.
+    """
+    validate_revision(args.revision)
+    actions = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions"
+    artifacts = github(f"{actions}/artifacts?name=release-assets&per_page=100")["artifacts"]
+    ids = {
+        artifact["workflow_run"]["id"]
+        for artifact in artifacts
+        if not artifact["expired"] and artifact["workflow_run"]["head_sha"] == args.revision
     }
-    if floor is not None:
-        manifest["requires_core"] = floor
-    (args.output / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"Verified {len(archives)} ZIPs and sidecars; prepared {len(list(args.output.iterdir()))} files in {args.output}")
+    runs = []
+    for run_id in sorted(ids):
+        run = github(f"{actions}/runs/{run_id}")
+        found = (run["event"], run["conclusion"], run["path"].partition("@")[0])
+        if found == ("workflow_dispatch", "success", WORKFLOW):
+            runs.append(run_id)
+    if not runs:
+        raise ValueError(f"no finished run made packages from {args.revision}: start this workflow by hand and test its files first")
+    if len(runs) > 1:
+        raise ValueError(f"runs {runs} all made packages from {args.revision}: delete those whose files weren't tested")
+    print(runs[0])
 
 
 def main():
@@ -338,7 +407,11 @@ def main():
     assembly.add_argument("output", type=Path)
     assembly.add_argument("revision")
     assembly.add_argument("--page", type=Path, required=True)
-    assembly.add_argument("--dry-run", action="store_true")
+    finished = commands.add_parser("check-release")
+    finished.add_argument("directory", type=Path)
+    finished.add_argument("revision")
+    finished.add_argument("--page", type=Path, required=True)
+    commands.add_parser("tested-run").add_argument("revision")
     commands.add_parser("check-floor")
     linux = commands.add_parser("check-linux")
     linux.add_argument("binary", type=Path)
@@ -352,8 +425,12 @@ def main():
             verify_target(args)
         elif args.command == "assemble":
             assemble(args)
+        elif args.command == "check-release":
+            check_release(args)
+        elif args.command == "tested-run":
+            tested_run(args)
         elif args.command == "check-floor":
-            print(f"requires_core: {core_floor(dry_run=False)}")
+            print(f"requires_core: {core_floor()}")
         elif args.command == "check-linux":
             check_linux(args)
         elif args.command == "check-windows":
