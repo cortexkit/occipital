@@ -26,6 +26,9 @@ fn ck_occipital(home: &Path, args: &[&str]) -> Command {
         .env_remove("SUBC_LAUNCH_NONCE_PIPE")
         .env_remove("SUBC_LAUNCH_NONCE_PIPE_FALLBACK")
         .env_remove("SUBC_LAUNCH_NONCE")
+        .env_remove("SUBC_REGISTRATION_FD")
+        .env_remove("SUBC_REGISTRATION_PIPE")
+        .env_remove("SUBC_DAEMON_PID")
         .env_remove("SUBC_MODULE_ID")
         .env("XDG_DATA_HOME", home.join("data"))
         .env("XDG_RUNTIME_DIR", home.join("run"))
@@ -86,6 +89,102 @@ fn the_environment_copy_of_the_nonce_is_never_used() {
 fn a_start_with_no_arguments_still_checks_the_nonce_first() {
     let home = cortexkit_test_support::ScratchDir::new("occipital-nonce-bare");
     assert_nonce_refused(&run(ck_occipital(home.path(), &[])));
+}
+
+/// A start as a daemon that protects its settings makes it: with a
+/// registration channel and no launch nonce. The program registers over that
+/// channel, and stops when the daemon closes it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[tokio::test]
+async fn a_start_with_only_a_registration_channel_registers_over_it() {
+    use std::time::Duration;
+    use subc_os::registration_channel as channel;
+    use subc_transport as transport;
+
+    const BUDGET: Duration = Duration::from_secs(30);
+    let home = cortexkit_test_support::ScratchDir::new("occipital-channel");
+    let info = transport::ConnectionInfo {
+        schema: transport::connection_file::SCHEMA_VERSION,
+        wire_version: None,
+        endpoints: vec![transport::Endpoint {
+            host: "127.0.0.1".into(),
+            port: 9,
+        }],
+        key: transport::generate_key().unwrap(),
+        daemon_id: transport::generate_daemon_id().unwrap(),
+        pid: std::process::id(),
+        daemon_ver: "0.0.0".into(),
+    };
+    let file = home.path().join("connection.json");
+    transport::write_atomic(&file, &info).unwrap();
+
+    let (daemon, child_end, named) = channel::registration_socketpair().unwrap();
+    let mut command = ck_occipital(home.path(), &["--subc", file.to_str().unwrap()]);
+    command
+        .env(channel::REGISTRATION_FD_ENV, named)
+        .env(channel::DAEMON_PID_ENV, std::process::id().to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut slots = channel::ChildDescriptorSlots::default();
+    slots.channel(child_end).unwrap();
+    slots.install(&mut command);
+    let child = command.spawn().unwrap();
+    // The command holds the child's end open until it goes.
+    drop(command);
+
+    daemon.set_nonblocking(true).unwrap();
+    let mut daemon = tokio::net::UnixStream::from_std(daemon).unwrap();
+    let hello = async {
+        transport::authenticate_server(
+            &mut daemon,
+            &info.key,
+            &info.daemon_id,
+            &info.daemon_ver,
+            BUDGET,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        let frame = transport::read_frame(&mut daemon).await;
+        frame.map_err(|error| error.to_string())
+    };
+    let hello = tokio::time::timeout(BUDGET, hello).await;
+    drop(daemon);
+    let output = child.wait_with_output().unwrap();
+    let stderr = stderr(&output);
+    assert!(!stderr.contains(NONCE_PREFIX), "stderr: {stderr}");
+    let hello = match hello {
+        Ok(Ok(Some(frame))) => frame,
+        other => panic!("never registered: {other:?}; stderr: {stderr}"),
+    };
+    let hello: Value = serde_json::from_slice(&hello.body).unwrap();
+    let text = hello.to_string();
+    assert!(text.contains(r#""module_id":"occipital""#), "{text}");
+}
+
+/// The same on Windows, where the channel is a named pipe that only the
+/// process the daemon started may open.
+#[cfg(windows)]
+#[test]
+fn a_start_with_only_a_registration_channel_opens_it() {
+    use std::time::{Duration, Instant};
+    use subc_os::registration_channel as channel;
+
+    let home = cortexkit_test_support::ScratchDir::new("occipital-channel");
+    let pipe = channel::RegistrationPipe::new().unwrap();
+    let mut command = ck_occipital(home.path(), &["--subc", "/nonexistent/connection"]);
+    command
+        .env(channel::REGISTRATION_PIPE_ENV, pipe.name())
+        .env(channel::DAEMON_PID_ENV, std::process::id().to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let child = command.spawn().unwrap();
+    let opened = pipe.accept(child.id(), Instant::now() + Duration::from_secs(30));
+    let is_open = opened.is_ok();
+    drop(opened);
+    let output = child.wait_with_output().unwrap();
+    let stderr = stderr(&output);
+    assert!(is_open, "never opened; stderr: {stderr}");
+    assert!(!stderr.contains(NONCE_PREFIX), "stderr: {stderr}");
 }
 
 #[test]

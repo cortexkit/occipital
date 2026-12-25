@@ -1742,6 +1742,7 @@ dependencies = [
  "subc-client-rs",
  "subc-os",
  "subc-protocol",
+ "subc-transport",
  "tempfile",
  "tokio",
  "tokio-util",

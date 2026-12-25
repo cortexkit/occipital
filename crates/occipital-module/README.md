@@ -37,9 +37,9 @@ ck-occipital --subc <file>    serve (how the daemon starts it)
 ck-occipital doctor ...       check Chat Views' data for ck doctor (doctor/v1); see doctor --help
 ```
 
-`--manifest` and `--version` are answered before anything else. Neither reads the
-launch nonce, opens the store or connects to the daemon, so the placement script
-can probe a staged binary. Serving also needs `--subc <file>`: the app reader
+`--manifest` and `--version` are answered before anything else. Neither takes what
+the daemon hands a start, opens the store or connects to the daemon, so the
+placement script can probe a staged binary. Serving also needs `--subc <file>`: the app reader
 opens its own connections to the daemon through that file. `--version` prints
 `ck-occipital <crate-version> <full-git-commit>` on one line (or `unknown` for the
 commit when no usable commit could be derived).
@@ -54,12 +54,19 @@ message text. It's at WARN for a refusal or deadline, at INFO for a send, a
 Stop, an upload's finish or abort, or a read slower than 2 s, and at DEBUG for
 other reads.
 
-Every other start first reads the launch nonce from the descriptor the daemon
-names in `SUBC_LAUNCH_NONCE_FD` (or, on Windows, the pipe named in
-`SUBC_LAUNCH_NONCE_PIPE`). If none is named, the descriptor is closed or it
-cannot be read, the binary writes one stderr line starting
-`ck-occipital: launch nonce unavailable:` and exits 2. It never uses the
-`SUBC_LAUNCH_NONCE` environment copy.
+Every other start first proves that the daemon made it. Either proof does:
+
+- **The registration channel:** a connection the daemon left open for this
+  process, named in `SUBC_REGISTRATION_FD` (on Windows a pipe, named in
+  `SUBC_REGISTRATION_PIPE`), whose other end is the daemon. A daemon that
+  protects its settings gives only this one.
+- **The launch nonce,** read from the descriptor the daemon names in
+  `SUBC_LAUNCH_NONCE_FD` (on Windows from the pipe named in
+  `SUBC_LAUNCH_NONCE_PIPE`), never from the `SUBC_LAUNCH_NONCE` environment
+  copy.
+
+Without either, the binary writes one stderr line starting
+`ck-occipital: launch nonce unavailable:` and exits 2.
 
 ## Daemon configuration
 
@@ -340,7 +347,7 @@ until they move; all through the llm-runner contract. A harness recorded on a
 runner that doesn't host it is refused. Broca's stored messages are decoded
 directly; the others go through the contract's display projections first, so
 every harness reaches the apps in one row shape. The module calls
-them, and Entorhinal, as `reserved:occipital`, proved by its launch nonce; the
+them, and Entorhinal, as `reserved:occipital`, proved by its registration; the
 runners check that principal against the session's plan before taking a send
 or a Stop. Any other runner's session is refused `session_unknown`, naming that
 runner. A session whose plan doesn't let Occipital read it (the runner refuses

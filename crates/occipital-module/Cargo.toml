@@ -100,6 +100,8 @@ cortexkit-test-support = "0.1.6"
 # The in-memory daemon stand-in that drives the real handler. Enabled only
 # here, so the harness never reaches a production build.
 subc-client-rs = { version = ">=0.52.23, <0.53", features = ["test-support"] }
+# The daemon's end of the connection a real start registers over.
+subc-transport = "0.20.2"
 # The contract's own wake vectors, for the wake record tests.
 cortexkit-role-tool-display = { version = "=0.1.19", features = ["test-vectors"] }
 # The tool-provider contract's own vectors, for the paired-row view tests.
