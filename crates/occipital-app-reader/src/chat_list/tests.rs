@@ -905,6 +905,40 @@ fn a_delivered_message_stays_until_it_is_stored() {
     assert_eq!(ids(&list), ["m1#k0", "m2#k0"]);
 }
 
+/// A model may begin its words with the number of the message it writes, as it
+/// was shown on others. A runner stores them without, so they never show it
+/// while they are written either.
+#[test]
+fn a_copied_message_number_never_shows_in_live_words() {
+    let cases: [(&[&str], &[&str]); 6] = [
+        (
+            &["§", "57", "481§", " ", "The entry", " doesn't exist"],
+            &["", "", "", "", "The entry", "The entry doesn't exist"],
+        ),
+        (&["\n§1§ §2§ Two"], &["Two"]),
+        (&["§12§ sent"], &[""]),
+        // What the person may read as it is.
+        (&["§5", " BGB says"], &["", "§5 BGB says"]),
+        (&["§§ 5, 6"], &["§§ 5, 6"]),
+        (&["See §12§."], &["See §12§."]),
+    ];
+    for (deltas, expected) in cases {
+        let mut list = ChatList::new("log".into(), 1);
+        list.live_mut().closing_word = Some("sent".into());
+        list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+        for (delta, expected) in deltas.iter().zip(expected) {
+            list.take(&display(
+                json!({"type": "text_delta", "mid": "m2", "part": "0", "delta": delta}),
+            ));
+            list.change();
+            let entries = screen(&opened(&list));
+            let words = entries.iter().find(|entry| entry.id == "m2#k0");
+            let words = words.and_then(Entry::text).unwrap_or_default();
+            assert_eq!(words, *expected, "{deltas:?}");
+        }
+    }
+}
+
 /// Every subscription begins with a reset. What an earlier one told of stands
 /// until this one had time to tell of it again.
 #[test]

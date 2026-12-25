@@ -643,7 +643,7 @@ impl Live {
                 .and_then(|input| input["text"].as_str());
             let whole = whole.unwrap_or_default().to_owned();
             let mut text = match kind {
-                Kind::Passage => opening(&block.text),
+                Kind::Passage => opening(untagged(&block.text)),
                 Kind::Say if block.text.is_empty() => &whole,
                 _ => block.text.as_str(),
             };
@@ -743,6 +743,25 @@ impl Step {
         block.call = Some(call.to_owned());
         block
     }
+}
+
+/// A reply's words without the message number (`§12§`) that a model may copy to
+/// its beginning from what it was shown. Runners take it out of what they store,
+/// and one that doesn't take it out of live words would have it stand there until
+/// then. Nothing is shown while the beginning can still become such a number.
+fn untagged(text: &str) -> &str {
+    let mut rest = text;
+    while let Some(after) = rest.trim_start().strip_prefix('§') {
+        let number = after.trim_start_matches(|c: char| c.is_ascii_digit());
+        if number.is_empty() {
+            return "";
+        }
+        match number.strip_prefix('§') {
+            Some(words) if number.len() < after.len() => rest = words.trim_start(),
+            _ => break,
+        }
+    }
+    rest
 }
 
 /// Where the line begins that could still become the one that only closes the
