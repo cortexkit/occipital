@@ -220,6 +220,7 @@ impl TryFrom<AgentSessionForRunnerReply> for RunnerBinding {
 #[derive(Deserialize)]
 #[serde(try_from = "AgentSessionForHarnessReply")]
 struct HarnessBinding {
+    agent_id: String,
     runner: Option<String>,
     binding: RunnerBinding,
 }
@@ -230,6 +231,7 @@ impl TryFrom<AgentSessionForHarnessReply> for HarnessBinding {
     fn try_from(reply: AgentSessionForHarnessReply) -> Result<Self, Self::Error> {
         let runner = reply.runner.filter(|runner| !runner.is_empty());
         Ok(Self {
+            agent_id: reply.agent_id,
             binding: RunnerBinding {
                 runner: runner.clone().unwrap_or_default(),
                 session: reply.session,
@@ -432,11 +434,26 @@ impl Resolver {
         }
     }
 
+    /// The agent whose chat this is, `None` for a chat no agent owns.
+    pub async fn agent(&self, harness: &str, session: &str) -> Result<Option<String>, ReadError> {
+        let found = self.binding(harness, session).await?;
+        Ok(found.map(|found| found.agent_id))
+    }
+
     async fn by_harness(
         &self,
         harness: &str,
         session: &str,
     ) -> Result<Option<(Option<String>, RunnerBinding)>, ReadError> {
+        let found = self.binding(harness, session).await?;
+        Ok(found.map(|found| (found.runner, found.binding)))
+    }
+
+    async fn binding(
+        &self,
+        harness: &str,
+        session: &str,
+    ) -> Result<Option<HarnessBinding>, ReadError> {
         if harness.is_empty() || session.is_empty() {
             return Ok(None);
         }
@@ -444,13 +461,13 @@ impl Resolver {
         let reply = self
             .request(AGENT_SESSION_FOR_HARNESS, encode(&params)?)
             .await?;
-        let Some(HarnessBinding { runner, binding }) = decode::<HarnessBinding>(reply)? else {
+        let Some(found) = decode::<HarnessBinding>(reply)? else {
             return Ok(None);
         };
-        if binding.harness != harness || binding.session != session {
+        if found.binding.harness != harness || found.binding.session != session {
             return Err(invalid("entorhinal returned a different harness/session"));
         }
-        Ok(Some((runner, binding)))
+        Ok(Some(found))
     }
 }
 

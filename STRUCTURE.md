@@ -38,6 +38,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `app_reader.rs`: the app operations' names, admission and dispatch.
 - `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, pages, claims, live events, display facts). Despite the name it serves every runner. `broca/turns.rs` reads a turn back to decide `turnSaid`, `broca/turn_ends.rs` notes which messages ended their run, and `broca/calls.rs` files every call of a chat under it for a move.
 - `app_reader/resolve.rs`: Entorhinal lookups and which harnesses each runner hosts.
+- `app_reader/switches.rs`: the sessions a chat went on from when its agent changed its harness.
 - `app_reader/route.rs`: each app request's path back to the app (the `Exchange`), and reads and watches run over it.
 - `app_reader/observe.rs`: read deadlines, request logging and the slow-request warning.
 - `app_reader/chat_list.rs`: the chat list's one reader per chat, and its two calls. `app_reader/broca/list.rs` is what it takes from the session's source; `send_words.rs` keeps the words of messages that wait.

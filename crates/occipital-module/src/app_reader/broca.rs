@@ -223,6 +223,14 @@ impl SourceResolver for LazyBrocaSources {
         self.connected().await?.project_root(session, harness).await
     }
 
+    async fn chats_before(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+    ) -> Result<Vec<String>, ReadError> {
+        self.connected().await?.chats_before(session, harness).await
+    }
+
     async fn prompt_answer(
         &self,
         session: &str,
@@ -510,6 +518,12 @@ pub trait BrocaRoutes: Send + Sync {
     ) -> Result<Option<std::path::PathBuf>, ReadError> {
         Ok(None)
     }
+
+    /// Each time the agent changed its harness, oldest first, as prefrontal
+    /// keeps it.
+    async fn switches(&self, _agent: &str) -> Result<Vec<super::switches::Switch>, ReadError> {
+        Ok(Vec::new())
+    }
 }
 
 /// Prefrontal's answer to [`BrocaRoutes::quick_folder`]'s question: the folder,
@@ -601,6 +615,21 @@ impl BrocaRoutes for DaemonRoutes {
             )
             .await;
         quick_folder_of(answer)
+    }
+
+    async fn switches(&self, agent: &str) -> Result<Vec<super::switches::Switch>, ReadError> {
+        let answer = self
+            .calls
+            .call(
+                RouteTarget::ManagementSurface {
+                    module_id: PREFRONTAL.into(),
+                },
+                subc_protocol::BindIdentity::new(crate::MODULE_ID, "harness switches"),
+                super::switches::request(agent).to_string().into_bytes(),
+                CallOptions::default(),
+            )
+            .await;
+        super::switches::of(answer)
     }
 }
 
@@ -1518,6 +1547,23 @@ impl SourceResolver for BrocaSources {
     ) -> Result<Option<Arc<dyn TranscriptSource>>, ReadError> {
         let reference = self.reference(session, harness).await?;
         Ok(Some(self.source(&reference).await?))
+    }
+
+    async fn chats_before(
+        &self,
+        session: &str,
+        harness: Option<&str>,
+    ) -> Result<Vec<String>, ReadError> {
+        let harness = harness.unwrap_or("broca");
+        let Some(agent) = self.resolver.agent(harness, session).await? else {
+            return Ok(Vec::new());
+        };
+        let switches = self.routes.switches(&agent).await?;
+        let now = super::switches::Place {
+            harness: harness.into(),
+            session: session.into(),
+        };
+        Ok(super::switches::before(&switches, &now))
     }
 
     async fn prompt_answer(

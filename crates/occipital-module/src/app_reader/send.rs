@@ -453,6 +453,44 @@ impl Sender {
         super::send_queue::attach(reply, list);
     }
 
+    /// Whether any other chat has a message that `session` could inherit, when
+    /// its agent changed its harness.
+    pub async fn others_wait(&self, session: &str) -> bool {
+        let Some(receipts) = self.receipts.clone() else {
+            return false;
+        };
+        let (session, now) = (session.to_owned(), (self.clock)());
+        let asked = tokio::task::spawn_blocking(move || receipts.queue().others(&session, now));
+        matches!(asked.await, Ok(Ok(true)))
+    }
+
+    /// Puts what was never delivered in the chats `from` onto the list of
+    /// `session`, in which their history goes on. Nothing is sent: that is for
+    /// the person to say.
+    pub async fn bring(&self, from: Vec<String>, session: &str, harness: Option<&str>) {
+        let Some(receipts) = self.receipts.clone().filter(|_| !from.is_empty()) else {
+            return;
+        };
+        let (to, of) = (session.to_owned(), harness.map(str::to_owned));
+        let old = from.clone();
+        let brought =
+            tokio::task::spawn_blocking(move || receipts.queue().bring(&from, &to, of.as_deref()));
+        match brought.await {
+            Ok(Ok(0)) => {}
+            Ok(Ok(messages)) => {
+                tracing::info!(target: "app_send", %session, messages,
+                    "undelivered messages brought along from before a harness switch");
+                for chat in old.into_iter().chain([session.to_owned()]) {
+                    let _ = self.queue_changed.send(chat);
+                }
+            }
+            _ => {
+                tracing::warn!(target: "app_send", %session,
+                    "undelivered messages couldn't be brought along")
+            }
+        }
+    }
+
     /// These messages can be read in the chat, so they were delivered, whatever
     /// the runner says of their sends. Not for one that is kept for a runner
     /// that was away: its resender ends that.

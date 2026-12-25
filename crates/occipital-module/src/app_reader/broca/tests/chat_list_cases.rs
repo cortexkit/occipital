@@ -698,6 +698,67 @@ async fn taking_back_a_refused_message() {
     assert_eq!(last(&screen), []);
 }
 
+/// What was never delivered stays in the chat when its agent changes its
+/// harness, with its words, until the person sends it again or takes it back.
+/// Also what ends undelivered only after the switch, and also when prefrontal,
+/// which knows of the switch, is restarting.
+#[tokio::test(start_paused = true)]
+async fn an_undelivered_message_stays_after_a_harness_switch() {
+    let mut app = App::new("chat-list");
+    app.places.here.away(true);
+    app.write("c-refused", "One").await;
+    app.write("c-ends-later", "Two").await;
+    let queue = app.receipts.queue().clone();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    queue
+        .unsent(HERE, "c-refused", "not_sent", None, now)
+        .unwrap();
+    let there = app.switches();
+    let told = |app: &App, tells| {
+        let asked = &app.places.tells_the_switch;
+        asked.store(tells, Ordering::SeqCst);
+    };
+    told(&app, false);
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let refused = |screen: &Screen| -> Vec<(String, Option<String>)> {
+        let entries = screen.entries().into_iter();
+        entries
+            .filter(|entry| entry.state == State::Refused)
+            .map(|entry| (entry.id.clone(), entry.text().map(str::to_owned)))
+            .collect()
+    };
+    let one = ("c-refused".to_owned(), Some("One".to_owned()));
+    let two = ("c-ends-later".to_owned(), Some("Two".to_owned()));
+    assert_eq!(refused(&screen), []);
+    told(&app, true);
+    tokio::time::advance(Duration::from_secs(3)).await;
+    screen.take(&app.settle().await);
+    assert_eq!(refused(&screen), std::slice::from_ref(&one));
+
+    // The old chat gives up on the other one.
+    queue
+        .unsent(HERE, "c-ends-later", "runner_unavailable", None, now)
+        .unwrap();
+    let change = json!({"session": HERE, "ids": ["c-never"]});
+    app.sender.take_back(change).await.unwrap();
+    screen.take(&app.settle().await);
+    // Written in the same moment, they stand by their ids.
+    assert_eq!(refused(&screen), [two.clone(), one]);
+    assert_eq!(queue.list(HERE, now).unwrap(), None);
+
+    let ids = json!({ "ids": ["c-refused"] });
+    let take = app.request(crate::app_reader::TAKE_BACK, ids);
+    let (_, reply) = app.ask(take).await;
+    assert_eq!(reply["result"], json!({"gone": ["c-refused"], "stays": {}}));
+    screen.take(&app.settle().await);
+    assert_eq!(refused(&screen), [two]);
+    assert_eq!(there.got(), 0, "nothing is sent by itself");
+}
+
 /// An alert knows only the key of the call that sent it. The read finds it
 /// among what is held and far above, and says when the chat has no such call.
 #[tokio::test]

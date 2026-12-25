@@ -400,6 +400,56 @@ impl SendQueue {
         Ok(Some((Value::Array(shown), truncated)))
     }
 
+    /// Whether any chat but `session` has a message that wasn't delivered, or
+    /// that still waits and may end so.
+    pub(super) fn others(&self, session: &str, now: i64) -> Result<bool, crate::Error> {
+        Ok(self.0.with_read(|conn| {
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM harness_app_send_queue \
+                 WHERE session<>?1 AND (state='queued' OR ended_at>=?2))",
+                params![session, now.saturating_sub(UNSENT_RETENTION_MS)],
+                |row| row.get(0),
+            )
+        })?)
+    }
+
+    /// Puts what ended undelivered or unknown in the chats `from`, with its
+    /// words, onto the list of the chat `to`, in which they went on. A message
+    /// that still waits stays where it is, since it may yet be delivered.
+    /// Answers how many moved.
+    pub(super) fn bring(
+        &self,
+        from: &[String],
+        to: &str,
+        harness: Option<&str>,
+    ) -> Result<usize, crate::Error> {
+        Ok(self.0.with_conn(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            let mut brought = 0;
+            for session in from {
+                brought += tx.execute(
+                    "UPDATE OR IGNORE harness_app_send_queue SET session=?2, harness=?3 \
+                     WHERE session=?1 AND state<>'queued'",
+                    params![session, to, harness],
+                )?;
+                for beside in ["harness_app_send_wait", "harness_app_send_words"] {
+                    tx.execute(
+                        &format!(
+                            "UPDATE OR IGNORE {beside} SET session=?2 WHERE session=?1 \
+                             AND NOT EXISTS (SELECT 1 FROM harness_app_send_queue q \
+                             WHERE q.session=?1 AND q.client_message_id={beside}.client_message_id) \
+                             AND EXISTS (SELECT 1 FROM harness_app_send_queue q \
+                             WHERE q.session=?2 AND q.client_message_id={beside}.client_message_id)"
+                        ),
+                        params![session, to],
+                    )?;
+                }
+            }
+            tx.commit()?;
+            Ok(brought)
+        })?)
+    }
+
     /// The message's entry in the list, if it has one.
     pub(super) fn listed(&self, session: &str, id: &str) -> Result<Option<Listed>, crate::Error> {
         use rusqlite::OptionalExtension;

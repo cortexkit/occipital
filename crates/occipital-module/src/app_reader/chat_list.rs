@@ -118,6 +118,8 @@ struct Chat {
     version: Mutex<Option<Option<u64>>>,
     /// Whether its reader runs, and when an app last had it open.
     runs: Mutex<(bool, Option<Instant>)>,
+    /// The sessions this chat went on from, once that was asked.
+    before: Mutex<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -165,6 +167,7 @@ impl Chats {
                     standing: watch::channel(Standing::Opening).0,
                     version: Mutex::new(None),
                     runs: Mutex::new((false, None)),
+                    before: Mutex::default(),
                 })
             })
             .clone();
@@ -412,8 +415,38 @@ impl Chat {
         Some(done)
     }
 
+    async fn bring(&self, app: &AppReader) {
+        let before = self.before.guard().clone();
+        app.sends
+            .bring(before, &self.session, self.harness.as_deref())
+            .await;
+    }
+
     fn change_silently<T>(&self, change: impl FnOnce(&mut ChatList) -> T) -> Option<T> {
         self.list.guard().as_mut().map(change)
+    }
+}
+
+/// Brings along what was never delivered in the chats this one went on from
+/// when its agent changed its harness. They are asked for only while another
+/// chat has such a message.
+async fn bring_along(app: Arc<AppReader>, chat: Arc<Chat>) {
+    for pause in [2, 10, 60] {
+        if !app.sends.others_wait(&chat.session).await {
+            return;
+        }
+        let harness = chat.harness.as_deref();
+        match app.resolver.chats_before(&chat.session, harness).await {
+            Ok(before) => {
+                *chat.before.guard() = before;
+                return chat.bring(&app).await;
+            }
+            Err(error) => {
+                tracing::debug!(target: "app_reader", session = %chat.session,
+                    code = %error.code, "the chats before a harness switch aren't known");
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(pause)).await;
     }
 }
 
@@ -505,6 +538,7 @@ impl<'a> Reader<'a> {
         // A step that ended while the subscription was being opened can be
         // missing from both; the head says so.
         reader.heads = Instant::now() + Duration::from_secs(1);
+        tokio::spawn(bring_along(app.clone(), chat.clone()));
         let mut idle_since = None;
         loop {
             match *users.borrow_and_update() {
@@ -542,6 +576,12 @@ impl<'a> Reader<'a> {
                 }
                 _ = tokio::time::sleep_until(reader.heads) => reader.read_head().await?,
                 changed = heard(queue) => {
+                    let is_before = changed.as_ref().is_none_or(|session| {
+                        chat.before.guard().contains(session)
+                    });
+                    if is_before {
+                        chat.bring(app).await;
+                    }
                     if changed.is_none_or(|session| session == chat.session) {
                         reader.read_waiting().await;
                     }

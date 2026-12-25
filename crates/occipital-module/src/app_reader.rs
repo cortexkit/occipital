@@ -12,6 +12,7 @@ pub mod send_queue;
 pub mod send_retry;
 pub mod send_store;
 pub mod send_words;
+pub mod switches;
 pub mod uploads;
 
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
@@ -429,6 +430,16 @@ pub trait SourceResolver: Send + Sync {
             "provider_unavailable",
             "no session resolver is configured for uploads",
         ))
+    }
+
+    /// The sessions this chat went on from when its agent changed its harness.
+    /// None for a chat no agent owns.
+    async fn chats_before(
+        &self,
+        _session: &str,
+        _harness: Option<&str>,
+    ) -> Result<Vec<String>, ReadError> {
+        Ok(Vec::new())
     }
 
     /// The runner's `session.media_read` answer for an image or file `sha256`
