@@ -751,10 +751,14 @@ impl ChatList {
             .and_then(|(_, n)| {
                 let mut answer = self.answer(view);
                 answer.after = Some(n);
+                // An app that starts from its copy on disk was told of a stopped
+                // part before, but keeps none there.
+                let always =
+                    |entry: &Entry| entry.kind == Kind::Chat || entry.state == State::Stopped;
                 answer.entries = self
                     .told
                     .values()
-                    .filter(|entry| entry.rev > n || entry.kind == Kind::Chat)
+                    .filter(|entry| entry.rev > n || always(entry))
                     .cloned()
                     .collect();
                 answer.entries.sort_by_key(|entry| entry.rev);
