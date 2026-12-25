@@ -226,7 +226,7 @@ fn usage() -> Value {
          "unreported_steps":0, "input_tokens":5120, "cached_input_tokens":4096, "output_tokens":812}]})
 }
 
-fn set_head(route: &FakeRoute, key: &str, value: Value) {
+pub(super) fn set_head(route: &FakeRoute, key: &str, value: Value) {
     route.head_extra.lock().unwrap().insert(key.into(), value);
 }
 

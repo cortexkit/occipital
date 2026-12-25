@@ -107,18 +107,29 @@ fn chat(
     recorded: Arc<Recorded>,
     dir: &std::path::Path,
 ) -> (Arc<super::super::super::AppReader>, Arc<Sender>) {
+    let route = FakeRoute::new();
+    *route.run_state.lock().unwrap() = Value::Null;
+    chat_on(&route, runner, harness, recorded, dir)
+}
+
+/// The same with the chat's messages and head from `route`.
+fn chat_on(
+    route: &Arc<FakeRoute>,
+    runner: &'static str,
+    harness: &'static str,
+    recorded: Arc<Recorded>,
+    dir: &std::path::Path,
+) -> (Arc<super::super::super::AppReader>, Arc<Sender>) {
     let receipts = Receipts::open(crate::store::tests::shared(&dir.join("store.db"))).unwrap();
     let sender = Arc::new(Sender::with_clock(
         Arc::new(OneChat(recorded)),
         Some(receipts),
         Arc::new(|| NOW),
     ));
-    let route = FakeRoute::new();
-    *route.run_state.lock().unwrap() = Value::Null;
     let app = Arc::new(super::super::super::AppReader::with_sender(
         Arc::new(BrocaSources::new(
             Arc::new(Resolver::new(Arc::new(super::Hosts(runner, harness)))),
-            Arc::new(AnyHarness(route)),
+            Arc::new(AnyHarness(route.clone())),
         )),
         sender.clone(),
     ));
@@ -270,7 +281,8 @@ async fn the_send_awaits_v2_samples_are_what_the_reader_serves() {
 
 /// A message that waits while the credential vault restarts says so on the
 /// chat's list, with the time at which its runner gives up. After that it's
-/// listed unsent with the reason, and its chat's last run says the same.
+/// listed unsent with the reason, and its chat's last run says the same. The
+/// two answers are the sample set `chat-list-vault-wait-v1`.
 #[tokio::test]
 async fn a_message_that_waits_for_the_credential_vault_says_so() {
     let dir = tempfile::tempdir().unwrap();
@@ -282,7 +294,15 @@ async fn a_message_that_waits_for_the_credential_vault_says_so() {
         send: vault_wait("waiting.session_send.json"),
         status: Mutex::new(vault_wait("waiting.session_send_status.json")),
     });
-    let (app, sender) = chat(BROCA_RUNNER_MODULE_ID, "broca", runner.clone(), dir.path());
+    let route = FakeRoute::new();
+    *route.run_state.lock().unwrap() = Value::Null;
+    let (app, sender) = chat_on(
+        &route,
+        BROCA_RUNNER_MODULE_ID,
+        "broca",
+        runner.clone(),
+        dir.path(),
+    );
     let sent =
         crate::app_reader::tests::serve(&app, crate::app_reader::SEND, &send("broca")["params"])
             .await;
@@ -290,40 +310,51 @@ async fn a_message_that_waits_for_the_credential_vault_says_so() {
     assert_eq!(sent["ok"], true, "{sent}");
 
     let ask = json!({"session": "ses_head", "harness": "broca"});
-    let listed = || async {
-        let list = crate::app_reader::chat_list::read(&app, &ask)
-            .await
-            .unwrap();
-        let entries = list["entries"].as_array().unwrap();
-        entries
-            .iter()
-            .find(|entry| entry["id"] == "c-first")
-            .cloned()
-            .unwrap()
+    let list = || async {
+        let answer = crate::app_reader::chat_list::read(&app, &ask).await;
+        super::chat_list_samples::steady(answer.unwrap())
     };
-    let entry = listed().await;
+    let in_list = |list: &Value, id: &str| {
+        let entries = list["entries"].as_array().unwrap();
+        let entry = entries.iter().find(|entry| entry["id"] == id);
+        entry.cloned().unwrap_or(Value::Null)
+    };
+    let waiting = list().await;
+    let entry = in_list(&waiting, "c-first");
     assert_eq!(entry["state"], "waiting", "{entry}");
     let wait = json!({"party": "runner", "reason": "credential_vault_unavailable",
         "sinceMs": 1_800_000_000_000_u64, "deadlineMs": 1_800_000_300_000_u64});
     assert_eq!(entry["content"]["awaits"], wait, "{entry}");
 
+    let head = vault_wait("ended.session_head.json");
+    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+    super::session_facts::set_head(&route, "last_run_error", head["last_run_error"].clone());
     *runner.status.lock().unwrap() = vault_wait("ended.session_send_status.json");
     assert!(sender.nudge(sent["effectId"].as_str().unwrap()));
-    let mut entry = listed().await;
+    let mut refused = list().await;
     for _ in 0..1_000 {
-        if entry["state"] != "waiting" {
+        let run = &in_list(&refused, "chat")["content"]["lastRun"];
+        if in_list(&refused, "c-first")["state"] != "waiting" && run["state"] == "error" {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        entry = listed().await;
+        refused = list().await;
     }
+    let entry = in_list(&refused, "c-first");
     assert_eq!(entry["state"], "refused", "{entry}");
     let why = &entry["content"];
     assert_eq!(why["reason"], "credential_vault_unavailable", "{entry}");
     assert_eq!(why["runnerCode"], "credential_vault_unavailable", "{entry}");
     assert!(why.get("awaits").is_none(), "{entry}");
 
-    let head = vault_wait("ended.session_head.json");
+    let run = &in_list(&refused, "chat")["content"]["lastRun"];
+    let code = &run["error"]["providerCode"];
+    assert_eq!(code, "credential_vault_unavailable", "{run}");
+    super::chat_list_samples::keep_in(
+        "chat-list-vault-wait-v1",
+        "vault-wait",
+        &json!({"waiting": waiting, "refused": refused}),
+    );
     super::session_facts::assert_last_run_phone_bytes(
         head["last_run_state"].clone(),
         Some(head["last_run_error"].clone()),
