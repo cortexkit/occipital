@@ -282,3 +282,113 @@ async fn the_catalog_withdrawn_samples_are_what_the_reader_serves() {
     }
     set.unwrap().check();
 }
+
+/// Model Runner's own recordings of the same three paths
+/// (`broca-catalog-withdrawn-v1`). The cause reaches the apps on each.
+#[tokio::test]
+async fn model_runners_withdrawn_list_reads_the_same() {
+    super::antigravity_samples::keeps_checksums(
+        "broca-catalog-withdrawn-v1",
+        "0d09a13a1abb3937",
+        12,
+    );
+    let recorded = |name: &str| -> Value {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/broca-catalog-withdrawn-v1")
+            .join(format!("{name}.json"));
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let store = |name: &str| {
+        let folder = dir.path().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        Receipts::open(crate::store::tests::shared(&folder.join("store.db"))).unwrap()
+    };
+    let runner = |refusal: Option<Value>, run: Value| Recorded {
+        reference: SessionRef {
+            runner: THALAMUS_RUNNER_MODULE_ID.into(),
+            session: "ses_head".into(),
+        },
+        refusal,
+        run,
+    };
+    let chat_params = json!({"session": "ses_head", "harness": "opencode2", "limit": 50});
+    let message = json!({"session": "ses_head", "harness": "opencode2",
+        "text": "And the appendix?", "clientMessageId": "c1"});
+    use crate::app_reader::tests::{serve, serve_frame};
+    let decoded = |bytes: Vec<u8>| -> Value {
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        body.get("result").cloned().unwrap_or(body)
+    };
+
+    // A turn that had already sent a request.
+    for (name, cause) in [
+        ("started-withdrawn", None),
+        ("started-replaced", Some("model_list_replaced")),
+        ("started-unreadable", Some("trust_record_unreadable")),
+    ] {
+        let told = recorded(name);
+        let route = conversation();
+        *route.run_state.lock().unwrap() = told["last_run_state"].clone();
+        super::session_facts::set_head(&route, "last_run_error", told["last_run_error"].clone());
+        let (app, _) = chat(runner(None, Value::Null), route, &store(name));
+        let page = decoded(serve(&app, crate::app_reader::TRANSCRIPT_PAGE, &chat_params).await);
+        let error = &page["lastRun"]["error"];
+        assert_eq!(error["providerCode"], "catalog_withdrawn", "{name}: {page}");
+        assert_eq!(error["cause"].as_str(), cause, "{name}: {page}");
+        assert_eq!(page["lastRun"]["awaits"]["party"], "caller", "{name}");
+    }
+
+    // A waiting message whose turn came.
+    let frozen = recorded("pending-frozen-due");
+    let due = recorded("queued-refresh-failed");
+    for (name, send, status, cause) in [
+        (
+            "queued",
+            &due["send"],
+            &due["status"],
+            "model_list_refresh_failed",
+        ),
+        (
+            "frozen",
+            &frozen["send"],
+            &frozen["run"]["status"],
+            "model_list_replaced",
+        ),
+    ] {
+        let receipts = store(name);
+        let run = json!({"send_status": send, "status": status});
+        let (app, sender) = chat(runner(None, run), conversation(), &receipts);
+        let held = decoded(serve(&app, crate::app_reader::SEND, &message).await);
+        assert!(sender.nudge(held["effectId"].as_str().unwrap()), "{held}");
+        let mut listed = Value::Null;
+        for _ in 0..500 {
+            let queue = receipts.queue().list("ses_head", NOW).unwrap();
+            listed = queue.map_or(Value::Null, |(entries, _)| entries[0].clone());
+            if listed["state"] == "unsent" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(listed["reason"], "catalog_withdrawn", "{name}: {listed}");
+        assert_eq!(listed["cause"], cause, "{name}: {listed}");
+    }
+
+    // A new message is refused, and may be sent again.
+    let refusal = recorded("withdrawn-new-send");
+    let (app, _) = chat(
+        runner(Some(refusal), Value::Null),
+        conversation(),
+        &store("new"),
+    );
+    let refused = serve_frame(
+        &app,
+        crate::app_reader::SEND,
+        &message,
+        1,
+        Duration::from_secs(5),
+    );
+    let refused: Value = serde_json::from_slice(&refused.await.body).unwrap();
+    assert_eq!(refused["detail"]["runnerCode"], "catalog_withdrawn");
+    assert!(refused["detail"].get("cause").is_none(), "{refused}");
+}
