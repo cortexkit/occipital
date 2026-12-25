@@ -906,10 +906,28 @@ fn call_error(runner: &str, error: CallError) -> ReadError {
     let code = error
         .code()
         .or_else(|| error.route_open_refusal().map(|body| body.code.as_str()));
-    with_cause(
-        ReadError::new(read_code(code), format!("{runner}: {error}")),
-        cause,
-    )
+    let refused = ReadError::new(read_code(code), format!("{runner}: {error}"));
+    if error.route_open_refusal().is_some_and(is_away) {
+        return refused.with_detail(json!({ "cause": RUNNER_AWAY, "runner": runner }));
+    }
+    with_cause(refused, cause)
+}
+
+/// The cause of a read refused because the runner itself isn't there: it is
+/// stopped, or it starts at the moment. The runner's name stands beside it, so
+/// the app can say which program is missing.
+pub(crate) const RUNNER_AWAY: &str = "runner_away";
+
+/// Whether the daemon refused a route because the module isn't running, or
+/// isn't ready yet. It uses `target_unavailable` for too many opens at once,
+/// too, and then only the message says so.
+fn is_away(refusal: &subc_protocol::ErrorBody) -> bool {
+    let is_crowded = refusal.message.contains("in flight");
+    match refusal.code.as_str() {
+        "unknown_module" | "module_warming" | "module_reloading" => true,
+        "target_unavailable" => !is_crowded,
+        _ => false,
+    }
 }
 
 /// The reason a runner gave for a refusal, its `detail.cause`, when it is a

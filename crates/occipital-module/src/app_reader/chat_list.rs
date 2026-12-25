@@ -151,6 +151,12 @@ fn since_epoch() -> Duration {
 }
 
 impl Chats {
+    /// As after a start of this module.
+    #[cfg(test)]
+    pub(super) fn forget(&self) {
+        self.0.guard().clear();
+    }
+
     /// The chat, counted as open before anyone can let it go.
     fn open(&self, key: Key, session: &str, harness: Option<&str>) -> User {
         let mut chats = self.0.guard();
@@ -1662,8 +1668,19 @@ pub(super) async fn serve_watch(
             }
             opened
         });
-        let (asked, user) = opened.await?;
-        watch_chat(&asked, &user.0, &params, exchange.as_ref(), &mut notices).await
+        match opened.await {
+            Ok((asked, user)) => {
+                watch_chat(&asked, &user.0, &params, exchange.as_ref(), &mut notices).await
+            }
+            Err(error) => {
+                if error.code == "provider_unavailable" {
+                    if let Some(answer) = kept_here(&app, &session, &params).await {
+                        emit(exchange.as_ref(), stamped(answer), &mut notices).await;
+                    }
+                }
+                Err(error)
+            }
+        }
     };
     let (end, result) = tokio::select! {
         biased;
@@ -1679,6 +1696,31 @@ pub(super) async fn serve_watch(
         Ok(()) => HandlerOutcome::Streamed,
         Err(error) => error_outcome(&error),
     }
+}
+
+/// What this module itself keeps of a chat whose runner is away: the messages
+/// that wait or weren't delivered. An app that shows its own copy of the chat
+/// gets them on top of it before its watch is refused; otherwise a message
+/// would stand there as being sent for as long as the runner is off. Nothing is
+/// said about the rest of the chat, and an app without a copy gets nothing,
+/// since only the runner knows the log's name.
+async fn kept_here(app: &AppReader, session: &str, params: &Value) -> Option<Answer> {
+    let log = params["log"].as_str()?;
+    let after = params["after"].as_u64()?;
+    let view = Asked::parse(params).ok()?.view;
+    let mut entries = waiting(app, session).await?;
+    if entries.is_empty() {
+        return None;
+    }
+    // Below every number of the list that is made once the runner is back, so
+    // that the app gets the newest entries of it.
+    let as_of = first_number().max(after + 1);
+    for entry in &mut entries {
+        entry.rev = as_of;
+    }
+    let mut answer = Answer::told(log, view, after, as_of);
+    answer.entries = entries;
+    Some(answer)
 }
 
 async fn watch_chat(

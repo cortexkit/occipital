@@ -101,6 +101,27 @@ async fn the_read_cause_samples_are_what_the_reader_serves() {
     served.check();
 }
 
+/// The daemon refuses a route with `target_unavailable` when the module isn't
+/// running, but also when too many routes are being opened at once.
+#[test]
+fn a_runner_that_is_off_is_told_from_a_busy_moment() {
+    let refused = |code: &str, message: &str| {
+        super::super::is_away(&subc_protocol::ErrorBody {
+            code: code.into(),
+            message: message.into(),
+            detail: None,
+        })
+    };
+    assert!(refused("target_unavailable", "module is stopped"));
+    assert!(refused("module_reloading", "module is restarting"));
+    assert!(refused("module_warming", "module isn't ready"));
+    assert!(!refused(
+        "target_unavailable",
+        "too many route.open binds in flight"
+    ));
+    assert!(!refused("route_busy", "module is busy"));
+}
+
 /// The cause rides only a read the app retries: a refusal under a code of its
 /// own keeps its own detail, or none.
 #[test]

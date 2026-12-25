@@ -544,6 +544,66 @@ async fn a_runner_that_goes_away_and_comes_back() {
     assert_eq!(ids[3..], ["m5#k0", "c-1"], "{ids:?}");
 }
 
+/// The person opens a chat whose runner is off, and Chat Views itself was
+/// started since. The app shows its copy, in which a message stands as being
+/// sent. That one wasn't delivered, and the app learns it before the watch is
+/// refused; the rest of its copy stays, and is right again with the runner.
+#[tokio::test(start_paused = true)]
+async fn a_chat_opened_while_its_runner_is_off() {
+    let mut app = App::new("chat-list");
+    let place = app.places.here.clone();
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    place.away(true);
+    let send =
+        json!({"clientMessageId": "c-1", "text": "And the hour before that?", "mode": "queue"});
+    let send = app.request(crate::app_reader::SEND, send);
+    app.send(send).await;
+    screen.take(&app.quiet(Duration::from_secs(12)).await);
+    let last = |screen: &Screen| {
+        let last = screen.entries().pop().unwrap();
+        (last.id.clone(), last.state)
+    };
+    assert_eq!(last(&screen), ("c-1".into(), State::Waiting));
+    app.served.cancel(screen.corr);
+    app.quiet(Duration::from_secs(70)).await;
+    app.reader.chats.forget();
+    let now = since_epoch_ms();
+    let queue = app.receipts.queue().clone();
+    queue
+        .unsent(HERE, "c-1", "runner_unavailable", None, now)
+        .unwrap();
+
+    screen.reopen(&mut app).await;
+    let arrived = app.quiet(Duration::from_secs(40)).await;
+    assert_eq!(screen.take(&arrived), 1, "{arrived:?}");
+    assert_eq!(last(&screen), ("c-1".into(), State::Refused));
+    assert_eq!(screen.words(), with(&["And the hour before that?"]));
+    let (_, end, refused) = arrived.last().unwrap();
+    assert_eq!(*end, FrameType::Error, "{arrived:?}");
+    assert_eq!(refused["code"], "provider_unavailable");
+
+    // An app without a copy of the chat has nothing to put it on.
+    let mut new = Screen::open(&mut app, json!({})).await;
+    let arrived = app.quiet(Duration::from_secs(40)).await;
+    assert_eq!(new.take(&arrived), 0, "{arrived:?}");
+
+    place.away(false);
+    store(&app, message(4, "assistant", "All clean."));
+    screen.reopen(&mut app).await;
+    screen.take(&app.quiet(Duration::from_secs(8)).await);
+    assert_eq!(
+        screen.words(),
+        with(&["All clean.", "And the hour before that?"])
+    );
+    assert_eq!(last(&screen), ("c-1".into(), State::Refused));
+}
+
+fn since_epoch_ms() -> i64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.unwrap().as_millis() as i64
+}
+
 /// An app that was away gets only what came since, and one that scrolls up
 /// gets the older messages without a gap, up to the chat's beginning.
 #[tokio::test(start_paused = true)]
@@ -655,10 +715,7 @@ async fn taking_back_a_refused_message() {
         .unavailable
         .store(false, Ordering::Relaxed);
     let queue = app.receipts.queue().clone();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
+    let now = since_epoch_ms();
     assert!(queue
         .unsent(HERE, "c-refused", "not_sent", None, now)
         .is_ok());
@@ -709,10 +766,7 @@ async fn an_undelivered_message_stays_after_a_harness_switch() {
     app.write("c-refused", "One").await;
     app.write("c-ends-later", "Two").await;
     let queue = app.receipts.queue().clone();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
+    let now = since_epoch_ms();
     queue
         .unsent(HERE, "c-refused", "not_sent", None, now)
         .unwrap();
@@ -770,10 +824,7 @@ async fn a_move_finds_undelivered_messages_from_before_a_harness_switch() {
     app.places.here.away(true);
     app.write("c-refused", "One").await;
     let queue = app.receipts.queue().clone();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
+    let now = since_epoch_ms();
     queue
         .unsent(HERE, "c-refused", "not_sent", None, now)
         .unwrap();
