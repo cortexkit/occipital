@@ -743,8 +743,9 @@ async fn an_undelivered_message_stays_after_a_harness_switch() {
     queue
         .unsent(HERE, "c-ends-later", "runner_unavailable", None, now)
         .unwrap();
-    let change = json!({"session": HERE, "ids": ["c-never"]});
-    app.sender.take_back(change).await.unwrap();
+    let change = json!({"session": HERE, "harness": "broca", "ids": ["c-never"]});
+    let change = app.request(crate::app_reader::TAKE_BACK, change);
+    app.ask(change).await;
     screen.take(&app.settle().await);
     // Written in the same moment, they stand by their ids.
     assert_eq!(refused(&screen), [two.clone(), one]);
