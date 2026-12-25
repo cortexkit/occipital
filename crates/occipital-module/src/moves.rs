@@ -496,6 +496,9 @@ impl Moves {
                 let sessions = self.moved_sessions(cut_id, agent).await?;
                 // The long part of the reading, while the chats still go on.
                 self.name_calls(&sessions).await?;
+                // The computer the agent goes to doesn't know its earlier
+                // chats, so what they still list has to be this one's by now.
+                self.calls.bring_undelivered(&sessions).await;
                 // Hold new sends first, durably, so none lands after the rows
                 // are read.
                 let cut = Cut {

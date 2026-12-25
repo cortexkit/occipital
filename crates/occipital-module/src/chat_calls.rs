@@ -37,6 +37,11 @@ pub(crate) trait Chats: Send + Sync {
         named: &mut NamedCalls,
         store: &Arc<DisplayStore>,
     ) -> Result<(), ReadError>;
+
+    /// Put what was never delivered in the chats `session` went on from, when
+    /// its agent changed its harness, onto its own list. An open chat does it
+    /// by itself; this is for one that nobody opened since.
+    async fn bring_undelivered(&self, session: &Session) -> Result<(), ReadError>;
 }
 
 /// The app reader reads each chat from the runner that hosts it.
@@ -56,6 +61,15 @@ impl Chats for crate::app_reader::AppReader {
         self.resolver()
             .name_calls(&reference, oldest, named, store)
             .await
+    }
+
+    async fn bring_undelivered(&self, session: &Session) -> Result<(), ReadError> {
+        let (chat, harness) = (&session.session, Some(session.harness.as_str()));
+        if self.sends.others_wait(chat).await {
+            let before = self.resolver().chats_before(chat, harness).await?;
+            self.sends.bring(before, chat, harness).await;
+        }
+        Ok(())
     }
 }
 
@@ -100,6 +114,17 @@ impl ChatCalls {
             store,
             naming: Default::default(),
         })
+    }
+
+    /// Bring the undelivered messages of the chats that `sessions` went on
+    /// from. One that can't be found now stays behind; it holds nothing up.
+    pub(crate) async fn bring_undelivered(&self, sessions: &[Session]) {
+        for session in sessions {
+            if let Err(error) = self.chats.bring_undelivered(session).await {
+                tracing::warn!(session = %session.session, code = error.code, message = %error.message,
+                    "undelivered messages from before a harness switch stay behind");
+            }
+        }
     }
 
     /// Learn every tool call of `sessions`, and wait at most `wait` for it.
@@ -176,6 +201,8 @@ pub(crate) mod tests {
         pub refuse: Mutex<Vec<&'static str>>,
         /// How long the next read takes.
         pub takes: Mutex<Duration>,
+        /// The sessions whose earlier chats' undelivered messages were asked for.
+        pub brought: Mutex<Vec<String>>,
     }
 
     #[async_trait::async_trait]
@@ -203,6 +230,11 @@ pub(crate) mod tests {
                 })
                 .collect();
             store.keep_call_pins(&named, 1).unwrap();
+            Ok(())
+        }
+
+        async fn bring_undelivered(&self, session: &Session) -> Result<(), ReadError> {
+            self.brought.lock().unwrap().push(session.session.clone());
             Ok(())
         }
     }

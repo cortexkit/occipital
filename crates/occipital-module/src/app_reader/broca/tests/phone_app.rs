@@ -13,7 +13,7 @@ use subc_protocol::FrameType;
 pub(super) const NOW: i64 = 1_797_940_800_000;
 /// The chat's session on Model Runner, and the one it gets on OpenCode 2.
 pub(super) const HERE: &str = "alfonso:head";
-const THERE: &str = "ses_after_switch";
+pub(super) const THERE: &str = "ses_after_switch";
 
 pub(super) fn control(event: Value) -> Value {
     json!({"kind": "control", "event": event})
@@ -243,6 +243,7 @@ impl Entorhinal for Records {
 pub(super) struct App {
     pub(super) places: Arc<Places>,
     pub(super) receipts: Arc<Receipts>,
+    pub(super) reader: Arc<super::super::super::AppReader>,
     pub(super) served: Served,
     /// The last request id; each request gets a new one.
     corr: u64,
@@ -276,7 +277,8 @@ impl App {
         Self {
             places,
             receipts,
-            served: Served::new(case, app),
+            served: Served::new(case, app.clone()),
+            reader: app,
             corr: 0,
             session: HERE,
             harness: "broca",
