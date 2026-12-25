@@ -364,7 +364,7 @@ impl Live {
             (Some("control"), Some("notice_delivered")) => Next::Nothing,
             (Some("control"), Some("tool_changed" | "session_refresh_failed")) => Next::Nothing,
             // A runner's own hint, which says nothing about the chat.
-            _ if envelope.get("event").is_none() => Next::Nothing,
+            _ if envelope.get("event").is_none_or(Value::is_null) => Next::Nothing,
             // `display_reset`, and an event this version doesn't know, which
             // the runner contract makes a reader take for one.
             _ => {

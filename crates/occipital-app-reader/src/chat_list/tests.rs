@@ -713,6 +713,24 @@ fn events_that_come_after_their_message_was_read() {
     }
 }
 
+/// What a runner says of a send names no event, whether the member is missing or
+/// `null`. The words being written stay.
+#[test]
+fn a_frame_that_names_no_event_takes_nothing_away() {
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+    let words = json!({"type": "text_delta", "mid": "m2", "part": "0", "delta": "And "});
+    list.take(&display(words));
+    list.change();
+    let before = screen(&opened(&list));
+    let mut frame = json!({"kind": "control", "runner_event": "send_accepted"});
+    assert_eq!(list.take(&frame), Next::Nothing);
+    frame["event"] = Value::Null;
+    assert_eq!(list.take(&frame), Next::Nothing);
+    list.change();
+    assert_eq!(screen(&opened(&list)), before);
+}
+
 /// A notice that rode a result becomes known only after a later call of the
 /// step is on the screen. It comes in below that call.
 #[test]
