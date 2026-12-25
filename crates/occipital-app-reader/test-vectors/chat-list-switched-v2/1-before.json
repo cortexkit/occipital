@@ -491,7 +491,7 @@
             "part": "0",
             "place": "0000000022.00002",
             "rev": 24,
-            "state": "failed"
+            "state": "unanswered"
           },
           {
             "atMs": 1780000000031,
@@ -827,7 +827,7 @@
             "part": "0",
             "place": "0000000013.00002",
             "rev": 14,
-            "state": "failed"
+            "state": "unanswered"
           },
           {
             "atMs": 1780000000018,
@@ -1062,7 +1062,7 @@
             "part": "0",
             "place": "0000000004.00002",
             "rev": 4,
-            "state": "failed"
+            "state": "unanswered"
           },
           {
             "atMs": 1780000000005,
@@ -1257,7 +1257,7 @@
             "part": "0",
             "place": "0000000004.00002",
             "rev": 4,
-            "state": "failed"
+            "state": "unanswered"
           },
           {
             "atMs": 1780000000005,
@@ -1489,7 +1489,7 @@
             "part": "0",
             "place": "0000000013.00002",
             "rev": 14,
-            "state": "failed"
+            "state": "unanswered"
           },
           {
             "atMs": 1780000000018,
@@ -1721,7 +1721,7 @@
             "part": "0",
             "place": "0000000022.00002",
             "rev": 24,
-            "state": "failed"
+            "state": "unanswered"
           },
           {
             "atMs": 1780000000031,
@@ -2350,7 +2350,7 @@
             "part": "0",
             "place": "0000000004.00002",
             "rev": 4,
-            "state": "failed"
+            "state": "unanswered"
           },
           {
             "atMs": 1780000000005,

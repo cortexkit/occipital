@@ -376,7 +376,7 @@ async fn read_back(stage: &Stage, view: &str) -> Vec<Value> {
     told
 }
 
-/// The sample set `chat-list-switched-v1`: how the list answers an app that
+/// The sample set `chat-list-switched-v2`: how the list answers an app that
 /// reads one chat before its harness changed, after it, and once it's back.
 #[tokio::test]
 async fn an_app_reads_a_switched_chat_back_to_its_beginning() {
@@ -404,6 +404,6 @@ async fn an_app_reads_a_switched_chat_back_to_its_beginning() {
                 }
             }
         }
-        super::chat_list_samples::keep_in("chat-list-switched-v1", name, &kept);
+        super::chat_list_samples::keep_in("chat-list-switched-v2", name, &kept);
     }
 }

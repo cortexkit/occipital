@@ -26,6 +26,9 @@ struct Recording {
     events: Vec<Value>,
     history: Vec<Value>,
     profile: Option<DisplayProfile>,
+    /// A message was stored while the feed was being opened again, so no event
+    /// tells of it, and it's read with the next one.
+    has_untold: bool,
 }
 
 impl Recording {
@@ -38,6 +41,7 @@ impl Recording {
             events: value["live"].as_array().unwrap().clone(),
             history: value["read"]["messages"].as_array().unwrap().clone(),
             profile: Some(profile),
+            has_untold: false,
         }
     }
 
@@ -64,6 +68,7 @@ impl Recording {
             events: serde_json::from_value(read(feed)).unwrap(),
             history: page["messages"].as_array().unwrap().clone(),
             profile: Some(DisplayProfile::Antigravity),
+            has_untold: false,
         }
     }
 
@@ -82,6 +87,42 @@ impl Recording {
                 .collect(),
             history: page["messages"].as_array().unwrap().clone(),
             profile: None,
+            has_untold: false,
+        }
+    }
+
+    /// Calls on Claude Code: finished, failed, denied, never run because of the
+    /// step limit, and stopped by the person.
+    fn call_endings() -> Self {
+        let read = |name: &str| -> Value {
+            let file = format!("runner-pages-claude-code-v1/02-tool-outcomes/{name}.json");
+            serde_json::from_str(&recorded(&file)).unwrap()
+        };
+        let page = read("session-read-media-refs");
+        let page = page.get("result").unwrap_or(&page);
+        let mut history = page["messages"].as_array().unwrap().clone();
+        // Recorded before the runner named the words that Claude Code itself
+        // puts into the message after a stop.
+        for entry in &mut history {
+            match entry["ordinal"].as_u64() {
+                Some(14) => {
+                    entry["host_parts"] = json!([{"part": "1", "host_code": "interrupted"}])
+                }
+                Some(16) => entry["host_parts"] = json!([{"part": "1"}]),
+                _ => {}
+            }
+        }
+        Self {
+            name: "claude-code".into(),
+            events: read("subscribe-frames")["subscriptions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|watch| watch["frames"].as_array().unwrap().clone())
+                .collect(),
+            history,
+            profile: Some(DisplayProfile::ClaudeCode),
+            has_untold: true,
         }
     }
 
@@ -98,6 +139,7 @@ impl Recording {
                 .collect(),
             history: page["result"]["messages"].as_array().unwrap().clone(),
             profile: None,
+            has_untold: false,
         }
     }
 
@@ -155,12 +197,14 @@ impl Recording {
                 event["event"]["type"] == "message_finished" && event["event"]["mid"] == *mid
             })
         };
-        let entries: Vec<Value> = self
+        let last = self
             .history
             .iter()
-            .filter(|entry| finished(&entry["mid"]))
-            .cloned()
-            .collect();
+            .rposition(|entry| finished(&entry["mid"]));
+        let told = self.history.iter().enumerate().filter(|(index, entry)| {
+            finished(&entry["mid"]) || self.has_untold && last.is_some_and(|last| *index < last)
+        });
+        let entries: Vec<Value> = told.map(|(_, entry)| entry.clone()).collect();
         let rows = match self.profile {
             Some(profile) => display_rows(&entries, false, profile, &[]),
             None => rows(&entries, false),
@@ -379,6 +423,7 @@ fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
             events: live.as_array().unwrap().iter().map(envelope).collect(),
             history: page["messages"].as_array().unwrap().clone(),
             profile: Some(profile),
+            has_untold: false,
         };
         let first = |event: &Value| event["event"]["type"] == "message_finished";
         let first = &recording.events.iter().find(|event| first(event)).unwrap()["event"]["mid"];
@@ -422,38 +467,51 @@ fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
 /// first one, each notice, and what stands on the screen in the end.
 #[test]
 fn the_apps_samples_are_what_the_list_says() {
-    let folder =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test-vectors/chat-list-played-draft-6");
     for recording in Recording::all() {
-        let mut list = ChatList::new("log".into(), 100);
-        list.last(recording.before());
-        list.read(1, recording.before(), Vec::new(), true);
-        list.change();
-        let first = list.opened(View::Full, None, ENTRIES);
-        let mut held = opened(&list);
-        let mut notices = Vec::new();
-        for (at, event) in recording.events.iter().enumerate() {
-            if list.take(event) == Next::Read {
-                recording.read(&mut list, at + 1);
-            }
-            if let Some(change) = list.change() {
-                let after = held.resume(View::Full).unwrap().1;
-                let notice = change.notice(list.log(), View::Full, after);
-                held.noticed(&notice);
-                notices.push(notice);
-            }
+        sample("chat-list-played-draft-6", &recording);
+    }
+    let screen = sample("chat-list-stopped-call-v1", &Recording::call_endings());
+    let stopped = screen
+        .iter()
+        .find(|entry| entry.content.get("unanswered") == Some(&json!("cancelled")));
+    assert_eq!(stopped.unwrap().state, State::Unanswered);
+}
+
+/// Plays the recording for an app that has the chat open, compares its file in
+/// `set`, and returns its last screen.
+fn sample(set: &str, recording: &Recording) -> Vec<Entry> {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("test-vectors")
+        .join(set);
+    let mut list = ChatList::new("log".into(), 100);
+    list.last(recording.before());
+    list.read(1, recording.before(), Vec::new(), true);
+    list.change();
+    let first = list.opened(View::Full, None, ENTRIES);
+    let mut held = opened(&list);
+    let mut notices = Vec::new();
+    for (at, event) in recording.events.iter().enumerate() {
+        if list.take(event) == Next::Read {
+            recording.read(&mut list, at + 1);
         }
-        let sample = json!({"opened": first, "notices": notices, "screen": screen(&held)});
-        let text = serde_json::to_string_pretty(&sample).unwrap() + "\n";
-        let path = folder.join(format!("{}.json", recording.name.replace('_', "-")));
-        if std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some() {
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(&path, text).unwrap();
-        } else {
-            let kept = std::fs::read_to_string(&path).unwrap();
-            assert_eq!(kept, text, "{}", path.display());
+        if let Some(change) = list.change() {
+            let after = held.resume(View::Full).unwrap().1;
+            let notice = change.notice(list.log(), View::Full, after);
+            held.noticed(&notice);
+            notices.push(notice);
         }
     }
+    let sample = json!({"opened": first, "notices": notices, "screen": screen(&held)});
+    let text = serde_json::to_string_pretty(&sample).unwrap() + "\n";
+    let path = folder.join(format!("{}.json", recording.name.replace('_', "-")));
+    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    if kept != text && std::env::var_os("OCCIPITAL_BLESS_VECTORS").is_some() {
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&path, text).unwrap();
+    } else {
+        assert_eq!(kept, text, "{}", path.display());
+    }
+    screen(&held)
 }
 
 /// Words too long for one answer come shortened, and the rest on demand.
@@ -1059,6 +1117,7 @@ fn a_call_that_a_check_denied_says_so_live_and_stored() {
         events: serde_json::from_value(read("session-subscribe")).unwrap(),
         history: read("session-read")["messages"].as_array().unwrap().clone(),
         profile: Some(DisplayProfile::OpenCode2),
+        has_untold: false,
     };
     let calls = |entries: &[Entry]| -> Vec<Value> {
         let calls = entries.iter().filter(|entry| entry.kind == Kind::Call);
@@ -1086,6 +1145,59 @@ fn a_call_that_a_check_denied_says_so_live_and_stored() {
     assert!(
         result.to_string().contains("This project keeps its files."),
         "{result}"
+    );
+}
+
+/// The person stopped the turn while a command ran, on Model Runner and on
+/// Claude Code (recorded by both). The stored call isn't a failed one: it has
+/// no answer, and `unanswered` says who ended it. The calls that had ended by
+/// then stay as they were.
+#[test]
+fn a_call_that_the_person_stopped_did_not_fail() {
+    let calls = |file: &str, profile: Option<DisplayProfile>| -> Vec<(String, State, Value)> {
+        let page: Value = serde_json::from_str(&recorded(file)).unwrap();
+        let page = page.get("result").unwrap_or(&page);
+        let messages = page["messages"].as_array().unwrap();
+        let read = match profile {
+            Some(profile) => display_rows(messages, false, profile, &[]).unwrap(),
+            None => rows(messages, false).unwrap(),
+        };
+        let entries = read
+            .iter()
+            .flat_map(|row| stored::entries(row, &Facts::default()));
+        entries
+            .filter(|entry| entry.kind == Kind::Call)
+            .map(|entry| {
+                let tool = entry.content["tool"].as_str().unwrap().to_owned();
+                let why = entry.content.get("unanswered").cloned();
+                (tool, entry.state, why.unwrap_or_default())
+            })
+            .collect()
+    };
+    let call = |tool: &str, state: State, why: Value| (tool.to_owned(), state, why);
+    let stopped = json!("cancelled");
+    let found = calls(
+        "broca-call-outcomes-v1/stopped/session.read.2-turn-stopped.reply.json",
+        None,
+    );
+    assert_eq!(
+        found[..2],
+        [
+            call("bash", State::Unanswered, stopped.clone()),
+            call("read", State::Settled, Value::Null),
+        ]
+    );
+    let found = calls(
+        "runner-pages-claude-code-v1/02-tool-outcomes/session-read-media-refs.json",
+        Some(DisplayProfile::ClaudeCode),
+    );
+    assert!(
+        found.contains(&call("echo", State::Unanswered, stopped)),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&call("Bash", State::Failed, Value::Null)),
+        "{found:?}"
     );
 }
 

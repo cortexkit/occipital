@@ -1,0 +1,1658 @@
+{
+  "notices": [
+    {
+      "after": 101,
+      "asOf": 102,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208675859,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Call echo.",
+                "type": "text"
+              }
+            ],
+            "text": "Call echo."
+          },
+          "id": "9399972a93426e32f3d3e5e2a644219faf539940386e3dc2033d298a653afbde",
+          "kind": "person",
+          "message": "9399972a93426e32f3d3e5e2a644219faf539940386e3dc2033d298a653afbde",
+          "ordinal": 1,
+          "place": "0000000001.00000",
+          "rev": 102,
+          "simple": true,
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 102,
+      "asOf": 103,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Callin"
+          },
+          "id": "msg_tools_echo#k0",
+          "kind": "passage",
+          "message": "msg_tools_echo",
+          "part": "0",
+          "place": "0000000003.00001",
+          "rev": 103,
+          "state": "writing",
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 103,
+      "asOf": 104,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "msg_tools_echo#k0",
+          "onto": 103,
+          "rev": 104,
+          "text": "g echo."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 104,
+      "asOf": 107,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Calling echo."
+          },
+          "id": "msg_tools_echo#k0",
+          "kind": "passage",
+          "message": "msg_tools_echo",
+          "part": "0",
+          "place": "0000000003.00001",
+          "rev": 105,
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        },
+        {
+          "content": {
+            "callId": "toolu_tools_echo",
+            "callKey": "msg_tools_echo/toolu_tools_echo",
+            "input": {
+              "text": "hi"
+            },
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208676242,
+            "tool": "echo"
+          },
+          "id": "msg_tools_echo#ctoolu_tools_echo",
+          "kind": "call",
+          "message": "msg_tools_echo",
+          "place": "0000000003.00002",
+          "rev": 106,
+          "state": "running",
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        },
+        {
+          "content": {
+            "running": {
+              "callId": "toolu_tools_echo",
+              "callKey": "msg_tools_echo/toolu_tools_echo",
+              "id": "msg_tools_echo#ctoolu_tools_echo",
+              "input": {
+                "text": "hi"
+              },
+              "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "startedAtMs": 1794208676242,
+              "tool": "echo"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 107,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 107,
+      "asOf": 110,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208676242,
+          "content": {
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 1794208676242
+            },
+            "text": "Calling echo."
+          },
+          "id": "msg_tools_echo#k0",
+          "kind": "passage",
+          "message": "msg_tools_echo",
+          "ordinal": 3,
+          "part": "0",
+          "place": "0000000003.00001",
+          "rev": 108,
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        },
+        {
+          "atMs": 1794208676242,
+          "content": {
+            "arguments": "{\"text\":\"hi\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_echo",
+            "callKey": "msg_tools_echo/toolu_tools_echo",
+            "finishedAtMs": 1794208676257,
+            "input": {
+              "text": "hi"
+            },
+            "inputTruncatedFields": [],
+            "partIndex": 1,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208676242,
+            "step": {
+              "completedAtMs": 1794208676242
+            },
+            "tool": "echo"
+          },
+          "id": "msg_tools_echo#ctoolu_tools_echo",
+          "kind": "call",
+          "message": "msg_tools_echo",
+          "ordinal": 3,
+          "part": "1",
+          "place": "0000000003.00002",
+          "rev": 109,
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        },
+        {
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 110,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 110,
+      "asOf": 111,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208676242,
+          "content": {
+            "arguments": "{\"text\":\"hi\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_echo",
+            "callKey": "msg_tools_echo/toolu_tools_echo",
+            "finishedAtMs": 1794208676257,
+            "input": {
+              "text": "hi"
+            },
+            "inputTruncatedFields": [],
+            "outputBytes": 80,
+            "partIndex": 1,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208676242,
+            "step": {
+              "completedAtMs": 1794208676242
+            },
+            "tool": "echo"
+          },
+          "id": "msg_tools_echo#ctoolu_tools_echo",
+          "kind": "call",
+          "message": "msg_tools_echo",
+          "ordinal": 3,
+          "part": "1",
+          "place": "0000000003.00002",
+          "rev": 111,
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 111,
+      "asOf": 112,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208676242,
+          "content": {
+            "arguments": "{\"text\":\"hi\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_echo",
+            "callKey": "msg_tools_echo/toolu_tools_echo",
+            "finishedAtMs": 1794208676257,
+            "input": {
+              "text": "hi"
+            },
+            "inputTruncatedFields": [],
+            "outputBytes": 8,
+            "partIndex": 1,
+            "resultMessage": "26cbed9560d756cf5c0f94e8e65bc795538125fdb81fd83e521e1d1e9d40a48e",
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208676242,
+            "step": {
+              "completedAtMs": 1794208676242
+            },
+            "tool": "echo"
+          },
+          "id": "msg_tools_echo#ctoolu_tools_echo",
+          "kind": "call",
+          "message": "msg_tools_echo",
+          "ordinal": 3,
+          "part": "1",
+          "place": "0000000003.00002",
+          "rev": 112,
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 112,
+      "asOf": 113,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Echo s"
+          },
+          "id": "msg_tools_echo_done#k0",
+          "kind": "passage",
+          "message": "msg_tools_echo_done",
+          "part": "0",
+          "place": "0000000005.00001",
+          "rev": 113,
+          "state": "writing",
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 113,
+      "asOf": 114,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "msg_tools_echo_done#k0",
+          "onto": 113,
+          "rev": 114,
+          "text": "aid hi."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 114,
+      "asOf": 115,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208676546,
+          "content": {
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 1794208676546
+            },
+            "text": "Echo said hi."
+          },
+          "id": "msg_tools_echo_done#k0",
+          "kind": "passage",
+          "message": "msg_tools_echo_done",
+          "ordinal": 5,
+          "part": "0",
+          "place": "0000000005.00001",
+          "rev": 115,
+          "turn": "run_aacbc306b028a66b2e2faa43"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 115,
+      "asOf": 116,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208678802,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "List the folder.",
+                "type": "text"
+              }
+            ],
+            "text": "List the folder."
+          },
+          "id": "401879f62c2fc43b383cc7926c0e65a9acf48461ade1ef884f6c8830cb1ad394",
+          "kind": "person",
+          "message": "401879f62c2fc43b383cc7926c0e65a9acf48461ade1ef884f6c8830cb1ad394",
+          "ordinal": 6,
+          "place": "0000000006.00000",
+          "rev": 116,
+          "simple": true,
+          "turn": "run_e0b5556a83a427e859476ba4"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 116,
+      "asOf": 117,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Running a tool this s"
+          },
+          "id": "msg_tools_missing#k0",
+          "kind": "passage",
+          "message": "msg_tools_missing",
+          "part": "0",
+          "place": "0000000007.00001",
+          "rev": 117,
+          "state": "writing",
+          "turn": "run_e0b5556a83a427e859476ba4"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 117,
+      "asOf": 118,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "msg_tools_missing#k0",
+          "onto": 117,
+          "rev": 118,
+          "text": "ession doesn't offer."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 118,
+      "asOf": 121,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Running a tool this session doesn't offer."
+          },
+          "id": "msg_tools_missing#k0",
+          "kind": "passage",
+          "message": "msg_tools_missing",
+          "part": "0",
+          "place": "0000000007.00001",
+          "rev": 119,
+          "turn": "run_e0b5556a83a427e859476ba4"
+        },
+        {
+          "content": {
+            "callId": "toolu_tools_missing",
+            "callKey": "msg_tools_missing/toolu_tools_missing",
+            "input": {
+              "command": "ls"
+            },
+            "startedAtMs": 1794208679188,
+            "tool": "Bash"
+          },
+          "id": "msg_tools_missing#ctoolu_tools_missing",
+          "kind": "call",
+          "message": "msg_tools_missing",
+          "place": "0000000007.00002",
+          "rev": 120,
+          "state": "running",
+          "turn": "run_e0b5556a83a427e859476ba4"
+        },
+        {
+          "content": {
+            "running": {
+              "callId": "toolu_tools_missing",
+              "callKey": "msg_tools_missing/toolu_tools_missing",
+              "id": "msg_tools_missing#ctoolu_tools_missing",
+              "input": {
+                "command": "ls"
+              },
+              "startedAtMs": 1794208679188,
+              "tool": "Bash"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 121,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 121,
+      "asOf": 124,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208679188,
+          "content": {
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 1794208679188
+            },
+            "text": "Running a tool this session doesn't offer."
+          },
+          "id": "msg_tools_missing#k0",
+          "kind": "passage",
+          "message": "msg_tools_missing",
+          "ordinal": 7,
+          "part": "0",
+          "place": "0000000007.00001",
+          "rev": 122,
+          "turn": "run_e0b5556a83a427e859476ba4"
+        },
+        {
+          "atMs": 1794208679188,
+          "content": {
+            "arguments": "{\"command\":\"ls\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_missing",
+            "callKey": "msg_tools_missing/toolu_tools_missing",
+            "finishedAtMs": 1794208679192,
+            "input": {
+              "command": "ls"
+            },
+            "partIndex": 1,
+            "startedAtMs": 1794208679188,
+            "step": {
+              "completedAtMs": 1794208679188
+            },
+            "tool": "Bash"
+          },
+          "id": "msg_tools_missing#ctoolu_tools_missing",
+          "kind": "call",
+          "message": "msg_tools_missing",
+          "ordinal": 7,
+          "part": "1",
+          "place": "0000000007.00002",
+          "rev": 123,
+          "turn": "run_e0b5556a83a427e859476ba4"
+        },
+        {
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 124,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 124,
+      "asOf": 125,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208679188,
+          "content": {
+            "arguments": "{\"command\":\"ls\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_missing",
+            "callKey": "msg_tools_missing/toolu_tools_missing",
+            "finishedAtMs": 1794208679192,
+            "input": {
+              "command": "ls"
+            },
+            "isError": true,
+            "outputBytes": 136,
+            "partIndex": 1,
+            "startedAtMs": 1794208679188,
+            "step": {
+              "completedAtMs": 1794208679188
+            },
+            "tool": "Bash"
+          },
+          "id": "msg_tools_missing#ctoolu_tools_missing",
+          "kind": "call",
+          "message": "msg_tools_missing",
+          "ordinal": 7,
+          "part": "1",
+          "place": "0000000007.00002",
+          "rev": 125,
+          "state": "failed",
+          "turn": "run_e0b5556a83a427e859476ba4"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 125,
+      "asOf": 126,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208679188,
+          "content": {
+            "arguments": "{\"command\":\"ls\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_missing",
+            "callKey": "msg_tools_missing/toolu_tools_missing",
+            "finishedAtMs": 1794208679192,
+            "input": {
+              "command": "ls"
+            },
+            "isError": true,
+            "outputBytes": 134,
+            "partIndex": 1,
+            "resultMessage": "4af359c07c3c2e7e89f7654304526d9da110eed54fb9d5156b2311cd7d79a2d8",
+            "startedAtMs": 1794208679188,
+            "step": {
+              "completedAtMs": 1794208679188
+            },
+            "tool": "Bash"
+          },
+          "id": "msg_tools_missing#ctoolu_tools_missing",
+          "kind": "call",
+          "message": "msg_tools_missing",
+          "ordinal": 7,
+          "part": "1",
+          "place": "0000000007.00002",
+          "rev": 126,
+          "state": "failed",
+          "turn": "run_e0b5556a83a427e859476ba4"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 126,
+      "asOf": 127,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "That tool isn't"
+          },
+          "id": "msg_tools_missing_done#k0",
+          "kind": "passage",
+          "message": "msg_tools_missing_done",
+          "part": "0",
+          "place": "0000000009.00001",
+          "rev": 127,
+          "state": "writing",
+          "turn": "run_e0b5556a83a427e859476ba4"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 127,
+      "asOf": 128,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "msg_tools_missing_done#k0",
+          "onto": 127,
+          "rev": 128,
+          "text": " available here."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 128,
+      "asOf": 129,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208679499,
+          "content": {
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 1794208679499
+            },
+            "text": "That tool isn't available here."
+          },
+          "id": "msg_tools_missing_done#k0",
+          "kind": "passage",
+          "message": "msg_tools_missing_done",
+          "ordinal": 9,
+          "part": "0",
+          "place": "0000000009.00001",
+          "rev": 129,
+          "turn": "run_e0b5556a83a427e859476ba4"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 129,
+      "asOf": 130,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208681821,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Call echo as often as you can.",
+                "type": "text"
+              }
+            ],
+            "text": "Call echo as often as you can."
+          },
+          "id": "133e0b178c9a61e704917a19c0f901f68604d6fb66604cbd213eac9bd6dfc881",
+          "kind": "person",
+          "message": "133e0b178c9a61e704917a19c0f901f68604d6fb66604cbd213eac9bd6dfc881",
+          "ordinal": 10,
+          "place": "0000000010.00000",
+          "rev": 130,
+          "simple": true,
+          "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 130,
+      "asOf": 131,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208682039,
+          "content": {
+            "arguments": "{\"text\":\"one\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_step_one",
+            "callKey": "msg_tools_step_one/toolu_tools_step_one",
+            "finishedAtMs": 1794208682050,
+            "input": {
+              "text": "one"
+            },
+            "inputTruncatedFields": [],
+            "partIndex": 0,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208682039,
+            "step": {
+              "completedAtMs": 1794208682039
+            },
+            "tool": "echo"
+          },
+          "id": "msg_tools_step_one#ctoolu_tools_step_one",
+          "kind": "call",
+          "message": "msg_tools_step_one",
+          "ordinal": 11,
+          "part": "0",
+          "place": "0000000011.00002",
+          "rev": 131,
+          "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 131,
+      "asOf": 132,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208682039,
+          "content": {
+            "arguments": "{\"text\":\"one\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_step_one",
+            "callKey": "msg_tools_step_one/toolu_tools_step_one",
+            "finishedAtMs": 1794208682050,
+            "input": {
+              "text": "one"
+            },
+            "inputTruncatedFields": [],
+            "outputBytes": 80,
+            "partIndex": 0,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208682039,
+            "step": {
+              "completedAtMs": 1794208682039
+            },
+            "tool": "echo"
+          },
+          "id": "msg_tools_step_one#ctoolu_tools_step_one",
+          "kind": "call",
+          "message": "msg_tools_step_one",
+          "ordinal": 11,
+          "part": "0",
+          "place": "0000000011.00002",
+          "rev": 132,
+          "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 132,
+      "asOf": 133,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208682039,
+          "content": {
+            "arguments": "{\"text\":\"one\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_step_one",
+            "callKey": "msg_tools_step_one/toolu_tools_step_one",
+            "finishedAtMs": 1794208682050,
+            "input": {
+              "text": "one"
+            },
+            "inputTruncatedFields": [],
+            "outputBytes": 8,
+            "partIndex": 0,
+            "resultMessage": "f036bc37c4cfae47eac960ca59fbf97cd000c3653a7668109cbe132aab10c11c",
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208682039,
+            "step": {
+              "completedAtMs": 1794208682039
+            },
+            "tool": "echo"
+          },
+          "id": "msg_tools_step_one#ctoolu_tools_step_one",
+          "kind": "call",
+          "message": "msg_tools_step_one",
+          "ordinal": 11,
+          "part": "0",
+          "place": "0000000011.00002",
+          "rev": 133,
+          "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 133,
+      "asOf": 134,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208682341,
+          "content": {
+            "arguments": "{\"text\":\"two\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_step_two",
+            "callKey": "msg_tools_step_two/toolu_tools_step_two",
+            "finishedAtMs": 1794208682349,
+            "input": {
+              "text": "two"
+            },
+            "partIndex": 0,
+            "startedAtMs": 1794208682341,
+            "step": {
+              "completedAtMs": 1794208682341
+            },
+            "tool": "echo",
+            "unanswered": "not_executed"
+          },
+          "id": "msg_tools_step_two#ctoolu_tools_step_two",
+          "kind": "call",
+          "message": "msg_tools_step_two",
+          "ordinal": 13,
+          "part": "0",
+          "place": "0000000013.00002",
+          "rev": 134,
+          "state": "unanswered",
+          "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 134,
+      "asOf": 135,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208682341,
+          "content": {
+            "arguments": "{\"text\":\"two\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_step_two",
+            "callKey": "msg_tools_step_two/toolu_tools_step_two",
+            "finishedAtMs": 1794208682349,
+            "input": {
+              "text": "two"
+            },
+            "outputBytes": 28,
+            "partIndex": 0,
+            "startedAtMs": 1794208682341,
+            "step": {
+              "completedAtMs": 1794208682341
+            },
+            "tool": "echo",
+            "unanswered": "not_executed"
+          },
+          "id": "msg_tools_step_two#ctoolu_tools_step_two",
+          "kind": "call",
+          "message": "msg_tools_step_two",
+          "ordinal": 13,
+          "part": "0",
+          "place": "0000000013.00002",
+          "rev": 135,
+          "state": "unanswered",
+          "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 135,
+      "asOf": 136,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Calling echo; it takes a while."
+          },
+          "id": "msg_tools_held#k0",
+          "kind": "passage",
+          "message": "msg_tools_held",
+          "part": "0",
+          "place": "0000000014.00001",
+          "rev": 136,
+          "state": "writing"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 136,
+      "asOf": 139,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Calling echo; it takes a while."
+          },
+          "id": "msg_tools_held#k0",
+          "kind": "passage",
+          "message": "msg_tools_held",
+          "part": "0",
+          "place": "0000000014.00001",
+          "rev": 137
+        },
+        {
+          "content": {
+            "callId": "toolu_tools_held",
+            "callKey": "msg_tools_held/toolu_tools_held",
+            "input": {
+              "text": "slow"
+            },
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208684885,
+            "tool": "echo"
+          },
+          "id": "msg_tools_held#ctoolu_tools_held",
+          "kind": "call",
+          "message": "msg_tools_held",
+          "place": "0000000014.00002",
+          "rev": 138,
+          "state": "running"
+        },
+        {
+          "content": {
+            "running": {
+              "callId": "toolu_tools_held",
+              "callKey": "msg_tools_held/toolu_tools_held",
+              "id": "msg_tools_held#ctoolu_tools_held",
+              "input": {
+                "text": "slow"
+              },
+              "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+              "startedAtMs": 1794208684885,
+              "tool": "echo"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 139,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 139,
+      "asOf": 144,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208682341,
+          "content": {
+            "arguments": "{\"text\":\"two\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_step_two",
+            "callKey": "msg_tools_step_two/toolu_tools_step_two",
+            "finishedAtMs": 1794208682349,
+            "input": {
+              "text": "two"
+            },
+            "isError": true,
+            "outputBytes": 26,
+            "partIndex": 0,
+            "resultMessage": "23a54285098e97f3452a0c37527222c2d7ea9e73be2e1e07193cb1f2ed824781",
+            "startedAtMs": 1794208682341,
+            "step": {
+              "completedAtMs": 1794208682341
+            },
+            "tool": "echo",
+            "unanswered": "not_executed"
+          },
+          "id": "msg_tools_step_two#ctoolu_tools_step_two",
+          "kind": "call",
+          "message": "msg_tools_step_two",
+          "ordinal": 13,
+          "part": "0",
+          "place": "0000000013.00002",
+          "rev": 140,
+          "state": "unanswered",
+          "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+        },
+        {
+          "atMs": 1794208684610,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 2,
+                "partKey": "2",
+                "text": "Call echo, then wait for it.",
+                "type": "text"
+              }
+            ],
+            "text": "Call echo, then wait for it."
+          },
+          "id": "23a54285098e97f3452a0c37527222c2d7ea9e73be2e1e07193cb1f2ed824781",
+          "kind": "person",
+          "message": "23a54285098e97f3452a0c37527222c2d7ea9e73be2e1e07193cb1f2ed824781",
+          "ordinal": 14,
+          "place": "0000000014.00000",
+          "rev": 141,
+          "simple": true,
+          "turn": "run_6ef5761096cc8cf9f2ae99cc"
+        },
+        {
+          "atMs": 1794208684885,
+          "content": {
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 1794208684885
+            },
+            "text": "Calling echo; it takes a while."
+          },
+          "id": "msg_tools_held#k0",
+          "kind": "passage",
+          "message": "msg_tools_held",
+          "ordinal": 15,
+          "part": "0",
+          "place": "0000000014.00001",
+          "rev": 142,
+          "turn": "run_6ef5761096cc8cf9f2ae99cc"
+        },
+        {
+          "atMs": 1794208684885,
+          "content": {
+            "arguments": "{\"text\":\"slow\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_held",
+            "callKey": "msg_tools_held/toolu_tools_held",
+            "finishedAtMs": 1794208684904,
+            "input": {
+              "text": "slow"
+            },
+            "inputTruncatedFields": [],
+            "partIndex": 1,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208684885,
+            "step": {
+              "completedAtMs": 1794208684885
+            },
+            "tool": "echo",
+            "unanswered": "cancelled"
+          },
+          "id": "msg_tools_held#ctoolu_tools_held",
+          "kind": "call",
+          "message": "msg_tools_held",
+          "ordinal": 15,
+          "part": "1",
+          "place": "0000000014.00002",
+          "rev": 143,
+          "state": "unanswered",
+          "turn": "run_6ef5761096cc8cf9f2ae99cc"
+        },
+        {
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 144,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 144,
+      "asOf": 145,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208684885,
+          "content": {
+            "arguments": "{\"text\":\"slow\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_held",
+            "callKey": "msg_tools_held/toolu_tools_held",
+            "finishedAtMs": 1794208684904,
+            "input": {
+              "text": "slow"
+            },
+            "inputTruncatedFields": [],
+            "outputBytes": 0,
+            "partIndex": 1,
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208684885,
+            "step": {
+              "completedAtMs": 1794208684885
+            },
+            "tool": "echo",
+            "unanswered": "cancelled"
+          },
+          "id": "msg_tools_held#ctoolu_tools_held",
+          "kind": "call",
+          "message": "msg_tools_held",
+          "ordinal": 15,
+          "part": "1",
+          "place": "0000000014.00002",
+          "rev": 145,
+          "state": "unanswered",
+          "turn": "run_6ef5761096cc8cf9f2ae99cc"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 145,
+      "asOf": 147,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208684885,
+          "content": {
+            "arguments": "{\"text\":\"slow\"}",
+            "argumentsTruncated": false,
+            "callId": "toolu_tools_held",
+            "callKey": "msg_tools_held/toolu_tools_held",
+            "finishedAtMs": 1794208684904,
+            "input": {
+              "text": "slow"
+            },
+            "inputTruncatedFields": [],
+            "isError": true,
+            "outputBytes": 611,
+            "partIndex": 1,
+            "resultMessage": "957ae6c0941475fd958c581d854ad6c1ad651801fe3301fe3069cfb651c1bc01",
+            "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+            "startedAtMs": 1794208684885,
+            "step": {
+              "completedAtMs": 1794208684885
+            },
+            "tool": "echo",
+            "unanswered": "cancelled"
+          },
+          "id": "msg_tools_held#ctoolu_tools_held",
+          "kind": "call",
+          "message": "msg_tools_held",
+          "ordinal": 15,
+          "part": "1",
+          "place": "0000000014.00002",
+          "rev": 146,
+          "state": "unanswered",
+          "turn": "run_6ef5761096cc8cf9f2ae99cc"
+        },
+        {
+          "atMs": 1794208687159,
+          "content": {
+            "parts": [
+              {
+                "partIndex": 2,
+                "partKey": "2",
+                "text": "Did that stop?",
+                "type": "text"
+              }
+            ],
+            "text": "Did that stop?"
+          },
+          "id": "957ae6c0941475fd958c581d854ad6c1ad651801fe3301fe3069cfb651c1bc01",
+          "kind": "person",
+          "message": "957ae6c0941475fd958c581d854ad6c1ad651801fe3301fe3069cfb651c1bc01",
+          "ordinal": 16,
+          "place": "0000000016.00000",
+          "rev": 147,
+          "simple": true,
+          "turn": "run_8e2687201795f77f8ab2a001"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 147,
+      "asOf": 148,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Stopped, "
+          },
+          "id": "msg_tools_after_stop#k0",
+          "kind": "passage",
+          "message": "msg_tools_after_stop",
+          "part": "0",
+          "place": "0000000017.00001",
+          "rev": 148,
+          "state": "writing",
+          "turn": "run_8e2687201795f77f8ab2a001"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 148,
+      "asOf": 149,
+      "atMs": 0,
+      "growth": [
+        {
+          "id": "msg_tools_after_stop#k0",
+          "onto": 148,
+          "rev": 149,
+          "text": "as asked."
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 149,
+      "asOf": 150,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1794208687270,
+          "content": {
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 1794208687270
+            },
+            "text": "Stopped, as asked."
+          },
+          "id": "msg_tools_after_stop#k0",
+          "kind": "passage",
+          "message": "msg_tools_after_stop",
+          "ordinal": 17,
+          "part": "0",
+          "place": "0000000017.00001",
+          "rev": 150,
+          "turn": "run_8e2687201795f77f8ab2a001"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    }
+  ],
+  "opened": {
+    "asOf": 101,
+    "atMs": 0,
+    "entries": [
+      {
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 101,
+        "simple": true
+      }
+    ],
+    "log": "log",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  },
+  "screen": [
+    {
+      "atMs": 1794208675859,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Call echo.",
+            "type": "text"
+          }
+        ],
+        "text": "Call echo."
+      },
+      "id": "9399972a93426e32f3d3e5e2a644219faf539940386e3dc2033d298a653afbde",
+      "kind": "person",
+      "message": "9399972a93426e32f3d3e5e2a644219faf539940386e3dc2033d298a653afbde",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 102,
+      "simple": true,
+      "turn": "run_aacbc306b028a66b2e2faa43"
+    },
+    {
+      "atMs": 1794208676242,
+      "content": {
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1794208676242
+        },
+        "text": "Calling echo."
+      },
+      "id": "msg_tools_echo#k0",
+      "kind": "passage",
+      "message": "msg_tools_echo",
+      "ordinal": 3,
+      "part": "0",
+      "place": "0000000003.00001",
+      "rev": 108,
+      "turn": "run_aacbc306b028a66b2e2faa43"
+    },
+    {
+      "atMs": 1794208676242,
+      "content": {
+        "arguments": "{\"text\":\"hi\"}",
+        "argumentsTruncated": false,
+        "callId": "toolu_tools_echo",
+        "callKey": "msg_tools_echo/toolu_tools_echo",
+        "finishedAtMs": 1794208676257,
+        "input": {
+          "text": "hi"
+        },
+        "inputTruncatedFields": [],
+        "outputBytes": 8,
+        "partIndex": 1,
+        "resultMessage": "26cbed9560d756cf5c0f94e8e65bc795538125fdb81fd83e521e1d1e9d40a48e",
+        "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+        "startedAtMs": 1794208676242,
+        "step": {
+          "completedAtMs": 1794208676242
+        },
+        "tool": "echo"
+      },
+      "id": "msg_tools_echo#ctoolu_tools_echo",
+      "kind": "call",
+      "message": "msg_tools_echo",
+      "ordinal": 3,
+      "part": "1",
+      "place": "0000000003.00002",
+      "rev": 112,
+      "turn": "run_aacbc306b028a66b2e2faa43"
+    },
+    {
+      "atMs": 1794208676546,
+      "content": {
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1794208676546
+        },
+        "text": "Echo said hi."
+      },
+      "id": "msg_tools_echo_done#k0",
+      "kind": "passage",
+      "message": "msg_tools_echo_done",
+      "ordinal": 5,
+      "part": "0",
+      "place": "0000000005.00001",
+      "rev": 115,
+      "turn": "run_aacbc306b028a66b2e2faa43"
+    },
+    {
+      "atMs": 1794208678802,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "List the folder.",
+            "type": "text"
+          }
+        ],
+        "text": "List the folder."
+      },
+      "id": "401879f62c2fc43b383cc7926c0e65a9acf48461ade1ef884f6c8830cb1ad394",
+      "kind": "person",
+      "message": "401879f62c2fc43b383cc7926c0e65a9acf48461ade1ef884f6c8830cb1ad394",
+      "ordinal": 6,
+      "place": "0000000006.00000",
+      "rev": 116,
+      "simple": true,
+      "turn": "run_e0b5556a83a427e859476ba4"
+    },
+    {
+      "atMs": 1794208679188,
+      "content": {
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1794208679188
+        },
+        "text": "Running a tool this session doesn't offer."
+      },
+      "id": "msg_tools_missing#k0",
+      "kind": "passage",
+      "message": "msg_tools_missing",
+      "ordinal": 7,
+      "part": "0",
+      "place": "0000000007.00001",
+      "rev": 122,
+      "turn": "run_e0b5556a83a427e859476ba4"
+    },
+    {
+      "atMs": 1794208679188,
+      "content": {
+        "arguments": "{\"command\":\"ls\"}",
+        "argumentsTruncated": false,
+        "callId": "toolu_tools_missing",
+        "callKey": "msg_tools_missing/toolu_tools_missing",
+        "finishedAtMs": 1794208679192,
+        "input": {
+          "command": "ls"
+        },
+        "isError": true,
+        "outputBytes": 134,
+        "partIndex": 1,
+        "resultMessage": "4af359c07c3c2e7e89f7654304526d9da110eed54fb9d5156b2311cd7d79a2d8",
+        "startedAtMs": 1794208679188,
+        "step": {
+          "completedAtMs": 1794208679188
+        },
+        "tool": "Bash"
+      },
+      "id": "msg_tools_missing#ctoolu_tools_missing",
+      "kind": "call",
+      "message": "msg_tools_missing",
+      "ordinal": 7,
+      "part": "1",
+      "place": "0000000007.00002",
+      "rev": 126,
+      "state": "failed",
+      "turn": "run_e0b5556a83a427e859476ba4"
+    },
+    {
+      "atMs": 1794208679499,
+      "content": {
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1794208679499
+        },
+        "text": "That tool isn't available here."
+      },
+      "id": "msg_tools_missing_done#k0",
+      "kind": "passage",
+      "message": "msg_tools_missing_done",
+      "ordinal": 9,
+      "part": "0",
+      "place": "0000000009.00001",
+      "rev": 129,
+      "turn": "run_e0b5556a83a427e859476ba4"
+    },
+    {
+      "atMs": 1794208681821,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Call echo as often as you can.",
+            "type": "text"
+          }
+        ],
+        "text": "Call echo as often as you can."
+      },
+      "id": "133e0b178c9a61e704917a19c0f901f68604d6fb66604cbd213eac9bd6dfc881",
+      "kind": "person",
+      "message": "133e0b178c9a61e704917a19c0f901f68604d6fb66604cbd213eac9bd6dfc881",
+      "ordinal": 10,
+      "place": "0000000010.00000",
+      "rev": 130,
+      "simple": true,
+      "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+    },
+    {
+      "atMs": 1794208682039,
+      "content": {
+        "arguments": "{\"text\":\"one\"}",
+        "argumentsTruncated": false,
+        "callId": "toolu_tools_step_one",
+        "callKey": "msg_tools_step_one/toolu_tools_step_one",
+        "finishedAtMs": 1794208682050,
+        "input": {
+          "text": "one"
+        },
+        "inputTruncatedFields": [],
+        "outputBytes": 8,
+        "partIndex": 0,
+        "resultMessage": "f036bc37c4cfae47eac960ca59fbf97cd000c3653a7668109cbe132aab10c11c",
+        "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+        "startedAtMs": 1794208682039,
+        "step": {
+          "completedAtMs": 1794208682039
+        },
+        "tool": "echo"
+      },
+      "id": "msg_tools_step_one#ctoolu_tools_step_one",
+      "kind": "call",
+      "message": "msg_tools_step_one",
+      "ordinal": 11,
+      "part": "0",
+      "place": "0000000011.00002",
+      "rev": 133,
+      "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+    },
+    {
+      "atMs": 1794208682341,
+      "content": {
+        "arguments": "{\"text\":\"two\"}",
+        "argumentsTruncated": false,
+        "callId": "toolu_tools_step_two",
+        "callKey": "msg_tools_step_two/toolu_tools_step_two",
+        "finishedAtMs": 1794208682349,
+        "input": {
+          "text": "two"
+        },
+        "isError": true,
+        "outputBytes": 26,
+        "partIndex": 0,
+        "resultMessage": "23a54285098e97f3452a0c37527222c2d7ea9e73be2e1e07193cb1f2ed824781",
+        "startedAtMs": 1794208682341,
+        "step": {
+          "completedAtMs": 1794208682341
+        },
+        "tool": "echo",
+        "unanswered": "not_executed"
+      },
+      "id": "msg_tools_step_two#ctoolu_tools_step_two",
+      "kind": "call",
+      "message": "msg_tools_step_two",
+      "ordinal": 13,
+      "part": "0",
+      "place": "0000000013.00002",
+      "rev": 140,
+      "state": "unanswered",
+      "turn": "run_e6fe7a916e98f3f9aa7cb6b9"
+    },
+    {
+      "atMs": 1794208684610,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 2,
+            "partKey": "2",
+            "text": "Call echo, then wait for it.",
+            "type": "text"
+          }
+        ],
+        "text": "Call echo, then wait for it."
+      },
+      "id": "23a54285098e97f3452a0c37527222c2d7ea9e73be2e1e07193cb1f2ed824781",
+      "kind": "person",
+      "message": "23a54285098e97f3452a0c37527222c2d7ea9e73be2e1e07193cb1f2ed824781",
+      "ordinal": 14,
+      "place": "0000000014.00000",
+      "rev": 141,
+      "simple": true,
+      "turn": "run_6ef5761096cc8cf9f2ae99cc"
+    },
+    {
+      "atMs": 1794208684885,
+      "content": {
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1794208684885
+        },
+        "text": "Calling echo; it takes a while."
+      },
+      "id": "msg_tools_held#k0",
+      "kind": "passage",
+      "message": "msg_tools_held",
+      "ordinal": 15,
+      "part": "0",
+      "place": "0000000014.00001",
+      "rev": 142,
+      "turn": "run_6ef5761096cc8cf9f2ae99cc"
+    },
+    {
+      "atMs": 1794208684885,
+      "content": {
+        "arguments": "{\"text\":\"slow\"}",
+        "argumentsTruncated": false,
+        "callId": "toolu_tools_held",
+        "callKey": "msg_tools_held/toolu_tools_held",
+        "finishedAtMs": 1794208684904,
+        "input": {
+          "text": "slow"
+        },
+        "inputTruncatedFields": [],
+        "isError": true,
+        "outputBytes": 611,
+        "partIndex": 1,
+        "resultMessage": "957ae6c0941475fd958c581d854ad6c1ad651801fe3301fe3069cfb651c1bc01",
+        "schemaPin": "tp1:echo:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+        "startedAtMs": 1794208684885,
+        "step": {
+          "completedAtMs": 1794208684885
+        },
+        "tool": "echo",
+        "unanswered": "cancelled"
+      },
+      "id": "msg_tools_held#ctoolu_tools_held",
+      "kind": "call",
+      "message": "msg_tools_held",
+      "ordinal": 15,
+      "part": "1",
+      "place": "0000000014.00002",
+      "rev": 146,
+      "state": "unanswered",
+      "turn": "run_6ef5761096cc8cf9f2ae99cc"
+    },
+    {
+      "atMs": 1794208687159,
+      "content": {
+        "parts": [
+          {
+            "partIndex": 2,
+            "partKey": "2",
+            "text": "Did that stop?",
+            "type": "text"
+          }
+        ],
+        "text": "Did that stop?"
+      },
+      "id": "957ae6c0941475fd958c581d854ad6c1ad651801fe3301fe3069cfb651c1bc01",
+      "kind": "person",
+      "message": "957ae6c0941475fd958c581d854ad6c1ad651801fe3301fe3069cfb651c1bc01",
+      "ordinal": 16,
+      "place": "0000000016.00000",
+      "rev": 147,
+      "simple": true,
+      "turn": "run_8e2687201795f77f8ab2a001"
+    },
+    {
+      "atMs": 1794208687270,
+      "content": {
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1794208687270
+        },
+        "text": "Stopped, as asked."
+      },
+      "id": "msg_tools_after_stop#k0",
+      "kind": "passage",
+      "message": "msg_tools_after_stop",
+      "ordinal": 17,
+      "part": "0",
+      "place": "0000000017.00001",
+      "rev": 150,
+      "turn": "run_8e2687201795f77f8ab2a001"
+    }
+  ]
+}

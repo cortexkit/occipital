@@ -435,13 +435,15 @@ fn speaks_in_text(display: &Value) -> bool {
     }
 }
 
-/// How far a call is, by what its part says.
+/// How far a call is, by what its part says. One that got no answer, for
+/// instance because the person stopped the turn, didn't fail: the error stored
+/// for it is only what the runner told the model.
 pub(super) fn call_state(part: &Value) -> State {
     let is = |member: &str| part.get(member).is_some_and(|value| !value.is_null());
-    if part["isError"] == true {
-        State::Failed
-    } else if is("unanswered") {
+    if is("unanswered") {
         State::Unanswered
+    } else if part["isError"] == true {
+        State::Failed
     } else if is("finishedAtMs") || is("outputBytes") || part["providerExecuted"] == true {
         State::Settled
     } else {
