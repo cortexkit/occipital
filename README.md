@@ -1,7 +1,7 @@
 # Occipital
 
 > [!WARNING]
-> **Alpha.** Occipital is in early development and is not yet released for general use.
+> **Alpha.** Chat Views (Occipital) is part of the CortexKit alpha, which is open to everybody. It works, but expect rough edges and changes between versions.
 > Breaking changes will happen between versions, including changes to its settings,
 > stored data and interfaces. Pin an exact version if you depend on it.
 
