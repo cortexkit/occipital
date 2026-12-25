@@ -97,15 +97,16 @@ fn named(code: &str) -> bool {
     provider_codes::CODES.contains(&code)
 }
 
-/// A run that the proxy of its computer stopped (llm-runner 0.10.72) says how:
-/// the proxy doesn't answer, refuses the server, or wants a sign-in. So an app
-/// can name the proxy instead of the provider.
+/// A run that something else than the provider stopped says what. The proxy of
+/// its computer (llm-runner 0.10.72) doesn't answer, refuses the server, or
+/// wants a sign-in. Or the session's scope has ended (llm-runner 0.10.76).
 #[tokio::test]
-async fn a_proxy_that_stops_a_run_is_named() {
+async fn what_stopped_a_run_beside_the_provider_is_named() {
     for (code, class) in [
         ("proxy_unreachable", "transient"),
         ("proxy_refused", "permanent"),
         ("proxy_wants_sign_in", "permanent"),
+        ("scope_ended", "permanent"),
     ] {
         assert!(named(code));
         let state = json!({"run_id": "run_proxy", "state": "error", "reason": "error"});
