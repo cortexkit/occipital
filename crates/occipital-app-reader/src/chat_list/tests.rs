@@ -124,6 +124,12 @@ impl Recording {
             "session.subscribe.frames.jsonl",
             "session.read.completed.reply.json",
         ));
+        // Its person allowed two modules to change their messages.
+        others.push(Self::broca_reads(
+            "broca-changed-by-v1",
+            "session.subscribe.frames.jsonl",
+            "session.read.reply.json",
+        ));
         others
     }
 
