@@ -760,6 +760,35 @@ async fn an_undelivered_message_stays_after_a_harness_switch() {
     assert_eq!(there.got(), 0, "nothing is sent by itself");
 }
 
+/// The agent changed its harness, nobody opened its chat since, and it moves
+/// to another computer, which knows nothing of the earlier chat. What was never
+/// delivered there is brought along before the move takes the chat's rows.
+#[tokio::test(start_paused = true)]
+async fn a_move_finds_undelivered_messages_from_before_a_harness_switch() {
+    use crate::chat_calls::Chats;
+    let mut app = App::new("chat-list");
+    app.places.here.away(true);
+    app.write("c-refused", "One").await;
+    let queue = app.receipts.queue().clone();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    queue
+        .unsent(HERE, "c-refused", "not_sent", None, now)
+        .unwrap();
+    app.switches();
+    let moved = crate::moves::payload::Session {
+        runner: "thalamus-harness".into(),
+        harness: "opencode2".into(),
+        session: super::event_cases::THERE.into(),
+    };
+    app.reader.bring_undelivered(&moved).await.unwrap();
+    assert_eq!(queue.list(HERE, now).unwrap(), None);
+    let (brought, _) = queue.list(&moved.session, now).unwrap().unwrap();
+    assert_eq!(brought[0]["clientMessageId"], "c-refused", "{brought}");
+}
+
 /// An alert knows only the key of the call that sent it. The read finds it
 /// among what is held and far above, and says when the chat has no such call.
 #[tokio::test]

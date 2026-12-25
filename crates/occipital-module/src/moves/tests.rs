@@ -489,6 +489,8 @@ async fn a_move_carries_the_records_of_calls_no_app_read() {
         tables(&exported(&receiver.files(), "moved")),
         tables(&whole)
     );
+    // Undelivered messages from before a harness switch come along, too.
+    assert_eq!(*fleet.histories.brought.lock().unwrap(), ["moved"]);
 }
 
 /// A runner that can't answer now holds the move up before anything stands
