@@ -3304,3 +3304,36 @@ async fn an_unreadable_stop_status_is_not_remembered() {
         .insert("run.status", json!({"result":{"state":"cancelled"}}));
     assert_eq!(f.sender.stop(press).await.unwrap()["state"], "stopped");
 }
+
+/// The log has each of the runner's answers for a queued send, since they
+/// decide what the person sees of their message.
+#[test]
+fn each_answer_for_a_queued_send_has_words_for_the_log() {
+    let refused = |code: &str| {
+        Err(RunnerError::Refused {
+            code: code.into(),
+            message: "no".into(),
+            detail: None,
+        })
+    };
+    let turn = json!({"state": "active", "run_id": "r", "delivered": {"as": "turn", "ref": "r"}});
+    for (answer, is_read, words) in [
+        (Ok(json!({"state": "pending"})), true, "pending"),
+        (Ok(turn), true, "active:turn"),
+        (Ok(json!({"words": 1})), false, "undecodable"),
+        (refused("send_retracted"), true, "send_retracted"),
+        (refused("unknown_send"), false, "unknown_send"),
+        (
+            refused("scope_owner_mismatch"),
+            false,
+            "scope_owner_mismatch",
+        ),
+        (
+            Err(RunnerError::Unreachable("away".into())),
+            true,
+            "unreachable",
+        ),
+    ] {
+        assert_eq!(told_of(&answer), (is_read, words.to_owned()));
+    }
+}
