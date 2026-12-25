@@ -204,14 +204,9 @@ fn chat_with_every_kind() -> Vec<Value> {
     chat
 }
 
-#[tokio::test]
-async fn a_chat_with_every_kind_of_entry() {
-    let c = chat(true, chat_with_every_kind()).await;
-    c.route
-        .voice_fronts
-        .lock()
-        .unwrap()
-        .insert(VOICE.to_owned());
+/// Keeps the record that Voice and Media writes for a message a call hands over,
+/// right before it sends the message, and the view that joins it.
+async fn keep_hand_off(c: &super::simple_samples::Chat, send: &str, said: &str) {
     let view = hand_off_view();
     let state = crate::display::store::ViewState::View {
         manifest: serde_jcs::to_vec(&view).unwrap(),
@@ -221,14 +216,25 @@ async fn a_chat_with_every_kind_of_entry() {
         .keep_view(VOICE, "nv1:colliculus:hand_off:1", &state, "1.0", 1)
         .unwrap();
     let write = json!({"kind": "notice", "runner": {"kind": "reserved", "module_id": "broca"},
-        "session": SESSION, "send_id": "vf-call-1",
-        "body": {"view": "hand_off:1", "data": {"said": "Is the release ready to tag?"}}});
+        "session": SESSION, "send_id": send,
+        "body": {"view": "hand_off:1", "data": {"said": said}}});
     let writer = Principal::Reserved {
         module_id: VOICE.into(),
     };
     crate::notices::notice_records::store(Some(&c.notices), None, Some(writer), &write)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_chat_with_every_kind_of_entry() {
+    let c = chat(true, chat_with_every_kind()).await;
+    c.route
+        .voice_fronts
+        .lock()
+        .unwrap()
+        .insert(VOICE.to_owned());
+    keep_hand_off(&c, "vf-call-1", "Is the release ready to tag?").await;
 
     record(
         &c,
@@ -435,6 +441,9 @@ async fn a_finished_voice_call_is_an_entry_of_its_own() {
     for call in &calls {
         keep_call(&c.notices, call).await;
     }
+    let data = &calls[0]["arguments"]["body"]["data"];
+    let passed_on = data["passed_on"][0].as_str().unwrap();
+    keep_hand_off(&c, passed_on, "Then please publish it.").await;
 
     for view in ["full", "simple"] {
         let ask = json!({"session": SESSION, "harness": "broca", "count": 200, "view": view});
@@ -449,6 +458,8 @@ async fn a_finished_voice_call_is_an_entry_of_its_own() {
             panic!("{entries:#?}");
         };
         assert_eq!(handed.kind, Kind::HandOff);
+        let said = &handed.content["noticeRecord"]["data"]["said"];
+        assert_eq!(said, "Then please publish it.", "{handed:?}");
         assert_eq!(first.content["passedOn"], json!([handed.id]));
         assert_eq!(second.content["passedOn"], json!([]));
         for (entry, call) in [(first, &calls[0]), (second, &calls[1])] {
@@ -458,7 +469,7 @@ async fn a_finished_voice_call_is_an_entry_of_its_own() {
             assert_eq!(record["data"], call["arguments"]["body"]["data"]);
             assert!(entry.content.get("text").is_none(), "{entry:?}");
         }
-        keep_in("chat-list-voice-call-v1", view, &steady(told));
+        keep_in("chat-list-voice-call-v2", view, &steady(told));
     }
 }
 

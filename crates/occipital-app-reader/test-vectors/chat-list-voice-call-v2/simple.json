@@ -30,6 +30,13 @@
       "content": {
         "handOff": true,
         "network": "unknown",
+        "noticeRecord": {
+          "data": {
+            "said": "Then please publish it."
+          },
+          "sender": "colliculus",
+          "view": "nv1:colliculus:hand_off:1"
+        },
         "parts": [
           {
             "partIndex": 0,

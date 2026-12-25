@@ -302,6 +302,73 @@ async fn a_message_stopped_while_it_was_written_stays_readable() {
     }
 }
 
+/// The same as Model Runner tells it: the person's message begins the run, its
+/// blocks are announced before their words, and the head is read again after the
+/// end. The words are still there later on.
+#[tokio::test(start_paused = true)]
+async fn a_message_stopped_on_an_ordered_feed_stays_readable() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    promise_stopped_reply(&route);
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let display = |event: Value| json!({"kind": "display", "event": event});
+
+    store(&app, message(4, "user", "Count slowly."));
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+    for event in [
+        control(json!({"type": "message_started", "mid": "m4"})),
+        control(json!({"type": "message_finished", "mid": "m4"})),
+        control(json!({"type": "run_started", "run_id": "r1", "reply_method": "say"})),
+        control(json!({"type": "message_started", "mid": "g1.9"})),
+        display(
+            json!({"type": "block_started", "mid": "g1.9", "order": 0, "kind": "tool_call",
+            "tool_call_id": "call-1", "name": "say"}),
+        ),
+        display(
+            json!({"type": "tool_input_delta", "mid": "g1.9", "part": "0", "order": 0,
+            "tool_call_id": "call-1", "tool_name": "say", "delta": "{\"text\":\"One, two, "}),
+        ),
+        display(
+            json!({"type": "tool_input_delta", "mid": "g1.9", "part": "0", "order": 0,
+            "tool_call_id": "call-1", "delta": "three, fo"}),
+        ),
+        // A notice that rode an earlier call says nothing about this message.
+        control(
+            json!({"type": "notice_delivered", "mid": "m1", "part": 0, "call_key": "ck_1",
+            "send_id": "send-1", "sender": "prefrontal", "text": "A worker has finished."}),
+        ),
+    ] {
+        route.emit(event).await;
+    }
+    screen.take(&app.settle().await);
+    let shown = |screen: &Screen| {
+        let entries = screen.entries();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.message.as_deref() == Some("g1.9"));
+        entry.map(|entry| (entry.kind, entry.state, entry.text().map(str::to_owned)))
+    };
+    let words = Some("One, two, three, fo".to_owned());
+    assert_eq!(
+        shown(&screen),
+        Some((Kind::Say, State::Writing, words.clone()))
+    );
+
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "idle",
+        "reason": "cancelled"});
+    let ended = json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"});
+    route.emit(control(ended)).await;
+    let status = json!({"type": "run_status", "run_id": "r1"});
+    route.emit(display(status)).await;
+    for seconds in [1, 5, 9] {
+        let arrived = app.quiet(Duration::from_secs(seconds)).await;
+        screen.take(&arrived);
+        let stopped = Some((Kind::Say, State::Stopped, words.clone()));
+        assert_eq!(shown(&screen), stopped, "after {seconds} s");
+    }
+}
+
 /// The sample set `chat-list-stopped-v1`, with its versions counted from the
 /// first one named and one time throughout.
 fn keep_stopped(told: Heard) {
