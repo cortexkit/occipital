@@ -330,6 +330,8 @@ impl Live {
                 }
                 Next::Read
             }
+            // The module keeps what a notice says, and that shows with its call.
+            (Some("control"), Some("notice_delivered")) => Next::Nothing,
             (Some("control"), Some("tool_changed" | "session_refresh_failed")) => Next::Nothing,
             // A runner's own hint, which says nothing about the chat.
             _ if envelope.get("event").is_none() => Next::Nothing,
