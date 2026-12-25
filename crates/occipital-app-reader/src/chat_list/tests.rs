@@ -175,6 +175,19 @@ impl Recording {
         others
     }
 
+    /// A turn with three calls at once: one ended, and the person stopped the
+    /// other two.
+    fn stopped_calls() -> Self {
+        Self {
+            name: "model-runner".into(),
+            ..Self::broca_reads(
+                "broca-call-outcomes-v1.1/stopped",
+                "session.subscribe.frames.jsonl",
+                "session.read.2-turn-stopped.reply.json",
+            )
+        }
+    }
+
     fn all() -> Vec<Self> {
         vec![
             Self::thalamus("opencode2", DisplayProfile::OpenCode2),
@@ -470,11 +483,14 @@ fn the_apps_samples_are_what_the_list_says() {
     for recording in Recording::all() {
         sample("chat-list-played-draft-6", &recording);
     }
-    let screen = sample("chat-list-stopped-call-v1", &Recording::call_endings());
-    let stopped = screen
-        .iter()
-        .find(|entry| entry.content.get("unanswered") == Some(&json!("cancelled")));
-    assert_eq!(stopped.unwrap().state, State::Unanswered);
+    let states = |recording: &Recording| -> Vec<State> {
+        let screen = sample("chat-list-stopped-call-v2", recording).into_iter();
+        let stopped = json!("cancelled");
+        let stopped = screen.filter(|entry| entry.content.get("unanswered") == Some(&stopped));
+        stopped.map(|entry| entry.state).collect()
+    };
+    assert_eq!(states(&Recording::call_endings()), [State::Unanswered]);
+    assert_eq!(states(&Recording::stopped_calls()), [State::Unanswered; 2]);
 }
 
 /// Plays the recording for an app that has the chat open, compares its file in
@@ -1211,7 +1227,7 @@ fn a_call_that_the_person_stopped_did_not_fail() {
     let call = |tool: &str, state: State, why: Value| (tool.to_owned(), state, why);
     let stopped = json!("cancelled");
     let found = calls(
-        "broca-call-outcomes-v1/stopped/session.read.2-turn-stopped.reply.json",
+        "broca-call-outcomes-v1.1/stopped/session.read.2-turn-stopped.reply.json",
         None,
     );
     assert_eq!(
