@@ -1105,3 +1105,70 @@ async fn a_feed_the_runner_wants_followed_anew_is_no_trouble() {
     screen.take(&app.settle().await);
     assert_eq!(screen.words(), with(&["The logs are clean."]));
 }
+
+/// A turn that ended because its chat's scope ended for good, as Model Runner
+/// recorded it (`broca-scope-ended-v1`): as an error with the code
+/// `scope_ended`, and as it ended before, interrupted with that reason. The
+/// call that waited never ran and stands there as failed.
+#[tokio::test(start_paused = true)]
+async fn a_turn_whose_scope_ended_says_why() {
+    super::antigravity_samples::keeps_checksums("broca-scope-ended-v1", "f75ab1e6", 9);
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let recorded = |name: &str| {
+        let file = folder.join("tests/data/broca-scope-ended-v1").join(name);
+        std::fs::read_to_string(file).unwrap()
+    };
+    let run = "sample-scope-ended-run";
+    let now = json!({"runId": run, "state": "error", "reason": "error",
+        "awaits": {"party": "nobody", "sinceMs": 1_800_000_000_000u64},
+        "error": {"class": "permanent", "providerCode": "scope_ended"}});
+    let before = json!({"runId": run, "state": "interrupted", "reason": "scope_ended"});
+    for (case, expected) in [("now", now), ("before", before)] {
+        let mut app = App::new("scope-ended");
+        let route = app.places.here.route.clone();
+        let head: Value =
+            serde_json::from_str(&recorded(&format!("{case}.session.head.reply.json"))).unwrap();
+        let head = &head["result"];
+        route.entries.lock().unwrap().clear();
+        *route.run_state.lock().unwrap() = json!({"run_id": run, "state": "active"});
+        let mut screen = Screen::open(&mut app, json!({})).await;
+        screen.take(&app.settle().await);
+
+        // The recording has no page, so its messages are built from the frames.
+        let frames = recorded(&format!("{case}.session.subscribe.frames.jsonl"));
+        let mut result = Value::Null;
+        for frame in frames.lines() {
+            let frame: Value = serde_json::from_str(frame).unwrap();
+            if frame["unit"]["type"] == "tool_result" {
+                result = frame["unit"]["result"].clone();
+            }
+            route.emit(frame).await;
+        }
+        result["type"] = json!("tool_result");
+        let mut entries = vec![
+            message(1, "user", "Look it up."),
+            message(2, "assistant", ""),
+            message(3, "tool", ""),
+        ];
+        entries[1]["message"]["content"] = json!([{"type": "tool_call",
+            "tool_call_id": "look-up", "tool_name": "work", "input": {}}]);
+        entries[2]["message"]["content"] = json!([result]);
+        for (entry, id) in entries.iter_mut().zip(["5", "6", "10"]) {
+            entry["mid"] = json!(format!("g0000000000000001.{id}"));
+            entry["run"] = json!({"run_id": run, "episode": "e", "final": id == "10"});
+        }
+        *route.entries.lock().unwrap() = entries;
+        *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+        if let Some(error) = head.get("last_run_error") {
+            super::session_facts::set_head(&route, "last_run_error", error.clone());
+        }
+        screen.take(&app.settle().await);
+
+        let chat = &screen.held.chat().unwrap().content;
+        assert_eq!(chat["lastRun"], expected, "{case}");
+        let runs = screen.held.runs(View::Full);
+        let mut entries = runs.iter().flat_map(|run| run.entries.iter());
+        let call = entries.find(|entry| entry.kind == Kind::Call).unwrap();
+        assert_eq!(call.state, State::Failed, "{case}: {call:?}");
+    }
+}

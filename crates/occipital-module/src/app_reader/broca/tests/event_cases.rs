@@ -371,7 +371,9 @@ impl App {
         self.quiet(Duration::from_secs(1)).await
     }
 
-    /// As [`App::settle`], past the slowest check of a chat's rows.
+    /// As [`App::settle`], past the slowest check of a chat's rows. Never with
+    /// a chat list open: it says every 20 seconds that it's alive, so this would
+    /// wait for ever.
     pub(super) async fn settle_rows(&mut self) -> Vec<(u64, FrameType, Value)> {
         let sweep = occipital_app_reader::transcript_watch::TRANSCRIPT_SWEEP;
         self.quiet(sweep + Duration::from_secs(1)).await
