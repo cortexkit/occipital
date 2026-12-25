@@ -85,6 +85,23 @@ impl Recording {
         }
     }
 
+    /// A chat whose person allowed two modules to change their messages.
+    fn changed_by_modules() -> Self {
+        let folder = "broca-changed-by-v1";
+        let page: Value =
+            serde_json::from_str(&recorded(&format!("{folder}/session.read.reply.json"))).unwrap();
+        let events = recorded(&format!("{folder}/session.subscribe.frames.jsonl"));
+        let events = events
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap());
+        Self {
+            name: "changed by modules".into(),
+            events: events.collect(),
+            history: page["result"]["messages"].as_array().unwrap().clone(),
+            profile: None,
+        }
+    }
+
     fn all() -> Vec<Self> {
         vec![
             Self::thalamus("opencode2", DisplayProfile::OpenCode2),
@@ -208,8 +225,11 @@ fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
 /// screen keeps its name and place; and what was live is what is stored.
 #[test]
 fn every_recording_gives_every_app_the_same_list() {
-    let ordered = Recording::antigravity_in_order();
-    for recording in Recording::all().into_iter().chain([ordered]) {
+    let more = [
+        Recording::antigravity_in_order(),
+        Recording::changed_by_modules(),
+    ];
+    for recording in Recording::all().into_iter().chain(more) {
         let (_, screens) = play(&recording, 0);
         let last = screens.last().unwrap();
         let mut places: HashMap<&str, &str> = HashMap::new();

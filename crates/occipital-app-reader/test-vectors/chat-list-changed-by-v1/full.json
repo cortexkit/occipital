@@ -1,0 +1,191 @@
+{
+  "asOf": 7,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1798163129196,
+      "content": {
+        "changedBy": [
+          "hide-phones"
+        ],
+        "network": "yes",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Please call [phone].",
+            "type": "text"
+          }
+        ],
+        "text": "Please call [phone]."
+      },
+      "id": "app-one",
+      "kind": "person",
+      "message": "g5731f92671b2e63a.5",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true,
+      "turn": "run-sid-29hX1YwacYhQCFOkGqEAY"
+    },
+    {
+      "atMs": 1798163129250,
+      "content": {
+        "final": true,
+        "network": "yes",
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1798163129250,
+          "model": {
+            "model": "fake",
+            "provider": "fake"
+          }
+        },
+        "text": "Noted."
+      },
+      "id": "g5731f92671b2e63a.6#k0",
+      "kind": "passage",
+      "message": "g5731f92671b2e63a.6",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00001",
+      "rev": 2,
+      "simple": true,
+      "turn": "run-sid-29hX1YwacYhQCFOkGqEAY"
+    },
+    {
+      "atMs": 1798163129281,
+      "content": {
+        "changedBy": [
+          "hide-phones",
+          "translate"
+        ],
+        "network": "yes",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Say guten Morgen to [phone].",
+            "type": "text"
+          }
+        ],
+        "text": "Say guten Morgen to [phone]."
+      },
+      "id": "app-two",
+      "kind": "person",
+      "message": "g5731f92671b2e63a.14",
+      "ordinal": 3,
+      "place": "0000000003.00000",
+      "rev": 3,
+      "simple": true,
+      "turn": "run-sid-Wa1hf6kfvWLVKivUWvGir7"
+    },
+    {
+      "atMs": 1798163129298,
+      "content": {
+        "final": true,
+        "network": "yes",
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1798163129298,
+          "model": {
+            "model": "fake",
+            "provider": "fake"
+          }
+        },
+        "text": "Noted."
+      },
+      "id": "g5731f92671b2e63a.15#k0",
+      "kind": "passage",
+      "message": "g5731f92671b2e63a.15",
+      "ordinal": 4,
+      "part": "0",
+      "place": "0000000004.00001",
+      "rev": 4,
+      "simple": true,
+      "turn": "run-sid-Wa1hf6kfvWLVKivUWvGir7"
+    },
+    {
+      "atMs": 1798163129324,
+      "content": {
+        "network": "yes",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Thank you.",
+            "type": "text"
+          }
+        ],
+        "text": "Thank you."
+      },
+      "id": "app-none",
+      "kind": "person",
+      "message": "g5731f92671b2e63a.23",
+      "ordinal": 5,
+      "place": "0000000005.00000",
+      "rev": 5,
+      "simple": true,
+      "turn": "run-sid-O2hzAglhV26QRN9UrOdxC"
+    },
+    {
+      "atMs": 1798163129335,
+      "content": {
+        "final": true,
+        "network": "yes",
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1798163129335,
+          "model": {
+            "model": "fake",
+            "provider": "fake"
+          }
+        },
+        "text": "Noted."
+      },
+      "id": "g5731f92671b2e63a.24#k0",
+      "kind": "passage",
+      "message": "g5731f92671b2e63a.24",
+      "ordinal": 6,
+      "part": "0",
+      "place": "0000000006.00001",
+      "rev": 6,
+      "simple": true,
+      "turn": "run-sid-O2hzAglhV26QRN9UrOdxC"
+    },
+    {
+      "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
+        "activity": {
+          "atMs": 730,
+          "state": "idle"
+        },
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "lastRun": {
+          "reason": "completed",
+          "runId": "run-sid-O2hzAglhV26QRN9UrOdxC",
+          "state": "completed"
+        }
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 7,
+      "simple": true
+    }
+  ],
+  "log": "inc-a:7",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}
