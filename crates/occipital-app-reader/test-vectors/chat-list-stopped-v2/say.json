@@ -1,0 +1,282 @@
+{
+  "goesOn": [
+    {
+      "after": 9,
+      "asOf": 11,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Thank you.",
+                "type": "text"
+              }
+            ],
+            "text": "Thank you."
+          },
+          "id": "m5",
+          "kind": "person",
+          "message": "m5",
+          "ordinal": 5,
+          "place": "0000000005.00000",
+          "rev": 10,
+          "simple": true
+        },
+        {
+          "id": "g1.9#0",
+          "kind": "say",
+          "rev": 11,
+          "simple": true,
+          "state": "withdrawn"
+        }
+      ],
+      "log": "inc-a:7",
+      "view": "full"
+    }
+  ],
+  "opened": [
+    {
+      "asOf": 4,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Are the logs clean?",
+                "type": "text"
+              }
+            ],
+            "text": "Are the logs clean?"
+          },
+          "id": "m1",
+          "kind": "person",
+          "message": "m1",
+          "ordinal": 1,
+          "place": "0000000001.00000",
+          "rev": 1,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "final": true,
+            "network": "unknown",
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 2000
+            },
+            "text": "I'll look."
+          },
+          "id": "m2#k0",
+          "kind": "passage",
+          "message": "m2",
+          "ordinal": 2,
+          "part": "0",
+          "place": "0000000002.00001",
+          "rev": 2,
+          "simple": true
+        },
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Please check the last hour, too.",
+                "type": "text"
+              }
+            ],
+            "text": "Please check the last hour, too."
+          },
+          "id": "m3",
+          "kind": "person",
+          "message": "m3",
+          "ordinal": 3,
+          "place": "0000000003.00000",
+          "rev": 3,
+          "simple": true
+        },
+        {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "idle"
+            },
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "runId": "r0",
+              "state": "completed"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 4,
+          "simple": true
+        }
+      ],
+      "log": "inc-a:7",
+      "stretches": [
+        {}
+      ],
+      "view": "full"
+    }
+  ],
+  "stopped": [
+    {
+      "after": 7,
+      "asOf": 9,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "content": {
+            "callId": "call-1",
+            "step": {
+              "replyMethod": "say"
+            },
+            "text": "One, two, three, fo",
+            "tool": "say"
+          },
+          "id": "g1.9#0",
+          "kind": "say",
+          "message": "g1.9",
+          "part": "0",
+          "place": "0000000005.00000",
+          "rev": 8,
+          "simple": true,
+          "state": "stopped",
+          "turn": "r1"
+        },
+        {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "reason": "cancelled",
+              "runId": "r1",
+              "state": "idle"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 9,
+          "simple": true
+        }
+      ],
+      "log": "inc-a:7",
+      "view": "full"
+    }
+  ],
+  "written": [
+    {
+      "after": 4,
+      "asOf": 7,
+      "atMs": 1797940800000,
+      "entries": [
+        {
+          "atMs": 1797940800000,
+          "content": {
+            "network": "unknown",
+            "parts": [
+              {
+                "partIndex": 0,
+                "partKey": "0",
+                "text": "Count slowly.",
+                "type": "text"
+              }
+            ],
+            "text": "Count slowly."
+          },
+          "id": "m4",
+          "kind": "person",
+          "message": "m4",
+          "ordinal": 4,
+          "place": "0000000004.00000",
+          "rev": 5,
+          "simple": true
+        },
+        {
+          "content": {
+            "callId": "call-1",
+            "step": {
+              "replyMethod": "say"
+            },
+            "text": "One, two, three, fo",
+            "tool": "say"
+          },
+          "id": "g1.9#0",
+          "kind": "say",
+          "message": "g1.9",
+          "part": "0",
+          "place": "0000000005.00000",
+          "rev": 6,
+          "simple": true,
+          "state": "writing",
+          "turn": "r1"
+        },
+        {
+          "content": {
+            "acceptedModalities": [
+              "image",
+              "pdf"
+            ],
+            "acceptsAttachments": true,
+            "activity": {
+              "atMs": 1797940800000,
+              "state": "busy"
+            },
+            "attachments": {
+              "maxFiles": 4,
+              "maxImages": 4
+            },
+            "harness": "broca",
+            "incarnation": "inc-a",
+            "lastRun": {
+              "runId": "r1",
+              "state": "active"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 7,
+          "simple": true
+        }
+      ],
+      "log": "inc-a:7",
+      "view": "full"
+    }
+  ]
+}

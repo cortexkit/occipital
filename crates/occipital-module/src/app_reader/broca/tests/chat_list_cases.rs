@@ -261,7 +261,7 @@ async fn a_stopped_part_stays_until_the_chat_goes_on() {
     told.push(("goesOnOnTheSecondDevice", heard(&arrived, second.corr)));
     let all = with(&["The first part.", "Do it another way.", "Then I'd"]);
     assert_eq!((first.words(), second.words()), (all.clone(), all));
-    keep_stopped(told);
+    keep_stopped("stopped", told);
 }
 
 /// An agent talks to the person through `say`, so what they stop is most often
@@ -320,7 +320,9 @@ async fn a_message_stopped_on_an_ordered_feed_stays_readable() {
     let route = app.places.here.route.clone();
     promise_stopped_reply(&route);
     let mut screen = Screen::open(&mut app, json!({})).await;
-    screen.take(&app.settle().await);
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    let mut told = vec![("opened", heard(&arrived, screen.corr))];
     let display = |event: Value| json!({"kind": "display", "event": event});
 
     store(&app, message(4, "user", "Count slowly."));
@@ -350,7 +352,9 @@ async fn a_message_stopped_on_an_ordered_feed_stays_readable() {
     ] {
         route.emit(event).await;
     }
-    screen.take(&app.settle().await);
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    told.push(("written", heard(&arrived, screen.corr)));
     let shown = |screen: &Screen| {
         let entries = screen.entries();
         let entry = entries
@@ -371,12 +375,26 @@ async fn a_message_stopped_on_an_ordered_feed_stays_readable() {
     route.emit(control(ended)).await;
     let status = json!({"type": "run_status", "run_id": "r1"});
     route.emit(display(status)).await;
+    // A host may withdraw the words only after the end.
+    route.emit(reset()).await;
+    let mut stopped = Vec::new();
     for seconds in [1, 5, 9] {
         let arrived = app.quiet(Duration::from_secs(seconds)).await;
         screen.take(&arrived);
-        let stopped = Some((Kind::Say, State::Stopped, words.clone()));
-        assert_eq!(shown(&screen), stopped, "after {seconds} s");
+        stopped.extend(heard(&arrived, screen.corr));
+        let kept = Some((Kind::Say, State::Stopped, words.clone()));
+        assert_eq!(shown(&screen), kept, "after {seconds} s");
     }
+    told.push(("stopped", stopped));
+
+    store(&app, message(5, "user", "Thank you."));
+    let next = json!({"type": "message_finished", "mid": "m5"});
+    route.emit(control(next)).await;
+    let arrived = app.settle().await;
+    screen.take(&arrived);
+    told.push(("goesOn", heard(&arrived, screen.corr)));
+    assert_eq!(shown(&screen), None);
+    keep_stopped("say", told);
 }
 
 /// A step that the provider broke off is sent again from its beginning. The
@@ -417,9 +435,9 @@ async fn a_step_sent_again_keeps_nothing_of_the_first_try() {
     assert_eq!(screen.words(), with(&["All is"]));
 }
 
-/// The sample set `chat-list-stopped-v1`, with its versions counted from the
+/// A file of the sample set `chat-list-stopped-v2`, with its versions counted from the
 /// first one named and one time throughout.
-fn keep_stopped(told: Heard) {
+fn keep_stopped(name: &str, told: Heard) {
     fn walk(value: &mut Value, change: &mut impl FnMut(&str, &mut Value)) {
         match value {
             Value::Object(object) => {
@@ -449,7 +467,7 @@ fn keep_stopped(told: Heard) {
         Some(_) if name == "atMs" => *value = json!(1_797_940_800_000_u64),
         _ => {}
     });
-    super::chat_list_samples::keep_in("chat-list-stopped-v1", "stopped", &told);
+    super::chat_list_samples::keep_in("chat-list-stopped-v2", name, &told);
 }
 
 /// When no app has had the chat open for a minute, nobody knows whether it

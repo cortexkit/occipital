@@ -841,11 +841,11 @@ fn the_reset_that_begins_a_subscription_withdraws_nothing() {
     }
 }
 
-/// The runner stored the person's message, but its place on the waiting list is
-/// still there. Only a message that isn't stored yet says that the chat goes on
-/// after a stop.
+/// The unfinished part of a stopped answer stands until the chat goes on, also
+/// for an app that starts anew. A message on the waiting list that is stored
+/// already doesn't say that it does; only one that isn't.
 #[test]
-fn a_stored_message_on_the_waiting_list_ends_no_stopped_part() {
+fn a_stopped_part_stands_until_a_new_message_waits() {
     let sent = |id: &str| {
         let mut entry = Entry::new(id, Kind::Person);
         entry.place = "~000000000000001".into();
@@ -870,18 +870,32 @@ fn a_stored_message_on_the_waiting_list_ends_no_stopped_part() {
         json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"}),
     ));
     list.read(2, 1, Vec::new(), false);
-    let mut states = |waiting: &[&str]| -> Vec<(String, State)> {
-        list.waiting(waiting.iter().map(|id| sent(id)).collect());
-        list.change();
-        let entries = screen(&opened(&list)).into_iter();
+    let states = |held: &Held| -> Vec<(String, State)> {
+        let entries = screen(held).into_iter();
         let entries = entries.filter(|entry| entry.id != "chat");
         entries.map(|entry| (entry.id, entry.state)).collect()
     };
     let stored = ("c-1".to_owned(), State::Settled);
     let part = ("m2#k0".to_owned(), State::Stopped);
-    assert_eq!(states(&["c-1"]), [stored.clone(), part]);
+    let both = [stored.clone(), part];
+    list.waiting(vec![sent("c-1")]);
+    list.change();
+    let held = opened(&list);
+    assert_eq!(states(&held), both);
+
+    // An app that starts anew has all but that part on its disk, and gets it
+    // though its number is as new as the list's.
+    let mut again = Held::from_kept(&held.keep(10, 100_000)).unwrap();
+    assert_eq!(states(&again), both[..1]);
+    let answer = list.opened(View::Full, again.resume(View::Full), ENTRIES);
+    assert_eq!(answer.after, Some(answer.as_of));
+    assert_eq!(again.opened(&answer), Taken::Done);
+    assert_eq!(states(&again), both);
+
+    list.waiting(vec![sent("c-1"), sent("c-2")]);
+    list.change();
     let next = ("c-2".to_owned(), State::Waiting);
-    assert_eq!(states(&["c-1", "c-2"]), [stored, next]);
+    assert_eq!(states(&opened(&list)), [stored, next]);
 }
 
 /// A chat that is open for weeks: what is kept for its calls doesn't grow with
