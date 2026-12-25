@@ -22,8 +22,9 @@ concurrency:
 
 env:
   # The oldest public core a release supports. A tag can't publish without it.
-  # An older one can't place a program that comes as a macOS app.
-  OCCIPITAL_REQUIRES_CORE: '0.25.36'
+  # An older one can't place a program that comes as a macOS app, or doesn't
+  # recognise it as CortexKit's own.
+  OCCIPITAL_REQUIRES_CORE: '0.25.37'
 
 jobs:
   verify:
