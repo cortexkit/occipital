@@ -227,3 +227,50 @@ async fn a_moved_chat_s_list_says_the_same() {
     let has = [20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31];
     assert_eq!(messages, has.map(|at| json!(at)).iter().collect::<Vec<_>>());
 }
+
+/// A chat that moved between computers with Third-Party Harnesses, before the
+/// move and after it (`thalamus-moved-chat-read-v1`). The new computer has no
+/// record of the runs, and still says which message ended each: without that,
+/// every earlier answer would count as a working note and not be shown.
+#[tokio::test]
+async fn a_moved_chats_answers_are_shown_as_before() {
+    super::antigravity_samples::keeps_checksums(
+        "thalamus-moved-chat-read-v1",
+        "dad3484d907137aa",
+        3,
+    );
+    let mut seen = Vec::new();
+    for computer in ["old", "new"] {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/thalamus-moved-chat-read-v1")
+            .join(format!("{computer}-computer.json"));
+        let read: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let read = read.get("result").unwrap_or(&read);
+        let (app, route) = super::ordered_samples::plain_chat("claude-code");
+        super::ordered_samples::store(&route, read);
+        let session = super::say_samples::SESSION;
+        let ask = json!({"session": session, "harness": "claude-code", "view": "simple"});
+        let list = crate::app_reader::chat_list::read(&app, &ask)
+            .await
+            .unwrap();
+        let entries = list["entries"].as_array().unwrap();
+        let mut answers = entries.iter().filter(|entry| entry["kind"] == "passage");
+        for text in ["Final, slowly.", "Echo said hi."] {
+            let answer = answers.next().unwrap_or_else(|| panic!("{list}"));
+            assert_eq!(answer["content"]["text"], text, "{computer}: {list}");
+            assert_eq!(answer["content"]["final"], true, "{computer}: {list}");
+        }
+        assert_eq!(answers.next(), None, "{computer}");
+        let page = json!({"session": session, "harness": "claude-code", "limit": 50,
+            "acceptTurnSaid": true, "acceptTurnEnds": true});
+        let page =
+            crate::app_reader::tests::serve(&app, crate::app_reader::TRANSCRIPT_PAGE, &page).await;
+        let page: Value = serde_json::from_slice(&page).unwrap();
+        let page = page.get("result").unwrap_or(&page).clone();
+        assert_eq!(page["turnEnds"].as_array().unwrap().len(), 2, "{page}");
+        let said = page["turnSaid"].as_object().unwrap();
+        assert!(said.values().all(|said| *said == false) && said.len() == 2);
+        seen.push(json!([page["turnEnds"], page["turnSaid"]]));
+    }
+    assert_eq!(seen[0], seen[1]);
+}

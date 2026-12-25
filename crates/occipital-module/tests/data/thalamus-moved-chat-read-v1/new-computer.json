@@ -1,0 +1,179 @@
+{
+ "head": {
+  "session": "ded637cf819a1ea4",
+  "sub_index": 0,
+  "wal_seq": 2
+ },
+ "history_version": 0,
+ "incarnation": "inc_233bd810c0204d4582e42a4afb03c9be",
+ "messages": [
+  {
+   "delivered_as": {
+    "mode": "idle_start"
+   },
+   "message": {
+    "content": "[[script:slowfinal]] Start the conversation.",
+    "role": "user"
+   },
+   "mid": "ee72b3ee39689d8409b15eafc81c19dd5b13fee602d8dd66fde0e12c50dbfc52",
+   "ordinal": 1,
+   "role": "user",
+   "run": {
+    "episode": "1",
+    "final": false,
+    "run_id": "run_52c90cc8f768cbb69cfc3ea0"
+   },
+   "time": null,
+   "tool_calls": [],
+   "written_at": 1798202990121
+  },
+  {
+   "message": {
+    "content": [],
+    "output_config": {
+     "effort": "medium"
+    },
+    "role": "system"
+   },
+   "mid": "d43ab0e0b8ec9db790a6459cb2f4bc4ffce02825ca05063162023be60912ced9",
+   "ordinal": 2,
+   "role": "system",
+   "run": {
+    "episode": "1",
+    "final": false,
+    "run_id": "run_52c90cc8f768cbb69cfc3ea0"
+   },
+   "time": null,
+   "tool_calls": [],
+   "written_at": 1798202990121
+  },
+  {
+   "message": {
+    "content": [
+     {
+      "text": "Final, slowly.",
+      "type": "text"
+     }
+    ],
+    "role": "assistant"
+   },
+   "mid": "msg_standin_0001",
+   "ordinal": 3,
+   "role": "assistant",
+   "run": {
+    "episode": "1",
+    "final": true,
+    "run_id": "run_52c90cc8f768cbb69cfc3ea0"
+   },
+   "time": null,
+   "tool_calls": [],
+   "written_at": 1798202990199
+  },
+  {
+   "delivered_as": {
+    "mode": "idle_start"
+   },
+   "message": {
+    "content": "[[script:cc-echo]] Call echo before the move.",
+    "role": "user"
+   },
+   "mid": "5ddecebfc24e8c03f8e21136c2901bf4717f898c52acdc99c7c77c57fb42346d",
+   "ordinal": 4,
+   "role": "user",
+   "run": {
+    "episode": "1",
+    "final": false,
+    "run_id": "run_b329669e098b658555257166"
+   },
+   "time": null,
+   "tool_calls": [],
+   "written_at": 1798202990567
+  },
+  {
+   "message": {
+    "content": [
+     {
+      "text": "Calling echo.",
+      "type": "text"
+     },
+     {
+      "id": "toolu_standin_0002_0",
+      "input": {
+       "text": "hi"
+      },
+      "name": "echo",
+      "type": "tool_use"
+     }
+    ],
+    "role": "assistant"
+   },
+   "mid": "msg_standin_0002",
+   "ordinal": 5,
+   "role": "assistant",
+   "run": {
+    "episode": "1",
+    "final": false,
+    "run_id": "run_b329669e098b658555257166"
+   },
+   "time": null,
+   "tool_calls": [
+    {
+     "call_key": "msg_standin_0002/toolu_standin_0002_0",
+     "indeterminate": false,
+     "tool_call_id": "toolu_standin_0002_0"
+    }
+   ],
+   "written_at": 1798202990703
+  },
+  {
+   "message": {
+    "content": [
+     {
+      "content": [
+       {
+        "text": "echo: hi",
+        "type": "text"
+       }
+      ],
+      "tool_use_id": "toolu_standin_0002_0",
+      "type": "tool_result"
+     }
+    ],
+    "role": "user"
+   },
+   "mid": "4757d0f9242e335d1070467b372baad15f1f663cf0a392ec83101c3390de48a6",
+   "ordinal": 6,
+   "role": "user",
+   "run": {
+    "episode": "1",
+    "final": false,
+    "run_id": "run_b329669e098b658555257166"
+   },
+   "time": null,
+   "tool_calls": [],
+   "written_at": 1798202990728
+  },
+  {
+   "message": {
+    "content": [
+     {
+      "text": "Echo said hi.",
+      "type": "text"
+     }
+    ],
+    "role": "assistant"
+   },
+   "mid": "msg_standin_0003",
+   "ordinal": 7,
+   "role": "assistant",
+   "run": {
+    "episode": "1",
+    "final": true,
+    "run_id": "run_b329669e098b658555257166"
+   },
+   "time": null,
+   "tool_calls": [],
+   "written_at": 1798202990728
+  }
+ ]
+}
