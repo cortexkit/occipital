@@ -9,8 +9,9 @@
 //! - `delivered`: the agent has it.
 //! - `unavailable`: it goes on waiting, and the person can try again.
 //! - `unsupported`: it goes on waiting, and its runner can't take it back.
-//! - `unknown`: the runner was asked and its answer got lost. The check that
-//!   goes on for every waiting send finds out, and the list then says so.
+//! - `unknown`: the runner was asked and its answer got lost, or it knows
+//!   nothing any more of a message it took. The check that goes on for every
+//!   waiting send finds out, and the list then says so.
 //!
 //! One that already ended undelivered is only taken off the list. One that
 //! waits is withdrawn at its runner (`session.retract`, runner contract §9.2),
@@ -166,6 +167,17 @@ impl Sender {
             let status = target
                 .call(SESSION_SEND_STATUS, json!({"send_id": listed.send_id}))
                 .await;
+            if let Err(RunnerError::Refused { code, .. }) = &status {
+                if code == errors::UNKNOWN_SEND {
+                    let on_its_way = unanswered.is_some_and(|at| at.elapsed() < IN_FLIGHT);
+                    return match listed.kept_at {
+                        // The runner took it once, so it may have run.
+                        None => Some(UNKNOWN),
+                        Some(_) if on_its_way => Some(UNAVAILABLE),
+                        Some(_) => None,
+                    };
+                }
+            }
             let submission = match (head_fate(status.as_ref()), &status) {
                 (Fate::Waiting, Ok(reply)) => match reply["submission_id"].as_str() {
                     Some(submission) => submission.to_owned(),
@@ -174,12 +186,6 @@ impl Sender {
                     None => return Some(DELIVERED),
                 },
                 (Fate::Delivered | Fate::Unconfirmed, _) => return Some(DELIVERED),
-                (Fate::Unsent(_), Err(RunnerError::Refused { code, .. }))
-                    if code == errors::UNKNOWN_SEND
-                        && unanswered.is_some_and(|at| at.elapsed() < IN_FLIGHT) =>
-                {
-                    return Some(UNAVAILABLE)
-                }
                 (Fate::Unsent(_), _) => return None,
                 _ => return Some(UNAVAILABLE),
             };

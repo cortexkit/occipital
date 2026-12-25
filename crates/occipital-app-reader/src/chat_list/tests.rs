@@ -846,6 +846,92 @@ fn a_delivered_message_stays_until_it_is_stored() {
     assert_eq!(ids(&list), ["m1#k0", "m2#k0"]);
 }
 
+/// Every subscription begins with a reset. What an earlier one told of stands
+/// until this one had time to tell of it again.
+#[test]
+fn the_reset_that_begins_a_subscription_withdraws_nothing() {
+    for shows_stopped in [true, false] {
+        let mut list = ChatList::new("log".into(), 1);
+        list.live_mut().shows_stopped = shows_stopped;
+        list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+        let delta =
+            |words: &str| json!({"type": "text_delta", "mid": "m2", "part": "0", "delta": words});
+        list.take(&display(delta("All ")));
+        list.change();
+        list.live_mut().forget();
+        list.take(&display(json!({"type": "display_reset"})));
+        list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+        let words = |list: &mut ChatList| -> Vec<String> {
+            list.change();
+            let entries = screen(&opened(list)).into_iter();
+            entries
+                .filter_map(|entry| entry.text().map(str::to_owned))
+                .collect()
+        };
+        assert_eq!(words(&mut list), ["Here.", "All "], "{shows_stopped}");
+        list.take(&display(delta("All is")));
+        list.replayed();
+        assert_eq!(words(&mut list), ["Here.", "All is"], "{shows_stopped}");
+    }
+}
+
+/// The unfinished part of a stopped answer stands until the chat goes on, also
+/// for an app that starts anew. A message on the waiting list that is stored
+/// already doesn't say that it does; only one that isn't.
+#[test]
+fn a_stopped_part_stands_until_a_new_message_waits() {
+    let sent = |id: &str| {
+        let mut entry = Entry::new(id, Kind::Person);
+        entry.place = "~000000000000001".into();
+        entry.state = State::Waiting;
+        entry
+    };
+    let entry = json!({"mid": "m1", "ordinal": 1, "written_at": 1, "client_message_id": "c-1",
+        "message": {"role": "user", "content": [{"type": "text", "text": "Count."}]}});
+    let message = Message {
+        row: rows(&[entry], false).unwrap().remove(0),
+        facts: Facts::default(),
+    };
+    let mut list = ChatList::new("log".into(), 1);
+    list.live_mut().shows_stopped = true;
+    list.read(1, 1, vec![message], true);
+    let control = |event: Value| json!({"kind": "control", "event": event});
+    list.take(&control(json!({"type": "run_started", "run_id": "r1"})));
+    list.take(&display(
+        json!({"type": "text_delta", "mid": "m2", "part": "0", "delta": "One, tw"}),
+    ));
+    list.take(&control(
+        json!({"type": "run_finished", "run_id": "r1", "reason": "cancelled"}),
+    ));
+    list.read(2, 1, Vec::new(), false);
+    let states = |held: &Held| -> Vec<(String, State)> {
+        let entries = screen(held).into_iter();
+        let entries = entries.filter(|entry| entry.id != "chat");
+        entries.map(|entry| (entry.id, entry.state)).collect()
+    };
+    let stored = ("c-1".to_owned(), State::Settled);
+    let part = ("m2#k0".to_owned(), State::Stopped);
+    let both = [stored.clone(), part];
+    list.waiting(vec![sent("c-1")]);
+    list.change();
+    let held = opened(&list);
+    assert_eq!(states(&held), both);
+
+    // An app that starts anew has all but that part on its disk, and gets it
+    // though its number is as new as the list's.
+    let mut again = Held::from_kept(&held.keep(10, 100_000)).unwrap();
+    assert_eq!(states(&again), both[..1]);
+    let answer = list.opened(View::Full, again.resume(View::Full), ENTRIES);
+    assert_eq!(answer.after, Some(answer.as_of));
+    assert_eq!(again.opened(&answer), Taken::Done);
+    assert_eq!(states(&again), both);
+
+    list.waiting(vec![sent("c-1"), sent("c-2")]);
+    list.change();
+    let next = ("c-2".to_owned(), State::Waiting);
+    assert_eq!(states(&opened(&list)), [stored, next]);
+}
+
 /// A chat that is open for weeks: what is kept for its calls doesn't grow with
 /// all the calls there ever were.
 #[test]
