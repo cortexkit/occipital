@@ -130,7 +130,11 @@ impl NoticeStore {
         };
         // A voice module's record of a finished call: the apps draw it themselves,
         // and it stays when the module is gone, as one its own message names.
-        let call = wakes_with_call(wake) && self.kept.guard().contains(&pointer.writer);
+        let call = wakes_with_call(wake)
+            && self
+                .kept
+                .lock()
+                .is_ok_and(|kept| kept.contains(&pointer.writer));
         Ok(served(&pointer.writer, &body, serves, !call))
     }
 }

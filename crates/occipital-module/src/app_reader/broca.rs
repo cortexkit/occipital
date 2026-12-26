@@ -2965,7 +2965,9 @@ impl TranscriptSource for BrocaSource {
         }
         // Start result pairing at the selected message, as the full-message read
         // does, so an older unanswered call cannot consume an id-less result.
-        let mut rows = self.rows(&window.entries, true, &window.pruned_reasoning)?;
+        let mut rows = crate::app_reader::observe::synchronous("projection", || {
+            self.rows(&window.entries, true, &window.pruned_reasoning)
+        })?;
         self.settle_say(&mut rows, &window.entries).await;
         self.close_turns(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
