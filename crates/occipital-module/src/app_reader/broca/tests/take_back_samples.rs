@@ -105,3 +105,33 @@ async fn the_take_back_samples_are_what_the_reader_serves() {
 
     app.served.check();
 }
+
+/// The chat says whether "Stop everything" can be offered: its runner serves it,
+/// and the session's plan lets the app stop a turn.
+#[tokio::test(start_paused = true)]
+async fn a_chat_offers_stop_everything_only_where_its_runner_can() {
+    for (served, granted) in [(true, true), (false, true), (true, false)] {
+        let mut app = App::new("stop-everything");
+        let here = app.places.here.clone();
+        here.sends_here.store(true, Ordering::SeqCst);
+        let head = json!({"sender": {"modes": ["idle_start"], "interrupt": granted,
+            "owner": false}});
+        *here.route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
+        let mut groups = vec!["transcript_reads", "read_display_facts", "live_events"];
+        if served {
+            groups.extend(["run_cancel_by_interrupt", "stop_all"]);
+        }
+        *here.route.describe.lock().unwrap() = Some(super::describe_with(&groups));
+        let ask = app.request(chat_list::READ, json!({}));
+        let (_, reply) = app.ask(ask).await;
+        let entries = reply["result"]["entries"].as_array().unwrap();
+        let mut chat = entries.iter().filter(|entry| entry["kind"] == "chat");
+        let sender = &chat.next().unwrap()["content"]["sender"];
+        assert!(sender.is_object(), "{reply}");
+        assert_eq!(
+            sender.get("stopAll"),
+            (served && granted).then_some(&Value::Bool(true)),
+            "{served} {granted}: {sender}"
+        );
+    }
+}

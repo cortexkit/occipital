@@ -989,6 +989,15 @@ impl<'a> Reader<'a> {
         if state["sender"].is_object() && self.source.takes_back().await {
             state["sender"]["takeBack"] = json!(true);
         }
+        // Asked for by the same sender as Stop, so it needs the same grant.
+        if state["sender"]["interrupt"] == true
+            && self
+                .source
+                .declares(cortexkit_role_llm_runner::capabilities::STOP_ALL)
+                .await
+        {
+            state["sender"]["stopAll"] = json!(true);
+        }
         let limits = super::attachment_limits(self.app.model_names.get(), head).await;
         state["attachments"] = limits.to_json();
         if let Some(tool) = self.source.message_tool().await {
