@@ -1,0 +1,67 @@
+{
+  "call": {
+    "tool": "ctx_memory",
+    "input": {
+      "text": "{\"action\":\"write\",\"category\":\"PROJECT_RULES\",\"content\":\"Record the station clock first.\"}",
+      "bytes": 89
+    },
+    "output": {
+      "text": "Saved memory [ID: 31] in PROJECT_RULES.",
+      "bytes": 39
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "archive",
+        "title": "Saved a memory",
+        "outcome": {
+          "label": "Memory saved",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "folder",
+              "text": "Project rules"
+            },
+            {
+              "icon": "archive",
+              "text": "Memory 31"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "The memory",
+          "facts": [],
+          "copies": "Record the station clock first."
+        },
+        {
+          "kind": "words",
+          "text": "Record the station clock first."
+        }
+      ]
+    }
+  }
+}

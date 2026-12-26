@@ -1,0 +1,68 @@
+{
+  "call": {
+    "tool": "notify",
+    "input": {
+      "text": "{\"action\":\"send\",\"title\":\"Snow at the coast\",\"body\":\"Cover the northern gauge.\",\"severity\":\"attention\",\"key\":\"snow\"}",
+      "bytes": 116
+    },
+    "output": {
+      "text": "Notice 27 sent as attention.",
+      "bytes": 28
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "Snow at the coast",
+        "outcome": {
+          "label": "Sent",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "For you"
+            },
+            {
+              "text": "Attention: reaches your devices"
+            },
+            {
+              "text": "snow"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "The notice",
+          "facts": [],
+          "copies": "Snow at the coast\n\nCover the northern gauge."
+        },
+        {
+          "kind": "words",
+          "text": "Snow at the coast\n\nCover the northern gauge."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "call": {
+    "tool": "sidekick",
+    "input": {
+      "text": "{\"title\":\"Check the outdoor gauges\",\"tasks\":[{\"review\":\"rain.md\",\"root\":\"/work/stations\"},{\"explore\":\"How is snow counted?\"}]}",
+      "bytes": 126
+    },
+    "output": {
+      "text": "## 1. review\n\nThe text reads well.\n\n## 2. explore\n\nSnow is melted first and counted as rain (`src/snow.rs:14`).",
+      "bytes": 111
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "work",
+        "title": "Check the outdoor gauges",
+        "outcome": {
+          "label": "Answered",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "work",
+              "text": "A sidekick, which only reads"
+            },
+            {
+              "text": "2 tasks"
+            }
+          ]
+        },
+        {
+          "kind": "state",
+          "state": "accepted",
+          "mark": "check",
+          "words": "The sidekick answered."
+        },
+        {
+          "kind": "caption",
+          "label": "Asked",
+          "facts": [],
+          "copies": "1. Review: rain.md\n\n   Repository: /work/stations\n\n2. Explore: How is snow counted?"
+        },
+        {
+          "kind": "words",
+          "text": "1. Review: rain.md\n\n   Repository: /work/stations\n\n2. Explore: How is snow counted?"
+        },
+        {
+          "kind": "caption",
+          "label": "Answer",
+          "facts": [],
+          "copies": "## 1. review\n\nThe text reads well.\n\n## 2. explore\n\nSnow is melted first and counted as rain (`src/snow.rs:14`)."
+        },
+        {
+          "kind": "words",
+          "text": "## 1. review\n\nThe text reads well.\n\n## 2. explore\n\nSnow is melted first and counted as rain (`src/snow.rs:14`)."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "call": {
+    "tool": "work",
+    "input": {
+      "text": "{\"action\":\"run\",\"title\":\"Compare the coastal gauges\",\"prompt\":\"Compare observed and reported rain for the three coastal stations.\\n\\nWrite down each difference above 2 mm, with its hour.\",\"iq\":50}",
+      "bytes": 196
+    },
+    "output": {
+      "text": "Created work wi_1234567890abcdef: Compare the coastal gauges\nBackground task launched.\n\nAgent: sample worker\nStatus: running",
+      "bytes": 124
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "record": {
+      "workId": "wi_1234567890abcdef",
+      "model": "sample/forecast:xhigh",
+      "state": "running"
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "work",
+        "title": "Compare the coastal gauges",
+        "outcome": {
+          "label": "Started",
+          "tone": "muted",
+          "running": true
+        }
+      },
+      "action": {
+        "label": "Open the work",
+        "opens": {
+          "kind": "work",
+          "id": "wi_1234567890abcdef"
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "work",
+              "text": "A worker, in its own checkout"
+            },
+            {
+              "icon": "timer",
+              "label": "Demand",
+              "text": "50"
+            },
+            {
+              "label": "Model",
+              "text": "sample/forecast:xhigh"
+            }
+          ]
+        },
+        {
+          "kind": "state",
+          "state": "running",
+          "words": "The worker started."
+        },
+        {
+          "kind": "caption",
+          "label": "Brief",
+          "facts": [
+            "3 lines"
+          ],
+          "copies": "Compare observed and reported rain for the three coastal stations.\n\nWrite down each difference above 2 mm, with its hour."
+        },
+        {
+          "kind": "words",
+          "text": "Compare observed and reported rain for the three coastal stations.\n\nWrite down each difference above 2 mm, with its hour."
+        }
+      ]
+    }
+  }
+}

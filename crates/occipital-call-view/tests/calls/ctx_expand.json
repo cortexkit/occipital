@@ -1,0 +1,67 @@
+{
+  "call": {
+    "tool": "ctx_expand",
+    "input": {
+      "text": "{\"start\":31,\"end\":32}",
+      "bytes": 21
+    },
+    "output": {
+      "text": "Messages 31-32 (2 messages, ~20 tokens):\n\n[31] U: Is it raining?\n[32] A: Yes, since noon.",
+      "bytes": 89
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "archive",
+        "title": "Opened earlier history",
+        "beside": "messages 31 to 32",
+        "outcome": {
+          "label": "2 messages",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "message",
+              "text": "Messages 31 to 32"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "What it got back",
+          "facts": [
+            "2 messages",
+            "about 20 tokens"
+          ],
+          "copies": "[31] U: Is it raining?\n[32] A: Yes, since noon."
+        },
+        {
+          "kind": "words",
+          "text": "[31] U: Is it raining?\n[32] A: Yes, since noon."
+        }
+      ]
+    }
+  }
+}

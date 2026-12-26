@@ -1,0 +1,62 @@
+{
+  "call": {
+    "tool": "room_wait",
+    "input": {
+      "text": "{\"room_id\":\"rm_weather\",\"ack_through\":801,\"budget_ms\":120000}",
+      "bytes": 61
+    },
+    "output": {
+      "text": "room rm_weather · #weather-notes · channel · active\nyou: FINCH · role=chair\nserved_seq: 803\ntranscript:\n[802] FINCH: The batteries are fresh.\n[803] WREN: Then I start the reading.",
+      "bytes": 183
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "room",
+        "title": "#weather-notes",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Room posts",
+          "facts": []
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "label": "FINCH · post #802",
+              "detail": "The batteries are fresh."
+            },
+            {
+              "label": "WREN · post #803",
+              "detail": "Then I start the reading."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

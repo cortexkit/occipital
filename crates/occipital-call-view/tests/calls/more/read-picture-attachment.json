@@ -1,0 +1,80 @@
+{
+  "call": {
+    "tool": "read",
+    "input": {
+      "text": "{\"path\":\"captures/island.png\"}",
+      "bytes": 30
+    },
+    "output": {
+      "text": "Read image attachment (image/png, 960×540, 312 KB).",
+      "bytes": 52
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "media": [
+      {
+        "mime": "image/png",
+        "bytes": 312000,
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbb0000000000000000000000000000000000000000",
+        "width": 960,
+        "height": 540
+      }
+    ],
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "image",
+        "title": "island.png",
+        "beside": "captures",
+        "outcome": {
+          "label": "960 × 540",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "picture",
+          "name": "island.png",
+          "detail": "PNG · 960 × 540 · 312 KB",
+          "mime": "image/png",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbb0000000000000000000000000000000000000000",
+          "width": 960,
+          "height": 540
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "1 line"
+          ],
+          "copies": "Read image attachment (image/png, 960×540, 312 KB)."
+        },
+        {
+          "kind": "output",
+          "text": "Read image attachment (image/png, 960×540, 312 KB).",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

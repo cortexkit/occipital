@@ -1,0 +1,103 @@
+{
+  "call": {
+    "tool": "search",
+    "input": {
+      "text": "{\"query\":\"Where is rain estimated?\",\"pattern\":\"rain\",\"topK\":1}",
+      "bytes": 62
+    },
+    "output": {
+      "text": "src/forecast.rs\n9: pub fn rain() -> f64 {\n\n2 files match (2 matching lines); one result per file, definitions first.\n[interpreted_as: regex]\ntrigram: ready\nsemantic: ready\n\nshown 1 of 2 results (cap) · narrow: offset, topK, path, includeTests",
+      "bytes": 243
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "Where is rain estimated?",
+        "outcome": {
+          "label": "2 in 2 files",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Searched for",
+          "facts": [],
+          "copies": "Where is rain estimated?"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "Where is rain estimated?"
+            }
+          ]
+        },
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Pattern",
+              "text": "rain"
+            },
+            {
+              "name": "Limit",
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Found",
+          "facts": [
+            "2 matches across 2 files"
+          ]
+        },
+        {
+          "kind": "matches",
+          "files": [
+            {
+              "path": "src/forecast.rs",
+              "lines": [
+                {
+                  "number": 9,
+                  "text": "pub fn rain() -> f64 {",
+                  "spans": [
+                    [
+                      7,
+                      11
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "hint",
+          "text": "2 files match (2 matching lines); one result per file, definitions first.\n[interpreted_as: regex]\ntrigram: ready\nsemantic: ready\n\nshown 1 of 2 results (cap) · narrow: offset, topK, path, includeTests",
+          "style": "quiet"
+        }
+      ]
+    }
+  }
+}

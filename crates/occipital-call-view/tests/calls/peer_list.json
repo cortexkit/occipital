@@ -1,0 +1,72 @@
+{
+  "call": {
+    "tool": "peer_list",
+    "input": {
+      "text": "{\"query\":\"WREN\",\"limit\":5}",
+      "bytes": 26
+    },
+    "output": {
+      "text": "WREN · agent_a1a1a1a1a1a1a1a1 · idle",
+      "bytes": 38
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "Find agents",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Search",
+              "text": "WREN"
+            },
+            {
+              "name": "Limit",
+              "text": "5"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Answer",
+          "facts": [],
+          "copies": "WREN · agent_a1a1a1a1a1a1a1a1 · idle"
+        },
+        {
+          "kind": "output",
+          "text": "WREN · agent_a1a1a1a1a1a1a1a1 · idle",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

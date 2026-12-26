@@ -1,0 +1,114 @@
+{
+  "call": {
+    "tool": "ask",
+    "input": {
+      "text": "{\"action\":\"create\",\"question\":\"Which gauge should we clean first?\",\"options\":[\"West\",\"East\"],\"why_it_matters\":\"The filters differ.\",\"attachments\":[{\"path\":\"coast.png\",\"title\":\"Where the gauges stand\"}]}",
+      "bytes": 202
+    },
+    "output": {
+      "text": "ask_1234567890abcdef · this one blocks; do NOT act on this thread until they answer. Filed.",
+      "bytes": 92
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "record": {
+      "askId": "ask_1234567890abcdef"
+    },
+    "completion": {
+      "state": "answered",
+      "option": 0
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "Which gauge should we clean first?",
+        "outcome": {
+          "label": "Filed",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "action": {
+        "label": "Open the ask",
+        "opens": {
+          "kind": "ask",
+          "id": "ask_1234567890abcdef"
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "To you"
+            }
+          ]
+        },
+        {
+          "kind": "state",
+          "state": "accepted",
+          "mark": "check",
+          "words": "Answered: West"
+        },
+        {
+          "kind": "caption",
+          "label": "Question",
+          "facts": [],
+          "copies": "Which gauge should we clean first?\n\n1. West\n2. East"
+        },
+        {
+          "kind": "words",
+          "text": "Which gauge should we clean first?\n\n1. West\n2. East"
+        },
+        {
+          "kind": "caption",
+          "label": "Why it matters",
+          "facts": [],
+          "copies": "The filters differ."
+        },
+        {
+          "kind": "words",
+          "text": "The filters differ."
+        },
+        {
+          "kind": "caption",
+          "label": "Attached",
+          "facts": [
+            "1 file"
+          ],
+          "copies": "coast.png: Where the gauges stand"
+        },
+        {
+          "kind": "words",
+          "text": "coast.png: Where the gauges stand"
+        },
+        {
+          "kind": "caption",
+          "label": "Receipt",
+          "facts": [],
+          "copies": "ask_1234567890abcdef · this one blocks; do NOT act on this thread until they answer. Filed."
+        },
+        {
+          "kind": "words",
+          "text": "ask_1234567890abcdef · this one blocks; do NOT act on this thread until they answer. Filed."
+        }
+      ]
+    }
+  }
+}

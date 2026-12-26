@@ -1,0 +1,68 @@
+{
+  "call": {
+    "tool": "bash",
+    "input": {
+      "text": "{\"command\":\"./read-weather.sh\"}",
+      "bytes": 31
+    },
+    "startedAtMs": 1796401560000,
+    "runs": true,
+    "shell": "awaited",
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "./read-weather.sh",
+        "outcome": {
+          "label": "4 m 00 s",
+          "tone": "muted",
+          "running": true
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "./read-weather.sh"
+        },
+        {
+          "kind": "output",
+          "text": "./read-weather.sh",
+          "format": "literal"
+        },
+        {
+          "kind": "state",
+          "state": "running",
+          "words": "Running since 17:26."
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "Running, 4 m 00 s"
+          ]
+        },
+        {
+          "kind": "hint",
+          "text": "Nothing printed yet. The output shows here after the command ends.",
+          "style": "dashed"
+        }
+      ]
+    }
+  }
+}

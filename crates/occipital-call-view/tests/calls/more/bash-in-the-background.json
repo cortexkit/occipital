@@ -1,0 +1,104 @@
+{
+  "call": {
+    "tool": "bash",
+    "input": {
+      "text": "{\"command\":\"./build.sh --release\",\"runon\":\"linux,8c\",\"background\":true}",
+      "bytes": 71
+    },
+    "output": {
+      "text": "Background task started: bash-0123456789abcdef. A completion reminder will be delivered automatically; don't poll bash_status.",
+      "bytes": 126
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "record": {
+      "phase": "background_started",
+      "outcome": "success",
+      "taskId": "bash-0123456789abcdef"
+    },
+    "completion": {
+      "phase": "background_finished",
+      "outcome": "success",
+      "endReason": "exited",
+      "exitCode": 0,
+      "durationMs": 1080000
+    },
+    "detail": {
+      "output": "Built the station in 18 minutes.\n"
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "./build.sh --release",
+        "outcome": {
+          "label": "Exit 0",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "./build.sh --release"
+        },
+        {
+          "kind": "output",
+          "text": "./build.sh --release",
+          "format": "literal"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "server",
+              "text": "On a build server (linux,8c)"
+            }
+          ]
+        },
+        {
+          "kind": "state",
+          "state": "ended",
+          "mark": "check",
+          "words": "Ran in the background and ended 18 minutes later.",
+          "beside": "bash-0123456789abcdef"
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT, WHEN IT ENDED",
+          "facts": [
+            "1 line",
+            "Exit 0"
+          ],
+          "copies": "Built the station in 18 minutes.\n"
+        },
+        {
+          "kind": "output",
+          "text": "Built the station in 18 minutes.\n",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

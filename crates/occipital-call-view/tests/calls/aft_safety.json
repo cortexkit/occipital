@@ -1,0 +1,78 @@
+{
+  "call": {
+    "tool": "safety",
+    "input": {
+      "text": "{\"op\":\"checkpoint\",\"name\":\"daily-readings\",\"files\":[\"src/station.rs\"]}",
+      "bytes": 70
+    },
+    "output": {
+      "text": "Saved the checkpoint daily-readings with 1 file.",
+      "bytes": 48
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "archive",
+        "title": "Save an edit checkpoint",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Operation",
+              "text": "checkpoint"
+            },
+            {
+              "name": "Checkpoint",
+              "text": "daily-readings"
+            },
+            {
+              "name": "Files",
+              "text": "src/station.rs"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "1 line"
+          ],
+          "copies": "Saved the checkpoint daily-readings with 1 file."
+        },
+        {
+          "kind": "output",
+          "text": "Saved the checkpoint daily-readings with 1 file.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

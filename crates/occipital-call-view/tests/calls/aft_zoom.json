@@ -1,0 +1,102 @@
+{
+  "call": {
+    "tool": "zoom",
+    "input": {
+      "text": "{\"batch\":[{\"target\":\"src/station.rs\",\"symbols\":[\"record\"]}],\"contextLines\":1,\"callgraph\":true}",
+      "bytes": 94
+    },
+    "output": {
+      "text": "src/station.rs:18-20 [function record]\n\n17: \n18: fn record(&mut self, rain: f64) {\n19:     self.rain = rain;\n20: }\n21: \n\n──── calls_out\n  store (line 19)",
+      "bytes": 161
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "file",
+        "title": "record",
+        "beside": "src/station.rs",
+        "outcome": {
+          "label": "5 lines",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "label": "Lines around symbol",
+              "text": "1"
+            },
+            {
+              "label": "Include calls",
+              "text": "Yes"
+            }
+          ]
+        },
+        {
+          "kind": "linesAt",
+          "path": "src/station.rs",
+          "label": "function record · lines 18 to 20",
+          "rows": [
+            {
+              "number": 17,
+              "text": ""
+            },
+            {
+              "number": 18,
+              "text": "fn record(&mut self, rain: f64) {"
+            },
+            {
+              "number": 19,
+              "text": "    self.rain = rain;"
+            },
+            {
+              "number": 20,
+              "text": "}"
+            },
+            {
+              "number": 21,
+              "text": ""
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "CALLS",
+          "facts": [
+            "2 lines"
+          ],
+          "copies": "──── calls_out\n  store (line 19)"
+        },
+        {
+          "kind": "output",
+          "text": "──── calls_out\n  store (line 19)",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

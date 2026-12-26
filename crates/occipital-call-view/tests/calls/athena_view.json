@@ -1,0 +1,68 @@
+{
+  "call": {
+    "tool": "athena_view",
+    "input": {
+      "text": "{\"id\":\"forecast-panel\"}",
+      "bytes": 23
+    },
+    "output": {
+      "text": "All three models expect the wind to turn west on Friday.",
+      "bytes": 56
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "work",
+        "title": "Read a panel’s answer",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Reference",
+              "text": "forecast-panel"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Answer",
+          "facts": [],
+          "copies": "All three models expect the wind to turn west on Friday."
+        },
+        {
+          "kind": "output",
+          "text": "All three models expect the wind to turn west on Friday.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "call": {
+    "tool": "grep",
+    "input": {
+      "text": "{\"pattern\":\"^rain|sleet\\\\b\",\"path\":\"src\",\"include\":\"*.rs\"}",
+      "bytes": 58
+    },
+    "output": {
+      "text": "src/north.rs\n7: rain angle\n\nsrc/south.rs\n12: é sleet, sleeting, sleet, SLEET\n\nFound 2 matches across 2 files",
+      "bytes": 109
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "^rain|sleet\\b",
+        "beside": "in src",
+        "outcome": {
+          "label": "2 in 2 files",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Searched for",
+          "facts": [],
+          "copies": "^rain|sleet\\b"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "^rain|sleet\\b"
+            },
+            {
+              "icon": "folder",
+              "text": "src"
+            },
+            {
+              "icon": "file",
+              "text": "Only *.rs"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Found",
+          "facts": [
+            "2 matches across 2 files"
+          ]
+        },
+        {
+          "kind": "matches",
+          "files": [
+            {
+              "path": "src/north.rs",
+              "lines": [
+                {
+                  "number": 7,
+                  "text": "rain angle",
+                  "spans": [
+                    [
+                      0,
+                      4
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "path": "src/south.rs",
+              "lines": [
+                {
+                  "number": 12,
+                  "text": "é sleet, sleeting, sleet, SLEET",
+                  "spans": [
+                    [
+                      3,
+                      8
+                    ],
+                    [
+                      20,
+                      25
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

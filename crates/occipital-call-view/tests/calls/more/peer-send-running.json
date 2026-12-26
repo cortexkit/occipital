@@ -1,0 +1,60 @@
+{
+  "call": {
+    "tool": "peer_send",
+    "input": {
+      "text": "{\"agent\":\"WREN\",\"message\":\"Is the gauge dry?\"}",
+      "bytes": 46
+    },
+    "startedAtMs": 1796401560000,
+    "runs": true,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "To WREN",
+        "outcome": {
+          "label": "Running",
+          "tone": "muted",
+          "running": true
+        }
+      },
+      "parts": [
+        {
+          "kind": "state",
+          "state": "running",
+          "words": "Running since 17:26."
+        },
+        {
+          "kind": "parties",
+          "from": {
+            "name": "FINCH",
+            "agent": "agent_f1f1f1f1f1f1f1f1"
+          },
+          "to": [
+            {
+              "name": "WREN"
+            }
+          ]
+        },
+        {
+          "kind": "words",
+          "text": "Is the gauge dry?"
+        }
+      ]
+    }
+  }
+}

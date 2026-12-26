@@ -1,0 +1,100 @@
+{
+  "call": {
+    "tool": "bash_watch",
+    "input": {
+      "text": "{\"taskId\":\"bash-0123456789abcdef\",\"timeoutMs\":12000,\"pattern\":\"finished\"}",
+      "bytes": 73
+    },
+    "output": {
+      "text": "Task bash-0123456789abcdef: completed (exit 0) 15s\nWaited 5432ms (limit 12000ms); task exited (completed, exit 0).\nWeather read finished.\n",
+      "bytes": 138
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401565432,
+    "detail": {
+      "command": "./read-weather.sh"
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "Wait for a background command",
+        "beside": "waited 5.4 s",
+        "outcome": {
+          "label": "Exit 0",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "./read-weather.sh"
+        },
+        {
+          "kind": "output",
+          "text": "./read-weather.sh",
+          "format": "literal"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "Waiting for finished"
+            },
+            {
+              "icon": "timer",
+              "text": "For at most 12 s"
+            },
+            {
+              "icon": "timer",
+              "label": "Command ran for",
+              "text": "15s"
+            }
+          ]
+        },
+        {
+          "kind": "state",
+          "state": "ended",
+          "mark": "check",
+          "words": "Waited 5432ms (limit 12000ms); task exited (completed, exit 0).",
+          "beside": "bash-0123456789abcdef"
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT, WHEN IT ENDED",
+          "facts": [
+            "1 line"
+          ],
+          "copies": "Weather read finished.\n"
+        },
+        {
+          "kind": "output",
+          "text": "Weather read finished.\n",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

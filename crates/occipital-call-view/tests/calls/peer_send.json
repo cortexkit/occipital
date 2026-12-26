@@ -1,0 +1,76 @@
+{
+  "call": {
+    "tool": "peer_send",
+    "input": {
+      "text": "{\"agent\":\"agent_a1a1a1a1a1a1a1a1\",\"message\":\"Storm coming. Is the **northern** gauge dry?\",\"urgency\":\"low\",\"reply_to_pmid\":\"pm_2234567890abcdef\"}",
+      "bytes": 145
+    },
+    "output": {
+      "text": "queued pmid=pm_1234567890abcdef",
+      "bytes": 31
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "record": {
+      "messageId": "pm_1234567890abcdef",
+      "state": "sent",
+      "toAgent": "agent_a1a1a1a1a1a1a1a1"
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "To WREN",
+        "outcome": {
+          "label": "Sent",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "parties",
+          "from": {
+            "name": "FINCH",
+            "agent": "agent_f1f1f1f1f1f1f1f1"
+          },
+          "to": [
+            {
+              "name": "WREN",
+              "agent": "agent_a1a1a1a1a1a1a1a1"
+            }
+          ],
+          "note": "Low urgency: waits until WREN is free"
+        },
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "In reply to",
+              "text": "pm_2234567890abcdef"
+            }
+          ]
+        },
+        {
+          "kind": "words",
+          "text": "Storm coming. Is the **northern** gauge dry?"
+        }
+      ]
+    }
+  }
+}

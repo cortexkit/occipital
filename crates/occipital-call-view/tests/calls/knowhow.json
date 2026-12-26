@@ -1,0 +1,74 @@
+{
+  "call": {
+    "tool": "knowhow",
+    "input": {
+      "text": "{\"query\":\"clean a gauge\"}",
+      "bytes": 25
+    },
+    "output": {
+      "text": "1. clean-a-gauge: How to clean a rain gauge without wetting its clock",
+      "bytes": 69
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "clean a gauge",
+        "beside": "how-to skills",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Searched for",
+          "facts": [],
+          "copies": "clean a gauge"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "clean a gauge"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Answer",
+          "facts": [],
+          "copies": "1. clean-a-gauge: How to clean a rain gauge without wetting its clock"
+        },
+        {
+          "kind": "output",
+          "text": "1. clean-a-gauge: How to clean a rain gauge without wetting its clock",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "call": {
+    "tool": "station_lookup",
+    "input": {
+      "text": "north station, noon",
+      "bytes": 19
+    },
+    "output": {
+      "text": "16 °C",
+      "bytes": 6
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "INPUT",
+          "facts": [],
+          "copies": "north station, noon"
+        },
+        {
+          "kind": "output",
+          "text": "north station, noon",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "json"
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "1 line"
+          ],
+          "copies": "16 °C"
+        },
+        {
+          "kind": "output",
+          "text": "16 °C",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "json"
+        }
+      ]
+    }
+  }
+}

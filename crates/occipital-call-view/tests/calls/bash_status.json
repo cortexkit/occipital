@@ -1,0 +1,80 @@
+{
+  "call": {
+    "tool": "bash_status",
+    "input": {
+      "text": "{\"taskId\":\"bash-0123456789abcdef\"}",
+      "bytes": 34
+    },
+    "output": {
+      "text": "Task bash-0123456789abcdef: running · remote job 01234567-5678-9876-1234-012345678901 · queued on the runner (6 s, position 2)\nA completion reminder will be delivered automatically; don't poll.",
+      "bytes": 195
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "detail": {
+      "command": "./build.sh --release",
+      "workdir": "/work/stations"
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "Check a background command",
+        "beside": "status",
+        "outcome": {
+          "label": "Running",
+          "tone": "muted",
+          "running": true
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "./build.sh --release"
+        },
+        {
+          "kind": "output",
+          "text": "./build.sh --release",
+          "format": "literal"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "folder",
+              "text": "/work/stations"
+            }
+          ]
+        },
+        {
+          "kind": "state",
+          "state": "running",
+          "words": "Running · remote job 01234567-5678-9876-1234-012345678901 · queued on the runner (6 s, position 2)",
+          "beside": "bash-0123456789abcdef"
+        },
+        {
+          "kind": "hint",
+          "text": "A completion reminder will be delivered automatically; don't poll.",
+          "style": "quiet"
+        }
+      ]
+    }
+  }
+}

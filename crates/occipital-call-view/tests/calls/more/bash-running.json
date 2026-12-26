@@ -1,0 +1,92 @@
+{
+  "call": {
+    "tool": "bash",
+    "input": {
+      "text": "{\"command\":\"./read-weather.sh\",\"description\":\"Read the weather\",\"timeout\":1800000}",
+      "bytes": 82
+    },
+    "startedAtMs": 1796401560000,
+    "runs": true,
+    "shell": {
+      "row": {
+        "taskId": "bash-0123456789abcdef",
+        "state": "running",
+        "background": false,
+        "startedAtMs": 1796401560000
+      },
+      "text": "north  16.2\nwest   15.8\n"
+    },
+    "page": "drawable",
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    }
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "Read the weather",
+        "outcome": {
+          "label": "4 m 00 s",
+          "tone": "muted",
+          "running": true
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "./read-weather.sh"
+        },
+        {
+          "kind": "output",
+          "text": "./read-weather.sh",
+          "format": "literal"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "timer",
+              "text": "Stops after 30 min at most"
+            }
+          ]
+        },
+        {
+          "kind": "state",
+          "state": "running",
+          "words": "Running since 17:26.",
+          "beside": "bash-0123456789abcdef"
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "2 lines so far",
+            "Running, 4 m 00 s"
+          ],
+          "copies": "north  16.2\nwest   15.8\n"
+        },
+        {
+          "kind": "output",
+          "text": "north  16.2\nwest   15.8\n",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "call": {
+    "tool": "ctx_note",
+    "input": {
+      "text": "{\"action\":\"write\",\"content\":\"Review both station exports.\"}",
+      "bytes": 59
+    },
+    "output": {
+      "text": "Saved session note #17. 3 active, oldest 2w.",
+      "bytes": 44
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "archive",
+        "title": "Saved a note",
+        "outcome": {
+          "label": "Note saved",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "archive",
+              "text": "Note 17"
+            }
+          ]
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "3 active, oldest 2w."
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "The note",
+          "facts": [],
+          "copies": "Review both station exports."
+        },
+        {
+          "kind": "words",
+          "text": "Review both station exports."
+        }
+      ]
+    }
+  }
+}

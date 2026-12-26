@@ -1,0 +1,121 @@
+{
+  "call": {
+    "tool": "codemode",
+    "input": {
+      "text": "{\"code\":\"const north = await tools.read({path: 'north.txt'});\\nreturn { north };\",\"description\":\"Read two stations\"}",
+      "bytes": 116
+    },
+    "output": {
+      "text": "completed · 412 ms · 2 calls · person wait 30 ms\n\nReturn value:\n{\n  \"north\": 16\n}\n\nTool | Outcome | Waited on person | Duration (ms)\n--- | --- | --- | ---\nread | ok | false | 104\nread | error | true | 13\n",
+      "bytes": 207
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "Read two stations",
+        "outcome": {
+          "label": "Completed",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Program",
+          "facts": [
+            "2 lines"
+          ],
+          "copies": "const north = await tools.read({path: 'north.txt'});\nreturn { north };"
+        },
+        {
+          "kind": "output",
+          "text": "const north = await tools.read({path: 'north.txt'});\nreturn { north };",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "source",
+          "file": "program.js"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "2 tool calls"
+            },
+            {
+              "icon": "timer",
+              "text": "412 ms"
+            },
+            {
+              "icon": "timer",
+              "text": "Waited on a person for 30 ms"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Returned",
+          "facts": [
+            "3 lines"
+          ],
+          "copies": "{\n  \"north\": 16\n}"
+        },
+        {
+          "kind": "output",
+          "text": "{\n  \"north\": 16\n}",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        },
+        {
+          "kind": "caption",
+          "label": "Tool calls",
+          "facts": []
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "label": "read",
+              "detail": "104 ms",
+              "state": {
+                "tone": "success",
+                "text": "Done"
+              }
+            },
+            {
+              "label": "read",
+              "detail": "13 ms · Waited on person",
+              "state": {
+                "tone": "danger",
+                "text": "Failed"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

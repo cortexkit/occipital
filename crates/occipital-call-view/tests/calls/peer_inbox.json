@@ -1,0 +1,84 @@
+{
+  "call": {
+    "tool": "peer_inbox",
+    "input": {
+      "text": "{\"action\":\"list\",\"state\":\"read\"}",
+      "bytes": 32
+    },
+    "output": {
+      "text": "Inbox read\nPMID\tFROM\tURGENCY\tAGE\tSTATE\tMSG\npm_1234567890abcdef\tWREN\tlow\t11m ago\tread\tThe river is up\npm_2234567890abcdef\tagent_a1a1a1a1a1a1a1a1\thigh\t2h ago\tread\tThe lid is open\nAuthoritative for peer messages accepted after 2026-08-28; system notices, room invites, and wake digests are not listed here.",
+      "bytes": 303
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "Read the message inbox",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "State",
+              "text": "read"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Inbox read",
+          "facts": []
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "label": "WREN",
+              "detail": "The river is up\nLow urgency · 11 minutes ago",
+              "state": {
+                "tone": "muted",
+                "text": "Read"
+              }
+            },
+            {
+              "label": "WREN",
+              "agent": "agent_a1a1a1a1a1a1a1a1",
+              "detail": "The lid is open\nHigh urgency · 2 hours ago",
+              "state": {
+                "tone": "muted",
+                "text": "Read"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "words",
+          "text": "Authoritative for peer messages accepted after 2026-08-28; system notices, room invites, and wake digests are not listed here."
+        }
+      ]
+    }
+  }
+}

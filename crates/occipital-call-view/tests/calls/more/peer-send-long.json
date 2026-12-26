@@ -1,0 +1,62 @@
+{
+  "call": {
+    "tool": "peer_send",
+    "input": {
+      "text": "{\"agent_id\":\"agent_a1a1a1a1a1a1a1a1\",\"message\":\"The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. \"}",
+      "bytes": 986
+    },
+    "output": {
+      "text": "queued pmid=pm_1234567890abcdef",
+      "bytes": 31
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "To WREN",
+        "outcome": {
+          "label": "Sent",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "parties",
+          "from": {
+            "name": "FINCH",
+            "agent": "agent_f1f1f1f1f1f1f1f1"
+          },
+          "to": [
+            {
+              "name": "WREN",
+              "agent": "agent_a1a1a1a1a1a1a1a1"
+            }
+          ]
+        },
+        {
+          "kind": "words",
+          "text": "The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. The rain of today came in three parts. ",
+          "characters": 936
+        }
+      ]
+    }
+  }
+}

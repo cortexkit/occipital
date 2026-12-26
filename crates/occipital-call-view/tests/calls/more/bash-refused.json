@@ -1,0 +1,60 @@
+{
+  "call": {
+    "tool": "bash",
+    "input": {
+      "text": "{\"command\":\"rm -r /work/stations\"}",
+      "bytes": 34
+    },
+    "output": {
+      "text": "The command was refused: it deletes the readings.",
+      "bytes": 49
+    },
+    "status": "refused",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "rm -r /work/stations",
+        "outcome": {
+          "label": "Refused",
+          "tone": "danger",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "state",
+          "state": "failed",
+          "words": "The command was refused: it deletes the readings."
+        },
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "rm -r /work/stations"
+        },
+        {
+          "kind": "output",
+          "text": "rm -r /work/stations",
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

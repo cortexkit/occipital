@@ -1,0 +1,81 @@
+{
+  "call": {
+    "tool": "board",
+    "input": {
+      "text": "{\"verb\":\"show\",\"lane\":\"coast\"}",
+      "bytes": 30
+    },
+    "output": {
+      "text": "[Coastal stations] (ln_1234567890abcdef) Ready for rain.\n  ✓ Calibrate the west gauge [it_234567890abcdef1]\n  ▶ Record the wind — every ten minutes [it_234567890abcdef2]\n  ⏸ Replace the east lid [it_234567890abcdef3]",
+      "bytes": 224
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "rows",
+        "title": "Coastal stations",
+        "outcome": {
+          "label": "3 items",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "state",
+          "state": "info",
+          "words": "Ready for rain."
+        },
+        {
+          "kind": "caption",
+          "label": "Items",
+          "facts": []
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "label": "Calibrate the west gauge",
+              "state": {
+                "tone": "success",
+                "text": "Done"
+              }
+            },
+            {
+              "label": "Record the wind",
+              "detail": "every ten minutes",
+              "state": {
+                "tone": "muted",
+                "text": "Active"
+              }
+            },
+            {
+              "label": "Replace the east lid",
+              "state": {
+                "tone": "danger",
+                "text": "Blocked"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

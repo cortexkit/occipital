@@ -1,0 +1,57 @@
+{
+  "call": {
+    "tool": "read",
+    "input": {
+      "text": "{\"path\":\"src/station.rs\",\"startLine\":8,\"endLine\":12}",
+      "bytes": 52
+    },
+    "output": {
+      "text": "  8: /// One place where the weather is measured.\n  9: pub struct Station {\n 10:     name: String,\n 11:     rain: f64,\n 12: }\n",
+      "bytes": 126
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "file",
+        "title": "station.rs",
+        "beside": "src",
+        "outcome": {
+          "label": "5 lines",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "lines",
+          "path": "src/station.rs",
+          "first": 8,
+          "lines": [
+            "/// One place where the weather is measured.",
+            "pub struct Station {",
+            "    name: String,",
+            "    rain: f64,",
+            "}"
+          ]
+        }
+      ]
+    }
+  }
+}

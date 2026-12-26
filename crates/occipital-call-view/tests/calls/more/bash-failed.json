@@ -1,0 +1,73 @@
+{
+  "call": {
+    "tool": "bash",
+    "input": {
+      "text": "{\"command\":\"./export.sh --mountain\"}",
+      "bytes": 36
+    },
+    "output": {
+      "text": "There is no mountain station.\n\n[exit code: 7]\n[task bash-0123456789abcdef]",
+      "bytes": 74
+    },
+    "status": "failed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "./export.sh --mountain",
+        "outcome": {
+          "label": "Exit 7",
+          "tone": "danger",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "./export.sh --mountain"
+        },
+        {
+          "kind": "output",
+          "text": "./export.sh --mountain",
+          "format": "literal"
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "1 line",
+            "Exit 7"
+          ],
+          "copies": "There is no mountain station.\n"
+        },
+        {
+          "kind": "output",
+          "text": "There is no mountain station.\n",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

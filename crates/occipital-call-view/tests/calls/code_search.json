@@ -1,0 +1,88 @@
+{
+  "call": {
+    "tool": "github_code_search",
+    "input": {
+      "text": "{\"query\":\"wind_speed\",\"language\":[\"Rust\"],\"repo\":\"example/weather\"}",
+      "bytes": 67
+    },
+    "output": {
+      "text": "example/weather src/wind.rs\n12: pub fn wind_speed() -> f64 {",
+      "bytes": 60
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "wind_speed",
+        "beside": "public repositories",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Searched for",
+          "facts": [],
+          "copies": "wind_speed"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "wind_speed"
+            },
+            {
+              "icon": "search",
+              "text": "Public GitHub repositories"
+            },
+            {
+              "icon": "folder",
+              "text": "example/weather"
+            },
+            {
+              "icon": "file",
+              "text": "Rust"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Output",
+          "facts": [
+            "2 lines"
+          ],
+          "copies": "example/weather src/wind.rs\n12: pub fn wind_speed() -> f64 {"
+        },
+        {
+          "kind": "output",
+          "text": "example/weather src/wind.rs\n12: pub fn wind_speed() -> f64 {",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}
