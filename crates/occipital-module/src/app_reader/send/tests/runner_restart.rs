@@ -352,3 +352,39 @@ async fn a_worker_steer_is_not_kept() {
     assert_eq!(reply["code"], "not_sent");
     assert!(listed(&f).await.is_empty());
 }
+
+/// The chat isn't back from the backup yet: the app hears what it waits for, and
+/// may send the same message again. With no owner on this computer it may not.
+#[tokio::test]
+async fn a_chat_that_comes_back_from_the_backup_takes_the_message_later() {
+    let refused = |detail: Value| {
+        Err(RunnerError::Refused {
+            code: "session_restoring".into(),
+            message: "For the person.".into(),
+            detail: Some(detail),
+        })
+    };
+    let f = granted_fixture(Kind::Head);
+    for (detail, told) in [
+        (
+            json!({"retry_after_ms": 5_000, "reason": "needs_folder", "folder": "/work/meadow"}),
+            json!({"class": "transient", "runnerCode": "session_restoring",
+                "cause": "needs_folder", "path": "/work/meadow", "retryAfterMs": 5_000}),
+        ),
+        (
+            json!({"retry_after_ms": 5_000}),
+            json!({"class": "transient", "runnerCode": "session_restoring",
+                "retryAfterMs": 5_000}),
+        ),
+        (
+            json!({"reason": "needs_owner"}),
+            json!({"class": "final", "runnerCode": "session_restoring",
+                "cause": "needs_owner"}),
+        ),
+    ] {
+        f.runner.scripted.lock().unwrap().push_back(refused(detail));
+        let refusal = f.sender.send(message("m1", "hello")).await.unwrap_err();
+        assert_eq!(refusal.code, "runner_refused");
+        assert_eq!(refusal.detail, Some(told));
+    }
+}
