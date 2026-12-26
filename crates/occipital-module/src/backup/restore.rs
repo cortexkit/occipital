@@ -4,12 +4,12 @@
 use crate::store::Store;
 use std::{fs, io};
 
-pub(crate) fn finish(store: &Store) -> Result<(), crate::Error> {
+pub(crate) fn prepare(store: &Store) -> Result<bool, crate::Error> {
     let marker = store.data_root().join("restored.json");
     match fs::symlink_metadata(&marker) {
         Ok(meta) if meta.is_file() => (),
         Ok(_) => return Err("invalid restore marker".into()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(e.into()),
     };
     let note: serde_json::Value = serde_json::from_slice(&fs::read(&marker)?)?;
@@ -46,10 +46,40 @@ pub(crate) fn finish(store: &Store) -> Result<(), crate::Error> {
         )?;
         tx.commit()
     })?;
-    // A crash before this unlink repeats the same transaction, never a send.
-    fs::remove_file(marker)?;
+    Ok(true)
+}
+
+/// Removing the marker tells the daemon all three databases opened. If the
+/// process stops first, the next start runs `prepare` again on the same copy.
+pub(crate) fn accept(store: &Store) -> Result<(), crate::Error> {
+    fs::remove_file(store.data_root().join("restored.json"))?;
     crate::durable::sync_dir(store.data_root())?;
     Ok(())
+}
+
+/// If even the main store failed, the daemon's descriptor is still available.
+/// A failed write leaves the marker in place, never a false acknowledgement.
+pub(crate) fn refuse(ack: &subc_protocol::ModuleHelloAckBody, newer: bool) {
+    let Ok(descriptor) = crate::store::descriptor_from_ack(ack) else {
+        return;
+    };
+    let cortexkit_store::StorageBackend::Sqlite { path } = descriptor.backend else {
+        return;
+    };
+    let Some(root) = std::path::Path::new(&path).parent() else {
+        return;
+    };
+    if root.join("restored.json").is_file() {
+        let code = if newer {
+            "update_required"
+        } else {
+            "folder_unreadable"
+        };
+        let _ = fs::write(
+            root.join("restored-refused.json"),
+            serde_json::json!({"code":code}).to_string(),
+        );
+    }
 }
 
 #[cfg(test)]
@@ -94,16 +124,18 @@ mod tests {
         fs::copy(original, root.join("store.db")).unwrap();
         let store = open(&new);
         let receipts = Receipts::open(store.shared()).unwrap();
-        finish(&store).unwrap();
+        assert!(!prepare(&store).unwrap());
         assert_eq!(receipts.followed(5).unwrap().len(), 1);
         let marker = root.join("restored.json");
         fs::write(&marker, b"{}").unwrap();
-        assert!(finish(&store).is_err());
+        assert!(prepare(&store).is_err());
         assert!(marker.exists());
         for same in [false, true] {
             let note = serde_json::json!({"format":"engram-restore/v1","module":"occipital","restored_at_ms":500000000,"this_computer":same,"extra":true});
             fs::write(&marker, note.to_string()).unwrap();
-            finish(&store).unwrap();
+            assert!(prepare(&store).unwrap());
+            assert!(marker.exists());
+            accept(&store).unwrap();
             assert!(!marker.exists());
             assert!(receipts.followed(5).unwrap().is_empty());
             let rows = receipts.queue().list("s").unwrap().unwrap().0;

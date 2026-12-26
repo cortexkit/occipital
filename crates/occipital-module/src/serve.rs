@@ -403,9 +403,9 @@ impl OccipitalHandler {
         &self,
         store: &Store,
         cuts: Arc<crate::moves::state::Cuts>,
-    ) -> Result<(), Fatal> {
+    ) -> Result<bool, Fatal> {
         if self.app.get().is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let fatal =
             |error: crate::Error| Fatal::new(EXIT_STORE_FAILURE, store::UNAVAILABLE_PREFIX, error);
@@ -414,7 +414,7 @@ impl OccipitalHandler {
         let uploads =
             app_reader::uploads::Uploads::open(store.shared(), store.data_root()).map_err(fatal)?;
         // No follower, resender or cleanup may see the previous computer's work.
-        crate::backup::restore::finish(store).map_err(fatal)?;
+        let restoring = crate::backup::restore::prepare(store).map_err(fatal)?;
         let resolver = Arc::new(match &self.consumer {
             Some(consumer) => app_reader::broca::LazyBrocaSources::live(
                 consumer.connection_file.clone(),
@@ -453,7 +453,7 @@ impl OccipitalHandler {
         } else {
             background.iter().for_each(|(_, task)| task.abort());
         }
-        Ok(())
+        Ok(restoring)
     }
 }
 
@@ -636,9 +636,15 @@ impl ModuleHandler for OccipitalHandler {
             return;
         }
         let began = std::time::Instant::now();
+        let stop = |fatal: Fatal| {
+            let newer = fatal.line.starts_with(store::VERSION_UNSUPPORTED_PREFIX)
+                || fatal.line.ends_with("_schema_ahead");
+            crate::backup::restore::refuse(ack, newer);
+            (self.on_fatal)(fatal)
+        };
         let opened = match store::open_from_ack(ack) {
             Ok(opened) => Arc::new(opened),
-            Err(fatal) => return (self.on_fatal)(fatal),
+            Err(fatal) => return stop(fatal),
         };
         let cuts = self
             .cuts
@@ -647,11 +653,24 @@ impl ModuleHandler for OccipitalHandler {
         if let Err(error) = cuts.recover() {
             tracing::error!(%error,"cannot read agent move records; sends are refused");
         }
-        if let Err(fatal) = self.start_app_reader(&opened, cuts.clone()) {
-            return (self.on_fatal)(fatal);
+        let restoring = match self.start_app_reader(&opened, cuts.clone()) {
+            Ok(restoring) => restoring,
+            Err(fatal) => return stop(fatal),
+        };
+        let display = self.open_display(ack, &opened);
+        let notices = self.open_notices(ack, &opened);
+        if restoring {
+            if let Some(fatal) = display.or(notices) {
+                return stop(fatal);
+            }
+            if let Err(error) = crate::backup::restore::accept(&opened) {
+                return stop(Fatal::new(
+                    EXIT_STORE_FAILURE,
+                    store::UNAVAILABLE_PREFIX,
+                    error,
+                ));
+            }
         }
-        self.open_display(ack, &opened);
-        self.open_notices(ack, &opened);
         self.open_moves(&opened, cuts);
         self.open_removal(&opened);
         self.start_bus();
@@ -760,7 +779,7 @@ impl OccipitalHandler {
     /// Open the notices file beside the store and start keeping notices. A
     /// file that can't be opened is logged, and
     /// chats are served without their notices.
-    fn open_notices(&self, ack: &ModuleHelloAckBody, store: &Store) {
+    fn open_notices(&self, ack: &ModuleHelloAckBody, store: &Store) -> Option<Fatal> {
         let opened = store::descriptor_from_ack(ack).and_then(|descriptor| {
             crate::notices::NoticeStore::open(&descriptor, store.data_root())
         });
@@ -778,19 +797,22 @@ impl OccipitalHandler {
                 }
             }
             Err(error) => {
-                let reason = error.fatal().line;
+                let fatal = error.fatal();
+                let reason = &fatal.line;
                 tracing::error!(%reason, "cannot open the notices file; notices are not served");
+                return Some(fatal);
             }
         }
+        None
     }
 
     /// Open the display file beside the store and start its pruning. A file
     /// that can't be opened is logged, and writes are refused from then on:
     /// chats are served without display data.
-    fn open_display(&self, ack: &ModuleHelloAckBody, store: &Store) {
+    fn open_display(&self, ack: &ModuleHelloAckBody, store: &Store) -> Option<Fatal> {
         use crate::display::{store::DisplayStore, State};
         if self.display.get().is_some() {
-            return;
+            return None;
         }
         let opened = store::descriptor_from_ack(ack)
             .and_then(|descriptor| DisplayStore::open(&descriptor, store.data_root()));
@@ -836,12 +858,15 @@ impl OccipitalHandler {
                 State::Open(display)
             }
             Err(error) => {
-                let reason = error.fatal().line;
+                let fatal = error.fatal();
+                let reason = fatal.line.clone();
                 tracing::error!(%reason, "cannot open the display store; display writes are refused");
-                State::Failed(reason)
+                let _ = self.display.set(State::Failed(reason));
+                return Some(fatal);
             }
         };
         let _ = self.display.set(state);
+        None
     }
 
     /// Open the record of agent moves in the module's data folder, so sends to
@@ -2169,6 +2194,62 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn replacement_home_names_a_newer_database() {
+        let dir = cortexkit_test_support::ScratchDir::new("restored-newer");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let root = dir.path().join("cortexkit/occipital");
+        std::fs::create_dir_all(&root).unwrap();
+        rusqlite::Connection::open(root.join("store.db"))
+            .unwrap()
+            .execute_batch("PRAGMA user_version=9999")
+            .unwrap();
+        std::fs::write(
+            root.join("restored.json"),
+            br#"{"format":"engram-restore/v1","module":"occipital","restored_at_ms":500000000}"#,
+        )
+        .unwrap();
+        let (handler, seen) = recording();
+        handler
+            .on_hello_ack(&ack(Some(serde_json::to_value(&descriptor).unwrap())))
+            .await;
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        let answer = std::fs::read(root.join("restored-refused.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&answer).unwrap()["code"],
+            "update_required"
+        );
+    }
+
+    #[tokio::test]
+    async fn replacement_home_is_accepted_only_when_all_stores_open() {
+        for damaged in [
+            None,
+            Some(crate::display::store::FILE),
+            Some(crate::notices::FILE),
+        ] {
+            let dir = cortexkit_test_support::ScratchDir::new("restored-stores");
+            let descriptor = crate::store::tests::descriptor(&dir);
+            let root = dir.path().join("cortexkit/occipital");
+            std::fs::create_dir_all(&root).unwrap();
+            if let Some(file) = damaged {
+                std::fs::write(root.join(file), b"not a database").unwrap();
+            }
+            let marker = root.join("restored.json");
+            std::fs::write(&marker, br#"{"format":"engram-restore/v1","module":"occipital","restored_at_ms":500000000}"#).unwrap();
+            let (handler, seen) = recording();
+            handler
+                .on_hello_ack(&ack(Some(serde_json::to_value(&descriptor).unwrap())))
+                .await;
+            assert_eq!(seen.lock().unwrap().is_empty(), damaged.is_none());
+            assert_eq!(marker.exists(), damaged.is_some());
+            assert_eq!(
+                root.join("restored-refused.json").exists(),
+                damaged.is_some()
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn replacement_home_requires_a_readable_marker_before_starting_any_sender() {
         let dir = cortexkit_test_support::ScratchDir::new("restored-home");
         let descriptor = crate::store::tests::descriptor(&dir);
@@ -2184,6 +2265,11 @@ mod tests {
         assert!(handler.sends.get().is_none());
         assert!(handler.app.get().is_none());
         assert!(marker.exists());
+        let answer = std::fs::read(root.join("restored-refused.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&answer).unwrap()["code"],
+            "folder_unreadable"
+        );
     }
 
     #[tokio::test]
