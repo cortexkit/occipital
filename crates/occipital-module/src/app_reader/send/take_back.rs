@@ -11,13 +11,16 @@
 //! - `unsupported`: it goes on waiting, and its runner can't take it back.
 //! - `unknown`: the runner was asked and its answer got lost, or it knows
 //!   nothing any more of a message it took. The check that goes on for every
-//!   waiting send finds out, and the list then says so.
+//!   waiting send finds out, and the list then says so. A message to a worker
+//!   whose answer got lost is on no list, so nothing follows it: asked again
+//!   within [`REMEMBERED`], this is said again.
 //!
 //! One that already ended undelivered is only taken off the list. One that
 //! waits is withdrawn at its runner (`session.retract`, runner contract §9.2),
 //! which holds the queue and so alone can say whether the message or this came
 //! first. A message is `gone` only once the runner said so, or when it never
 //! got the message.
+use super::super::send_store::{Stored, TAKEN_BACK};
 use super::*;
 use cortexkit_role_llm_runner::{
     errors, ops,
@@ -55,7 +58,8 @@ impl Unanswered {
     }
 
     fn last(&self, session: &str, id: &str) -> Option<tokio::time::Instant> {
-        self.0.get(&(session.into(), id.into())).copied()
+        let at = self.0.get(&(session.into(), id.into())).copied();
+        at.filter(|at| at.elapsed() < REMEMBERED)
     }
 }
 
@@ -115,12 +119,17 @@ impl Sender {
         let Ok(Ok((listed, receipt))) = listed.await else {
             return Err(unreadable());
         };
+        let says = |receipt: &Option<Stored>, member: &str, value: Value| {
+            let receipt = receipt.as_ref();
+            receipt.is_some_and(|stored| stored.receipt[member] == value)
+        };
         let why = match &listed {
             Some(listed) if listed.waits => self.withdraw(session, harness, id, listed).await,
             // It ended undelivered, or nobody can say how.
             Some(_) => None,
             // Not listed: the agent has it, or it never came or was taken back.
-            None if receipt.is_some_and(|stored| stored.receipt["ok"] == true) => Some(DELIVERED),
+            None if says(&receipt, "ok", json!(true)) => Some(DELIVERED),
+            None if says(&receipt, "code", json!(TAKEN_BACK)) => None,
             // It went out, and its answer was lost.
             None if self.unanswered.guard().last(session, id).is_some() => Some(UNKNOWN),
             None => None,

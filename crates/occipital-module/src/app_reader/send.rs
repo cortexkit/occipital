@@ -423,6 +423,20 @@ impl Sender {
         read.await.unwrap_or_default()
     }
 
+    /// The session's messages that the person took back, as long as that is
+    /// remembered.
+    pub async fn all_taken_back(&self, session: &str) -> Vec<String> {
+        let Some(receipts) = self.receipts.clone() else {
+            return Vec::new();
+        };
+        let (session, now) = (session.to_owned(), (self.clock)());
+        let read = tokio::task::spawn_blocking(move || receipts.all_taken_back(&session, now));
+        match read.await {
+            Ok(Ok(ids)) => ids,
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether this computer took the app's message `id` for the session. It
     /// also says so when it can't tell, so nobody sends a message twice for it.
     pub async fn accepted(&self, session: &str, id: &str) -> bool {

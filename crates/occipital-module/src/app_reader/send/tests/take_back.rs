@@ -198,6 +198,8 @@ async fn a_message_that_may_be_on_its_way_isnt_said_to_be_gone() {
     let gone = json!({"gone": ["m1"], "stays": {}});
     assert_eq!(take_back(&f, &["m1"]).await, gone);
     assert!(!f.sender.resend_kept_now("s").await, "nothing left");
+    // The answer can get lost, too, and the app asks again.
+    assert_eq!(take_back(&f, &["m1"]).await, gone);
 
     // After a restart nobody remembers whether it was sent, so the runner
     // decides.

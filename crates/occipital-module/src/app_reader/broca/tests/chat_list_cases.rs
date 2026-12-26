@@ -615,6 +615,15 @@ async fn a_chat_opened_while_its_runner_is_off() {
     told.push(("openedAgain", heard(first, screen.corr)));
     assert_eq!(last(&screen), ("c-1".into(), State::Refused));
     assert_eq!(screen.words(), with(&["And the hour before that?"]));
+    // Its words can be read, too, to write it anew.
+    let words = app.request(READ, json!({"text": "c-1", "from": 4}));
+    let corr = app.send(words).await;
+    let replies = app.quiet(Duration::from_secs(40)).await;
+    let reply = replies.iter().find(|(of, _, _)| *of == corr).unwrap();
+    assert_eq!(
+        reply.2["result"]["text"], "the hour before that?",
+        "{reply:?}"
+    );
     let (_, end, refused) = refusal;
     assert_eq!(*end, FrameType::Error, "{arrived:?}");
     assert_eq!(refused["code"], "provider_unavailable");
@@ -812,10 +821,22 @@ async fn taking_back_while_the_runner_is_off() {
     let send = app.request(crate::app_reader::SEND, send);
     screen.ask(&mut app, send).await;
     assert_eq!(screen.words().len(), before.len() + 1);
+    let copy = screen.held.clone();
 
     let take = app.request(crate::app_reader::TAKE_BACK, json!({"ids": ["c-1"]}));
     let reply = screen.ask(&mut app, take).await;
     assert_eq!(reply["result"], json!({"gone": ["c-1"], "stays": {}}));
+    assert_eq!(screen.words(), before);
+
+    // Another device didn't have the chat open. In its copy the message waits.
+    app.served.cancel(screen.corr);
+    app.quiet(Duration::from_secs(70)).await;
+    app.reader.chats.forget();
+    screen.held = copy;
+    assert_eq!(screen.words().len(), before.len() + 1);
+    screen.reopen(&mut app).await;
+    let arrived = app.quiet(Duration::from_secs(40)).await;
+    assert_eq!(screen.take(&arrived), 1, "{arrived:?}");
     assert_eq!(screen.words(), before);
 }
 
@@ -1120,7 +1141,7 @@ async fn another_history_never_comes_under_the_old_name() {
 async fn an_answer_at_the_edge_of_a_read_is_in_the_simple_view() {
     let mut app = App::new("chat-list");
     let role = |at: u64| if at % 2 == 1 { "user" } else { "assistant" };
-    let entries = (1..=205).map(|at| message(at, role(at), &format!("Line {at}")));
+    let entries = (1..=204).map(|at| message(at, role(at), &format!("Line {at}")));
     *app.places.here.route.entries.lock().unwrap() = entries.collect();
     let mut shown = Vec::new();
     let mut before = None;
@@ -1138,7 +1159,7 @@ async fn an_answer_at_the_edge_of_a_read_is_in_the_simple_view() {
         }
     }
     shown.sort_unstable();
-    assert_eq!(shown, (1..=205).collect::<Vec<u64>>());
+    assert_eq!(shown, (1..=204).collect::<Vec<u64>>());
 }
 
 /// The runner's history begins anew, and before the chat's reader has noticed, an
@@ -1264,6 +1285,30 @@ async fn a_long_chat_with_little_to_show() {
     let mut after = words;
     after.push("Line 3001".to_owned());
     assert_eq!(whole.words(), after);
+}
+
+/// Nobody has a long chat open when the runner changes one of its old messages,
+/// which isn't held here any more. So nobody can say which one it was, and the
+/// list gets another name: an app builds it anew instead of keeping old words.
+#[tokio::test(start_paused = true)]
+async fn an_old_message_that_was_rewritten_while_nobody_looked() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.entries.lock().unwrap() = lines(1, 400);
+    let mut screen = Screen::open(&mut app, json!({"count": 200})).await;
+    screen.take(&app.settle().await);
+    let above = json!({"before": first_place(201), "count": 200});
+    read(&mut app, above).await;
+    let log = |screen: &Screen| screen.held.resume(View::Full).unwrap().0.to_owned();
+    app.served.cancel(screen.corr);
+    app.quiet(Duration::from_secs(90)).await;
+    assert_eq!(app.reader.chats.held(), [200]);
+
+    route.entries.lock().unwrap()[19] = message(20, "assistant", "Other words");
+    route.history.fetch_add(1, Ordering::Relaxed);
+    let mut again = Screen::open(&mut app, json!({})).await;
+    again.take(&app.settle().await);
+    assert_ne!(log(&again), log(&screen));
 }
 
 /// What an app asks for by name is said to have never been there only when

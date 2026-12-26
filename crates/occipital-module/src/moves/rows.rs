@@ -299,6 +299,11 @@ impl Files<'_> {
                         named("notice_records"),
                         named("wake_records"),
                     ),
+                    // The words of a message that nobody lists any more are about to
+                    // be removed here.
+                    "send_words" => format!(
+                        "{MOVED} AND EXISTS (SELECT 1 FROM harness_app_send_queue q WHERE q.session=harness_app_send_words.session AND q.client_message_id=harness_app_send_words.client_message_id)"
+                    ),
                     _ => MOVED.to_owned(),
                 };
                 let select = format!("{select} WHERE {which}");

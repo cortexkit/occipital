@@ -462,6 +462,36 @@ fn three(rev: u64) -> Answer {
     answer
 }
 
+/// The Simple view reaches further up than the whole one, and shows as many
+/// rows. A change of the view brings its rows, though nothing in the chat moved.
+#[test]
+fn a_change_of_the_view_brings_other_rows() {
+    let entry = |id: &str, simple: bool| {
+        let mut entry = Entry::new(id, Kind::Passage);
+        (entry.place, entry.rev, entry.simple) = (id.into(), 1, simple);
+        entry
+    };
+    let answer = |view, entries: [Entry; 2]| Answer {
+        log: "a".into(),
+        as_of: 1,
+        view,
+        stretches: vec![Stretch {
+            from: Some(entries[0].place.clone()),
+            ..Stretch::default()
+        }],
+        entries: entries.into(),
+        ..Answer::default()
+    };
+    let (mut held, mut screen) = (Held::new(), Screen::default());
+    held.opened(&answer(View::Simple, [entry("a", true), entry("c", true)]));
+    held.opened(&answer(View::Full, [entry("b", false), entry("c", true)]));
+    screen.draw(&held, View::Full);
+    assert_eq!(screen.rows.len(), 2);
+    screen.draw(&held, View::Simple);
+    let shown: Vec<&str> = screen.rows.iter().map(|row| &*row.id).collect();
+    assert_eq!(shown, ["a", "c"]);
+}
+
 #[test]
 fn a_restart_of_the_computers_part_touches_no_row() {
     let (mut held, mut screen) = (Held::new(), Screen::default());

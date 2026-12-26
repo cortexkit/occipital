@@ -232,8 +232,10 @@ impl Receipts {
                 params![session, id, digest, mode, send_id, receipt.to_string(), follow.map(|(until, _)| until), now, now.saturating_sub(RETENTION_MS)],
             )?;
             if changed > 0 {
-                if let Some((queued, unknown)) = queued {
-                    SendQueue::insert(&tx, queued, unknown)?;
+                match queued {
+                    Some((queued, unknown)) => SendQueue::insert(&tx, queued, unknown)?,
+                    // The runner has it, so nobody shows these words any more.
+                    None => super::send_words::remove(&tx, session, id)?,
                 }
                 tx.execute(
                     "DELETE FROM harness_app_send_run WHERE session=?1 AND client_message_id=?2",
@@ -382,6 +384,25 @@ impl Receipts {
             tx.commit()
         })?;
         Ok(())
+    }
+
+    /// The session's messages that were taken back within [`RETENTION_MS`].
+    pub(super) fn all_taken_back(
+        &self,
+        session: &str,
+        now: i64,
+    ) -> Result<Vec<String>, crate::Error> {
+        Ok(self.0.with_read(|conn| {
+            conn.prepare(
+                "SELECT client_message_id FROM harness_app_send WHERE session=?1 AND created_at>=?2 \
+                 AND json_extract(receipt_json,'$.code')=?3",
+            )?
+            .query_map(
+                params![session, now.saturating_sub(RETENTION_MS), TAKEN_BACK],
+                |row| row.get(0),
+            )?
+            .collect()
+        })?)
     }
 
     fn took_back(
