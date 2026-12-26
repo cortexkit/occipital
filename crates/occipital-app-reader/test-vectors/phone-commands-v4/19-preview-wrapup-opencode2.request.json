@@ -1,0 +1,1 @@
+{"method":"commands.preview","params":{"module":"magic-context","id":"wrapup","subject":{"kind":"session","session":{"runner":"thalamus-harness","harness":"opencode2","session":"ses_opencode000000000000000002"}},"args":{"messages_to_keep":20}}}

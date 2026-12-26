@@ -640,3 +640,64 @@ async fn a_message_from_before_the_sleep_waits_for_the_agent() {
         assert_eq!(f.runner.written().len(), 1);
     }
 }
+
+/// What a message waited for decides after a restart, however long the computer was
+/// off: one that waited for its sleeping agent goes on waiting. One whose time was up
+/// is over, although the agent sleeps now. It can come from a store that was brought
+/// back from a backup, and the person sent it long ago.
+#[tokio::test]
+async fn after_a_restart_only_a_held_message_goes_on_waiting() {
+    use crate::app_reader::sleep::Sleep;
+    for was_held in [true, false] {
+        let mut f = granted_fixture(Kind::Head);
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        f.sender.send(message("m1", "hello")).await.unwrap();
+        let asleep = Ok(Some(Sleep {
+            asleep: true,
+            since_ms: Some(START + 1_000),
+        }));
+        if was_held {
+            *f.runner.sleep.lock().unwrap() = asleep;
+        }
+        f.now.fetch_add(2_000, Ordering::SeqCst);
+        assert!(!f.sender.resend_kept_now("s").await);
+        *f.runner.sleep.lock().unwrap() = asleep;
+        f.now.fetch_add(3 * 24 * 60 * 60 * 1000, Ordering::SeqCst);
+        f.runner.unreachable.store(false, Ordering::SeqCst);
+        f.restart();
+        assert_eq!(f.sender.resend_kept_now("s").await, !was_held);
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        let state = if was_held { "queued" } else { "unsent" };
+        assert_eq!(list[0]["state"], state, "{list}");
+        assert!(f.runner.written().is_empty());
+        if !was_held {
+            continue;
+        }
+        // The agent wakes while the runner is away: from here on the ten minutes run.
+        *f.runner.sleep.lock().unwrap() = Ok(None);
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        assert!(!f.sender.resend_kept_now("s").await);
+        let limit = crate::app_reader::send_retry::RESEND_LIMIT_MS;
+        f.now.fetch_add(limit - 1, Ordering::SeqCst);
+        assert!(!f.sender.resend_kept_now("s").await);
+        f.now.fetch_add(1, Ordering::SeqCst);
+        assert!(f.sender.resend_kept_now("s").await);
+    }
+}
+
+/// While nobody can be told that the person wrote, each new message doesn't add a call
+/// of its own: the newest one's time is told once somebody hears it.
+#[tokio::test(start_paused = true)]
+async fn a_chats_messages_are_announced_together() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.deaf.store(5, Ordering::SeqCst);
+    for (at, id) in ["m1", "m2", "m3"].into_iter().enumerate() {
+        f.sender.send(message(id, id)).await.unwrap();
+        tokio::task::yield_now().await;
+        if at < 2 {
+            f.now.fetch_add(1_000, Ordering::SeqCst);
+        }
+    }
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    assert_eq!(*f.runner.wrote.lock().unwrap(), [START + 2_000]);
+}

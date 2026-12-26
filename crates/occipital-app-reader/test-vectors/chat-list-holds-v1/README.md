@@ -18,8 +18,8 @@ the runner named, and `party` who ends it (`person` or `runner`).
 
 `run_paused` comes with the causes `spend_limit` and `tool_held` as well, and
 `session_restoring` with every reason that can pass. A cause that isn't named here
-keeps the 10 minutes. `held.untilMs` moves on while a message waits, so an app counts
-nothing down. A message waits for a sleeping Fonso in the same way
+keeps the 10 minutes. `held.untilMs` is up to 30 days ahead and moves on while a message
+waits, so an app shows no time from it. A message waits for a sleeping Fonso in the same way
 (`chat-list-asleep-v1`).
 
 `rev`, `asOf` and `atMs` have fixed numbers here. `SHA256SUMS` covers every file but

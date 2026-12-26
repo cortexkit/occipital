@@ -217,10 +217,13 @@ impl Sender {
             _ => return Resent::Later(None),
         };
         let key = (kept.session.clone(), kept.client_message_id.clone());
-        if self.waits_for_waking(&kept).await {
+        let late = (self.clock)().saturating_sub(kept.give_up_at);
+        // One whose time was up before this process began wasn't waiting for the
+        // agent then ([`super::super::send_retry::HOLD_LIMIT_MS`]), so a Sleep now doesn't bring it back.
+        let is_over = late >= 0 && kept.kept_at < self.began;
+        if !is_over && self.waits_for_waking(&kept).await {
             return Resent::Later(None);
         }
-        let late = (self.clock)().saturating_sub(kept.give_up_at);
         if late >= 0 && !self.woke_up(&kept, late) {
             let has = self.runner_has(&kept).await;
             let held_up = self.held_up.guard().remove(&key);
@@ -251,6 +254,13 @@ impl Sender {
         if let Some(hold) = hold {
             self.hold(session, hold).await;
             return Resent::Later(Some(HOLD_WAIT));
+        }
+        let now = (self.clock)();
+        if kept.give_up_at > now.saturating_add(RESEND_LIMIT_MS) {
+            self.on_queue(session, move |queue, session| {
+                queue.limit_again(session, now)
+            })
+            .await;
         }
         match tried {
             Ok(Tried::Answered) => Resent::Settled,
@@ -337,7 +347,11 @@ impl Sender {
     /// takes ([`super::super::send_queue::SendQueue::note_hold`]).
     async fn hold(&self, session: &str, hold: Hold) {
         let now = (self.clock)();
+        let uploads = self.uploads.clone();
         self.on_queue(session, move |queue, session| {
+            if let Some(uploads) = uploads {
+                uploads.hold(&queue.kept_files(session)?)?;
+            }
             queue.note_hold(session, &hold, now)
         })
         .await;

@@ -928,3 +928,37 @@ async fn a_held_send_the_runner_then_refuses_is_listed_unsent_and_never_resent()
         .any(|m| m.starts_with("session.upload") || m == "session.send"));
     assert!(p.uploads.prompt_file(PHONE, "s", &id).is_ok());
 }
+
+/// A message with a picture waits for days because its chat's last reply is paused. The
+/// picture waits with it, past the day an upload otherwise lives, and goes along.
+#[tokio::test]
+async fn a_held_message_keeps_its_picture() {
+    let p = Prompt::new();
+    let photo = p.upload("image/png", b"tiny png").await;
+    p.runner.describe_offline.store(true, Ordering::SeqCst);
+    let held = p
+        .sender
+        .send_from(Some(PHONE), with_files("m1", "look", &[&photo]))
+        .await
+        .unwrap();
+    assert_eq!(held["held"], true, "{held}");
+    p.runner.describe_offline.store(false, Ordering::SeqCst);
+    for _day in 0..9 {
+        p.runner
+            .scripted
+            .lock()
+            .unwrap()
+            .push_back(Err(RunnerError::Refused {
+                code: "run_paused".into(),
+                message: "paused".into(),
+                detail: Some(json!({"reason": "auth_required"})),
+            }));
+        assert!(!p.sender.resend_kept_now("s").await);
+        p.now.fetch_add(24 * 60 * 60 * 1000, Ordering::SeqCst);
+        p.uploads.cleanup_pass().unwrap();
+    }
+    assert!(p.sender.resend_kept_now("s").await);
+    let (list, _) = p.sender.queued("s").await.unwrap();
+    assert_ne!(list[0]["state"], "unsent", "{list}");
+    assert_eq!(p.runner.uploads.lock().unwrap().len(), 1);
+}

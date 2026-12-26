@@ -331,6 +331,9 @@ pub struct Sender {
     held_up: Mutex<HashMap<(String, String), resend::HeldUp>>,
     /// Since when nobody can say whether a session's agent sleeps.
     sleep_unknown: Mutex<HashMap<String, tokio::time::Instant>>,
+    /// The chats whose newest message prefrontal is being told of, with when the
+    /// person wrote it.
+    announcing: Arc<Mutex<HashMap<String, i64>>>,
     began: i64,
 }
 
@@ -414,6 +417,7 @@ impl Sender {
             unanswered: Mutex::default(),
             held_up: Mutex::default(),
             sleep_unknown: Mutex::default(),
+            announcing: Arc::default(),
             woken: Mutex::default(),
             began,
         }
@@ -898,19 +902,42 @@ impl Sender {
     /// Tell prefrontal in the background that the person wrote to `session` at
     /// `written_at`, again and again until it answers: a sleeping agent wakes from
     /// it. Repeating is harmless, because only a Sleep from before that time ends.
+    /// The newest message of a chat says all that earlier ones would.
     fn tell_person_wrote(&self, target: Arc<dyn SendTarget>, session: String, written_at: i64) {
+        use std::collections::hash_map::Entry;
+        match self.announcing.guard().entry(session.clone()) {
+            Entry::Occupied(mut going) => {
+                let newest = (*going.get()).max(written_at);
+                going.insert(newest);
+                return;
+            }
+            Entry::Vacant(free) => free.insert(written_at),
+        };
+        let announcing = self.announcing.clone();
         let mut tasks = self.tasks.guard();
         while tasks.try_join_next().is_some() {}
         tasks.spawn(async move {
             let began = tokio::time::Instant::now();
             let mut wait = TELL_FIRST_WAIT;
-            while let Err(error) = target.person_wrote(written_at).await {
+            let mut newest = written_at;
+            loop {
+                let told = target.person_wrote(newest).await;
+                {
+                    let mut going = announcing.guard();
+                    let now = going.get(&session).copied().unwrap_or(newest);
+                    let is_told = told.is_ok() && now == newest;
+                    if is_told || began.elapsed() > HEAD_HOLD {
+                        going.remove(&session);
+                        return;
+                    }
+                    newest = now;
+                }
+                let Err(error) = told else {
+                    continue;
+                };
                 if wait == TELL_FIRST_WAIT {
                     tracing::warn!(target: "app_send", session = %session,
                         reason = %error.message, "a message couldn't be announced yet");
-                }
-                if began.elapsed() > HEAD_HOLD {
-                    return;
                 }
                 tokio::time::sleep(wait).await;
                 wait = (wait * 2).min(TELL_LAST_WAIT);

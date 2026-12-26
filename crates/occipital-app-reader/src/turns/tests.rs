@@ -99,7 +99,8 @@ fn a_running_run_has_no_end() {
         person("p1", Some("r1")),
         reply("a1", Some("r1"), false, true),
     ];
-    assert_eq!(scan(&messages, false, false), Scan::default());
+    let running = scan(&messages, false, false);
+    assert_eq!((running.ends, running.open_at_start), (Vec::new(), false));
 }
 
 /// History with no run ids: a turn runs from a person's message to its last
@@ -167,7 +168,7 @@ fn a_trailing_seed_turn_ends_once_the_history_is_settled() {
         notice("n1", None),
         reply("a2", None, false, false),
     ];
-    assert_eq!(scan(&messages, true, false), Scan::default());
+    assert!(scan(&messages, true, false).ends.is_empty());
     assert_eq!(
         scan(&messages, true, true).ends,
         [end("a2", None, Some(true))]
@@ -205,7 +206,7 @@ fn a_leading_seed_turn_needs_earlier_history() {
     assert_eq!(open.ends, [end("a2", None, None)]);
     assert!(open.open_at_start);
     // At the history's start nothing started it, so it ends nothing.
-    assert_eq!(scan(&messages, true, false), Scan::default());
+    assert!(scan(&messages, true, false).ends.is_empty());
 }
 
 /// The row of a turn whose method is unknown is decided; one with a known
@@ -226,4 +227,20 @@ fn only_an_unknown_method_row_is_decided() {
     // The marks never reach the apps.
     crate::simple::clear_ask_marks(&mut unknown);
     assert_eq!(unknown, json!({"role": "assistant"}));
+}
+
+/// Each reply of a turn that sent a `say` message is named, also while the turn goes
+/// on or began before the stretch, so its work notes are never taken for an answer.
+#[test]
+fn the_replies_of_turns_with_a_say_message_are_named() {
+    let messages = [
+        reply("a0", Some("r1"), false, false),
+        reply("a1", Some("r1"), false, true),
+        person("p2", Some("r2")),
+        reply("a2", Some("r2"), true, false),
+        person("p3", None),
+        reply("a3", None, false, false),
+        reply("a4", None, false, true),
+    ];
+    assert_eq!(scan(&messages, false, false).said, ["a0", "a1", "a3", "a4"]);
 }
