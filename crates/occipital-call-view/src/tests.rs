@@ -687,6 +687,7 @@ fn each_part_has_spoken_words_even_without_contents() {
             path: "".into(),
             first: 1,
             lines: vec![],
+            some_of_file: false,
             more: None,
         },
         Part::Matches(vec![]),

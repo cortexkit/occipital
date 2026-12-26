@@ -1,5 +1,7 @@
 //! Files and folders read, and the outline and the symbols of source files.
 
+mod read_answer;
+
 use serde_json::Value;
 
 use crate::{
@@ -70,18 +72,16 @@ pub(crate) fn read(call: &Call<'_>) -> Option<View> {
             view.parts.push(Part::Rows(rows));
             return Some(view);
         }
-        let (source, cut) = read_cut(text);
-        if !listing && let Some((first, lines)) = ranged_lines(&req, source) {
-            let more = cut.map(str::to_owned).or_else(|| {
-                call.output
-                    .bytes
-                    .filter(|n| *n > text.len() as u64)
-                    .map(|_| "Only part of the read was kept.".into())
-            });
-            title_outcome(&mut view, count(lines.len() as u64, "line", "lines"), false);
-            let last = first.saturating_add(lines.len().saturating_sub(1) as u64);
+        if !listing
+            && let Some(answer) = read_answer::read(text, call.output.cut_short())
+            && let Some((first, last)) = asked_lines(&req, &answer.rows)
+        {
+            title_outcome(
+                &mut view,
+                count(answer.rows.len() as u64, "line", "lines"),
+                false,
+            );
             let mut shown = vec!["path"];
-            // Skip an endpoint only when the numbered card already shows it.
             if req.uint("startLine") == Some(first) {
                 shown.push("startLine");
             }
@@ -89,12 +89,7 @@ pub(crate) fn read(call: &Call<'_>) -> Option<View> {
                 shown.push("endLine");
             }
             req.extra(&mut view, RANGE, &shown);
-            view.parts.push(Part::Lines {
-                path: path.into(),
-                first,
-                lines,
-                more,
-            });
+            view.parts.push(read_lines(&req, path, first, answer)?);
             return Some(view);
         }
     }
@@ -103,52 +98,63 @@ pub(crate) fn read(call: &Call<'_>) -> Option<View> {
     Some(view)
 }
 
-fn read_cut(text: &str) -> (&str, Option<&str>) {
-    let Some((source, last)) = text.trim_end_matches(['\n', '\r']).rsplit_once('\n') else {
-        return (text, None);
-    };
-    // Only an unnumbered footer in the tool's shape is a cut, not the same
-    // words after a line number in the file itself.
-    let footer = last.trim();
-    let hidden = footer
-        .strip_prefix("… ")
-        .or_else(|| footer.strip_prefix("... "))
-        .and_then(|count| count.strip_suffix(" lines not shown"))
-        .and_then(number);
-    if hidden.is_some_and(|n| n > 0) {
-        (source.trim_end_matches(['\n', '\r']), Some(footer))
-    } else {
-        (text, None)
-    }
+fn asked_lines(req: &Request<'_>, rows: &[(u64, &str)]) -> Option<(u64, u64)> {
+    let ((first, _), (last, _)) = (*rows.first()?, *rows.last()?);
+    let asked = req
+        .uint("startLine")
+        .or_else(|| req.uint("offset"))
+        .unwrap_or(1);
+    let fits = first == asked
+        && req.uint("endLine").is_none_or(|end| last <= end)
+        && req
+            .uint("limit")
+            .is_none_or(|limit| last.saturating_sub(first) < limit);
+    fits.then_some((first, last))
 }
 
-fn ranged_lines(req: &Request<'_>, text: &str) -> Option<(u64, Vec<Text>)> {
-    let entries = text.lines().map(numbered).collect::<Option<Vec<_>>>()?;
-    let &(first, _) = entries.first()?;
-    if first
-        != req
-            .uint("startLine")
-            .or_else(|| req.uint("offset"))
-            .unwrap_or(1)
-        || entries
-            .windows(2)
-            .any(|pair| matches!(pair, [a, b] if a.0.checked_add(1) != Some(b.0)))
-        || req
-            .uint("endLine")
-            .is_some_and(|end| entries.last().is_some_and(|last| last.0 > end))
-        || req
-            .uint("limit")
-            .is_some_and(|limit| entries.len() as u64 > limit)
+/// The card of the file's lines. Where the middle was left out, each line
+/// keeps its own number and the card says which lines stand on both sides.
+fn read_lines(
+    req: &Request<'_>,
+    path: &str,
+    first: u64,
+    answer: read_answer::ReadAnswer<'_>,
+) -> Option<Part> {
+    let read_answer::ReadAnswer {
+        rows,
+        note,
+        lacks_lines,
+    } = answer;
+    let runs = crate::view::source_runs(rows.iter().map(|(number, _)| *number));
+    if let [start @ .., end] = runs.as_slice()
+        && !start.is_empty()
     {
-        return None;
+        let lines = |run: &std::ops::Range<usize>| {
+            let span = rows.get(run.clone())?;
+            Some(format!("{} to {}", span.first()?.0, span.last()?.0))
+        };
+        let start = start.iter().map(lines).collect::<Option<Vec<_>>>()?;
+        let label = format!("Lines {} and {}", start.join(", "), lines(end)?);
+        return Some(Part::LinesAt {
+            path: path.into(),
+            label,
+            rows: rows
+                .into_iter()
+                .map(|(number, text)| (number, req.shared(text)))
+                .collect(),
+            more: note,
+        });
     }
-    Some((
+    let asked_for_some = RANGE
+        .iter()
+        .any(|(key, _)| *key != "path" && req.input.contains_key(key));
+    Some(Part::Lines {
+        path: path.into(),
         first,
-        entries
-            .into_iter()
-            .map(|(_, line)| req.shared(line))
-            .collect(),
-    ))
+        lines: rows.into_iter().map(|(_, text)| req.shared(text)).collect(),
+        some_of_file: first > 1 || lacks_lines || asked_for_some,
+        more: note,
+    })
 }
 
 fn directory(req: &Request<'_>, text: &str) -> Option<Vec<Row>> {

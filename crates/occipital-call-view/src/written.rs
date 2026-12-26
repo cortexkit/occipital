@@ -176,6 +176,7 @@ impl Serialize for Part {
                 first,
                 lines,
                 more,
+                ..
             } => WrittenPart::Lines {
                 path,
                 first: *first,

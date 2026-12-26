@@ -151,6 +151,8 @@ pub enum Part {
         path: String,
         first: u64,
         lines: Vec<Text>,
+        /// A requested range or a known omission, not just a long-file warning.
+        some_of_file: bool,
         more: Option<String>,
     },
     /// Numbered lines whose positions can be separated, such as file symbols.
@@ -523,6 +525,7 @@ impl Part {
                 first,
                 lines,
                 more,
+                ..
             } => std::iter::once(path.clone())
                 .chain(
                     lines

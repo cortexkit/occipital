@@ -229,6 +229,40 @@ fn read_requires_the_whole_body_to_be_numbered() {
 }
 
 #[test]
+fn long_reads_keep_their_numbers_and_distinguish_a_warning_from_a_cut() {
+    let read = |text, args| built(&call("read", args, Some(text), "completed"));
+    let args = json!({"path":"station.rs"});
+    let warning = read("1: one\n(File is large; read a section.)", args.clone());
+    assert!(matches!(
+        &warning.parts[..],
+        [Part::Lines {
+            some_of_file: false,
+            more: Some(_),
+            ..
+        }]
+    ));
+    let cut = read(
+        "1: one\n... (output truncated at 50KB, read sections)\n\n(Showing lines 1-1 of 90. Read on.)",
+        args.clone(),
+    );
+    assert!(matches!(
+        &cut.parts[..],
+        [Part::Lines {
+            some_of_file: true,
+            more: Some(_),
+            ..
+        }]
+    ));
+    let gap = "1: one\n2: two\n… 86 lines not shown\n89: last";
+    let kept = read(gap, args);
+    assert!(
+        matches!(&kept.parts[..], [Part::LinesAt { rows, label, .. }] if rows.last().unwrap().0 == 89 && label == "Lines 1 to 2 and 89 to 89")
+    );
+    let outside = read(gap, json!({"path":"station.rs","limit":3}));
+    assert_eq!(output(&outside), Some(gap));
+}
+
+#[test]
 fn a_numbered_read_keeps_the_tool_cut_out_of_the_source() {
     let view = built(&call(
         "read",
