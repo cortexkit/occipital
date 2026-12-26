@@ -1,0 +1,30 @@
+[package]
+name = "cortexkit-occipital-call-view"
+version = "0.1.0"
+# Later than the rest of the workspace, for `if let` chains.
+edition = "2024"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "What the page of an agent's tool call shows, described once for every CortexKit app"
+readme = "README.md"
+keywords = ["cortexkit", "agent", "tools"]
+categories = ["data-structures"]
+include = ["Cargo.toml", "README.md", "LICENSE", "src/**/*.rs"]
+
+[lib]
+name = "occipital_call_view"
+
+[features]
+# Adds `Zone::Local`, the time zone of the computer the code runs on. Off by
+# default: without it nothing here reads anything of the system, and an app
+# that calls through C gives its zone with each call.
+local-zone = ["chrono/clock"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+# `raw_value` only adds a type. `preserve_order` must stay off: it would reach
+# every crate of an app that embeds this one and change the JSON they write.
+serde_json = { version = "1", features = ["raw_value"] }

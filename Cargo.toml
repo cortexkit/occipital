@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/occipital-chat-list",
+    "crates/occipital-call-view",
     "crates/occipital-lang",
     "crates/occipital-blocks",
     "crates/occipital-registry",
