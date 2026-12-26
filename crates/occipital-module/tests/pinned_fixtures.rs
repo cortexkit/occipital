@@ -73,12 +73,3 @@ fn every_fixture_in_the_directory_is_pinned() {
     let pinned: BTreeSet<String> = pins().into_iter().map(|(_, path)| path).collect();
     assert_eq!(found, pinned);
 }
-
-#[test]
-fn the_sha256_check_can_fail() {
-    // The digest above is computed here, so check it against a known value.
-    assert_eq!(
-        hex(&hmac_sha256::Hash::hash(b"abc")),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-}

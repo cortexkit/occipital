@@ -37,18 +37,6 @@ pub fn program_fallback(source: &[u8], title: &str, summary: &str) -> FallbackTe
     program::scan(source, title, summary)
 }
 
-/// The app, not the language crate, owns the generic tool name/status row (§11.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub(crate) enum ToolViewFallback {
-    UseGenericRow,
-}
-
-#[allow(dead_code)]
-pub(crate) fn tool_view_fallback() -> ToolViewFallback {
-    ToolViewFallback::UseGenericRow
-}
-
 /// A bounded cursor repairs one UTF-8 sequence at a time, never allocating a
 /// repaired copy of the input. Byte offsets remain offsets in the supplied bytes.
 struct Cursor<'a> {

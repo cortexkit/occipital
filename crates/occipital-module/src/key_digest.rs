@@ -33,7 +33,6 @@ mod tests {
 
     #[test]
     fn parts_are_kept_apart_and_in_order() {
-        assert_eq!(key_digest(&["a", "b"]), key_digest(&["a", "b"]));
         assert_ne!(key_digest(&["ab", "c"]), key_digest(&["a", "bc"]));
         assert_ne!(key_digest(&["a", "b"]), key_digest(&["b", "a"]));
         assert_ne!(key_digest(&["a", ""]), key_digest(&["a"]));

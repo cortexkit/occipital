@@ -267,3 +267,11 @@ fn an_unknown_event_changes_nothing() {
     });
     assert_eq!(status, OCC_INVALID_ARGUMENT);
 }
+
+#[test]
+fn the_header_names_the_send_limit() {
+    let header = include_str!("../../include/occipital.h");
+    let limit = occipital_chat_list::calls::MAX_SEND_BYTES;
+    let define = format!("#define OCC_CHAT_MAX_SEND_BYTES {limit}\n");
+    assert!(header.contains(&define));
+}

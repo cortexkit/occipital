@@ -29,6 +29,7 @@ harness = false
 # fixtures (tool calls, route stamps, tool results, launch nonces, store
 # behaviour) were taken from these releases.
 [dependencies]
+base64 = "0.22"
 occipital-app-reader = { path = "../occipital-app-reader" }
 occipital-chat-list = { package = "cortexkit-occipital-chat-list", path = "../occipital-chat-list" }
 occipital-files = { path = "../occipital-files" }

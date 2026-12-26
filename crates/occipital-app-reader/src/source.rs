@@ -299,20 +299,6 @@ pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Valu
     value
 }
 
-/// The members [`Head::describe_session`] writes. A claim reply carries them at
-/// its top level and never inside its `resync` page, so anything that rebuilds a
-/// reply around a page (a watch trimming an oversized one) moves all of them.
-pub const SESSION_FACTS: &[&str] = &[
-    "historyIntake",
-    "host",
-    "model",
-    "fallback",
-    "serviceTier",
-    "sender",
-    SENDER_UNKNOWN,
-    "lastRun",
-];
-
 impl Head {
     /// The session facts a reply repeats from the head read with it: the next
     /// send's model, the fallback model answering for it now, the service tier,

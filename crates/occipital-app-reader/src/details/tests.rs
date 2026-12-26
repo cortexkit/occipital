@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde_json::json;
 
-use super::{read, DetailsRequest};
+use super::{read_with_head, DetailsRequest};
 use crate::source::{
     Anchor, Head, Positioned, ReadError, Row, SendGrant, TranscriptSource, SENDER_UNKNOWN,
 };
@@ -47,7 +47,7 @@ async fn details_keep_sender_an_object_or_absent_and_never_beside_the_flag() {
                 sender: sender.clone(),
                 ..Default::default()
             });
-            let reply = read(Some(&source), &request).await.unwrap();
+            let (reply, _) = read_with_head(Some(&source), &request).await.unwrap();
             let context = format!("{state}: {reply}");
             match &sender {
                 SendGrant::Granted(_) => {

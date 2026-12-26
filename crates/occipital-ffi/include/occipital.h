@@ -628,6 +628,13 @@ void occ_chat_fold_free(OccChatFold *fold);
  * --------------------------------------------------------------------- */
 
 /*
+ * The most bytes session.enqueue_user_message takes: the whole request body as
+ * JSON, {method, params} with its escapes. An older Chat Views takes 65536; a
+ * refusal for size names its limit as detail.maxBytes.
+ */
+#define OCC_CHAT_MAX_SEND_BYTES 1048576
+
+/*
  * A chat the app holds nothing of, or what it kept of it: `kept` from
  * occ_chat_follow_keep. Bytes that another version of the library wrote read as
  * nothing. `limits_json` is {"read", "ahead", "held"}, all in entries: how

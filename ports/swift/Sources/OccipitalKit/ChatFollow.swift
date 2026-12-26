@@ -10,6 +10,10 @@ import OccipitalCore
 /// A chat must have one caller at a time, so it is not `Sendable`: keep it
 /// inside the one actor that owns it.
 public final class ChatFollow {
+    /// The most bytes a sent message's whole request body may have, as JSON.
+    /// An older Chat Views takes 65,536; a refusal for size names its limit.
+    public static let maxSendBytes = Int(OCC_CHAT_MAX_SEND_BYTES)
+
     private let handle: OpaquePointer
 
     /// A chat the app holds nothing of, or what `keep` gave earlier. Bytes

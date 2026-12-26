@@ -355,8 +355,3 @@ fn reply_literals_repair_encoding_and_keep_source_line_breaks() {
     assert_eq!(result.fuel, 21);
     assert!(!result.truncated);
 }
-
-#[test]
-fn tool_views_request_the_app_owned_generic_row() {
-    assert_eq!(tool_view_fallback(), ToolViewFallback::UseGenericRow);
-}

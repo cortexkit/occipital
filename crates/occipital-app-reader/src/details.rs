@@ -30,17 +30,6 @@ impl DetailsRequest {
     }
 }
 
-/// Answer from exactly one `head()` call on `source`. `None` is a session the
-/// resolver does not know.
-pub async fn read(
-    source: Option<&dyn TranscriptSource>,
-    request: &DetailsRequest,
-) -> Result<Value, ReadError> {
-    read_with_head(source, request)
-        .await
-        .map(|(reply, _)| reply)
-}
-
 /// What `head` says about the session, as a details reply says it.
 pub fn described(head: &Head) -> Value {
     let mut reply = json!({});
@@ -54,8 +43,9 @@ pub fn described(head: &Head) -> Value {
     reply
 }
 
-/// [`read`], with the head the reply was built from, for a caller that adds
-/// facts of its own from the same head.
+/// The reply from exactly one `head()` call on `source`, and that head, for a
+/// caller that adds facts of its own from it. `None` is a session the resolver
+/// does not know.
 pub async fn read_with_head(
     source: Option<&dyn TranscriptSource>,
     request: &DetailsRequest,
@@ -68,15 +58,7 @@ pub async fn read_with_head(
     };
     page::assert_transcript_harness(request.harness.as_deref(), source.harness())?;
     let head = source.head().await?;
-    let mut reply = json!({});
-    if let Some(usage) = &head.usage {
-        reply["usage"] = usage.clone();
-    }
-    if let Some(incarnation) = &head.incarnation {
-        reply["incarnation"] = json!(incarnation);
-    }
-    head.describe_session(&mut reply);
-    Ok((reply, head))
+    Ok((described(&head), head))
 }
 
 #[cfg(test)]

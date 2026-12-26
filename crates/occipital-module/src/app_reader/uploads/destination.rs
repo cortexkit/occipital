@@ -27,6 +27,9 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+use crate::durable::sync_dir;
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod anchored;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -223,15 +226,6 @@ pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
     {
         std::fs::create_dir(path)
     }
-}
-
-/// Make `path`'s new or removed entries durable. Unix makes a directory entry durable
-/// only when the directory itself is synced. Windows has no directory sync: there
-/// the file is flushed with `FlushFileBuffers` (`sync_all`) and moved with
-/// `MOVEFILE_WRITE_THROUGH`, which returns only once the move is on disk.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn sync_dir(path: &Path) -> io::Result<()> {
-    crate::durable::sync_dir(path)
 }
 
 /// Check `path` is a folder this module may write into, creating it when missing.

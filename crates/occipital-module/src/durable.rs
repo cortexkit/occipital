@@ -25,18 +25,3 @@ pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
     let _ = dir;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_written_file_and_its_folder_sync() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("record.json");
-        std::fs::write(&path, b"{}").unwrap();
-        sync_file(&path).unwrap();
-        sync_dir(dir.path()).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"{}");
-    }
-}

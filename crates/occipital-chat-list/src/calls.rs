@@ -7,6 +7,11 @@ use crate::follow::{Of, Target, What};
 use crate::{Answer, View};
 use serde_json::{Map, Value};
 
+/// The most bytes `session.enqueue_user_message` takes: the whole request body
+/// as JSON, `{method, params}` with its escapes. An older Chat Views takes 64
+/// KiB; a refusal for size names its limit as `detail.maxBytes`.
+pub const MAX_SEND_BYTES: usize = 1024 * 1024;
+
 /// The operation to call and its members. The app adds `session` and
 /// `harness`, the program the chat runs in.
 pub fn request(what: &What) -> (&'static str, Map<String, Value>) {
