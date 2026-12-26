@@ -267,7 +267,7 @@ pub fn limit_window(window: &str) -> bool {
 /// left out when `from` is one this crate doesn't know, since the apps would
 /// have no true label for it.
 pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Value {
-    use cortexkit_role_llm_runner::awaits::AwaitMessageFrom;
+    use cortexkit_role_llm_runner::awaits::{AwaitAction, AwaitCause, AwaitMessageFrom};
     let mut value = json!({"party": String::from(wait.party.clone()), "sinceMs": wait.since_ms});
     if let Some(reason) = &wait.reason {
         value["reason"] = json!(reason);
@@ -285,6 +285,9 @@ pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Valu
         value["person"] = json!({"action": String::from(person.action.clone())});
         if let Some(on) = &person.on {
             value["person"]["on"] = json!(on);
+        }
+        if person.action == AwaitAction::SignIn && person.cause == Some(AwaitCause::KeyRefused) {
+            value["person"]["cause"] = json!("key_refused");
         }
     }
     if let Some(message) = wait

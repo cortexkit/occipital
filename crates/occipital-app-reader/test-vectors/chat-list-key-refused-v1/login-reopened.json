@@ -1,0 +1,15 @@
+{
+  "lastRun": {
+    "awaits": {
+      "party": "person",
+      "person": {
+        "action": "sign_in"
+      },
+      "reason": "auth_required",
+      "sinceMs": 1798323559014
+    },
+    "reason": "auth_required",
+    "runId": "r1",
+    "state": "paused"
+  }
+}

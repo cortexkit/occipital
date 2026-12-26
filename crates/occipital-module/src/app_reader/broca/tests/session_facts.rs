@@ -1169,3 +1169,31 @@ mod host_retry_waits_1201;
 mod restart_resume_1201;
 mod resume_reply_thalamus;
 mod run_awaits_v3;
+#[test]
+fn key_refused_recordings() {
+    for kind in ["api-key", "gateway", "login"] {
+        for when in ["live", "reopened"] {
+            let path = format!("tests/data/broca-key-refused-v1/{kind}.{when}.session.head.json");
+            let raw = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            let head = crate::app_reader::broca::head_meta(&raw).unwrap();
+            let details =
+                occipital_app_reader::details::described(&occipital_app_reader::source::Head {
+                    last_run: head.last_run_state,
+                    last_run_error: head.last_run_error,
+                    ..Default::default()
+                });
+            let wait = &details["lastRun"]["awaits"];
+            assert_eq!(details["lastRun"]["state"], "paused");
+            assert_eq!(wait["person"]["action"], "sign_in");
+            assert_eq!(
+                wait["person"]["cause"].as_str(),
+                (kind != "login").then_some("key_refused")
+            );
+            super::chat_list_samples::keep_in(
+                "chat-list-key-refused-v1",
+                &format!("{kind}-{when}"),
+                &serde_json::json!({"lastRun":details["lastRun"]}),
+            );
+        }
+    }
+}
