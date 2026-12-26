@@ -106,6 +106,20 @@ async fn a_run_paused_at_a_spend_limit_names_the_limit_to_the_apps() {
     );
 }
 
+/// Why the limit refused reaches the apps as the Spending Tracker wrote it, also
+/// a reason that this build doesn't know.
+#[tokio::test]
+async fn a_spend_limit_says_why_it_refused() {
+    for reason in ["totals_unsynced", "a_later_reason"] {
+        let mut recorded = head("refused.head.json");
+        recorded["last_run_spend_limit"]["limit"]["reason"] = json!(reason);
+        let last_run = last_run(&recorded).await;
+        assert_eq!(last_run["spendLimit"]["reason"], reason, "{last_run}");
+    }
+    let last_run = last_run(&head("refused.head.json")).await;
+    assert!(last_run["spendLimit"].get("reason").is_none(), "{last_run}");
+}
+
 /// A spend limit naming a scope or period the apps aren't told of, as a later
 /// budget contract may add, costs only itself: the head still reads, and the
 /// pause shows without its limit.
