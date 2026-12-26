@@ -607,8 +607,9 @@ int32_t occ_call_view(const char *call_json, char **out);
 
 /*
  * The most bytes session.enqueue_user_message takes: the whole request body as
- * JSON, {method, params} with its escapes. An older Chat Views takes 65536; a
- * refusal for size names its limit as detail.maxBytes.
+ * JSON, {method, params} with its escapes. The Chat Views module in version
+ * 0.1.0 accepts 65536 bytes. Newer versions report the limit as detail.maxBytes
+ * when they refuse an oversized request.
  */
 #define OCC_CHAT_MAX_SEND_BYTES 1048576
 
