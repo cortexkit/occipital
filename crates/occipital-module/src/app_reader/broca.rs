@@ -1244,21 +1244,21 @@ fn decode_subscription_frame(bytes: &[u8]) -> Result<Value, ReadError> {
 pub struct BrocaSources {
     resolver: Arc<Resolver>,
     routes: Arc<dyn BrocaRoutes>,
-    sources: tokio::sync::Mutex<HashMap<SessionRef, SourceSlot>>,
+    sources: tokio::sync::Mutex<HashMap<Address, SourceSlot>>,
     metadata: Arc<Mutex<metadata::Metadata>>,
     call_pins: CallPinSlot,
     notices: NoticeSlot,
     /// The image sizes every session's pages share.
     sizes: Arc<crate::media::Sizes>,
-    /// The harness the app named for each Thalamus session Entorhinal has no
-    /// record of, which its [`SessionRef`] doesn't carry, for opening it
-    /// ([`Resolved::unrecorded`]). Written by each request before it needs it.
-    unrecorded: Mutex<HashMap<SessionRef, String>>,
 }
 
-/// The most entries [`BrocaSources::unrecorded`] holds before it starts again.
-/// An entry is needed only within the request that wrote it.
-const UNRECORDED_HARNESSES: usize = 1024;
+/// A session as an app names it. One runner hosts several harnesses, and only
+/// Entorhinal says that a session's name stands for one chat among them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Address {
+    reference: SessionRef,
+    harness: String,
+}
 
 type SourceSlot = Arc<tokio::sync::Mutex<Weak<BrocaSource>>>;
 
@@ -1287,7 +1287,6 @@ impl BrocaSources {
             call_pins: CallPinSlot::default(),
             notices: NoticeSlot::default(),
             sizes: Arc::default(),
-            unrecorded: Mutex::default(),
         }
     }
 
@@ -1351,54 +1350,55 @@ impl BrocaSources {
         session: &str,
         harness: Option<&str>,
     ) -> Result<Arc<dyn SendTarget>, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        let resolved = self.resolve_or_unrecorded(&reference).await?;
+        let address = self.address(session, harness).await?;
+        let resolved = self.resolve_or_unrecorded(&address).await?;
         self.routes
             .sender(&resolved)
             .ok_or_else(|| ReadError::new("provider_unavailable", "no send path is connected"))
     }
 
-    /// Admit `reference` without serving it: a session Entorhinal records, or
+    /// Admit the chat without serving it: a session Entorhinal records, or
     /// one it has no record of that its runner then answers a head read for,
     /// since only the runner decides whether such a session exists and this
     /// module may read it.
-    async fn admit(&self, reference: &SessionRef) -> Result<(), ReadError> {
+    async fn admit(&self, address: &Address) -> Result<(), ReadError> {
+        if self.resolve_or_unrecorded(address).await?.is_unrecorded() {
+            self.source_at(address).await?.head().await?;
+        }
+        Ok(())
+    }
+
+    /// The session at `address`, through Entorhinal, or, when Entorhinal
+    /// answers that it has no record of it, as an unrecorded session
+    /// ([`Resolved::unrecorded`]). A failed lookup is an error, never an
+    /// unrecorded session, and a record of another harness is another chat.
+    async fn resolve_or_unrecorded(&self, address: &Address) -> Result<Resolved, ReadError> {
+        let Address { reference, harness } = address;
         match self.resolver.resolve(reference).await {
-            Ok(_) => Ok(()),
+            Ok(resolved) if resolved.harness == *harness => Ok(resolved),
+            Ok(_) => Err(super::resolve::unknown_by_harness(
+                harness,
+                &reference.session,
+            )),
             Err(error) if super::resolve::unrecorded(reference, &error) => {
-                self.source(reference).await?.head().await.map(|_| ())
+                Ok(Resolved::unrecorded(reference.clone(), harness))
             }
             Err(error) => Err(error),
         }
     }
 
-    /// The session `reference` names, through Entorhinal, or, when Entorhinal
-    /// answers that it has no record of it, as an unrecorded session of the
-    /// harness the app named ([`Resolved::unrecorded`]). A failed lookup is an
-    /// error, never an unrecorded session.
-    async fn resolve_or_unrecorded(&self, reference: &SessionRef) -> Result<Resolved, ReadError> {
-        match self.resolver.resolve(reference).await {
-            Ok(resolved) => Ok(resolved),
-            Err(error) if super::resolve::unrecorded(reference, &error) => {
-                match self.unrecorded_harness(reference) {
-                    Some(harness) => Ok(Resolved::unrecorded(reference.clone(), &harness)),
-                    None => Err(error),
-                }
-            }
-            Err(error) => Err(error),
-        }
-    }
-
-    /// The harness of an unrecorded session: Broca's own, or the one the app
-    /// named when [`BrocaSources::reference`] found no record of it.
-    fn unrecorded_harness(&self, reference: &SessionRef) -> Option<String> {
-        if reference.runner == BROCA_RUNNER_MODULE_ID {
-            return Some("broca".into());
-        }
-        self.unrecorded.guard().get(reference).cloned()
-    }
-
+    /// The session's source, whatever harness it is of. Only for a session that
+    /// Entorhinal records, or one of Broca's.
     pub async fn source(&self, reference: &SessionRef) -> Result<Arc<BrocaSource>, ReadError> {
+        let harness = match reference.runner == BROCA_RUNNER_MODULE_ID {
+            true => "broca".into(),
+            false => self.resolver.resolve(reference).await?.harness,
+        };
+        let reference = reference.clone();
+        self.source_at(&Address { reference, harness }).await
+    }
+
+    async fn source_at(&self, address: &Address) -> Result<Arc<BrocaSource>, ReadError> {
         let slot = {
             let mut sources = self.sources.lock().await;
             sources.retain(|_, slot| {
@@ -1408,7 +1408,7 @@ impl BrocaSources {
                         .map_or(true, |source| source.strong_count() != 0)
             });
             sources
-                .entry(reference.clone())
+                .entry(address.clone())
                 .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(Weak::new())))
                 .clone()
         };
@@ -1417,7 +1417,7 @@ impl BrocaSources {
         if let Some(source) = slot.upgrade() {
             match source.refresh_binding().await {
                 Ok(()) => {
-                    self.metadata.guard().touch(reference);
+                    self.metadata.guard().touch(address);
                     return Ok(source);
                 }
                 Err(error) if error.code == "session_binding_changed" => source.retire().await,
@@ -1427,11 +1427,11 @@ impl BrocaSources {
         // A session Entorhinal has no record of is opened straight on its
         // runner, which decides from the session's plan whether it exists and
         // what this module may do there.
-        let resolved = self.resolve_or_unrecorded(reference).await?;
+        let resolved = self.resolve_or_unrecorded(address).await?;
         let recorded = !resolved.is_unrecorded();
         let route = self.routes.open(&resolved).await?;
         let sendable = self.routes.sender(&resolved).is_some();
-        let (lease, kept) = metadata::Metadata::acquire(&self.metadata, reference);
+        let (lease, kept) = metadata::Metadata::acquire(&self.metadata, address);
         let source = BrocaSource::with_send_path(resolved, route, sendable, kept);
         let _ = source.metadata.set(lease);
         source.recorded.store(recorded, Ordering::Release);
@@ -1453,16 +1453,16 @@ impl BrocaSources {
     /// `session_unknown` naming it (null for none), so the phone reads the runner again.
     /// A session Entorhinal has no record of at all, such as a quick session, is
     /// one Thalamus's main runner hosts: its runner is never taken from the app.
-    async fn reference(
-        &self,
-        session: &str,
-        harness: Option<&str>,
-    ) -> Result<SessionRef, ReadError> {
-        let Some(harness) = harness.filter(|harness| *harness != "broca") else {
-            return Ok(SessionRef {
-                runner: BROCA_RUNNER_MODULE_ID.into(),
+    async fn address(&self, session: &str, harness: Option<&str>) -> Result<Address, ReadError> {
+        let at = |runner: &str, harness: &str| Address {
+            reference: SessionRef {
+                runner: runner.into(),
                 session: session.into(),
-            });
+            },
+            harness: harness.into(),
+        };
+        let Some(harness) = harness.filter(|harness| *harness != "broca") else {
+            return Ok(at(BROCA_RUNNER_MODULE_ID, "broca"));
         };
         let runner = match self.resolver.runner_by_harness(harness, session).await {
             Ok(runner) => runner,
@@ -1470,18 +1470,7 @@ impl BrocaSources {
                 if super::resolve::no_record(&error)
                     && served_harnesses(THALAMUS_RUNNER_MODULE_ID).contains(&harness) =>
             {
-                let reference = SessionRef {
-                    runner: THALAMUS_RUNNER_MODULE_ID.into(),
-                    session: session.into(),
-                };
-                let mut unrecorded = self.unrecorded.guard();
-                // An entry is needed only until this request resolves its source,
-                // and every request writes its own first.
-                if unrecorded.len() >= UNRECORDED_HARNESSES {
-                    unrecorded.clear();
-                }
-                unrecorded.insert(reference.clone(), harness.to_owned());
-                return Ok(reference);
+                return Ok(at(THALAMUS_RUNNER_MODULE_ID, harness));
             }
             Err(error) => return Err(error),
         };
@@ -1489,10 +1478,7 @@ impl BrocaSources {
             Some(runner)
                 if runner != BROCA_RUNNER_MODULE_ID && !served_harnesses(&runner).is_empty() =>
             {
-                Ok(SessionRef {
-                    runner,
-                    session: session.into(),
-                })
+                Ok(at(&runner, harness))
             }
             runner => Err(ReadError::new(
                 "session_unknown",
@@ -1512,9 +1498,9 @@ impl SourceResolver for BrocaSources {
         session: &str,
         harness: Option<&str>,
     ) -> Result<String, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        self.admit(&reference).await?;
-        Ok(reference.runner)
+        let address = self.address(session, harness).await?;
+        self.admit(&address).await?;
+        Ok(address.reference.runner)
     }
 
     async fn validate_session(
@@ -1522,8 +1508,8 @@ impl SourceResolver for BrocaSources {
         session: &str,
         harness: Option<&str>,
     ) -> Result<(), ReadError> {
-        let reference = self.reference(session, harness).await?;
-        self.admit(&reference).await
+        let address = self.address(session, harness).await?;
+        self.admit(&address).await
     }
 
     async fn project_root(
@@ -1551,11 +1537,10 @@ impl SourceResolver for BrocaSources {
             // No agent owns the chat. A quick session has a folder of its own;
             // anything else has none.
             Err(error) if super::resolve::no_record(&error) => {
-                let reference = self.reference(session, harness).await?;
-                match self.unrecorded_harness(&reference) {
-                    Some(harness) => self.routes.quick_folder(&reference, &harness).await,
-                    None => Ok(None),
-                }
+                let address = self.address(session, harness).await?;
+                self.routes
+                    .quick_folder(&address.reference, &address.harness)
+                    .await
             }
             Err(error) => Err(error),
         }
@@ -1566,8 +1551,8 @@ impl SourceResolver for BrocaSources {
         session: &str,
         harness: Option<&str>,
     ) -> Result<Option<Arc<dyn TranscriptSource>>, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        Ok(Some(self.source(&reference).await?))
+        let address = self.address(session, harness).await?;
+        Ok(Some(self.source_at(&address).await?))
     }
 
     async fn chats_before(
@@ -1593,8 +1578,8 @@ impl SourceResolver for BrocaSources {
         harness: Option<&str>,
         mime: &str,
     ) -> Result<super::PromptAnswer, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        Ok(self.source(&reference).await?.held_prompt_answer(mime))
+        let address = self.address(session, harness).await?;
+        Ok(self.source_at(&address).await?.held_prompt_answer(mime))
     }
 
     async fn media_read(
@@ -1605,8 +1590,8 @@ impl SourceResolver for BrocaSources {
         offset: u64,
         length: u64,
     ) -> Result<Value, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        self.source(&reference)
+        let address = self.address(session, harness).await?;
+        self.source_at(&address)
             .await?
             .media_read(sha256, offset, length)
             .await
@@ -1620,8 +1605,8 @@ impl SourceResolver for BrocaSources {
         artifact: &str,
         thumbs: &crate::media::Thumbs,
     ) -> Result<Value, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        self.source(&reference)
+        let address = self.address(session, harness).await?;
+        self.source_at(&address)
             .await?
             .artifact_thumb(message_id, artifact, thumbs)
             .await
@@ -1634,21 +1619,21 @@ impl SourceResolver for BrocaSources {
         message_id: &str,
         call_key: &str,
     ) -> Result<Value, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        self.source(&reference)
+        let address = self.address(session, harness).await?;
+        self.source_at(&address)
             .await?
             .call_part(message_id, call_key)
             .await
     }
 
     async fn plan_view(&self, session: &str, harness: Option<&str>) -> Result<PlanView, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        self.source(&reference).await?.plan_view().await
+        let address = self.address(session, harness).await?;
+        self.source_at(&address).await?.plan_view().await
     }
 
     async fn message_tool(&self, session: &str, harness: Option<&str>) -> Option<&'static str> {
-        let reference = self.reference(session, harness).await.ok()?;
-        self.source(&reference).await.ok()?.message_tool().await
+        let address = self.address(session, harness).await.ok()?;
+        self.source_at(&address).await.ok()?.message_tool().await
     }
 
     async fn watch(
@@ -1657,13 +1642,13 @@ impl SourceResolver for BrocaSources {
         harness: Option<&str>,
         hub: Arc<DisplayHub>,
     ) -> Result<SourceWatch, ReadError> {
-        let reference = self.reference(session, harness).await?;
-        let source = self.source(&reference).await?;
+        let address = self.address(session, harness).await?;
+        let source = self.source_at(&address).await?;
         let lease = source.acquire_inner(Some((session, &hub))).await?;
         let live = Some(source.feed_state());
         Ok(SourceWatch {
             source: Some(source),
-            display: Some(hub.runner(&reference.runner)),
+            display: Some(hub.runner(&address.reference.runner)),
             lease: Some(Box::new(lease)),
             live,
         })
@@ -1685,8 +1670,8 @@ impl SourceResolver for BrocaSources {
         session: &str,
         harness: Option<&str>,
     ) -> Result<Arc<BrocaSource>, ReadError> {
-        let reference = BrocaSources::reference(self, session, harness).await?;
-        self.source(&reference).await
+        let address = self.address(session, harness).await?;
+        self.source_at(&address).await
     }
 
     async fn reference(
@@ -1694,7 +1679,7 @@ impl SourceResolver for BrocaSources {
         session: &str,
         harness: Option<&str>,
     ) -> Result<SessionRef, ReadError> {
-        BrocaSources::reference(self, session, harness).await
+        Ok(self.address(session, harness).await?.reference)
     }
 }
 
@@ -1749,6 +1734,8 @@ pub struct BrocaSource {
     /// Whether the plan gives the agent prefrontal's `say`, kept for the
     /// session: rows draw its calls as messages only then.
     message_tool: Mutex<super::message_tool::MessageToolSlot>,
+    /// When the plan last didn't answer in time, and what was said of it.
+    plan_missed: Mutex<Option<(tokio::time::Instant, String)>>,
     /// What the model takes, from the last head read, so an upload can choose
     /// its destination without asking the runner (see
     /// [`BrocaSource::held_prompt_answer`]).
@@ -1778,6 +1765,7 @@ impl BrocaSource {
         pruned_reasoning: &[PrunedReasoning],
     ) -> Result<Vec<Row>, ReadError> {
         self.rows_in_window(entries, entries.len(), full, pruned_reasoning)
+            .map(|(rows, _)| rows)
     }
 
     fn rows_in_window(
@@ -1786,7 +1774,7 @@ impl BrocaSource {
         served: usize,
         full: bool,
         pruned_reasoning: &[PrunedReasoning],
-    ) -> Result<Vec<Row>, ReadError> {
+    ) -> Result<(Vec<Row>, Vec<occipital_app_reader::turns::Message>), ReadError> {
         let profile = match self.harness() {
             "opencode2" => Some(broca_entries::DisplayProfile::OpenCode2),
             "claude-code" => Some(broca_entries::DisplayProfile::ClaudeCode),
@@ -1809,8 +1797,10 @@ impl BrocaSource {
                 None => broca_entries::rows_with_pruned_reasoning(stretch, full, pruned_reasoning),
             }?);
         }
-        // Look-ahead supplies outcomes only. Its rows must not be decorated,
-        // recorded as seen, or included in the reply or its cursors.
+        // Look-ahead supplies outcomes, and says whether a turn goes on after the
+        // window. Its rows must not be decorated, recorded as seen, or included
+        // in the reply or its cursors.
+        let ahead = turns::messages(&entries[served..], &rows[served.min(rows.len())..]);
         rows.truncate(served);
         let entries = &entries[..served];
         self.turn_ends.guard().note(entries);
@@ -1861,7 +1851,7 @@ impl BrocaSource {
             ));
         }
         mark_module_messages(&mut rows, entries);
-        Ok(rows)
+        Ok((rows, ahead))
     }
 
     /// Bytes of an image or file this session's history references, from its
@@ -1992,14 +1982,21 @@ impl BrocaSource {
                 return Ok(facts.clone());
             }
         }
+        // Reading a chat once asks several times. A plan that didn't come in
+        // time a moment ago isn't waited for again.
+        let missed = self.plan_missed.guard().clone();
+        let missed = missed.filter(|(at, _)| wait.is_some() && at.elapsed() < PLAN_WAIT);
         let read = match wait {
+            _ if missed.is_some() => Err(ReadError::new(
+                "provider_unavailable",
+                missed.map(|(_, why)| why).unwrap_or_default(),
+            )),
             Some(wait) => tokio::time::timeout(wait, self.plan_view())
                 .await
                 .unwrap_or_else(|_| {
-                    Err(ReadError::new(
-                        "provider_unavailable",
-                        format!("the session's plan didn't answer within {wait:?}"),
-                    ))
+                    let why = format!("the session's plan didn't answer within {wait:?}");
+                    *self.plan_missed.guard() = Some((tokio::time::Instant::now(), why.clone()));
+                    Err(ReadError::new("provider_unavailable", why))
                 }),
             None => self.plan_view().await,
         };
@@ -2019,6 +2016,7 @@ impl BrocaSource {
                 return Err(error);
             }
         };
+        *self.plan_missed.guard() = None;
         *slot.guard() = Some((std::time::Instant::now(), facts.clone()));
         Ok(facts)
     }
@@ -2292,6 +2290,7 @@ impl BrocaSource {
             notices: Mutex::new(NoticeSlot::default()),
             sizes: Mutex::default(),
             message_tool: Mutex::new(kept.tool),
+            plan_missed: Mutex::default(),
             held_input: Mutex::default(),
             turn_ends: Mutex::default(),
             turns_said: kept.turns,
@@ -3620,6 +3619,7 @@ impl TranscriptSource for BrocaSource {
             &snapshot.head,
             &mut rows,
             &snapshot.entries,
+            Vec::new(),
             ordinal <= FIRST_ORDINAL,
         )
         .await;

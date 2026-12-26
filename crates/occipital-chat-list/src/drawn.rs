@@ -10,6 +10,9 @@ use crate::wire::Entry;
 #[derive(Clone, Debug, Default)]
 pub struct Drawn {
     rows: Vec<Row>,
+    /// [`Held::arrangement`] and [`Held::changes`] of the last call.
+    arrangement: u64,
+    changes: u64,
 }
 
 /// A row as the screen shows it. It names the entry and doesn't hold it.
@@ -54,14 +57,16 @@ impl Drawn {
     /// nothing looks different. A change of the view is a cut like any other.
     pub fn next<'a>(&mut self, held: &Held, runs: &[Run<'a>]) -> Option<Cut<'a>> {
         let entries: Vec<&'a Entry> = runs.iter().flat_map(|run| &run.entries).copied().collect();
-        let rows: Vec<Row> = entries
-            .iter()
-            .map(|entry| Row {
-                id: entry.id.clone(),
-                look: held.look(&entry.id).now,
-                words: entry.text().map_or(0, str::len),
-            })
-            .collect();
+        let since = (self.changes, self.arrangement);
+        (self.changes, self.arrangement) = (held.changes(), held.arrangement());
+        // The Simple view shows some of the whole view's entries. So with one
+        // arrangement and as many rows as before, they are the same rows.
+        if since.1 == self.arrangement && entries.len() == self.rows.len() {
+            if let Some(changed) = held.changed_since(since.0) {
+                return self.reworded(held, &entries, &changed);
+            }
+        }
+        let rows: Vec<Row> = entries.iter().map(|entry| Row::of(held, entry)).collect();
         let before = std::mem::replace(&mut self.rows, rows);
         let is_same = |(a, b): &(&Row, &Row)| a.look == b.look && a.id == b.id;
         let from = before.iter().zip(&self.rows).take_while(is_same).count();
@@ -81,19 +86,62 @@ impl Drawn {
             let Some(&at) = was.get(&*row.id) else {
                 return Change::Entry(entry);
             };
-            if before[at].look == row.look {
-                return Change::Same(at);
-            }
-            let more = entry.text().and_then(|text| text.get(before[at].words..));
-            match more.filter(|_| before[at].look >= held.look(&row.id).whole) {
-                Some(more) => Change::Words { row: at, more },
-                None => Change::Entry(entry),
-            }
+            before[at].becomes(at, row, held, entry)
         });
         Some(Cut {
             from,
             gone: old.len(),
             rows: rows.collect(),
         })
+    }
+
+    /// As [`Self::next`], where the rows are the same ones and only those named
+    /// in `changed` can look different. A word that comes in changes one row,
+    /// and the others of a long chat needn't be gone through for it.
+    fn reworded<'a>(
+        &mut self,
+        held: &Held,
+        entries: &[&'a Entry],
+        changed: &[&str],
+    ) -> Option<Cut<'a>> {
+        let different = |at: &usize| {
+            let row = &self.rows[*at];
+            changed.contains(&row.id.as_str()) && held.look(&row.id).now != row.look
+        };
+        let from = (0..self.rows.len()).find(different)?;
+        let last = (from..self.rows.len()).rfind(different)?;
+        let rows = (from..=last).map(|at| {
+            let row = Row::of(held, entries[at]);
+            let before = std::mem::replace(&mut self.rows[at], row);
+            before.becomes(at, &self.rows[at], held, entries[at])
+        });
+        let rows = rows.collect();
+        Some(Cut {
+            from,
+            gone: last + 1 - from,
+            rows,
+        })
+    }
+}
+
+impl Row {
+    fn of(held: &Held, entry: &Entry) -> Self {
+        Self {
+            id: entry.id.clone(),
+            look: held.look(&entry.id).now,
+            words: entry.text().map_or(0, str::len),
+        }
+    }
+
+    /// What this row, the screen's `at`th, becomes as `row` of `entry`.
+    fn becomes<'a>(&self, at: usize, row: &Self, held: &Held, entry: &'a Entry) -> Change<'a> {
+        if self.look == row.look {
+            return Change::Same(at);
+        }
+        let more = entry.text().and_then(|text| text.get(self.words..));
+        match more.filter(|_| self.look >= held.look(&row.id).whole) {
+            Some(more) => Change::Words { row: at, more },
+            None => Change::Entry(entry),
+        }
     }
 }

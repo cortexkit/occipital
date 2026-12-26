@@ -88,9 +88,6 @@ impl Sender {
                 }
             }
         }
-        if !gone.is_empty() {
-            let _ = self.queue_changed.send(session);
-        }
         Ok(json!({ "gone": gone, "stays": stays }))
     }
 
@@ -124,13 +121,26 @@ impl Sender {
             Some(_) => None,
             // Not listed: the agent has it, or it never came or was taken back.
             None if receipt.is_some_and(|stored| stored.receipt["ok"] == true) => Some(DELIVERED),
+            // It went out, and its answer was lost.
+            None if self.unanswered.guard().last(session, id).is_some() => Some(UNKNOWN),
             None => None,
         };
         if why.is_some() {
             return Ok(why);
         }
-        let (of, asked) = (session.to_owned(), id.to_owned());
-        match tokio::task::spawn_blocking(move || receipts.take_back(&of, &asked, now)).await {
+        let (of, asked, changed) = (
+            session.to_owned(),
+            id.to_owned(),
+            self.queue_changed.clone(),
+        );
+        // The list is told with the write itself: the request may end first,
+        // while another of its messages takes its time.
+        let taken = tokio::task::spawn_blocking(move || {
+            receipts.take_back(&of, &asked, now)?;
+            let _ = changed.send(of);
+            Ok::<_, crate::Error>(())
+        });
+        match taken.await {
             Ok(Ok(())) => {}
             // The runner may have withdrawn it already; asked again, it says so.
             _ => return Err(unreadable()),

@@ -70,3 +70,37 @@ async fn the_follower_drops_a_send_its_turn_delivered() {
     f.now.store(START + 5_000, Ordering::SeqCst);
     eventually(|| list().is_none_or(|(entries, _)| count(&entries) == 0)).await;
 }
+
+/// What the person wrote is kept only while the message waits. A module may take
+/// something out of it before the chat stores it, and then nothing here may
+/// still hold the words from before.
+#[tokio::test(start_paused = true)]
+async fn the_words_go_when_the_message_is_delivered_or_refused() {
+    let f = fixture(Kind::Head);
+    f.sender.send(message("queued", "words")).await.unwrap();
+    let kept = || f.receipts.kept_words();
+    // However long it waits.
+    f.receipts
+        .prune_words(START + 30 * crate::app_reader::send_store::RETENTION_MS)
+        .unwrap();
+    assert_eq!(kept(), ["queued"]);
+    assert_eq!(f.receipts.words("s").unwrap()["queued"]["text"], "words");
+    f.runner.captured.lock().unwrap().insert(
+        "session.send_status",
+        json!({"result": sample("after", "session.send_status.json")}),
+    );
+    f.now.store(START + 5_000, Ordering::SeqCst);
+    eventually(|| f.receipts.queue().list("s", START).unwrap().is_none()).await;
+    assert!(kept().is_empty());
+
+    // Refused at once: no list ever shows it.
+    f.runner
+        .scripted
+        .lock()
+        .unwrap()
+        .push_back(FakeRunner::refuse("pre_user_unavailable", None));
+    f.sender.send(message("refused", "more")).await.unwrap_err();
+    assert_eq!(kept(), ["refused"]);
+    f.receipts.prune_words(START + 60 * 60 * 1000).unwrap();
+    assert!(kept().is_empty());
+}

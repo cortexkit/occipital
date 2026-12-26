@@ -1,10 +1,10 @@
 [
   {
-    "mid": "msg_2aa0f67f6001MJQmJVkBT2r49t",
+    "mid": "msg_2afe7e5f7001V0jEletAOsFtIi",
     "type": "message_started"
   },
   {
-    "mid": "msg_2aa0f67f6001MJQmJVkBT2r49t",
+    "mid": "msg_2afe7e5f7001V0jEletAOsFtIi",
     "type": "message_finished"
   },
   {
@@ -12,22 +12,25 @@
     "type": "run_started"
   },
   {
-    "mid": "msg_2aa0f68380011Bu7Mf87y34ZOv",
+    "mid": "msg_2afe7e6330016PlKOqYdTLzVh7",
     "type": "message_started"
   },
   {
     "delta": "Half of",
     "message_id": "",
-    "mid": "msg_2aa0f68380011Bu7Mf87y34ZOv",
+    "mid": "msg_2afe7e6330016PlKOqYdTLzVh7",
     "part": "0",
     "type": "text_delta"
   },
   {
     "delta": " an answer",
     "message_id": "",
-    "mid": "msg_2aa0f68380011Bu7Mf87y34ZOv",
+    "mid": "msg_2afe7e6330016PlKOqYdTLzVh7",
     "part": "0",
     "type": "text_delta"
+  },
+  {
+    "type": "display_reset"
   },
   {
     "reason": "cancelled",

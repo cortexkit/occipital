@@ -243,3 +243,25 @@ async fn the_exact_read_samples_are_what_the_reader_serves() {
 
     served.check();
 }
+
+/// One runner hosts several harnesses. A chat's name under another harness than
+/// its own names no chat: nothing is read there, and nothing is sent, also while
+/// the chat is open.
+#[tokio::test]
+async fn a_chat_isnt_found_under_another_harness() {
+    let routes = PerSession(HashMap::from([(PI, route(pi()))]));
+    let sources = BrocaSources::new(
+        Arc::new(Resolver::new(Arc::new(ThreeChats))),
+        Arc::new(routes),
+    );
+    let refused = || async {
+        let read = SourceResolver::list_source(&sources, PI, Some("claude-code")).await;
+        let send = sources.send_target(PI, Some("claude-code")).await;
+        [read.err().map(|e| e.code), send.err().map(|e| e.code)]
+    };
+    assert_eq!(refused().await, [Some("session_unknown"); 2]);
+    let _open = SourceResolver::list_source(&sources, PI, Some("pi"))
+        .await
+        .unwrap();
+    assert_eq!(refused().await, [Some("session_unknown"); 2]);
+}

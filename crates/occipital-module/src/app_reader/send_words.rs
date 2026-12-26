@@ -1,6 +1,10 @@
 //! What the person wrote in a message that isn't stored in the chat yet, so
 //! that every app can show it while it waits: the text and the file parts as
-//! the app sent them. The runner's stored message takes its place.
+//! the app sent them. The runner's stored message takes its place, and then
+//! nothing here may keep the words: a module that the person allowed to change
+//! their messages may have taken something out, and the runner contract (§11.2,
+//! `replaced_text_dropped`) has nobody keep what stood there before. So they go
+//! as soon as their message is delivered or leaves the waiting list.
 //!
 //! The table has a migration chain of its own (`NAMESPACE`). A build only
 //! refuses a store that is ahead on a chain it knows, so one from before this
@@ -41,17 +45,17 @@ pub(super) fn insert(
     Ok(())
 }
 
-/// Each kept message of the session, by its id: `{text, parts}`.
+/// The session's listed messages, by their ids: `{text, parts}`.
 pub(super) fn of(
     conn: &rusqlite::Connection,
     session: &str,
-    since: i64,
 ) -> rusqlite::Result<Map<String, Value>> {
     conn.prepare(
-        "SELECT client_message_id,text,parts FROM harness_app_send_words \
-         WHERE session=?1 AND sent_at>=?2",
+        "SELECT w.client_message_id,w.text,w.parts FROM harness_app_send_queue q \
+         JOIN harness_app_send_words w ON w.session=q.session \
+         AND w.client_message_id=q.client_message_id WHERE q.session=?1",
     )?
-    .query_map(params![session, since], |row| {
+    .query_map([session], |row| {
         let parts: String = row.get(2)?;
         let parts = serde_json::from_str(&parts).unwrap_or_else(|_| json!([]));
         Ok((
@@ -62,7 +66,17 @@ pub(super) fn of(
     .collect()
 }
 
-/// Removes at most `chunk` messages sent before `before`.
+/// Removes a message's words: it is stored in the chat, or nobody lists it.
+pub(super) fn remove(conn: &rusqlite::Connection, session: &str, id: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "DELETE FROM harness_app_send_words WHERE session=?1 AND client_message_id=?2",
+        params![session, id],
+    )?;
+    Ok(())
+}
+
+/// Removes at most `chunk` messages' words that are on no list, of those sent
+/// before `before`.
 pub(super) fn prune(
     conn: &rusqlite::Connection,
     before: i64,
@@ -70,7 +84,9 @@ pub(super) fn prune(
 ) -> rusqlite::Result<usize> {
     conn.execute(
         "DELETE FROM harness_app_send_words WHERE rowid IN \
-         (SELECT rowid FROM harness_app_send_words WHERE sent_at<?1 LIMIT ?2)",
+         (SELECT w.rowid FROM harness_app_send_words w WHERE w.sent_at<?1 AND NOT EXISTS \
+          (SELECT 1 FROM harness_app_send_queue q WHERE q.session=w.session \
+           AND q.client_message_id=w.client_message_id) LIMIT ?2)",
         params![before, chunk as i64],
     )
 }

@@ -399,6 +399,12 @@ impl Text {
         let mut at = self.text[first..from]
             .rfind(char::is_whitespace)
             .map_or(first, |space| first + space + 1);
+        // The styles are in the order of their starts, and so are the addresses.
+        let mut styles = self.styles.iter().peekable();
+        // How far the styles that keep an address from being a link of its own
+        // reach, of those that start before the address ends.
+        let mut taken = 0;
+        let mut links = Vec::new();
         while let Some(found) = self.text[at..].find("http") {
             let start = at + found;
             at = start + 4;
@@ -419,26 +425,28 @@ impl Text {
             }
             let range = start..start + len;
             at = range.end;
-            let taken = self.styles.iter().any(|styled| {
-                let over = styled.range.start < range.end && range.start < styled.range.end;
+            while let Some(styled) = styles.next_if(|styled| styled.range.start < range.end) {
                 let plain = matches!(
                     styled.style,
                     Style::Strong | Style::Emphasis | Style::Strikethrough
                 );
-                over && !plain
-            });
-            if taken {
+                if !plain {
+                    taken = taken.max(styled.range.end);
+                }
+            }
+            if taken > range.start {
                 continue;
             }
-            let place = self.styles.partition_point(|styled| {
-                (styled.range.start, std::cmp::Reverse(styled.range.end))
-                    <= (range.start, std::cmp::Reverse(range.end))
-            });
             let style = Style::Link {
                 to: known.then(|| self.text[range.clone()].to_owned()),
                 bare: true,
             };
-            self.styles.insert(place, Styled { range, style });
+            links.push(Styled { range, style });
+        }
+        if !links.is_empty() {
+            self.styles.append(&mut links);
+            self.styles
+                .sort_by_key(|styled| (styled.range.start, std::cmp::Reverse(styled.range.end)));
         }
     }
 
@@ -480,9 +488,10 @@ fn first_difference(old: &[Styled], new: &[Styled]) -> Option<usize> {
 /// How much of `text`, which starts with an address, belongs to it. More than
 /// [`ADDRESS_BYTES`] when that is too much for a link.
 fn address_len(text: &str) -> usize {
-    let end = text
-        .find(|c: char| c.is_whitespace() || c == '<' || c == OBJECT)
-        .unwrap_or(text.len());
+    let ends = |c: char| c.is_whitespace() || c == '<' || c == OBJECT;
+    let mut letters = text.char_indices();
+    let end = letters.find(|(at, c)| *at > ADDRESS_BYTES || ends(*c));
+    let end = end.map_or(text.len(), |(at, _)| at);
     if end > ADDRESS_BYTES {
         return end;
     }

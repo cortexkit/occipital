@@ -377,23 +377,50 @@ impl Sender {
 
     /// The session's sends not yet delivered, and those that ended unsent.
     pub async fn queued(&self, session: &str) -> Option<(Value, bool)> {
-        self.listed(session).await.ok().flatten()
+        let read = self.read_queue(session, |queue, session, now| queue.list(session, now));
+        read.await.ok().flatten().flatten()
     }
 
-    /// As [`Self::queued`], with `Err` when the list couldn't be read, which
+    /// All of them, for the chat list. `Err` when they couldn't be read, which
     /// doesn't say that nothing waits.
-    pub async fn listed(&self, session: &str) -> Result<Option<(Value, bool)>, Unreadable> {
+    pub async fn listed(&self, session: &str) -> Result<Vec<Value>, Unreadable> {
+        let read = self.read_queue(session, |queue, session, now| queue.all(session, now));
+        Ok(read.await?.unwrap_or_default())
+    }
+
+    /// `None` without a store.
+    async fn read_queue<T: Send + 'static>(
+        &self,
+        session: &str,
+        read: fn(&super::send_queue::SendQueue, &str, i64) -> Result<T, crate::Error>,
+    ) -> Result<Option<T>, Unreadable> {
         let Some(receipts) = self.receipts.clone() else {
             return Ok(None);
         };
         let (session, now) = (session.to_owned(), (self.clock)());
-        match tokio::task::spawn_blocking(move || receipts.queue().list(&session, now)).await {
-            Ok(Ok(list)) => Ok(list),
+        match tokio::task::spawn_blocking(move || read(receipts.queue(), &session, now)).await {
+            Ok(Ok(read)) => Ok(Some(read)),
             _ => {
                 tracing::warn!(target: "app_send", reason = "queued_sends_unreadable", "queued app sends could not be read");
                 Err(Unreadable)
             }
         }
+    }
+
+    /// Which of these messages the person took back.
+    pub async fn taken_back(&self, session: &str, mut ids: Vec<String>) -> Vec<String> {
+        let Some(receipts) = self.receipts.clone().filter(|_| !ids.is_empty()) else {
+            return Vec::new();
+        };
+        let (session, now) = (session.to_owned(), (self.clock)());
+        let read = tokio::task::spawn_blocking(move || {
+            ids.retain(|id| {
+                let stored = receipts.get(&session, id, now).ok().flatten();
+                stored.is_some_and(|stored| stored.receipt["code"] == super::send_store::TAKEN_BACK)
+            });
+            ids
+        });
+        read.await.unwrap_or_default()
     }
 
     /// Whether this computer took the app's message `id` for the session. It
@@ -407,14 +434,14 @@ impl Sender {
         !matches!(read.await, Ok(Ok(None)))
     }
 
-    /// What the person wrote in the session's newer messages, by their ids:
+    /// What the person wrote in the session's listed messages, by their ids:
     /// `{text, parts}`.
     pub async fn words(&self, session: &str) -> serde_json::Map<String, Value> {
         let Some(receipts) = self.receipts.clone() else {
             return Default::default();
         };
-        let (session, now) = (session.to_owned(), (self.clock)());
-        let read = tokio::task::spawn_blocking(move || receipts.words(&session, now));
+        let session = session.to_owned();
+        let read = tokio::task::spawn_blocking(move || receipts.words(&session));
         match read.await {
             Ok(Ok(words)) => words,
             _ => Default::default(),
@@ -543,7 +570,16 @@ impl Sender {
                             }
                         }
                     }
-                    let _ = receipts.prune_words(now);
+                    for _ in 0..PRUNE_CHUNKS_PER_PASS {
+                        match receipts.prune_words(now) {
+                            Ok(removed) if removed == super::send_store::PRUNE_CHUNK => {}
+                            Ok(_) => break,
+                            Err(error) => {
+                                tracing::warn!(target: "app_send", reason = "words_prune_failed", %error, "pruning the words of sent messages failed");
+                                break;
+                            }
+                        }
+                    }
                     for _ in 0..PRUNE_CHUNKS_PER_PASS {
                         match receipts.queue().prune(now, super::send_store::PRUNE_CHUNK) {
                             Ok(removed) if removed == super::send_store::PRUNE_CHUNK => {}
@@ -860,10 +896,31 @@ impl Sender {
             }
             SendGrant::Unknown => false,
         };
-        let content = match self
-            .prompt_content(target.as_ref(), request, &meta, describe.as_ref(), device)
-            .await?
-        {
+        // A steer may only join the run it was written into, which may have ended
+        // while the send was kept, before anybody could say that this is a worker.
+        let too_late = || {
+            SendRefusal::new(
+                NOT_SENT_REASON,
+                "the worker's run that this message was for may have ended",
+            )
+        };
+        if resend && worker {
+            return Err(too_late());
+        }
+        let content =
+            self.prompt_content(target.as_ref(), request, &meta, describe.as_ref(), device);
+        // Copying a file counts too; the resender goes on with it.
+        let content = match deadline.filter(|_| !worker) {
+            None => content.await?,
+            Some(deadline) => match tokio::time::timeout_at(deadline, content).await {
+                Ok(content) => content?,
+                Err(_) => Err(format!(
+                    "the files weren't copied to the runner within {} s",
+                    SEND_ANSWER_WAIT.as_secs()
+                )),
+            },
+        };
+        let content = match content {
             Ok(content) => content,
             Err(message) if worker => {
                 return Ok(Delivered::Answered(not_sent(
@@ -900,6 +957,9 @@ impl Sender {
             // the runner's refusal of it is the answer, since only the process that
             // owns the worker may interrupt it.
             if worker && requested != Mode::Interrupt {
+                if resend {
+                    return Err(too_late());
+                }
                 match self
                     .worker_steer(target.as_ref(), request, &head, &content)
                     .await?
@@ -916,9 +976,7 @@ impl Sender {
                     // under the same send id, which the runner answers with the
                     // send it already has if this one did reach it.
                     Err(RunnerError::Unreachable(message)) => {
-                        if let Some(id) = &request.client_message_id {
-                            self.unanswered.guard().note(&request.session, id);
-                        }
+                        self.note_unanswered(request);
                         return Ok(Delivered::Unreachable { message, admitted });
                     }
                     Err(RunnerError::Refused {
@@ -1067,7 +1125,7 @@ impl Sender {
                     _ => None,
                 },
             });
-            tokio::task::spawn_blocking(move || {
+            let recorded = tokio::task::spawn_blocking(move || {
                 // A cancelled handler doesn't cancel this write. Hold the move
                 // admission guard until the receipt and queue rows are written,
                 // so a move that starts meanwhile waits for them and carries them.
@@ -1085,8 +1143,12 @@ impl Sender {
                 )
             })
             .await
-            .map_err(|error| store_error(error.to_string()))?
-            .map_err(|error| store_error(error.to_string()))?;
+            .map_err(|error| error.to_string())
+            .and_then(|recorded| recorded.map_err(|error| error.to_string()));
+            if let Err(error) = recorded {
+                self.note_unanswered(request);
+                return Err(store_error(error));
+            }
             if listed {
                 if let (true, Some(id)) = (follow.is_some(), request.client_message_id.as_deref()) {
                     note_awaits(
@@ -1455,12 +1517,23 @@ impl Sender {
         let body = runner_body(request, &send_id, &steer, content)?;
         match target.call("session.send", body).await {
             Ok(reply) => Ok(Ok((send_id, reply, Some((expires, run_id))))),
-            Err(RunnerError::Unreachable(message)) => Ok(Err(message)),
+            Err(RunnerError::Unreachable(message)) => {
+                self.note_unanswered(request);
+                Ok(Err(message))
+            }
             Err(RunnerError::Refused {
                 code,
                 message,
                 detail,
             }) => Err(refused(&code, &message, detail.as_ref())),
+        }
+    }
+
+    /// The runner may have this message though nothing here records it, so
+    /// taking it back can't promise that it's gone.
+    fn note_unanswered(&self, request: &SendRequest) {
+        if let Some(id) = &request.client_message_id {
+            self.unanswered.guard().note(&request.session, id);
         }
     }
 

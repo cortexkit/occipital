@@ -40,6 +40,37 @@ fn retracts(f: &Fixture) -> usize {
         .count()
 }
 
+/// The worker may have the message, though its answer was lost. Nobody is told
+/// that it's gone.
+#[tokio::test]
+async fn a_message_whose_answer_was_lost_stays() {
+    let f = granted_fixture(Kind::Worker);
+    f.runner.lose_next_send_reply.store(true, Ordering::SeqCst);
+    let lost = f.sender.send(message("m1", "hello")).await.unwrap();
+    assert_eq!(lost["ok"], false);
+    let stays = json!({"gone": [], "stays": {"m1": "unknown"}});
+    assert_eq!(take_back(&f, &["m1"]).await, stays);
+    // The same send again is answered with the one the worker has.
+    let again = f.sender.send(message("m1", "hello")).await.unwrap();
+    assert_eq!(again["ok"], true, "{again}");
+}
+
+/// The list is told of each message at once. A request that ends early, while
+/// another of its messages still takes its time, leaves nothing untold.
+#[tokio::test]
+async fn each_message_taken_back_is_told_at_once() {
+    let f = granted_fixture(Kind::Head);
+    waiting(&f, "m1").await;
+    let mut told = f.sender.queue_changes();
+    let slow = f.sender.lock("s", "m2");
+    let _held = slow.lock().await;
+    let both = take_back(&f, &["m1", "m2"]);
+    let both = tokio::time::timeout(Duration::from_millis(300), both);
+    assert!(both.await.is_err());
+    assert!(listed(&f).await.is_empty());
+    assert_eq!(told.try_recv().unwrap(), "s");
+}
+
 #[tokio::test]
 async fn a_waiting_message_is_withdrawn_at_its_runner() {
     let f = granted_fixture(Kind::Head);

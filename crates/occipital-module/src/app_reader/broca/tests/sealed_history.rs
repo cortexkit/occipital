@@ -258,8 +258,9 @@ async fn a_chat_opens_after_a_sealed_part_that_cant_be_read() {
     assert_eq!(ordinals(&page)[0], 11, "{page}");
     let older = json!({"view":"simple", "beforeOrdinal":21});
     let page = chat.page(older).await.unwrap();
-    // Both of the person's messages, and the answer that ended the first turn.
-    assert_eq!(ordinals(&page), [1, 10, 11], "{page}");
+    // The person's messages, and the answers that ended their turns. That the
+    // last one did shows only in what stands below the page.
+    assert_eq!(ordinals(&page), [1, 10, 11, 20], "{page}");
     assert!(page["nextBeforeOrdinal"].is_null(), "{page}");
 }
 

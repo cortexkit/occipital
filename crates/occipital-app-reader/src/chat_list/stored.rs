@@ -220,6 +220,16 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
     vec![sent(client.unwrap_or(&row.mid).to_owned(), 0, parts)]
 }
 
+/// The app's names for the person's messages that this stored one holds. A host
+/// can store several in one.
+pub(super) fn app_names(display: &Value) -> impl Iterator<Item = &str> {
+    let several = [JOINED, "hostFrames"].into_iter();
+    let several = several.flat_map(|name| display[name].as_array().into_iter().flatten());
+    std::iter::once(display)
+        .chain(several)
+        .filter_map(|message| message["clientMessageId"].as_str())
+}
+
 fn words(parts: &[Value]) -> String {
     let texts: Vec<&str> = parts
         .iter()

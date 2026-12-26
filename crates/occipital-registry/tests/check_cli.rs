@@ -99,6 +99,63 @@ fn view_reads_must_be_an_array() {
 }
 
 #[test]
+fn a_view_may_declare_reads() {
+    let mut doc = fixture(&tool_catalog_digest());
+    let read = json!({"op": "shell.output", "name": "output",
+        "ids": {"from": "record", "field": "task.id"}});
+    doc["view"]["reads"] = json!([{"op": "files.list"}, read]);
+    let (code, printed) = run_fixture("named-read", &doc.to_string());
+    assert_eq!(code, 0, "{printed}");
+
+    for (member, value, says) in [
+        ("op", json!(""), "has no op"),
+        ("name", json!("Not a code"), "isn't a code"),
+        ("name", json!("output"), "the name of another read"),
+        (
+            "ids",
+            json!({"from": "output", "field": "id"}),
+            "from neither",
+        ),
+        (
+            "ids",
+            json!({"from": "input", "field": "a..b"}),
+            "no field path",
+        ),
+    ] {
+        let mut wrong = read.clone();
+        if says != "the name of another read" {
+            wrong["name"] = json!("other");
+        }
+        wrong[member] = value;
+        doc["view"]["reads"] = json!([read, wrong]);
+        let (code, printed) = run_fixture("wrong-read", &doc.to_string());
+        assert_eq!(code, 1, "{printed}");
+        assert!(printed.contains(says), "{printed}");
+    }
+}
+
+/// A call from before its provider wrote records never gets one, and its page
+/// still has to draw.
+#[test]
+fn a_page_must_draw_a_call_without_a_record() {
+    let page = |text: &str| {
+        let mut doc = fixture(&tool_catalog_digest());
+        let mut page = doc["view"]["template"]["row"].clone();
+        page["profile"] = json!("tool_page");
+        page["source"] = json!(format!("<Hint text={{{text}}} />\n"));
+        doc["view"]["template"] = json!({ "page": page });
+        doc["samples"] = json!([{"input": {"command": "ls"}, "record": {"outcome": "success", "exitCode": 0, "durationMs": 1}}]);
+        run_fixture("page", &doc.to_string())
+    };
+    let (code, printed) = page("view.record == null ? \"No record\" : \"Done\"");
+    assert_eq!(code, 0, "{printed}");
+    assert!(printed.contains("draws without a record"), "{printed}");
+    let (code, printed) = page("view.record == null ? 1 / 0 > 0 ? \"a\" : \"b\" : \"c\"");
+    assert_eq!(code, 1, "{printed}");
+    assert!(printed.contains("without a record, "), "{printed}");
+}
+
+#[test]
 fn samples_are_validated_without_a_row() {
     let mut doc = fixture(&tool_catalog_digest());
     doc["view"]["template"] = json!({});

@@ -373,7 +373,7 @@ impl NoticeStore {
         call_key: &str,
     ) -> Result<Vec<Kept>, StoreError> {
         let found: Vec<(String, Kept)> = self.file.with_conn(|conn| {
-            let mut statement = conn.prepare(
+            let mut statement = conn.prepare_cached(
                 "SELECT runner, sender, text, delivered_as, speaks_for, send_id FROM notices
                  WHERE session = ?1 AND call_key = ?2
                  ORDER BY position IS NULL, position, seen_at_ms, send_id, sender",

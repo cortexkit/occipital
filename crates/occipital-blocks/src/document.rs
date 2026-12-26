@@ -54,6 +54,11 @@ fn parse(source: &str, limit: usize) -> (Vec<Node>, usize) {
     let mut open: Vec<Option<Node>> = Vec::new();
     let mut depth = 0;
     let mut count = 0;
+    let too_many = |open: &[Option<Node>], span: Span| {
+        // The first of the open nodes is the block at the top.
+        let top = open.iter().flatten().next();
+        top.map_or(span.start, |node| node.span.start)
+    };
     // A byte order mark isn't part of the text.
     let base = source.len() - source.trim_start_matches('\u{feff}').len();
     for (event, range) in Parser::new_ext(&source[base..], options).into_offset_iter() {
@@ -63,9 +68,7 @@ fn parse(source: &str, limit: usize) -> (Vec<Node>, usize) {
                 let kind = start(&tag);
                 count += usize::from(is_counted(&kind));
                 if count > limit {
-                    // The first of the open nodes is the block at the top.
-                    let top = open.iter().flatten().next();
-                    return (roots, top.map_or(span.start, |node| node.span.start));
+                    return (roots, too_many(&open, span));
                 }
                 let keep = depth < DOCUMENT_DEPTH;
                 depth += usize::from(keep);
@@ -88,7 +91,13 @@ fn parse(source: &str, limit: usize) -> (Vec<Node>, usize) {
             Event::Html(text) | Event::InlineHtml(text) => Syntax::Literal(text.into_string()),
             Event::SoftBreak => Syntax::Markdown(Markdown::SoftBreak),
             Event::HardBreak => Syntax::Markdown(Markdown::HardBreak),
-            Event::Rule => Syntax::Markdown(Markdown::ThematicBreak),
+            Event::Rule => {
+                count += 1;
+                if count > limit {
+                    return (roots, too_many(&open, span));
+                }
+                Syntax::Markdown(Markdown::ThematicBreak)
+            }
             Event::TaskListMarker(checked) => Syntax::Markdown(Markdown::Task(checked)),
             // Only with options that aren't set here.
             Event::FootnoteReference(_) | Event::InlineMath(_) | Event::DisplayMath(_) => continue,

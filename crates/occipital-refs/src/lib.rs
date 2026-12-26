@@ -396,17 +396,13 @@ impl<'t> Stretch<'t> {
     /// shortcut reference `[label]` whose label the text defines, and a
     /// definition `[label]: destination` at the start of a line.
     fn link(&self, at: usize, defined: &HashSet<String>) -> Option<usize> {
-        const DESTINATION: usize = 2_048;
         let bytes = self.text.as_bytes();
         let close = *self.closers.get(&at)?;
         if !label_fits(&self.text[at + 1..close]) {
             return None;
         }
         match bytes.get(close + 1).filter(|_| close + 1 < self.end) {
-            Some(b'(') => {
-                let after = *self.closers.get(&(close + 1))?;
-                (after - close <= DESTINATION).then_some(after + 1)
-            }
+            Some(b'(') => self.closers.get(&(close + 1)).map(|after| after + 1),
             Some(b'[') => {
                 let after = *self.closers.get(&(close + 1))?;
                 label_fits(&self.text[close + 2..after]).then_some(after + 1)

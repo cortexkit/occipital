@@ -139,7 +139,7 @@ fn settled_end(head: &Head, entries: &[Value]) -> bool {
 
 /// The messages of `entries` with the rows built from them. An entry whose
 /// row a read leaves out still counts, as neither the person's nor a reply.
-fn messages(entries: &[Value], rows: &[Row]) -> Vec<Message> {
+pub(super) fn messages(entries: &[Value], rows: &[Row]) -> Vec<Message> {
     let displays: HashMap<&str, &Value> = rows
         .iter()
         .map(|row| (row.mid.as_str(), &row.display))
@@ -160,25 +160,35 @@ impl BrocaSource {
     /// Mark each row of `rows` that ends a turn, with `turnSaid` where its
     /// method is unknown and the whole turn was read. `entries` are the
     /// rows' entries, oldest first, read under `head`; `at_start` says the
-    /// first is the history's first. A turn the runner can't be read back
-    /// for now, or longer than the bound, gets its end mark alone.
+    /// first is the history's first. `ahead` are the messages after them, as far
+    /// as the read went, which can say that a turn is over. A turn the runner
+    /// can't be read back for now, or longer than the bound, gets its end mark
+    /// alone.
     pub(super) async fn mark_turns(
         &self,
         head: &Head,
         rows: &mut [Row],
         entries: &[Value],
+        ahead: Vec<Message>,
         at_start: bool,
     ) {
-        let settled_end = settled_end(head, entries);
+        let settled_end = ahead.is_empty() && settled_end(head, entries);
+        let ours: HashSet<String> = rows.iter().map(|row| row.mid.clone()).collect();
         let mut messages = messages(entries, rows);
-        let mut scan = turns::scan(&messages, at_start, settled_end);
+        messages.extend(ahead);
+        // What comes after was read for the turns of these rows only.
+        let scan_for = |messages: &[Message], at_start: bool| {
+            let mut scan = turns::scan(messages, at_start, settled_end);
+            scan.ends.retain(|end| ours.contains(&end.mid));
+            scan
+        };
+        let mut scan = scan_for(&messages, at_start);
         if scan.ends.is_empty() {
             return;
         }
         self.turns_said
             .guard()
             .history(head.history_version, head.incarnation.as_deref());
-        let ours: HashSet<String> = rows.iter().map(|row| row.mid.clone()).collect();
         let unknown: HashSet<String> = rows
             .iter()
             .filter(|row| {
@@ -198,10 +208,7 @@ impl BrocaSource {
         let undecided = |scan: &turns::Scan| {
             let kept = self.turns_said.guard();
             scan.ends.iter().any(|end| {
-                end.said.is_none()
-                    && ours.contains(&end.mid)
-                    && unknown.contains(&end.mid)
-                    && !kept.unfound_at(end, bound)
+                end.said.is_none() && unknown.contains(&end.mid) && !kept.unfound_at(end, bound)
             })
         };
         self.fill_kept(&mut scan);
@@ -219,7 +226,7 @@ impl BrocaSource {
             first = from;
             at_start = from <= FIRST_ORDINAL;
             messages.splice(0..0, earlier);
-            scan = turns::scan(&messages, at_start, settled_end);
+            scan = scan_for(&messages, at_start);
             self.fill_kept(&mut scan);
         }
         let out_of_reach = scan.open_at_start && !at_start && first <= bound;

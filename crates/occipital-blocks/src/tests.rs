@@ -552,6 +552,11 @@ fn a_document_over_a_limit_ends_in_plain_text() {
     assert_eq!(blocks.cut, Some(0));
     assert_eq!(blocks.blocks.len(), 1);
 
+    let rules = "***\n".repeat(DOCUMENT_BLOCKS + 2);
+    let blocks = document(&rules);
+    assert_eq!(blocks.cut, Some(4 * DOCUMENT_BLOCKS));
+    assert_eq!(blocks.blocks.len(), DOCUMENT_BLOCKS + 1);
+
     // A reply this long is more than its own reader takes.
     let long = "# Title\n\nSome *text*, <Badge /> too.\n\n".repeat(3_000);
     let blocks = reply(&long).blocks;

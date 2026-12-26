@@ -391,6 +391,18 @@ fn link_labels_are_counted_in_characters() {
     check_case(unicode_label());
 }
 #[test]
+fn a_long_destination_keeps_its_link() {
+    let long = "a".repeat(3_000);
+    let text = format!("[PR 14](https://example.com/{long}) and PR 15");
+    let project = Project {
+        repository: OCCIPITAL,
+    };
+    let found = references(&text, &project);
+    let named: Vec<_> = found.iter().map(|it| &text[it.start..it.end]).collect();
+    assert_eq!(named, ["PR 15"]);
+}
+
+#[test]
 fn code_spans_do_not_define_shortcut_links() {
     check_case(definition_in_code());
 }

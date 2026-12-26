@@ -70,7 +70,7 @@ impl BrocaSource {
         if after.history_version != head.history_version || after.incarnation != head.incarnation {
             return Err(unstable());
         }
-        let mut rows = crate::app_reader::observe::synchronous("projection", || {
+        let (mut rows, ahead) = crate::app_reader::observe::synchronous("projection", || {
             self.rows_in_window(&entries, served, false, &pruned_reasoning)
         })?;
         entries.truncate(served);
@@ -80,7 +80,8 @@ impl BrocaSource {
             .first()
             .and_then(|entry| entry["ordinal"].as_u64())
             .is_some_and(|ordinal| ordinal <= FIRST_ORDINAL);
-        self.mark_turns(&head, &mut rows, &entries, at_start).await;
+        self.mark_turns(&head, &mut rows, &entries, ahead, at_start)
+            .await;
         self.close_turns(&mut rows).await;
         self.size_say_videos(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;

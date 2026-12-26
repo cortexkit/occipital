@@ -81,6 +81,10 @@ async fn a_plan_read_the_runner_holds_waits_only_plan_wait() {
     let started = tokio::time::Instant::now();
     assert_eq!(source.message_tool().await, None);
     assert_eq!(started.elapsed(), PLAN_WAIT);
+    // The next question of the same read doesn't wait for it once more.
+    assert_eq!(source.message_tool().await, None);
+    assert_eq!(started.elapsed(), PLAN_WAIT);
+    tokio::time::advance(PLAN_WAIT).await;
 
     // An answer read before stands in once it is past its freshness.
     route.plan_view_stalls.store(false, Ordering::Relaxed);

@@ -2,18 +2,18 @@
   "head": {
     "session": "d363ea1dfb5b8fae",
     "sub_index": 0,
-    "wal_seq": 17
+    "wal_seq": 16
   },
   "history_version": 0,
-  "incarnation": "inc_b3fd723f4ee048d1bcc0d6a3bf224dea",
+  "incarnation": "inc_4968054c6aa342b7aadb9b3449afa0d0",
   "messages": [
     {
-      "created_at": 1798149465626,
+      "created_at": 1798247539859,
       "delivered_as": {
         "mode": "idle_start"
       },
       "message": {
-        "id": "msg_2aa0f65b8001skjIm0XFZkkmK0",
+        "id": "msg_2afe7e4600012P0DucbkS5zuJ6",
         "metadata": {
           "cortexkit_delivery": {
             "delivery_id": "llmr:9906c5628a92679c676e746bfd714c12:1:bf6d8e1325e93f84692b6456:start",
@@ -22,11 +22,11 @@
         },
         "text": "Get ready.",
         "time": {
-          "created": 1798149465626
+          "created": 1798247539859
         },
         "type": "user"
       },
-      "mid": "msg_2aa0f65b8001skjIm0XFZkkmK0",
+      "mid": "msg_2afe7e4600012P0DucbkS5zuJ6",
       "ordinal": 1,
       "role": "user",
       "run": {
@@ -37,14 +37,14 @@
       "send_id": "ready",
       "sender": "prefrontal-core",
       "time": {
-        "created": 1798149465626
+        "created": 1798247539859
       },
       "tool_calls": [],
-      "written_at": 1798149465626
+      "written_at": 1798247539859
     },
     {
-      "completed_at": 1798149465893,
-      "created_at": 1798149465855,
+      "completed_at": 1798247540125,
+      "created_at": 1798247540103,
       "message": {
         "agent": "build",
         "content": [
@@ -55,7 +55,7 @@
         ],
         "cost": 0,
         "finish": "stop",
-        "id": "msg_2aa0f6635001mr7DD4ZhZoBWe9",
+        "id": "msg_2afe7e4a20011E5Vfy5o5yWvks",
         "model": {
           "id": "probe",
           "providerID": "probe",
@@ -63,10 +63,10 @@
         },
         "rawFinish": "stop",
         "time": {
-          "completed": 1798149465893,
-          "created": 1798149465855,
-          "firstToken": 1798149465875,
-          "streamed": 1798149465890
+          "completed": 1798247540125,
+          "created": 1798247540103,
+          "firstToken": 1798247540115,
+          "streamed": 1798247540123
         },
         "tokens": {
           "cache": {
@@ -79,7 +79,7 @@
         },
         "type": "assistant"
       },
-      "mid": "msg_2aa0f6635001mr7DD4ZhZoBWe9",
+      "mid": "msg_2afe7e4a20011E5Vfy5o5yWvks",
       "ordinal": 2,
       "part_orders": [
         {
@@ -98,21 +98,21 @@
         "run_id": "run_5e53d0cbdf6c0f063e03fc5e"
       },
       "time": {
-        "completed": 1798149465893,
-        "created": 1798149465855,
-        "firstToken": 1798149465875,
-        "streamed": 1798149465890
+        "completed": 1798247540125,
+        "created": 1798247540103,
+        "firstToken": 1798247540115,
+        "streamed": 1798247540123
       },
       "tool_calls": [],
-      "written_at": 1798149465855
+      "written_at": 1798247540103
     },
     {
-      "created_at": 1798149466154,
+      "created_at": 1798247540265,
       "delivered_as": {
         "mode": "idle_start"
       },
       "message": {
-        "id": "msg_2aa0f67f6001MJQmJVkBT2r49t",
+        "id": "msg_2afe7e5f7001V0jEletAOsFtIi",
         "metadata": {
           "cortexkit_delivery": {
             "delivery_id": "llmr:9906c5628a92679c676e746bfd714c12:1:29ee4911b1fb1817860e4957:start",
@@ -121,11 +121,11 @@
         },
         "text": "STOP_HALF_WAY",
         "time": {
-          "created": 1798149466154
+          "created": 1798247540265
         },
         "type": "user"
       },
-      "mid": "msg_2aa0f67f6001MJQmJVkBT2r49t",
+      "mid": "msg_2afe7e5f7001V0jEletAOsFtIi",
       "ordinal": 3,
       "role": "user",
       "run": {
@@ -136,18 +136,18 @@
       "send_id": "stop",
       "sender": "prefrontal-core",
       "time": {
-        "created": 1798149466154
+        "created": 1798247540265
       },
       "tool_calls": [],
-      "written_at": 1798149466154
+      "written_at": 1798247540265
     },
     {
-      "created_at": 1798149466856,
+      "created_at": 1798247540732,
       "delivered_as": {
         "mode": "idle_start"
       },
       "message": {
-        "id": "msg_2aa0f6abc001mBOd1o5vEMJ1ke",
+        "id": "msg_2afe7e7d6001u8P9MWyEgcx3G3",
         "metadata": {
           "cortexkit_delivery": {
             "delivery_id": "llmr:9906c5628a92679c676e746bfd714c12:1:f8de26578801d16fa4541de6:start",
@@ -156,11 +156,11 @@
         },
         "text": "Say it another way.",
         "time": {
-          "created": 1798149466856
+          "created": 1798247540732
         },
         "type": "user"
       },
-      "mid": "msg_2aa0f6abc001mBOd1o5vEMJ1ke",
+      "mid": "msg_2afe7e7d6001u8P9MWyEgcx3G3",
       "ordinal": 4,
       "role": "user",
       "run": {
@@ -171,14 +171,14 @@
       "send_id": "next",
       "sender": "prefrontal-core",
       "time": {
-        "created": 1798149466856
+        "created": 1798247540732
       },
       "tool_calls": [],
-      "written_at": 1798149466856
+      "written_at": 1798247540732
     },
     {
-      "completed_at": 1798149466981,
-      "created_at": 1798149466958,
+      "completed_at": 1798247540802,
+      "created_at": 1798247540787,
       "message": {
         "agent": "build",
         "content": [
@@ -189,7 +189,7 @@
         ],
         "cost": 0,
         "finish": "stop",
-        "id": "msg_2aa0f6af7001JEVMr4CXWLOwJK",
+        "id": "msg_2afe7e803001JTleogUyOujNk5",
         "model": {
           "id": "probe",
           "providerID": "probe",
@@ -197,10 +197,10 @@
         },
         "rawFinish": "stop",
         "time": {
-          "completed": 1798149466981,
-          "created": 1798149466958,
-          "firstToken": 1798149466970,
-          "streamed": 1798149466979
+          "completed": 1798247540802,
+          "created": 1798247540787,
+          "firstToken": 1798247540794,
+          "streamed": 1798247540800
         },
         "tokens": {
           "cache": {
@@ -213,7 +213,7 @@
         },
         "type": "assistant"
       },
-      "mid": "msg_2aa0f6af7001JEVMr4CXWLOwJK",
+      "mid": "msg_2afe7e803001JTleogUyOujNk5",
       "ordinal": 5,
       "part_orders": [
         {
@@ -232,13 +232,13 @@
         "run_id": "run_52ef87535bc473defa83a8a2"
       },
       "time": {
-        "completed": 1798149466981,
-        "created": 1798149466958,
-        "firstToken": 1798149466970,
-        "streamed": 1798149466979
+        "completed": 1798247540802,
+        "created": 1798247540787,
+        "firstToken": 1798247540794,
+        "streamed": 1798247540800
       },
       "tool_calls": [],
-      "written_at": 1798149466958
+      "written_at": 1798247540787
     }
   ]
 }

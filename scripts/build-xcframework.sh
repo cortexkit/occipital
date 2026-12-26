@@ -182,6 +182,14 @@ for slice in "${slices[@]}"; do
   if grep -q ' _occ_test_' <<<"$symbols"; then
     fail "$identifier archive carries test-only entry points"
   fi
+  # Otherwise an app would learn of a missing function only when it links.
+  declared="$(grep -oE '\bocc_[a-z0-9_]+\(' "$header" | tr -d '(' |
+    grep -v '^occ_test_' | sort -u)"
+  [ -n "$declared" ] || fail "$header declares no function"
+  while IFS= read -r function; do
+    grep -q " _$function\$" <<<"$symbols" ||
+      fail "$identifier archive does not define $function, which $header declares"
+  done <<<"$declared"
 
   before="$(wc -c <"$built" | tr -d ' ')"
   after="$(wc -c <"$stage/$identifier/$library" | tr -d ' ')"
@@ -191,7 +199,13 @@ done
 if [ "$(scripts/xcframework-source-hash.sh)" != "$source_hash" ]; then
   fail "a hashed input changed during the build; run the script again"
 fi
-printf '%s\n' "$source_hash" >"$stage/OccipitalCore.source-hash"
+{
+  printf '%s\n' "$source_hash"
+  for slice in "${slices[@]}"; do
+    built="${slice##* }/$library"
+    printf '%s  %s\n' "$(openssl dgst -sha256 -r "$stage/$built" | cut -d' ' -f1)" "$built"
+  done
+} >"$stage/OccipitalCore.source-hash"
 
 if [ "$archives_only" -eq 1 ]; then
   echo "archives and headers are in $stage; see this script's header for the Mac step"

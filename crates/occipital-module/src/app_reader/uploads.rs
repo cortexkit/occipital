@@ -624,9 +624,8 @@ impl Uploads {
     }
 
     fn refuse_expired(&self, row: &Row) -> Result<(), ReadError> {
-        if row.state == State::Expired
-            || (row.state == State::Open && (self.clock)() >= row.expires_at)
-        {
+        let ends = matches!(row.state, State::Open | State::Ready);
+        if row.state == State::Expired || (ends && (self.clock)() >= row.expires_at) {
             return Err(refusal(
                 codes::UPLOAD_EXPIRED,
                 "the upload was not finished within its 24 hours",
@@ -996,7 +995,9 @@ impl Uploads {
         let lock = self.lock(upload_id);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let row = self.lookup(device, upload_id)?;
-        if row.state == State::Finished {
+        // Too late: the file is in the project, or a message carried it. A
+        // repeat of that send still needs its digest.
+        if matches!(row.state, State::Finished | State::Sent) {
             return Ok(json!({"aborted": false}));
         }
         // The blob before the row: a crash between them leaves a row whose blob is
@@ -1028,6 +1029,14 @@ impl Uploads {
         {
             let lock = self.lock(&row.upload_id);
             let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+            // A finish that held the lock may have answered the app since the
+            // row was listed, and its file must stay.
+            let still_due = |row: &Row| {
+                matches!(row.state, State::Open | State::Ready) && row.expires_at <= now
+            };
+            let Some(row) = self.rows.get(&row.upload_id)?.filter(still_due) else {
+                continue;
+            };
             match std::fs::remove_file(self.blob(&row.upload_id)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}

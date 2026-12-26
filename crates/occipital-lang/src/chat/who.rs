@@ -84,7 +84,7 @@ pub fn persons_own(part: &Value) -> bool {
     let words = || {
         part["text"]
             .as_str()
-            .is_some_and(|text| !without_tagged_spans(text).trim().is_empty())
+            .is_some_and(|text| outside_spans(text, |words| !words.trim().is_empty()))
     };
     match part["type"].as_str() {
         Some("text") => words(),
@@ -119,27 +119,38 @@ pub fn said_to_person(part: &Value) -> bool {
 /// one). A `<` that opens no such span stays.
 pub fn without_tagged_spans(text: &str) -> String {
     let mut kept = String::new();
+    outside_spans(text, |words| {
+        kept.push_str(words);
+        false
+    });
+    kept
+}
+
+/// Goes through what `text` holds outside such spans, until `ends` says so.
+/// Answers whether it did.
+fn outside_spans<'a>(text: &'a str, mut ends: impl FnMut(&'a str) -> bool) -> bool {
+    // The names that no tag closes from here on. Pasted HTML can have thousands
+    // of `<br>`, and each would be looked for to the end.
+    let mut unclosed: Vec<&str> = Vec::new();
     let mut rest = text;
     while let Some(open) = rest.find('<') {
-        match tagged_span(&rest[open..]) {
-            Some(length) => {
-                kept.push_str(&rest[..open]);
-                rest = &rest[open + length..];
-            }
-            None => {
-                kept.push_str(&rest[..=open]);
-                rest = &rest[open + 1..];
-            }
+        let (words, next) = match tagged_span(&rest[open..], &mut unclosed) {
+            Some(length) => (&rest[..open], open + length),
+            None => (&rest[..=open], open + 1),
+        };
+        if ends(words) {
+            return true;
         }
+        rest = &rest[next..];
     }
-    kept.push_str(rest);
-    kept
+    ends(rest)
 }
 
 /// The length of the `<name …>…</name>` span `text` starts with, if it starts
 /// with one: a name of letters, digits, `-` and `_` that starts with a
-/// letter, then `>` or a space, and the first matching closing tag.
-fn tagged_span(text: &str) -> Option<usize> {
+/// letter, then `>` or a space, and the first matching closing tag. A name that
+/// has none goes to `unclosed`.
+fn tagged_span<'a>(text: &'a str, unclosed: &mut Vec<&'a str>) -> Option<usize> {
     let after = text.strip_prefix('<')?;
     let name_length = after
         .bytes()
@@ -153,8 +164,14 @@ fn tagged_span(text: &str) -> Option<usize> {
     if !(tag.starts_with('>') || tag.starts_with(char::is_whitespace)) {
         return None;
     }
-    let body = 1 + name_length + tag.find('>')? + 1;
+    if unclosed.contains(&name) {
+        return None;
+    }
     let close = format!("</{name}>");
-    let end = text[body..].find(&close)?;
+    let body = 1 + name_length + tag.find('>').map_or(tag.len(), |at| at + 1);
+    let Some(end) = text[body..].find(&close) else {
+        unclosed.push(name);
+        return None;
+    };
     Some(body + end + close.len())
 }

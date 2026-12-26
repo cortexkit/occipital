@@ -1,6 +1,6 @@
 [
   {
-    "run_id": "run_821c56e6db76c36842593e60",
+    "run_id": "run_94e62e80d3ddcfaac61f6ed8",
     "type": "run_started"
   },
   {
@@ -19,12 +19,15 @@
     "type": "text_delta"
   },
   {
+    "type": "display_reset"
+  },
+  {
     "reason": "cancelled",
-    "run_id": "run_821c56e6db76c36842593e60",
+    "run_id": "run_94e62e80d3ddcfaac61f6ed8",
     "type": "run_finished"
   },
   {
-    "run_id": "run_580926bb371aa41f16ee53d6",
+    "run_id": "run_84bc844463791c9a2b4dd054",
     "type": "run_started"
   },
   {
@@ -36,19 +39,19 @@
     "type": "message_finished"
   },
   {
+    "delta": "Stand-in final response.",
+    "message_id": "",
+    "mid": "step-4",
+    "part": "0",
+    "type": "text_delta"
+  },
+  {
     "mid": "step-3",
     "type": "message_started"
   },
   {
     "mid": "step-3",
     "type": "message_finished"
-  },
-  {
-    "delta": "Stand-in final response.",
-    "message_id": "",
-    "mid": "step-4",
-    "part": "0",
-    "type": "text_delta"
   },
   {
     "mid": "step-4",
@@ -60,7 +63,7 @@
   },
   {
     "reason": "completed",
-    "run_id": "run_580926bb371aa41f16ee53d6",
+    "run_id": "run_84bc844463791c9a2b4dd054",
     "type": "run_finished"
   }
 ]

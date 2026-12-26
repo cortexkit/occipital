@@ -2,7 +2,7 @@
 //! among closed chats keep only the 128 most recently opened.
 
 use super::turns::TurnsSaid;
-use super::{DescribeSlot, Mutex, SessionRef};
+use super::{Address, DescribeSlot, Mutex};
 use crate::app_reader::message_tool::MessageToolSlot;
 use crate::app_reader::Guard as _;
 use std::{collections::VecDeque, sync::Arc};
@@ -21,15 +21,15 @@ pub(super) struct Kept {
 }
 
 struct Entry {
-    key: SessionRef,
+    key: Address,
     kept: Kept,
     sources: usize,
 }
 
-pub(super) struct Lease(Arc<Mutex<Metadata>>, SessionRef);
+pub(super) struct Lease(Arc<Mutex<Metadata>>, Address);
 
 impl Metadata {
-    pub(super) fn touch(&mut self, key: &SessionRef) {
+    pub(super) fn touch(&mut self, key: &Address) {
         if let Some(index) = self.0.iter().position(|entry| &entry.key == key) {
             if let Some(entry) = self.0.remove(index) {
                 self.0.push_back(entry);
@@ -37,7 +37,7 @@ impl Metadata {
         }
     }
 
-    pub(super) fn acquire(cache: &Arc<Mutex<Self>>, key: &SessionRef) -> (Lease, Kept) {
+    pub(super) fn acquire(cache: &Arc<Mutex<Self>>, key: &Address) -> (Lease, Kept) {
         let mut state = cache.guard();
         let mut entry = state
             .0

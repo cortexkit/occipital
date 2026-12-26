@@ -85,9 +85,9 @@ pub struct Followed {
     pub run_id: Option<String>,
 }
 
-/// How long the words of a message are kept: a message waits at most as long as
-/// its receipt stands, and is listed as unsent that long once more.
-const WORDS_KEPT_MS: i64 = 2 * RETENTION_MS;
+/// How long a message may take from its words being kept to standing on the
+/// waiting list. After that, words of a message on no list are removed.
+const LISTED_WITHIN_MS: i64 = 5 * 60 * 1000;
 
 pub struct Receipts(Arc<SqliteStore>, Arc<super::send_queue::SendQueue>);
 
@@ -128,22 +128,29 @@ impl Receipts {
             .with_conn(|conn| super::send_words::insert(conn, session, id, content, now))?)
     }
 
-    /// What the person wrote in the session's newer messages, by their ids.
-    pub fn words(
-        &self,
-        session: &str,
-        now: i64,
-    ) -> Result<serde_json::Map<String, Value>, crate::Error> {
-        let since = now.saturating_sub(WORDS_KEPT_MS);
+    /// What the person wrote in the session's listed messages, by their ids.
+    pub fn words(&self, session: &str) -> Result<serde_json::Map<String, Value>, crate::Error> {
         Ok(self
             .0
-            .with_read(|conn| super::send_words::of(conn, session, since))?)
+            .with_read(|conn| super::send_words::of(conn, session))?)
     }
 
-    /// Removes at most [`PRUNE_CHUNK`] messages' words that no list shows any
-    /// more.
+    /// The ids of all messages whose words are still kept, listed or not.
+    #[cfg(test)]
+    pub fn kept_words(&self) -> Vec<String> {
+        let ids = "SELECT client_message_id FROM harness_app_send_words ORDER BY 1";
+        let read = self.0.with_read(|conn| {
+            conn.prepare(ids)?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()
+        });
+        read.unwrap()
+    }
+
+    /// Removes at most [`PRUNE_CHUNK`] messages' words that no list shows, such
+    /// as those of a message that the runner refused at once.
     pub fn prune_words(&self, now: i64) -> Result<usize, crate::Error> {
-        let before = now.saturating_sub(WORDS_KEPT_MS);
+        let before = now.saturating_sub(LISTED_WITHIN_MS);
         Ok(self
             .0
             .with_conn(|conn| super::send_words::prune(conn, before, PRUNE_CHUNK))?)

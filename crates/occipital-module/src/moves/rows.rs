@@ -282,14 +282,26 @@ impl Files<'_> {
                     Ok(())
                 }).map_err(|e| e.to_string())?;
             } else {
-                let mut select =
-                    format!("{select} WHERE session IN (SELECT value FROM json_each(?1))");
-                if matches!(table.name, "wake_records" | "notice_records") {
-                    // An exact-session record is selected above. A row carried
-                    // from another session resolves only a unique sender/send.
-                    let name = table.sql_name;
-                    select.push_str(&format!(" OR ((sender,send_id) IN (SELECT sender,send_id FROM sends WHERE session IN (SELECT value FROM json_each(?1)) UNION SELECT sender,send_id FROM notices WHERE session IN (SELECT value FROM json_each(?1))) AND NOT EXISTS (SELECT 1 FROM {name} other WHERE other.sender={name}.sender AND other.send_id={name}.send_id AND other.session!={name}.session))"));
-                }
+                const MOVED: &str = "session IN (SELECT value FROM json_each(?1))";
+                // An exact-session record goes along. A row carried from another
+                // session resolves only a unique sender/send.
+                let named = |name: &str| {
+                    format!(
+                        "({MOVED} OR ((sender,send_id) IN (SELECT sender,send_id FROM sends WHERE {MOVED} UNION SELECT sender,send_id FROM notices WHERE {MOVED}) AND NOT EXISTS (SELECT 1 FROM {name} other WHERE other.sender={name}.sender AND other.send_id={name}.send_id AND other.session!={name}.session)))"
+                    )
+                };
+                let which = match table.name {
+                    "wake_records" => named("wake_records"),
+                    // A wake can be drawn with a record that its writer keeps for
+                    // the wake's session, which no send names.
+                    "notice_records" => format!(
+                        "{} OR (session,sender,send_id) IN (SELECT session, json_extract(CAST(body AS TEXT),'$.notice_record.writer'), json_extract(CAST(body AS TEXT),'$.notice_record.id') FROM wake_records WHERE {})",
+                        named("notice_records"),
+                        named("wake_records"),
+                    ),
+                    _ => MOVED.to_owned(),
+                };
+                let select = format!("{select} WHERE {which}");
                 self.file(table.file)
                     .with_conn(|conn| {
                         let mut stmt = conn.prepare(&select)?;

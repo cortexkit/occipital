@@ -53,6 +53,9 @@ const CATCH_UP: u64 = 500;
 /// How many messages a read further back looks through at most for the entries
 /// it was asked for. The Simple view shows few of a busy chat's.
 const LOOK_BACK: u64 = 1_000;
+/// Late records are often of messages close to each other, which are read at
+/// once when they are at most so far apart.
+const NEARBY: u64 = 50;
 /// How a call that isn't held here is looked for by its key: so many messages
 /// at once, and so many times at most. A runner can't look for a key itself.
 const SEARCH_PAGE: u32 = 500;
@@ -124,8 +127,9 @@ struct Chat {
     before: Mutex<Vec<String>>,
 }
 
+/// By runner, session and harness: a runner hosts several harnesses.
 #[derive(Default)]
-pub struct Chats(Mutex<HashMap<Key, Arc<Chat>>>);
+pub struct Chats(Mutex<HashMap<(Key, String), Arc<Chat>>>);
 
 /// An app that has the chat open.
 struct User(Arc<Chat>);
@@ -159,11 +163,20 @@ impl Chats {
         self.0.guard().clear();
     }
 
+    /// How many messages each chat holds.
+    #[cfg(test)]
+    pub(super) fn held(&self) -> Vec<usize> {
+        let chats = self.0.guard();
+        let held = |chat: &Arc<Chat>| chat.change_silently(|list| list.messages().count());
+        chats.values().filter_map(held).collect()
+    }
+
     /// The chat, counted as open before anyone can let it go.
     fn open(&self, key: Key, session: &str, harness: Option<&str>) -> User {
         let mut chats = self.0.guard();
+        let name = (key.clone(), harness.unwrap_or("broca").to_owned());
         let chat = chats
-            .entry(key.clone())
+            .entry(name)
             .or_insert_with(|| {
                 Arc::new(Chat {
                     key,
@@ -187,19 +200,19 @@ impl Chats {
 
 /// Lets go of the chats that nobody has open and nobody follows, but for those
 /// used last.
-fn let_go(chats: &mut HashMap<Key, Arc<Chat>>) {
-    let mut idle: Vec<(Option<Instant>, Key)> = chats
-        .values()
-        .filter(|chat| *chat.users.borrow() == 0)
-        .filter_map(|chat| {
+fn let_go(chats: &mut HashMap<(Key, String), Arc<Chat>>) {
+    let mut idle: Vec<(Option<Instant>, (Key, String))> = chats
+        .iter()
+        .filter(|(_, chat)| *chat.users.borrow() == 0)
+        .filter_map(|(name, chat)| {
             let runs = chat.runs.guard();
-            (!runs.0).then(|| (runs.1, chat.key.clone()))
+            (!runs.0).then(|| (runs.1, name.clone()))
         })
         .collect();
     idle.sort();
     let many = idle.len().saturating_sub(REMEMBERED);
-    for (_, key) in idle.into_iter().take(many) {
-        chats.remove(&key);
+    for (_, name) in idle.into_iter().take(many) {
+        chats.remove(&name);
     }
 }
 
@@ -365,8 +378,8 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
                 _ = tokio::time::sleep_until(again) => break,
                 changed = heard(&mut queue) => {
                     if changed.is_none_or(|session| session == chat.session) {
-                        if let Some(waiting) = waiting(&app, &chat.session).await {
-                            chat.publish(|list| list.waiting(waiting));
+                        if let Some(waits) = waits(&app, &chat).await {
+                            chat.publish(|list| waits.put(list));
                         }
                     }
                 }
@@ -392,6 +405,9 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
             list.live_mut().go_on();
             list.chat(Map::new());
         });
+        // Dozens of chats are remembered, and a long one takes tens of
+        // megabytes.
+        chat.publish(ChatList::rest);
     }
     let_go(&mut app.chats.0.guard());
 }
@@ -668,11 +684,18 @@ impl<'a> Reader<'a> {
     /// Reads the message again that a record was kept for: the send it names, or
     /// the wake that points at it.
     async fn recorded(&mut self, kept: crate::notices::RecordKept) {
+        let ridden = self.chat.change_silently(|list| {
+            list.calls_ridden(|notice| {
+                notice["sender"] == kept.sender && notice["sendId"] == kept.send_id
+                    || points_at(&notice["wake"], &kept.sender, Some(&kept.send_id))
+            })
+        });
+        self.want(ridden.unwrap_or_default());
         let held = self.chat.change_silently(|list| {
             let sent = list.messages().filter(|message| is_modules(message));
             let of = |message: &Message| {
-                let pointer = &message.facts.record.get("wake")?["notice_record"];
-                let points = pointer["writer"] == kept.sender && pointer["id"] == kept.send_id;
+                let wake = message.facts.record.get("wake")?;
+                let points = points_at(wake, &kept.sender, Some(&kept.send_id));
                 Some((message.row.mid.clone(), message.row.ordinal?, points))
             };
             let plain =
@@ -695,9 +718,20 @@ impl<'a> Reader<'a> {
         self.want_messages(again.map(|(_, ordinal, _)| *ordinal));
     }
 
-    /// Reads the newest messages again that `module` sent, or any module, and
-    /// that have no notice record yet.
+    /// Reads the newest messages again, and the calls whose results brought
+    /// notices, that `module` sent, or any module, and that have no notice
+    /// record yet. Also those that point at a record of the module's.
     fn want_unrecorded(&mut self, module: Option<&str>) {
+        let of = |sender: Option<&str>, wake: &Value| {
+            module.is_none_or(|module| sender == Some(module) || points_at(wake, module, None))
+        };
+        let ridden = self.chat.change_silently(|list| {
+            list.calls_ridden(|notice| {
+                notice.get(NOTICE_RECORD).is_none()
+                    && of(notice["sender"].as_str(), &notice["wake"])
+            })
+        });
+        self.want(ridden.unwrap_or_default());
         let bare = self.chat.change_silently(|list| {
             let bare = list.messages().filter(|message| {
                 let row = &message.row.display;
@@ -706,7 +740,10 @@ impl<'a> Reader<'a> {
                     .or_else(|| row["notice"]["sender"].as_str());
                 is_modules(message)
                     && !message.facts.record.contains_key(NOTICE_RECORD)
-                    && (module.is_none() || sender == module)
+                    && of(
+                        sender,
+                        message.facts.record.get("wake").unwrap_or(&Value::Null),
+                    )
             });
             let mut bare: Vec<u64> = bare.filter_map(|message| message.row.ordinal).collect();
             bare.sort_unstable();
@@ -786,12 +823,14 @@ impl<'a> Reader<'a> {
         let manner = self.source.manner().await;
         let shows_stopped = self.source.declares("stopped_reply").await;
         let run = self.source.run_now();
-        let waiting = waiting(self.app, &self.chat.session).await;
+        let waits = waits(self.app, self.chat).await;
         let mut needs_read = false;
         {
             let mut held = self.chat.list.guard();
             let other = held.as_ref().is_some_and(|list| {
-                self.is_renumbered || !is_of(list.log(), &head) || list.renumbered(&messages)
+                self.is_renumbered
+                    || !is_of(list.log(), head.incarnation.as_deref())
+                    || list.renumbered(&messages)
             });
             if other || held.is_none() {
                 let mut name = name_of(&head);
@@ -824,8 +863,8 @@ impl<'a> Reader<'a> {
             let goes_on = list.read(from, last, messages, start);
             list.chat(state);
             list.arrived(&delivered.unwrap_or_default());
-            if let Some(waiting) = waiting {
-                needs_read = list.waiting(waiting);
+            if let Some(waits) = waits {
+                needs_read = waits.put(list);
             }
             if other || !goes_on {
                 // A notice can't say that its list is another one, or that
@@ -867,12 +906,17 @@ impl<'a> Reader<'a> {
     async fn compare(&mut self) -> Result<(), ReadError> {
         self.compared = Some(Instant::now());
         let head = self.source.head().await?;
-        let held = self
-            .chat
-            .change_silently(|list| (list.oldest(), list.newest()));
-        let Some((Some(oldest), newest)) = held else {
+        let held = self.chat.change_silently(|list| {
+            let same = is_of(list.log(), head.incarnation.as_deref());
+            (list.oldest(), list.newest(), same)
+        });
+        let Some((Some(oldest), newest, same)) = held else {
             return Ok(());
         };
+        if !same {
+            self.reads.get_or_insert(Instant::now());
+            return Ok(());
+        }
         let mut end = newest.min(head.last_ordinal.unwrap_or(0)) + 1;
         while end > oldest {
             let count = (end - oldest).min(CATCH_UP) as u32;
@@ -919,8 +963,13 @@ impl<'a> Reader<'a> {
         let state = self.state(&head).await;
         let last = head.last_ordinal.unwrap_or(0);
         let more = self.chat.change_silently(|list| {
-            list.chat(state);
-            list.newest() != last || !is_of(list.log(), &head)
+            // What another history's head says is for the list that is made for
+            // it.
+            let same = is_of(list.log(), head.incarnation.as_deref());
+            if same {
+                list.chat(state);
+            }
+            list.newest() != last || !same
         });
         if more == Some(true) || self.version != head.history_version && self.compares.is_none() {
             self.reads.get_or_insert(Instant::now() + GATHER);
@@ -960,10 +1009,10 @@ impl<'a> Reader<'a> {
     }
 
     async fn read_waiting(&mut self) {
-        let Some(waiting) = waiting(self.app, &self.chat.session).await else {
+        let Some(waits) = waits(self.app, self.chat).await else {
             return;
         };
-        let delivered = self.chat.change_silently(|list| list.waiting(waiting));
+        let delivered = self.chat.change_silently(|list| waits.put(list));
         if delivered == Some(true) {
             self.reads.get_or_insert(Instant::now() + GATHER);
         }
@@ -972,8 +1021,14 @@ impl<'a> Reader<'a> {
     }
 
     async fn read_calls(&mut self) {
-        while let Some(ordinal) = self.said.pop_first() {
-            let page = match self.source.after(ordinal.saturating_sub(1), 1).await {
+        while let Some(first) = self.said.pop_first() {
+            let mut last = first;
+            while let Some(next) = self.said.first().filter(|next| **next < first + NEARBY) {
+                last = *next;
+                self.said.pop_first();
+            }
+            let many = (last + 1 - first) as u32;
+            let page = match self.source.after(first.saturating_sub(1), many).await {
                 Ok(found) => found.page,
                 // What is shown stands without it.
                 Err(error) => {
@@ -983,9 +1038,13 @@ impl<'a> Reader<'a> {
                 }
             };
             let there = page.rows.iter().filter_map(|row| row.ordinal).collect();
+            let of = page.incarnation;
             let (messages, _) = messages(self.app, &self.source, &self.chat.key, page.rows).await;
-            self.chat
-                .change_silently(|list| list.rewrite(ordinal, ordinal + 1, &there, messages));
+            self.chat.change_silently(|list| {
+                if is_of(list.log(), of.as_deref()) {
+                    list.rewrite(first, last + 1, &there, messages);
+                }
+            });
         }
         let calls: Vec<String> = std::mem::take(&mut self.calls).into_iter().collect();
         let kept = call_facts(self.app, &self.chat.key, &calls).await;
@@ -996,6 +1055,13 @@ impl<'a> Reader<'a> {
         });
         self.tell();
     }
+}
+
+/// Whether a wake is to be drawn with the notice record `id`, or any, that
+/// `writer` keeps.
+fn points_at(wake: &Value, writer: &str, id: Option<&str>) -> bool {
+    let pointer = &wake["notice_record"];
+    pointer["writer"] == writer && id.is_none_or(|id| pointer["id"] == id)
 }
 
 /// What this module calls the runner's log. It changes whenever the runner
@@ -1010,9 +1076,9 @@ fn name_of(head: &Head) -> String {
     }
 }
 
-/// Whether the list named `name` is of the runner's present log.
-fn is_of(name: &str, head: &Head) -> bool {
-    let log = head.incarnation.as_deref().unwrap_or_default();
+/// Whether the list named `name` is of the runner's log `incarnation`.
+fn is_of(name: &str, incarnation: Option<&str>) -> bool {
+    let log = incarnation.unwrap_or_default();
     let rest = name.strip_prefix(log);
     rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '+']))
 }
@@ -1022,13 +1088,45 @@ fn is_start(page: &HistoryPage) -> bool {
     page.older.is_none() && page.empty_before.is_none()
 }
 
+/// What the store says of the person's messages that aren't stored yet.
+struct Waits {
+    entries: Vec<Entry>,
+    /// Those of the list that the person took back.
+    taken_back: Vec<String>,
+}
+
+impl Waits {
+    /// Puts them on the list. `true` when one was delivered, so that its stored
+    /// row has to be read.
+    fn put(self, list: &mut ChatList) -> bool {
+        let read = list.waiting(self.entries);
+        // These went without being delivered, and no stored row will come.
+        list.arrived(&self.taken_back);
+        read && !list.delivered().is_empty()
+    }
+}
+
+/// `None` when they can't be read, which says nothing about them.
+async fn waits(app: &AppReader, chat: &Chat) -> Option<Waits> {
+    let entries = waiting(app, &chat.session).await?;
+    let mut gone = chat
+        .change_silently(|list| list.unstored())
+        .unwrap_or_default();
+    gone.retain(|id| entries.iter().all(|entry| entry.id != *id));
+    let taken_back = app.sends.taken_back(&chat.session, gone).await;
+    Some(Waits {
+        entries,
+        taken_back,
+    })
+}
+
 /// The messages the person sent that aren't stored yet, in the order they were
 /// sent. `None` when the list can't be read, which says nothing about them.
-async fn waiting(app: &AppReader, session: &str) -> Option<Vec<Entry>> {
-    let list = match app.sends.listed(session).await.ok()? {
-        Some((Value::Array(list), _)) if !list.is_empty() => list,
-        _ => return Some(Vec::new()),
-    };
+pub(super) async fn waiting(app: &AppReader, session: &str) -> Option<Vec<Entry>> {
+    let list = app.sends.listed(session).await.ok()?;
+    if list.is_empty() {
+        return Some(Vec::new());
+    }
     let mut words = app.sends.words(session).await;
     let entries = list.into_iter().filter_map(|sent| {
         let id = sent["clientMessageId"].as_str()?;
@@ -1238,6 +1336,14 @@ fn same_list<T>(
     done.flatten().ok_or_else(stopped)
 }
 
+/// Refuses a page of another history than the list `log` is of: the runner
+/// began a new one, and the chat's reader hasn't noticed yet. The app asks
+/// again.
+fn same_history(log: &str, page: &HistoryPage) -> Result<(), ReadError> {
+    let same = is_of(log, page.incarnation.as_deref());
+    same.then_some(()).ok_or_else(stopped)
+}
+
 async fn source_of(app: &Arc<AppReader>, chat: &Chat) -> Result<Arc<BrocaSource>, ReadError> {
     app.resolver
         .list_source(&chat.session, chat.harness.as_deref())
@@ -1288,8 +1394,10 @@ async fn page(
             Reads::Apart => return above(app, chat, asked, before.unwrap_or_default(), &log).await,
         };
         let source = source_of(app, chat).await?;
-        let page = source.older(&Anchor::Ordinal(oldest), PAGE).await?;
-        let from = begins(&page, oldest, PAGE);
+        let many = further(looked);
+        let page = source.older(&Anchor::Ordinal(oldest), many).await?;
+        same_history(&log, &page)?;
+        let from = begins(&page, oldest, many);
         looked += oldest - from;
         let start = from == 1 && is_start(&page);
         let (messages, calls) = messages(app, &source, &chat.key, page.rows).await;
@@ -1303,6 +1411,15 @@ async fn page(
             }
         })?;
     }
+}
+
+/// How many messages to read next, further back, when `looked` were looked
+/// through without finding enough. Each read costs the runner two looks at the
+/// chat's state besides, so where little is to be found they get longer.
+fn further(looked: u64) -> u32 {
+    let page = u64::from(PAGE);
+    let most = LOOK_BACK.saturating_sub(looked).clamp(page, CATCH_UP);
+    (2 * looked).clamp(page, most) as u32
 }
 
 /// The number a page back from `before` begins at. While what stands above
@@ -1329,8 +1446,10 @@ async fn above(
     let mut rows = Vec::new();
     let mut calls = Vec::new();
     loop {
-        let page = source.older(&Anchor::Ordinal(from), PAGE).await?;
-        let begin = begins(&page, from, PAGE);
+        let many = further(at - from.min(at));
+        let page = source.older(&Anchor::Ordinal(from), many).await?;
+        same_history(log, &page)?;
+        let begin = begins(&page, from, many);
         if begin == from {
             return Err(stopped());
         }
@@ -1372,6 +1491,7 @@ async fn below(
     }
     let source = source_of(app, chat).await?;
     let found = source.after(from.saturating_sub(1), PAGE).await?;
+    same_history(&log, &found.page)?;
     let end = from + u64::from(PAGE);
     let (messages, calls) = messages(app, &source, &chat.key, found.page.rows).await;
     same_list(chat, &log, |list| {
@@ -1433,6 +1553,7 @@ async fn look_for(
     let source = source_of(app, chat).await?;
     let mid = name.split_once('#').map_or(name, |(mid, _)| mid);
     if let Some(found) = by_name(&source, mid, half).await? {
+        same_history(&log, &found.page)?;
         let numbered = found.page.rows.iter().any(|row| row.ordinal.is_some());
         if let Some(at) = found.anchor.filter(|_| numbered) {
             let start = is_start(&found.page);
@@ -1484,6 +1605,7 @@ async fn search(
             return Ok(None);
         };
         let page = source.older(&Anchor::Ordinal(before), SEARCH_PAGE).await?;
+        same_history(&log, &page)?;
         let begin = begins(&page, before, SEARCH_PAGE);
         if begin == before {
             break;
@@ -1641,11 +1763,12 @@ async fn named(
         let Some(found) = by_name(&source, mid, 1).await? else {
             continue;
         };
+        same_history(&log, &found.page)?;
         let (messages, calls) = messages(app, &source, &chat.key, found.page.rows).await;
         let entries = same_list(chat, &log, |list| {
             list.beside(&calls, |list| list.named_apart(&messages, &rest))
         })?;
-        answer.entries.extend(entries);
+        occipital_app_reader::chat_list::add_fitting(&mut answer, entries);
     }
     Ok(answer)
 }
@@ -1722,6 +1845,7 @@ async fn kept_here(app: &AppReader, session: &str, params: &Value) -> Option<Ans
     // Below every number of the list that is made once the runner is back, so
     // that the app gets the newest entries of it.
     let as_of = first_number().max(after + 1);
+    occipital_app_reader::chat_list::fit_waiting(&mut entries);
     for entry in &mut entries {
         entry.rev = as_of;
     }

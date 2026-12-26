@@ -4,6 +4,18 @@
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// What each byte stands for, or [`NONE`].
+const VALUES: [u8; 256] = {
+    let mut values = [NONE; 256];
+    let mut at = 0;
+    while at < ALPHABET.len() {
+        values[ALPHABET[at] as usize] = at as u8;
+        at += 1;
+    }
+    values
+};
+const NONE: u8 = 64;
+
 pub fn encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for group in bytes.chunks(3) {
@@ -41,8 +53,11 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
         }
         let mut word = 0u32;
         for (position, byte) in group[..4 - padding].iter().enumerate() {
-            let value = ALPHABET.iter().position(|known| known == byte)? as u32;
-            word |= value << (18 - 6 * position);
+            let value = VALUES[usize::from(*byte)];
+            if value == NONE {
+                return None;
+            }
+            word |= u32::from(value) << (18 - 6 * position);
         }
         let bytes = word.to_be_bytes();
         let kept = 3 - padding;

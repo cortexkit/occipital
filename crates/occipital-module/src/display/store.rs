@@ -435,7 +435,7 @@ impl DisplayStore {
         let runner =
             principal_json(runner).map_err(|error| StoreError::Backend(error.to_string()))?;
         self.details.with_conn(|conn| {
-            let mut q = conn.prepare("SELECT DISTINCT writer FROM display_writes WHERE runner=?1 AND call_key=?2 AND kind='detail'")?;
+            let mut q = conn.prepare_cached("SELECT DISTINCT writer FROM display_writes WHERE runner=?1 AND call_key=?2 AND kind='detail'")?;
             let mut writers = Vec::new();
             for value in q.query_map([&runner,call_key], |row| row.get::<_,String>(0))? {
                 if let Ok(Principal::Reserved { module_id }) = serde_json::from_str(&value?) { writers.push(module_id); }
@@ -533,7 +533,7 @@ impl DisplayStore {
         call_key: &str,
     ) -> Result<Option<(String, String)>, StoreError> {
         let found: Vec<(String, String)> = self.records.with_conn(|conn| {
-            let mut statement = conn.prepare(
+            let mut statement = conn.prepare_cached(
                 "SELECT runner, pin FROM display_call_pins WHERE session = ?1 AND call_key = ?2",
             )?;
             let rows = statement
@@ -761,13 +761,14 @@ impl DisplayStore {
     /// Drop the oldest details beyond `limit` bytes. The newest details whose
     /// running total stays within it stay.
     fn prune_details_beyond(&self, limit: i64) -> Result<usize, StoreError> {
-        // Every byte of a body is in one of the file's pages, so a file no
-        // larger than the limit holds no more than the limit. Totalling the
+        // Every byte of a body is in one of the file's used pages, so while they
+        // take no more than the limit, the bodies don't either. Totalling the
         // bodies reads every row, which takes seconds, so it is done only
         // past the limit, and on a reader, which no one else waits on.
         let file_bytes: i64 = self.details.with_read(|conn| {
             conn.query_row(
-                "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+                "SELECT (page_count - freelist_count) * page_size
+                 FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()",
                 [],
                 |row| row.get(0),
             )
@@ -807,7 +808,7 @@ fn writes_in(
     runner: &str,
     call_key: &str,
 ) -> rusqlite::Result<Vec<(Vec<u8>, Stored)>> {
-    let mut statement = conn.prepare(
+    let mut statement = conn.prepare_cached(
         "SELECT key, writer, kind, schema_pin, body, stored_at_ms FROM display_writes
          WHERE runner = ?1 AND call_key = ?2",
     )?;

@@ -223,6 +223,7 @@ impl SendQueue {
     ) -> rusqlite::Result<bool> {
         let changed = match end {
             End::Delivered => {
+                super::send_words::remove(tx, session, id)?;
                 tx.execute("DELETE FROM harness_app_send_wait WHERE session=?1 AND client_message_id=?2", params![session,id])?;
                 tx.execute("DELETE FROM harness_app_send_queue WHERE session=?1 AND client_message_id=?2", params![session,id])?
             }
@@ -330,11 +331,19 @@ impl SendQueue {
         Ok(self.0.with_read(|conn| conn.query_row("SELECT send_id FROM harness_app_send_queue WHERE session=?1 AND client_message_id=?2 AND state='queued'", params![session,id], |r| r.get(0)).optional())?)
     }
 
-    /// The session's list as the apps read it: queued sends and those that ended
-    /// unsent or unknown within [`UNSENT_RETENTION_MS`], oldest first, at most
-    /// [`LIST_CAP`].
+    /// The session's list as a page reply carries it: at most [`LIST_CAP`] of
+    /// [`Self::all`].
     /// `None` when there are none; the flag says more than the cap exist.
     pub fn list(&self, session: &str, now: i64) -> Result<Option<(Value, bool)>, crate::Error> {
+        let mut rows = self.all(session, now)?;
+        let truncated = rows.len() > LIST_CAP;
+        rows.truncate(LIST_CAP);
+        Ok((!rows.is_empty()).then_some((Value::Array(rows), truncated)))
+    }
+
+    /// Every queued send of the session and those that ended unsent or unknown
+    /// within [`UNSENT_RETENTION_MS`], oldest first.
+    pub fn all(&self, session: &str, now: i64) -> Result<Vec<Value>, crate::Error> {
         let rows =
             self.0.with_read(|conn| {
                 conn.prepare(
@@ -345,10 +354,10 @@ impl SendQueue {
                  LEFT JOIN harness_app_send_retry r \
                  ON r.session=q.session AND r.client_message_id=q.client_message_id \
                  WHERE q.session=?1 AND (q.state='queued' OR q.ended_at>=?2) \
-                 ORDER BY q.accepted_at, q.client_message_id LIMIT ?3",
+                 ORDER BY q.accepted_at, q.client_message_id",
             )?
             .query_map(
-                params![session, now.saturating_sub(UNSENT_RETENTION_MS), LIST_CAP as i64 + 1],
+                params![session, now.saturating_sub(UNSENT_RETENTION_MS)],
                 |row| {
                     let mut entry = json!({
                         "clientMessageId": row.get::<_, String>(0)?,
@@ -383,9 +392,6 @@ impl SendQueue {
             )?
             .collect::<Result<Vec<_>, _>>()
             })?;
-        if rows.is_empty() {
-            return Ok(None);
-        }
         let mut rows = rows;
         // What a queued send waits on, as the runner last named it. Only a
         // queued entry carries it: a settled one waits on nothing.
@@ -396,10 +402,7 @@ impl SendQueue {
                 entry["awaits"] = wait.clone();
             }
         }
-        drop(awaits);
-        let truncated = rows.len() > LIST_CAP;
-        let shown: Vec<Value> = rows.into_iter().take(LIST_CAP).collect();
-        Ok(Some((Value::Array(shown), truncated)))
+        Ok(rows)
     }
 
     /// Whether any chat but `session` has a message that wasn't delivered, or

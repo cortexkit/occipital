@@ -259,6 +259,11 @@ async fn a_send_takes_only_a_ready_upload_of_its_own_device_and_session() {
         codes::UPLOAD_SENT
     );
     assert_eq!(wire.id_call(PLACE, &id).await.code(), codes::UPLOAD_SENT);
+    // Too late, and a repeat of the send still needs the file's digest.
+    assert_eq!(
+        wire.id_call(ABORT, &id).await.ok(),
+        json!({"aborted": false})
+    );
     assert_eq!(
         wire.id_call(FINISH, &id).await.ok(),
         json!({"attachment_id": id, "size": 64, "expires_at": START + DAY})
@@ -280,9 +285,37 @@ async fn an_unsent_prompt_upload_expires_with_its_blob() {
         f.uploads.prompt_file(PHONE, SESSION, &id).unwrap_err().code,
         codes::UPLOAD_EXPIRED
     );
+    // Also before cleanup has come by.
+    assert_eq!(wire.id_call(PLACE, &id).await.code(), codes::UPLOAD_EXPIRED);
     assert_eq!(f.uploads.cleanup_pass().unwrap().expired, 1);
     assert!(!f.blob(&id).exists());
     assert_eq!(wire.id_call(PLACE, &id).await.code(), codes::UPLOAD_EXPIRED);
+}
+
+/// A finish that got the upload's lock first may answer the app after cleanup has
+/// listed the upload as overdue. Its file stays.
+#[tokio::test]
+async fn cleanup_leaves_an_upload_finished_while_it_waited() {
+    let f = Fixture::new();
+    let mut wire = f.prompt_wire(true);
+    wire.bind_all().await;
+    let id = ready(&mut wire, &content(64)).await;
+    f.advance(OPEN_LIFE_MS);
+    let lock = f.uploads.lock(&id);
+    let held = lock.lock().unwrap();
+    let uploads = f.uploads.clone();
+    let cleanup = std::thread::spawn(move || uploads.cleanup_pass().unwrap());
+    // Long enough for the pass to list the upload and wait for its lock.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let now = f.now.load(Ordering::SeqCst);
+    let extend = "UPDATE harness_app_upload SET expires_at=?1";
+    let extended = f
+        .store
+        .with_conn(|conn| conn.execute(extend, [now + OPEN_LIFE_MS]));
+    assert_eq!(extended.unwrap(), 1);
+    drop(held);
+    assert_eq!(cleanup.join().unwrap(), Swept::default());
+    assert!(f.uploads.prompt_file(PHONE, SESSION, &id).is_ok());
 }
 
 /// A store written before prompt uploads existed keeps its uploads, each read as

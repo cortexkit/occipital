@@ -31,6 +31,8 @@ struct Held {
 struct UploadRunner {
     attachments: AtomicBool,
     describe_offline: AtomicBool,
+    /// The next piece of a file is never answered.
+    stalls: AtomicBool,
     /// Whether it also declares `media_only_send`, storing a message of files alone.
     media_only: AtomicBool,
     input: Mutex<Option<Value>>,
@@ -48,6 +50,7 @@ impl UploadRunner {
         Arc::new(Self {
             attachments: AtomicBool::new(true),
             describe_offline: AtomicBool::default(),
+            stalls: AtomicBool::default(),
             media_only: AtomicBool::new(false),
             input: Mutex::default(),
             model: Mutex::default(),
@@ -103,6 +106,9 @@ impl SendTarget for UploadTarget {
             if let Some(scripted) = runner.scripted.lock().unwrap().pop_front() {
                 return scripted;
             }
+        }
+        if method == "session.upload_append" && runner.stalls.swap(false, Ordering::SeqCst) {
+            std::future::pending::<()>().await;
         }
         let mut uploads = runner.uploads.lock().unwrap();
         match method {
@@ -769,6 +775,24 @@ async fn a_failed_receipt_write_leaves_the_prompt_upload_replayable() {
         p.sender.send_from(Some(PHONE), msg).await.unwrap()["duplicate"],
         true
     );
+}
+
+/// Copying a file to a slow runner counts to the app's wait. The send is kept
+/// then, and goes out once with its file.
+#[tokio::test(start_paused = true)]
+async fn a_slow_copy_is_held_at_the_wait() {
+    let p = Prompt::new();
+    let id = p.upload("image/png", b"tiny").await;
+    p.runner.stalls.store(true, Ordering::SeqCst);
+    let started = tokio::time::Instant::now();
+    let send = with_files("one", "look", &[&id]);
+    let kept = p.sender.send_from(Some(PHONE), send).await.unwrap();
+    assert_eq!(kept["held"], true, "{kept}");
+    assert_eq!(started.elapsed(), crate::app_reader::send::SEND_ANSWER_WAIT);
+    assert!(!p.runner.methods().iter().any(|m| m == "session.send"));
+    assert!(p.sender.resend_kept_now("s").await);
+    let sends = p.runner.methods();
+    assert_eq!(sends.iter().filter(|m| *m == "session.send").count(), 1);
 }
 
 /// A runner that can't say now whether it takes files holds the send, as one

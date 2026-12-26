@@ -43,6 +43,9 @@ pub struct Live {
     /// What is known of each call from its events, by its message's first name
     /// and its id.
     calls: HashMap<(String, String), Map<String, Value>>,
+    /// The messages of the calls of which something else is known since
+    /// [`Self::changed`] was asked last, by first name.
+    changed: HashSet<String>,
     /// Those of `calls` that an earlier subscription told of. They stand until
     /// this one had time to tell of them again.
     old_calls: HashSet<(String, String)>,
@@ -303,6 +306,7 @@ impl Live {
                 for (member, value) in before.unwrap_or_default() {
                     known.entry(member).or_insert(value);
                 }
+                self.changed.insert(key.0.clone());
                 self.calls.insert(key, known);
                 if let Some(step) = self.known_step(message) {
                     let tool = text("name").map(str::to_owned);
@@ -317,6 +321,7 @@ impl Live {
                 };
                 let key = self.call_key(message, call);
                 self.old_calls.remove(&key);
+                self.changed.insert(key.0.clone());
                 let known = self.calls.entry(key).or_default();
                 if let Some(at) = event["finished_at"].as_u64().filter(|at| *at > 0) {
                     known.insert("finishedAtMs".into(), json!(at));
@@ -495,7 +500,14 @@ impl Live {
         self.steps.retain(|step| !step.old);
         for key in self.old_calls.drain() {
             self.calls.remove(&key);
+            self.changed.insert(key.0);
         }
+    }
+
+    /// The first names of the messages whose stored calls [`Self::complete`]
+    /// completes in another way than when this was asked last.
+    pub fn changed(&mut self) -> HashSet<String> {
+        std::mem::take(&mut self.changed)
     }
 
     /// Keeps only what still says something. `newest` are the mids of the
@@ -517,9 +529,13 @@ impl Live {
         let live: HashSet<&str> = self.steps.iter().map(|step| step.name.as_str()).collect();
         self.calls.retain(|(name, _), known| {
             // An older message's row has the times of a call that ended.
-            live.contains(name.as_str())
+            let stays = live.contains(name.as_str())
                 || self.read.contains(name)
-                || (names.contains(name) && !known.contains_key("finishedAtMs"))
+                || (names.contains(name) && !known.contains_key("finishedAtMs"));
+            if !stays {
+                self.changed.insert(name.clone());
+            }
+            stays
         });
         self.first_names
             .retain(|mid, name| held.contains(mid.as_str()) || live.contains(name.as_str()));
@@ -618,10 +634,12 @@ impl Live {
                     content.insert("callId".into(), json!(call));
                     content.insert("tool".into(), json!(tool));
                     content.extend(known.cloned().unwrap_or_default());
-                    // One that failed told the person nothing: it's a call, as its
-                    // stored row will say.
-                    let failed =
-                        known.is_some_and(|known| known.get("isError") == Some(&json!(true)));
+                    // One that failed or got no answer told the person nothing: it's
+                    // a call, as its stored row will say.
+                    let failed = known.is_some_and(|known| {
+                        known.get("isError") == Some(&json!(true))
+                            || known.contains_key("unanswered")
+                    });
                     if step.talks_with(tool, self.message_tool.as_deref()) && !failed {
                         (Kind::Say, words)
                     } else if stopped {

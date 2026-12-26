@@ -10,7 +10,7 @@ use super::simple_samples::{
 use super::tool_display_samples::{pin, reserved, view};
 use super::*;
 use crate::app_reader::{chat_list, AppReader, TRANSCRIPT_PAGE};
-use occipital_chat_list::{Answer, Kind};
+use occipital_chat_list::{Answer, Entry, Kind};
 use std::path::PathBuf;
 use subc_protocol::Principal;
 
@@ -533,14 +533,30 @@ async fn a_notice_that_rides_a_result_shows_when_it_arrives() {
             "sender": "magic-context", "text": text, "delivered_as": "tool_result"}}),
         )
         .await;
-    for _ in 0..200 {
-        let answer = chat_list::read(&c.app, &ask).await.unwrap();
-        if answer.to_string().contains(text) {
-            return;
+    let shows = async |kind: Kind| {
+        for _ in 0..200 {
+            let answer = chat_list::read(&c.app, &ask).await.unwrap();
+            let answer: Answer = serde_json::from_value(answer).unwrap();
+            let of = |entry: &&Entry| entry.text() == Some(text);
+            if answer.entries.iter().find(of).map(|entry| entry.kind) == Some(kind) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("the notice never showed");
+        panic!("the notice never showed as {kind:?}");
+    };
+    shows(Kind::Arrival).await;
+
+    // Its record comes later, and says that it brought the answer to an ask.
+    let wake = json!({"kind": "wake", "runner": {"kind": "reserved", "module_id": "broca"},
+        "session": SESSION, "send_id": "send_9", "body": {"items": [{"kind": "ask_answer",
+            "refs": {"family": "ask", "id": "ask_1"}, "at": 1_793_800_000_000_u64,
+            "excerpt": "Yes."}]}});
+    let sender = Some(reserved("magic-context"));
+    let outcome = crate::notices::wakes::write(Some(&c.notices), sender, &wake).await;
+    let written = matches!(outcome, subc_client_rs::HandlerOutcome::Response(_));
+    assert!(written, "{outcome:?}");
+    shows(Kind::AskAnswer).await;
 }
 
 /// Prefrontal's record of a message can come after the message is stored: its
