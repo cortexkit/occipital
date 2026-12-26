@@ -454,6 +454,9 @@ int32_t occ_template_evaluate(const uint8_t *src, size_t len,
  * `project_json` is the project record core serves beside the text's agent,
  * passed as it arrived (members other than "repository" are ignored), or
  * JSON null for text with no project, such as a room post by the person.
+ * An app may add "mention_names" to it, an array of the names the text may
+ * address, such as those of a room's agents: then a mention takes in a name
+ * of several words, the longest that stands there whole.
  *
  * *out is {"rules": 3, "references": [{"start", "end", "kind", "target"}]},
  * in text order, none overlapping. "start" and "end" are UTF-8 byte offsets

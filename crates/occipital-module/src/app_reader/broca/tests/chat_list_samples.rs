@@ -473,6 +473,66 @@ async fn a_finished_voice_call_is_an_entry_of_its_own() {
     }
 }
 
+/// Agent Coordination can hand the agent a finished call for the voice module, as
+/// a wake that points at the module's record. The apps draw the same call from it,
+/// also with the module's own view gone. A pointer to another module's record
+/// makes no call.
+#[tokio::test]
+async fn a_call_that_comes_as_a_wake_is_the_call() {
+    let call = recorded_call("display_write_gpt_live_camera.json");
+    let passed_on = &call["arguments"]["body"]["data"]["passed_on"][0];
+    let wake = |ordinal: u64, send: &str| {
+        let mut entry = hand_off(ordinal, send, "This is what was said.");
+        entry["sender"] = json!("prefrontal");
+        entry
+    };
+    let mut entries = vec![
+        hand_off(1, passed_on.as_str().unwrap(), "Then please publish it."),
+        wake(2, "wake_call"),
+        wake(3, "wake_other"),
+    ];
+    for entry in &mut entries {
+        entry["run"] = json!({"run_id": "run_1", "episode": "1", "final": false});
+    }
+    let c = chat(true, entries).await;
+    c.route.voice_fronts.guard().insert(VOICE.to_owned());
+    keep_call(&c.notices, &call).await;
+    let id = &call["arguments"]["send_id"];
+    for (send, writer) in [("wake_call", VOICE), ("wake_other", "aft")] {
+        let write = json!({"kind": "wake", "runner": {"kind": "reserved", "module_id": "broca"},
+            "session": SESSION, "send_id": send, "body": {
+                "items": [{"kind": "notice",
+                    "refs": {"family": "voice_call", "title": "Voice call"},
+                    "at": 1_793_800_000_000_u64, "excerpt": "This is what was said."}],
+                "notice_record": {"writer": writer, "id": id}}});
+        let sender = Some(reserved("prefrontal"));
+        let outcome = crate::notices::wakes::write(Some(&c.notices), sender, &write).await;
+        let written = matches!(outcome, subc_client_rs::HandlerOutcome::Response(_));
+        assert!(written, "{outcome:?}");
+    }
+    for view in ["full", "simple"] {
+        let ask = json!({"session": SESSION, "harness": "broca", "count": 200, "view": view});
+        let told = with_kept(&c.app, &ask, Kind::VoiceCall, "noticeRecord").await;
+        let answer: Answer = serde_json::from_value(told).unwrap();
+        let of = |kind: Kind| {
+            answer
+                .entries
+                .iter()
+                .filter(move |entry| entry.kind == kind)
+        };
+        let calls: Vec<_> = of(Kind::VoiceCall).collect();
+        let [told] = calls[..] else {
+            panic!("{view}: {calls:#?}");
+        };
+        assert!(told.simple, "{told:?}");
+        let record = &told.content["noticeRecord"];
+        assert_eq!(record["data"], call["arguments"]["body"]["data"]);
+        let handed: Vec<_> = of(Kind::HandOff).map(|entry| &entry.id).collect();
+        assert_eq!(told.content["passedOn"], json!(handed), "{view}");
+        assert_eq!(of(Kind::Arrival).count(), usize::from(view == "full"));
+    }
+}
+
 /// A call's record can come after the call's message, and its view after both.
 /// Each time the open chat shows it without being opened anew.
 #[tokio::test]

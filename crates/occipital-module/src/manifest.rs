@@ -32,6 +32,12 @@ pub const APP_SERVER_CAPABILITY: &str = "app-server/v1";
 /// `doctor/v1` contract, `cortexkit-doctor`).
 pub const DOCTOR_CAPABILITY: &str = "doctor/v1";
 
+/// "A wake whose one item is a notice of the family `voice_call`, and that points
+/// at a voice module's record, is drawn as the finished call" (the entry
+/// `voiceCall`). A module hands its calls to Agent Coordination only when it finds
+/// this; an older Chat Views draws such a wake as an ordinary notice.
+pub const VOICE_CALL_WAKE_CAPABILITY: &str = "voice-call-wake/v1";
+
 /// The one tool Occipital declares in its manifest.
 #[cfg(feature = "show-ui")]
 pub const SHOW_UI: &str = "show_ui";
@@ -217,6 +223,7 @@ pub fn manifest() -> Result<ModuleManifest, String> {
                 cortexkit_role_tool_display::NOTICE_RECORD_DISPLAY_CAPABILITY.into(),
                 cortexkit_role_agent_data::PROVIDES.into(),
                 DOCTOR_CAPABILITY.into(),
+                VOICE_CALL_WAKE_CAPABILITY.into(),
             ],
             requires: vec![],
             must_never_reach: vec![],
@@ -496,7 +503,8 @@ mod tests {
                 "wake-record-display/v1",
                 "notice-record-display/v1",
                 "agent-data/v1",
-                "doctor/v1"
+                "doctor/v1",
+                "voice-call-wake/v1"
             ])
         );
         assert!(value.get("rich_ui").is_none());

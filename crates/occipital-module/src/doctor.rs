@@ -207,8 +207,7 @@ fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckE
         findings.push(finding(
             "store.corrupt",
             Severity::Error,
-            "A Chat Views store failed its integrity check. Restore Chat Views from Backup & \
-             Restore in Alfonso Desktop.",
+            &starts_anew(file),
             vec![
                 path_evidence("file", &folder.join(file))?,
                 evidence("problem", EvidenceValue::Code(problem.into()))?,
@@ -219,12 +218,29 @@ fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckE
         findings.push(finding(
             "details.corrupt",
             Severity::Error,
-            "Chat Views' store of tool output failed its integrity check. It isn't backed up, \
-             so send a doctor report.",
-            vec![evidence("problem", EvidenceValue::Code(problem.into()))?],
+            &starts_anew(crate::display::store::DETAILS_FILE),
+            vec![
+                path_evidence("file", &folder.join(crate::display::store::DETAILS_FILE))?,
+                evidence("problem", EvidenceValue::Code(problem.into()))?,
+            ],
         )?);
     }
     Ok(findings)
+}
+
+/// What a person can do about the damaged `file`, and what it costs. Nothing can
+/// put a file of a running service back from a backup yet, so none is promised.
+fn starts_anew(file: &str) -> String {
+    let lost = match file {
+        STORE_FILE => "messages that weren't delivered and uploads in progress",
+        crate::notices::FILE => "notices and calls in earlier parts of your chats",
+        _ => "the cards of earlier tool calls",
+    };
+    format!(
+        "Chat Views' file {file} is damaged. Your chats themselves are safe. Run `ck module stop \
+         occipital`, move {file} and the files whose names begin with it out of their folder, then \
+         run `ck module start occipital`. This loses {lost}."
+    )
 }
 
 /// The version `file` was written at and the newest this build knows, when the

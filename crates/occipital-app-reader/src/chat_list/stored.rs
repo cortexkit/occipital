@@ -51,9 +51,27 @@ pub fn is_voice_call(view: &str) -> bool {
     view.starts_with("nv1:") && view.ends_with(VOICE_CALL_VIEW)
 }
 
+/// The family Agent Coordination gives a wake that hands the agent what was said
+/// on a finished voice call. The wake holds nothing else.
+const VOICE_CALL_FAMILY: &str = "voice_call";
+
+/// Whether `wake`, a wake's record, hands the agent a finished voice call.
+pub fn wakes_with_call(wake: &Value) -> bool {
+    let item = &wake["items"][0];
+    item["kind"] == "notice" && item["refs"]["family"] == VOICE_CALL_FAMILY
+}
+
 impl Facts {
+    /// Whether the message whose row `display` is tells the agent of a finished
+    /// voice call: the voice-call module sent it, or Agent Coordination for it.
+    pub fn tells_of_call(&self, display: &Value) -> bool {
+        let handed =
+            display["handOff"] == true || self.record.get("wake").is_some_and(wakes_with_call);
+        handed && self.voice_call().is_some()
+    }
+
     /// The record of the finished voice call this message tells the agent of.
-    /// It counts only on a message a voice-call module sent (`handOff`).
+    /// It counts only where [`Self::tells_of_call`] says so.
     pub fn voice_call(&self) -> Option<&Value> {
         let record = self.record.get(NOTICE_RECORD)?;
         let view = record["view"].as_str()?;
@@ -179,7 +197,7 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
     let kind = match who::speaker(display, facts.answers_ask) {
         Speaker::Agent => return step(row, facts, &base),
         Speaker::Person => Kind::Person,
-        Speaker::HandOff if facts.voice_call().is_some() => Kind::VoiceCall,
+        Speaker::HandOff | Speaker::Other if facts.tells_of_call(display) => Kind::VoiceCall,
         Speaker::HandOff => Kind::HandOff,
         Speaker::AskAnswer => Kind::AskAnswer,
         Speaker::Other if display["role"] == "user" && arrives(display) => Kind::Arrival,
