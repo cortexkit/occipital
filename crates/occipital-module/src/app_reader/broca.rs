@@ -1928,11 +1928,26 @@ impl BrocaSource {
     /// Settle each row's `say` calls by what the row itself recorded: its reply
     /// method, or prefrontal's message record for the call
     /// (`occipital_app_reader::say::resolve`). The plan is read only for a call
-    /// that still runs and has neither. While it can't be read, with no answer
+    /// that still runs and has neither, or that came from another harness: a
+    /// runner that records the method serves such a reply without it, and its
+    /// `entries` name no run. While the plan can't be read, with no answer
     /// kept, such a call is a message: hardly another tool has that name, and
     /// a message drawn as a tool card would change under the person's eyes.
-    async fn settle_say(&self, rows: &mut [Row]) {
+    async fn settle_say(&self, rows: &mut [Row], entries: &[Value]) {
         use occipital_app_reader::say;
+        let has_no_run = |entry: &&Value| !entry["run"]["run_id"].is_string();
+        let old = entries.iter().filter(has_no_run);
+        let old: HashSet<&str> = old.filter_map(|entry| entry["mid"].as_str()).collect();
+        let records_methods = !old.is_empty()
+            && self
+                .describe()
+                .await
+                .is_some_and(|describe| describe.declares(capabilities::REPLY_METHOD));
+        if records_methods {
+            for row in rows.iter_mut().filter(|row| old.contains(row.mid.as_str())) {
+                say::brought_over(&mut row.display);
+            }
+        }
         let planned = rows.iter().any(|row| say::needs_plan(&row.display))
             && match self.read_plan_facts(Some(PLAN_WAIT)).await {
                 Ok(facts) => facts.tool.is_some(),
@@ -3615,7 +3630,7 @@ impl TranscriptSource for BrocaSource {
         // Start result pairing at the selected message, as the full-message read
         // does, so an older unanswered call cannot consume an id-less result.
         let mut rows = self.rows(&snapshot.entries, true, &snapshot.pruned_reasoning)?;
-        self.settle_say(&mut rows).await;
+        self.settle_say(&mut rows, &snapshot.entries).await;
         self.mark_turns(
             &snapshot.head,
             &mut rows,

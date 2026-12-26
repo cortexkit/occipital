@@ -42,6 +42,18 @@ const LEVELS: [&str; 4] = ["chat", "info", "attention", "urgent"];
 /// updates it); a longer one is left out of the message.
 const KEY_BYTES: usize = 64;
 
+/// The mark on a row whose runner names neither its run nor its reply method:
+/// one that came along when its agent changed to another harness. [`resolve`]
+/// removes it.
+const BROUGHT: &str = "_broughtOver";
+
+/// Marks the row `display` as one that came from another harness.
+pub fn brought_over(display: &mut Value) {
+    if display.get(crate::reply_method::REPLY_METHOD).is_none() {
+        display[BROUGHT] = Value::Bool(true);
+    }
+}
+
 /// The mark on a `message` part for when its call began, which only the chat
 /// list needs. [`crate::simple::clear_ask_marks`] removes it from other pages.
 pub(crate) const BEGAN: &str = "_beganAtMs";
@@ -102,15 +114,18 @@ pub fn any_marked<'a>(displays: impl IntoIterator<Item = &'a Value>) -> bool {
     })
 }
 
-/// Whether a marked part of the row can be told only by the plan in force: its
-/// call hasn't been answered, the row's reply method isn't `say`, and no record
-/// is attached, since prefrontal writes one just before it answers.
+/// Whether a marked part of the row can be told only by the plan in force: the
+/// row's reply method isn't `say`, no record is attached, and its call hasn't
+/// been answered, since prefrontal writes the record just before it answers; or
+/// the row came from another harness, where the call had another key, so the
+/// record isn't found.
 pub fn needs_plan(display: &Value) -> bool {
     let parts = display["parts"].as_array().into_iter().flatten();
+    let brought = display.get(BROUGHT).is_some();
     !says(display)
-        && parts
-            .filter_map(Value::as_object)
-            .any(|part| part.contains_key(SAY_TEXT) && !part.contains_key(SAY_RECORD) && runs(part))
+        && parts.filter_map(Value::as_object).any(|part| {
+            part.contains_key(SAY_TEXT) && !part.contains_key(SAY_RECORD) && (brought || runs(part))
+        })
 }
 
 /// Whether the row's recorded reply method is `say`.
@@ -137,7 +152,9 @@ fn runs(part: &Map<String, Value>) -> bool {
 /// still runs was made under the plan in force, so `planned` tells for it.
 /// Without that, an agent whose method is `text` or unknown would show its
 /// message as a tool card until prefrontal answers, which takes as long as
-/// prefrontal is away. Such a call
+/// prefrontal is away. `planned` also tells for a row that came from another
+/// harness ([`brought_over`]): the agent is the same one, and nothing else is
+/// left that says whose call it was. Such a call
 /// becomes a `message` part once it's answered without an error: the person
 /// got a message. While it runs it's already a `message` part, marked
 /// [`PENDING`] and holding only its text: a runner stores a step once the
@@ -153,6 +170,9 @@ fn runs(part: &Map<String, Value>) -> bool {
 /// unstamped row older than that shows its `say` calls as tool cards.
 pub fn resolve(display: &mut Value, planned: bool) {
     let says = says(display);
+    let brought = display
+        .as_object_mut()
+        .is_some_and(|row| row.remove(BROUGHT).is_some());
     let Some(parts) = display.get_mut("parts").and_then(Value::as_array_mut) else {
         return;
     };
@@ -166,7 +186,7 @@ pub fn resolve(display: &mut Value, planned: bool) {
         };
         let settings = fields.remove("saySettings");
         let record = fields.remove(SAY_RECORD);
-        if !says && record.is_none() && !(planned && runs(fields)) {
+        if !says && record.is_none() && !(planned && (brought || runs(fields))) {
             continue;
         }
         let call_id = fields.get("callId").cloned();

@@ -2581,6 +2581,7 @@ mod antigravity_pictures;
 mod antigravity_samples;
 mod capacity_refusal_1125b;
 mod capacity_wait_1122;
+mod changed_harness_1226;
 mod closing_word_samples;
 mod history_intake_samples;
 mod host_parity_wave1;

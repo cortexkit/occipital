@@ -12,9 +12,12 @@
 //!
 //! A turn is a run, as the runner attributes each message to one
 //! (`run: {run_id, final}`, llm-runner §6): its row is the message the runner
-//! marks as ending the run. History imported from another source can have no
+//! marks as ending the run. History imported from another source, as when an
+//! agent changes to another harness, can have no
 //! run ids. There a turn runs from a person's message to the last reply
-//! before the next person's message or the next message of a run. It is known
+//! before the next person's message or the next message of a run. A message a
+//! module sent starts one, too, when no turn goes on: at the history's start,
+//! or after a reply that called no tool, which ended its turn. It is known
 //! to have ended once that next message is read, or once the history ends on
 //! it with no run going, since nothing can join it then.
 //!
@@ -53,6 +56,10 @@ pub struct Message {
     pub reply: bool,
     /// Whether its row holds a `say` message.
     pub said: bool,
+    /// Whether it is a reply that called a tool, so its turn went on.
+    pub calls: bool,
+    /// Whether a module sent it.
+    pub sent: bool,
 }
 
 impl Message {
@@ -69,6 +76,13 @@ impl Message {
             person: who::speaker(display, false) == Speaker::Person,
             reply: display["role"] == "assistant",
             said: parts.is_some_and(|parts| parts.iter().any(|part| part["type"] == "message")),
+            calls: parts.is_some_and(|parts| {
+                let mut kinds = parts.iter().map(|part| part["type"].as_str());
+                kinds.any(|kind| matches!(kind, Some("message" | "tool")))
+            }),
+            sent: ["notice", "sentBy", "speaksFor"]
+                .iter()
+                .any(|mark| display.get(*mark).is_some()),
         })
     }
 }
@@ -98,11 +112,10 @@ pub struct Scan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Turn {
     Run(String),
-    /// A turn with no run ids, numbered by the person's message that started
-    /// it.
+    /// A turn with no run ids, numbered by the message that started it.
     Seed(usize),
-    /// Messages with no run id before the stretch's first person's message or
-    /// run message: a turn that started before the stretch, unless the
+    /// Messages with no run id before the stretch's first message that starts a
+    /// turn: a turn that started before the stretch, unless the
     /// stretch starts the history.
     Leading,
     /// Messages with no run id after a run's message and before the next
@@ -119,10 +132,12 @@ pub fn scan(messages: &[Message], at_start: bool, settled_end: bool) -> Scan {
     let mut turns = Vec::with_capacity(messages.len());
     let mut seeds = 0usize;
     let mut current = Turn::Leading;
+    // Whether a turn goes on, which a module's message then joins.
+    let mut goes_on = !at_start;
     for message in messages {
         current = match (&message.run, &current) {
             (Some(run), _) => Turn::Run(run.clone()),
-            (None, _) if message.person => {
+            (None, _) if message.person || (message.sent && !goes_on) => {
                 seeds += 1;
                 Turn::Seed(seeds)
             }
@@ -130,6 +145,7 @@ pub fn scan(messages: &[Message], at_start: bool, settled_end: bool) -> Scan {
             (None, other) => other.clone(),
         };
         turns.push(current.clone());
+        goes_on = !message.reply || message.calls;
     }
     // The first message's turn can begin before the stretch: a run that goes
     // on past it, or history with no run ids before a person's message.
