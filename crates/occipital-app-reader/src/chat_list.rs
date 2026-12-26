@@ -1229,12 +1229,7 @@ fn fits(text: &str, most: usize) -> usize {
 /// same length, and says how long they are.
 pub fn fit_waiting(waiting: &mut [Entry]) {
     // The words stand in an entry twice, and some letters are longer as JSON.
-    let length = |entry: &Entry| 2 * entry.text().map_or(0, str::len);
-    let others: usize = waiting
-        .iter()
-        .map(|entry| size(entry).saturating_sub(length(entry)))
-        .sum();
-    let mut words = MOST_WAITING.saturating_sub(others) / (2 * waiting.len().max(1));
+    let mut words = MOST_WAITING / (2 * waiting.len().max(1));
     while waiting.iter().map(size).sum::<usize>() > MOST_WAITING && words > 0 {
         waiting.iter_mut().for_each(|entry| cut_words(entry, words));
         words /= 2;

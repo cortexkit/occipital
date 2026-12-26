@@ -230,16 +230,16 @@ fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckE
 
 /// What a person can do about the damaged `file`, and what it costs. Nothing can
 /// put a file of a running service back from a backup yet, so none is promised.
+/// The module's page says it step by step: a finding holds 200 letters.
 fn starts_anew(file: &str) -> String {
     let lost = match file {
-        STORE_FILE => "messages that weren't delivered and uploads in progress",
-        crate::notices::FILE => "notices and calls in earlier parts of your chats",
-        _ => "the cards of earlier tool calls",
+        STORE_FILE => "messages that wait",
+        crate::notices::FILE => "older notices and calls",
+        _ => "older cards of tool calls",
     };
     format!(
-        "Chat Views' file {file} is damaged. Your chats themselves are safe. Run `ck module stop \
-         occipital`, move {file} and the files whose names begin with it out of their folder, then \
-         run `ck module start occipital`. This loses {lost}."
+        "{file} is damaged; your chats are safe. Run `ck module stop occipital`, move it away \
+         with the files named after it, then `ck module start occipital`. You lose {lost}."
     )
 }
 

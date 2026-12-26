@@ -783,8 +783,8 @@ async fn a_message_that_waits() {
     );
 }
 
-/// An agent without `say`: the first turn has no recorded method, so only its
-/// closing words speak to the person; the second recorded that its text does.
+/// An agent without `say`: the first turn has no recorded method, and the second
+/// recorded that its text speaks to the person. All its words count as said in both.
 /// A finished command's notice rode the first turn's call.
 #[tokio::test]
 async fn a_chat_in_plain_text() {
@@ -847,7 +847,7 @@ async fn a_chat_in_plain_text() {
         shown,
         [
             (Kind::Person, false, "Which files are there?"),
-            (Kind::Passage, false, "Let me look."),
+            (Kind::Passage, true, "Let me look."),
             (Kind::Call, false, ""),
             (Kind::Arrival, false, "The background command finished."),
             (Kind::Passage, true, "Only README.md."),

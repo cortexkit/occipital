@@ -254,7 +254,8 @@ async fn a_moved_chats_answers_are_shown_as_before() {
             .unwrap();
         let entries = list["entries"].as_array().unwrap();
         let mut answers = entries.iter().filter(|entry| entry["kind"] == "passage");
-        for text in ["Final, slowly.", "Echo said hi."] {
+        // The agent has no `say`, so everything it wrote speaks to the person.
+        for text in ["Final, slowly.", "Calling echo.", "Echo said hi."] {
             let answer = answers.next().unwrap_or_else(|| panic!("{list}"));
             assert_eq!(answer["content"]["text"], text, "{computer}: {list}");
             assert_eq!(answer["content"]["final"], true, "{computer}: {list}");

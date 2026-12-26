@@ -101,6 +101,31 @@ pub(super) fn sessions(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<Stri
         .collect()
 }
 
+/// Keep the session's sends at least half of [`RESEND_LIMIT_MS`] beyond `now`.
+/// Those that have less left get the whole of it, so that this seldom writes.
+pub(super) fn extend(
+    tx: &rusqlite::Transaction<'_>,
+    session: &str,
+    now: i64,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE harness_app_send_retry SET give_up_at=?2 WHERE session=?1 AND give_up_at<?3",
+        params![
+            session,
+            now.saturating_add(RESEND_LIMIT_MS),
+            now.saturating_add(RESEND_LIMIT_MS / 2)
+        ],
+    )?;
+    Ok(())
+}
+
+/// The app's names of the session's kept sends.
+pub(super) fn names(conn: &rusqlite::Connection, session: &str) -> rusqlite::Result<Vec<String>> {
+    conn.prepare("SELECT client_message_id FROM harness_app_send_retry WHERE session=?1")?
+        .query_map(params![session], |row| row.get(0))?
+        .collect()
+}
+
 /// Whether this message is kept.
 pub(super) fn kept(conn: &rusqlite::Connection, session: &str, id: &str) -> rusqlite::Result<bool> {
     Ok(conn

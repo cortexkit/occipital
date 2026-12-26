@@ -59,6 +59,8 @@ pub(super) struct Place {
     /// The refusal every send gets now, as during a switch.
     pub(super) refuses: Mutex<Option<RunnerError>>,
     sends: Mutex<Vec<Value>>,
+    /// What prefrontal says of the agent's Sleep.
+    pub(super) sleep: Mutex<Option<crate::app_reader::sleep::Sleep>>,
     /// What the runner says of any send, and what it answers when one is to be
     /// withdrawn.
     pub(super) status: Mutex<Value>,
@@ -88,6 +90,7 @@ impl Place {
             sends_here: AtomicBool::new(false),
             refuses: Mutex::default(),
             sends: Mutex::default(),
+            sleep: Mutex::default(),
             status: Mutex::new(json!({"state": "pending", "submission_id": "sub-1"})),
             withdraws: Mutex::new(Ok(json!("retracted"))),
             slow_first_page: Mutex::default(),
@@ -122,6 +125,10 @@ impl Place {
 impl SendTarget for Place {
     fn reference(&self) -> &SessionRef {
         &self.reference
+    }
+
+    async fn sleep(&self) -> Result<Option<crate::app_reader::sleep::Sleep>, ReadError> {
+        Ok(*self.sleep.lock().unwrap())
     }
 
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {

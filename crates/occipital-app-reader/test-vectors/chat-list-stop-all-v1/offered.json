@@ -1,0 +1,41 @@
+{
+  "asOf": 1,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
+        "activity": {
+          "atMs": 730,
+          "state": "idle"
+        },
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "lastRun": {
+          "runId": "r0",
+          "state": "completed"
+        },
+        "sender": {
+          "interrupt": true,
+          "modes": [
+            "idle_start"
+          ],
+          "stopAll": true
+        }
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 1,
+      "simple": true
+    }
+  ]
+}

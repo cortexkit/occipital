@@ -59,6 +59,8 @@ struct FakeRunner {
     /// Whether a steer joins the running turn at once, instead of waiting.
     lands: AtomicBool,
     unreachable: AtomicBool,
+    /// What is known of the agent's Sleep; `Err` while nobody can be asked.
+    sleep: Mutex<Result<Option<crate::app_reader::sleep::Sleep>, ()>>,
     lose_next_send_reply: AtomicBool,
     /// How many more calls of each method never answer.
     stalls: Mutex<HashMap<&'static str, usize>>,
@@ -82,6 +84,7 @@ impl FakeRunner {
             retract_race: Mutex::default(),
             lands: AtomicBool::new(false),
             unreachable: AtomicBool::new(false),
+            sleep: Mutex::new(Ok(None)),
             lose_next_send_reply: AtomicBool::new(false),
             stalls: Mutex::default(),
             calls: Mutex::default(),
@@ -232,6 +235,15 @@ struct Target(Arc<FakeRunner>, SessionRef);
 impl SendTarget for Target {
     fn reference(&self) -> &SessionRef {
         &self.1
+    }
+    async fn sleep(
+        &self,
+    ) -> Result<Option<crate::app_reader::sleep::Sleep>, occipital_app_reader::source::ReadError>
+    {
+        let sleep = *self.0.sleep.lock().unwrap();
+        sleep.map_err(|()| {
+            occipital_app_reader::source::ReadError::new("provider_unavailable", "no answer")
+        })
     }
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {
         self.0
