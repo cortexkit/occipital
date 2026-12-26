@@ -1270,6 +1270,78 @@ async fn repaired_chat_keeps_delivery_unknown() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn broca_spending_placement_recordings() {
+    use crate::app_reader::{
+        broca::tests::served_samples::Served, chat_list, AppReader, UnwiredResolver,
+    };
+    let read = |file: &str| -> Value {
+        let path = format!("tests/data/broca-spending-placement-v1/{file}.reply.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let f = fixture(Kind::Head);
+    let app = Arc::new(AppReader::with_sender(
+        Arc::new(UnwiredResolver),
+        f.sender.clone(),
+    ));
+    let mut samples = Served::new("chat-list-spending-placement-v1", app.clone());
+    let cause = "spending_placement_changed";
+    let code = "account_selection_final";
+    let direct = read("placement.session.send");
+    let refusal = refused(
+        direct["code"].as_str().unwrap(),
+        direct["message"].as_str().unwrap(),
+        direct.get("detail"),
+    );
+    let wire = json!({"kind":"moduleError","code":refusal.code,"detail":refusal.detail,"message":refusal.message});
+    assert_eq!(
+        wire["detail"],
+        json!({"class":"final","runnerCode":code,"cause":cause})
+    );
+    samples.keep_file("direct.json", serde_json::to_vec(&wire).unwrap());
+    // The head still describes the preceding successful turn. The queued
+    // message's own status names the run whose error explains this refusal.
+    {
+        let mut replies = f.runner.captured.lock().unwrap();
+        replies.insert("session.send_status", read("placement.session.send_status"));
+        replies.insert("run.status", read("placement.run.status"));
+    }
+    f.sender.send(message("q1", "hello")).await.unwrap();
+    f.now.store(START + 5_000, Ordering::SeqCst);
+    eventually(|| {
+        f.receipts
+            .queue()
+            .list("s")
+            .unwrap()
+            .is_some_and(|(rows, _)| rows[0]["state"] == "unsent")
+    })
+    .await;
+    let entries = chat_list::waiting(&app, "s").await.unwrap();
+    let entry = serde_json::to_value(entries.first().unwrap()).unwrap();
+    assert_eq!(entry["state"], "refused");
+    assert_eq!(entry["content"]["runnerCode"], code);
+    assert_eq!(entry["content"]["cause"], cause);
+    assert!(entry["content"].get("retryAfterMs").is_none());
+    samples.keep_file("queued.json", serde_json::to_vec(&entry).unwrap());
+    let head: cortexkit_role_llm_runner::read::HeadMeta =
+        serde_json::from_value(read("resumed.session.head")["result"].clone()).unwrap();
+    assert!(head.snapshot_consistent());
+    let details = occipital_app_reader::details::described(&occipital_app_reader::source::Head {
+        last_run: head.last_run_state,
+        last_run_error: head.last_run_error,
+        ..Default::default()
+    });
+    let run = &details["lastRun"];
+    assert_eq!(run["error"]["providerCode"], code);
+    assert_eq!(run["error"]["cause"], cause);
+    assert_eq!(run["state"], "error");
+    samples.keep_file(
+        "resumed.json",
+        serde_json::to_vec(&json!({"lastRun":run})).unwrap(),
+    );
+    samples.check();
+}
+
 #[test]
 fn spending_placement_changed_is_specific_to_a_final_selection_error() {
     let changed = "spending_placement_changed";
