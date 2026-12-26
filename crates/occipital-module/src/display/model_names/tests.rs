@@ -20,6 +20,8 @@ pub(crate) struct Fake {
     pages: Mutex<VecDeque<Result<Value, CallFailure>>>,
     targets: Mutex<VecDeque<Result<Value, CallFailure>>>,
     asked: Mutex<Vec<Option<String>>>,
+    /// The catalog takes the call and never answers it.
+    silent: std::sync::atomic::AtomicBool,
 }
 
 impl Fake {
@@ -56,6 +58,9 @@ impl NameSources for Fake {
             .lock()
             .unwrap()
             .push(page_token.map(str::to_owned));
+        if self.silent.load(std::sync::atomic::Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         self.pages
             .lock()
             .unwrap()
@@ -79,11 +84,11 @@ fn refused(code: Option<&str>, message: &str) -> CallFailure {
     }
 }
 
-fn names(fake: &Arc<Fake>) -> ModelNames {
-    ModelNames::new(fake.clone())
+fn names(fake: &Arc<Fake>) -> Arc<ModelNames> {
+    Arc::new(ModelNames::new(fake.clone()))
 }
 
-async fn ask(names: &ModelNames, ids: &[&str]) -> Value {
+async fn ask(names: &Arc<ModelNames>, ids: &[&str]) -> Value {
     names.answer(&json!({ "ids": ids })).await.unwrap()["models"].clone()
 }
 
@@ -408,4 +413,23 @@ fn the_image_edge_is_the_smallest_of_its_conditions() {
     let conditions_only = json!({"limit.image_long_edge_px.above_images.20": 3000});
     assert_eq!(image_edge(&conditions_only), Some(3000));
     assert_eq!(image_edge(&json!({"limit.image_bytes": 1})), None);
+}
+
+/// Old names are better than none: a catalog that is stuck holds up neither the
+/// first question after the half hour nor the next one.
+#[tokio::test(start_paused = true)]
+async fn a_catalog_that_doesnt_answer_leaves_the_names_held() {
+    let fake = Arc::new(Fake::default());
+    fake.catalog();
+    fake.targets(Ok(fixture("routing-resolved.json")));
+    let names = names(&fake);
+    let params = json!({"ids": ["openai/gpt-5.5"]});
+    let first = names.answer(&params).await.unwrap();
+    fake.silent.store(true, std::sync::atomic::Ordering::SeqCst);
+    names.catalog_changed();
+    for _ in 0..2 {
+        let began = tokio::time::Instant::now();
+        assert_eq!(names.answer(&params).await.unwrap(), first);
+        assert_eq!(began.elapsed(), FIRST_READ_WAIT);
+    }
 }

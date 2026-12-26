@@ -302,6 +302,12 @@ pub fn start(
                     .filter(|facts| facts.serves_views)
                     .map(|facts| &facts.version)
                 else {
+                    // One that starts can put its answers before it is listed as
+                    // running.
+                    let again = Instant::now() + REST_AFTER_FAILURE;
+                    for (pin, reply) in served {
+                        retries.insert((writer.clone(), pin), (again, reply));
+                    }
                     continue;
                 };
                 let now = now_ms();

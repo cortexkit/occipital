@@ -986,6 +986,12 @@ async fn the_hand_off_samples_are_what_the_reader_serves() {
         .collect();
     assert_eq!(marked, ["m3", "m7"]);
 
+    // The voice module is switched off: its hand-offs stay hand-offs.
+    let listed = std::mem::take(&mut *c.route.voice_fronts.lock().unwrap());
+    let off = served.quiet(page(json!({"limit": 10}))).await;
+    assert_eq!(ids(&off), ["m1", "m3", "m5", "m7"]);
+    *c.route.voice_fronts.lock().unwrap() = listed;
+
     // 03: the hand-offs' records: the first joins, the second has none.
     let records = json!({"method": crate::notices::wakes::READ, "params": {"session": SESSION,
         "harness": "broca", "messageIds": ["m3", "m7"], "acceptNoticeRecords": true}});

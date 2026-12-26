@@ -240,9 +240,17 @@ impl ModelNames {
     /// `display.model_names {ids}`: `{"models": {id: answer}}`, where an
     /// answer is `{name, provider?, variant?}`, or `{}` when the id names no
     /// model the catalog can name.
-    pub async fn answer(&self, params: &Value) -> Result<Value, ReadError> {
+    ///
+    /// Once names are held, a catalog that doesn't answer never holds this up for
+    /// longer than [`FIRST_READ_WAIT`]: the held ones are only ever old.
+    pub async fn answer(self: &Arc<Self>, params: &Value) -> Result<Value, ReadError> {
         let ids = ids(params)?;
-        let names = self.names().await?;
+        let held = self.latest.borrow().clone();
+        let names = match held {
+            None => self.names().await?,
+            Some(held) if self.fresh(&held) => held,
+            Some(held) => self.renewed().await.unwrap_or(held),
+        };
         let models: Map<String, Value> = ids
             .into_iter()
             .map(|id| {
@@ -309,6 +317,27 @@ impl ModelNames {
             names.find(&id)
         });
         limits(row, runner_image_bytes, runner_image_edge)
+    }
+
+    /// The names as the read that runs, or one begun here, leaves them, or `None`
+    /// when that takes too long. The read goes on then.
+    async fn renewed(self: &Arc<Self>) -> Option<Arc<Names>> {
+        let mut latest = self.latest.subscribe();
+        // A held lock is a read already running; it will publish its names.
+        let read = self.held.try_lock().is_ok().then(|| {
+            let names = Arc::clone(self);
+            tokio::spawn(async move { names.names().await.ok() })
+        });
+        let names = async {
+            match read {
+                Some(read) => read.await.ok().flatten(),
+                None => {
+                    latest.changed().await.ok()?;
+                    latest.borrow().clone()
+                }
+            }
+        };
+        tokio::time::timeout(FIRST_READ_WAIT, names).await.ok()?
     }
 
     /// The names held, read again first when they are old. A read that fails

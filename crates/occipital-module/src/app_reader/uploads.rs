@@ -261,6 +261,11 @@ pub struct Uploads {
     pub(crate) crash_after_place: std::sync::atomic::AtomicBool,
 }
 
+/// Says that a file couldn't be removed, without its name.
+fn stuck(error: &io::Error) {
+    tracing::warn!(target: "app_upload", kind = %error.kind(), "an old file can't be removed");
+}
+
 impl Uploads {
     /// Open the upload rows in `store` and the blob folder in `data_root`.
     pub fn open(
@@ -1011,7 +1016,7 @@ impl Uploads {
         Ok(json!({"aborted": true}))
     }
 
-    /// One bounded cleanup pass:
+    /// One bounded cleanup pass, which one file that can't be removed doesn't stop:
     /// - unfinished uploads past their 24 hours lose their blob and become expired
     ///   records, so a late finish is told `upload_expired`;
     /// - expired records and finished answers older than 30 days are forgotten;
@@ -1040,7 +1045,10 @@ impl Uploads {
             match std::fs::remove_file(self.blob(&row.upload_id)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
+                Err(error) => {
+                    stuck(&error);
+                    continue;
+                }
             }
             // A placement cut off after it named its file never answered the
             // app, so nothing refers to what it wrote: the file, still exactly
@@ -1052,7 +1060,11 @@ impl Uploads {
                     match std::fs::remove_file(&intent.path) {
                         Ok(()) => swept.files_removed += 1,
                         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                        Err(error) => return Err(error.into()),
+                        // Tried again with the next pass.
+                        Err(error) => {
+                            stuck(&error);
+                            continue;
+                        }
                     }
                 }
                 if let Some(folder) = intent.path.parent() {
@@ -1080,7 +1092,11 @@ impl Uploads {
                     match std::fs::remove_file(&placed.path) {
                         Ok(()) => swept.files_removed += 1,
                         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                        Err(error) => return Err(error.into()),
+                        // It stays in the project, as one that was changed does.
+                        Err(error) => {
+                            stuck(&error);
+                            swept.files_kept += 1;
+                        }
                     }
                 } else {
                     swept.files_kept += 1;
@@ -1110,11 +1126,15 @@ impl Uploads {
             {
                 continue;
             }
-            let meta = std::fs::symlink_metadata(entry.path())?;
+            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
             let age_ms = destination::mtime_ns(&meta).map_or(i64::MAX, |at| now - at / 1_000_000);
             if age_ms >= OPEN_LIFE_MS {
-                std::fs::remove_file(entry.path())?;
-                removed += 1;
+                match std::fs::remove_file(entry.path()) {
+                    Ok(()) => removed += 1,
+                    Err(error) => stuck(&error),
+                }
             }
         }
         Ok(removed)

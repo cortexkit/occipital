@@ -107,12 +107,18 @@ fn the_program_reads_the_runner_s_data_home() {
     assert_eq!(output.findings()[0].id().as_str(), "store.missing");
 }
 
+/// Each crate that logs inside the program is read; a new one belongs here too.
 fn the_manifest_matches_the_log_calls() {
+    let module = env!("CARGO_MANIFEST_DIR");
     let output = Command::new(std::env::current_exe().unwrap())
         .args([
             "--check",
             "--crate",
-            env!("CARGO_MANIFEST_DIR"),
+            module,
+            "--crate",
+            &format!("{module}/../occipital-app-reader"),
+            "--out",
+            &format!("{module}/doctor-manifest.json"),
             "--module-id",
             "occipital",
             "--repository",
@@ -124,7 +130,8 @@ fn the_manifest_matches_the_log_calls() {
         .unwrap();
     assert!(
         output.status.success(),
-        "regenerate with `cortexkit-log-manifest --crate crates/occipital-module`:\n{}",
+        "regenerate with `cortexkit-log-manifest --crate crates/occipital-module \
+         --crate crates/occipital-app-reader --out crates/occipital-module/doctor-manifest.json`:\n{}",
         String::from_utf8_lossy(&output.stderr),
     );
 }
