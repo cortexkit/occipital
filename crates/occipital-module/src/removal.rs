@@ -419,8 +419,8 @@ impl Removal {
         // of a removal that the person confirmed before.
         self.prune(now)?;
         // One removal that can't be finished now doesn't hold up the others.
-        for (removal_id, digest) in self.open_runs()? {
-            if let Err(error) = self.work(&removal_id, &digest).await {
+        for (removal_id, digest, started_at_ms) in self.open_runs()? {
+            if let Err(error) = self.work(&removal_id, &digest, started_at_ms).await {
                 tracing::debug!(%removal_id, %error, "project removal not finished; trying again later");
             }
         }
@@ -529,16 +529,16 @@ impl Removal {
             .transpose()
     }
 
-    fn open_runs(&self) -> Result<Vec<(String, String)>, String> {
+    fn open_runs(&self) -> Result<Vec<(String, String, i64)>, String> {
         self.stores
             .store
             .with_conn(|conn| {
                 let mut statement = conn.prepare(
-                    "SELECT removal_id, review_digest FROM chat_removal_run
+                    "SELECT removal_id, review_digest, started_at_ms FROM chat_removal_run
                      WHERE done = 0 ORDER BY started_at_ms",
                 )?;
                 let rows = statement
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 Ok(rows)
             })
@@ -580,7 +580,7 @@ impl Removal {
     /// Finish the run `removal_id` once Agent Coordination has settled which
     /// reviewed chats it deleted. Each group is saved as it finishes, so a
     /// restart part way through doesn't delete a group twice.
-    async fn work(&self, removal_id: &str, digest: &str) -> Result<(), String> {
+    async fn work(&self, removal_id: &str, digest: &str, started_at_ms: i64) -> Result<(), String> {
         let Some(mut answer) = self.answer(removal_id)? else {
             return Ok(());
         };
@@ -608,14 +608,16 @@ impl Removal {
         if waits {
             // Counted from the first answer that this process got, by a clock
             // that stands still while the computer sleeps: Agent Coordination
-            // was off for as long as this module was.
+            // was off for as long as this module was. A computer that restarts
+            // often gives up by the calendar.
             let first = {
                 let mut answered = self.answered.lock().map_err(|error| error.to_string())?;
                 *answered
                     .entry(removal_id.to_owned())
                     .or_insert_with(tokio::time::Instant::now)
             };
-            if first.elapsed() < Duration::from_millis(REVIEW_LIFETIME_MS as u64) {
+            let is_old = (self.clock)().saturating_sub(started_at_ms) > RUN_LIFETIME_MS;
+            if first.elapsed() < Duration::from_millis(REVIEW_LIFETIME_MS as u64) && !is_old {
                 return Ok(());
             }
         }

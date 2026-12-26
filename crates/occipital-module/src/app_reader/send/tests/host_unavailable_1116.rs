@@ -48,7 +48,7 @@ async fn a_send_whose_host_stayed_unavailable_is_unsent_and_final() {
     }
     f.sender.send(message("held", "words")).await.unwrap();
     f.now.store(START + 5_000, Ordering::SeqCst);
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
     let entry = list().unwrap().0[0].clone();
     assert_eq!(entry["reason"], "host_unavailable", "{entry}");
@@ -80,7 +80,7 @@ async fn a_not_delivered_reply_without_a_run_lists_the_reason_alone() {
         );
         f.sender.send(message("held", "words")).await.unwrap();
         f.now.store(START + 5_000, Ordering::SeqCst);
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["reason"], reason, "{entry}");

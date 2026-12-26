@@ -812,6 +812,58 @@ fn passage(ordinal: u64, mid: &str, text: &str) -> Message {
     }
 }
 
+/// An agent without `say` speaks in all its plain text, stored and live. A reply
+/// that names its method goes by that, and a turn from when the agent had `say`
+/// keeps its notes.
+#[test]
+fn every_text_of_an_agent_without_say_is_for_the_person() {
+    let speaks = |no_say: bool, method: Option<&str>, said: Option<bool>| {
+        let mut message = passage(1, "m1", "I look at the config first.");
+        message.facts.speaks_in_text = no_say;
+        if let Some(method) = method {
+            message.row.display["replyMethod"] = json!(method);
+        }
+        if let Some(said) = said {
+            message.row.display[crate::turns::SAID] = json!(said);
+        }
+        let entry = super::stored::entries(&message.row, &message.facts).remove(0);
+        assert_eq!(entry.simple, entry.content.contains_key("final"));
+        entry.simple
+    };
+    for (no_say, method, said, expected) in [
+        (true, None, None, true),
+        (true, None, Some(false), true),
+        (true, None, Some(true), false),
+        (true, Some("say"), None, false),
+        (false, None, None, false),
+        (false, Some("text"), None, true),
+    ] {
+        assert_eq!(
+            speaks(no_say, method, said),
+            expected,
+            "{no_say} {method:?} {said:?}"
+        );
+    }
+
+    for (no_say, method, expected) in [
+        (true, None, true),
+        (true, Some("say"), false),
+        (false, None, false),
+    ] {
+        let mut live = Live::default();
+        live.speaks_in_text = no_say;
+        let mut began = json!({"type": "run_started", "run_id": "r1"});
+        if let Some(method) = method {
+            began["reply_method"] = json!(method);
+        }
+        live.take(&json!({"kind": "control", "event": began}), 0);
+        let words = json!({"type": "text_delta", "mid": "m1", "part": "0", "delta": "First."});
+        live.take(&display(words), 0);
+        let entry = live.entries(0).remove(0);
+        assert_eq!(entry.simple, expected, "live: {no_say} {method:?}");
+    }
+}
+
 fn display(event: Value) -> Value {
     json!({"kind": "display", "event": event})
 }
@@ -1021,7 +1073,7 @@ fn waiting_messages_fit_into_an_answer() {
         let mut waiting = vec![entry; count];
         fit_waiting(&mut waiting);
         let bytes = serde_json::to_vec(&waiting).unwrap().len();
-        assert!((20_000..=150_000).contains(&bytes), "{count}: {bytes}");
+        assert!((80_000..=600_000).contains(&bytes), "{count}: {bytes}");
         for entry in waiting {
             assert_eq!(entry.content["length"], text.len());
             assert!(!entry.text().unwrap().is_empty());

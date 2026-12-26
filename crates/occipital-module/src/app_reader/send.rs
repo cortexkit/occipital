@@ -391,14 +391,14 @@ impl Sender {
 
     /// The session's sends not yet delivered, and those that ended unsent.
     pub async fn queued(&self, session: &str) -> Option<(Value, bool)> {
-        let read = self.read_queue(session, |queue, session, now| queue.list(session, now));
+        let read = self.read_queue(session, |queue, session| queue.list(session));
         read.await.ok().flatten().flatten()
     }
 
     /// All of them, for the chat list. `Err` when they couldn't be read, which
     /// doesn't say that nothing waits.
     pub async fn listed(&self, session: &str) -> Result<Vec<Value>, Unreadable> {
-        let read = self.read_queue(session, |queue, session, now| queue.all(session, now));
+        let read = self.read_queue(session, |queue, session| queue.all(session));
         Ok(read.await?.unwrap_or_default())
     }
 
@@ -406,13 +406,13 @@ impl Sender {
     async fn read_queue<T: Send + 'static>(
         &self,
         session: &str,
-        read: fn(&super::send_queue::SendQueue, &str, i64) -> Result<T, crate::Error>,
+        read: fn(&super::send_queue::SendQueue, &str) -> Result<T, crate::Error>,
     ) -> Result<Option<T>, Unreadable> {
         let Some(receipts) = self.receipts.clone() else {
             return Ok(None);
         };
-        let (session, now) = (session.to_owned(), (self.clock)());
-        match tokio::task::spawn_blocking(move || read(receipts.queue(), &session, now)).await {
+        let session = session.to_owned();
+        match tokio::task::spawn_blocking(move || read(receipts.queue(), &session)).await {
             Ok(Ok(read)) => Ok(Some(read)),
             _ => {
                 tracing::warn!(target: "app_send", reason = "queued_sends_unreadable", "queued app sends could not be read");
@@ -514,8 +514,8 @@ impl Sender {
         let Some(receipts) = self.receipts.clone() else {
             return false;
         };
-        let (session, now) = (session.to_owned(), (self.clock)());
-        let asked = tokio::task::spawn_blocking(move || receipts.queue().others(&session, now));
+        let session = session.to_owned();
+        let asked = tokio::task::spawn_blocking(move || receipts.queue().others(&session));
         matches!(asked.await, Ok(Ok(true)))
     }
 
@@ -608,15 +608,8 @@ impl Sender {
                             }
                         }
                     }
-                    for _ in 0..PRUNE_CHUNKS_PER_PASS {
-                        match receipts.queue().prune(now, super::send_store::PRUNE_CHUNK) {
-                            Ok(removed) if removed == super::send_store::PRUNE_CHUNK => {}
-                            Ok(_) => break,
-                            Err(error) => {
-                                tracing::warn!(target: "app_send", reason = "queue_prune_failed", %error, "unsent app send pruning failed");
-                                break;
-                            }
-                        }
+                    if let Err(error) = receipts.queue().prune_waits() {
+                        tracing::warn!(target: "app_send", reason = "queue_prune_failed", %error, "unsent app send pruning failed");
                     }
                 })
                 .await;
@@ -1140,6 +1133,7 @@ impl Sender {
         // and it is listed `unknown` at once rather than taken for delivered.
         let unconfirmed_now = receipt["ok"] == true && unconfirmed(&reply);
         let digest = digest.to_owned();
+        let mut is_noted = true;
         if let (true, Some(id), Some(receipts)) =
             (resend, &request.client_message_id, &self.receipts)
         {
@@ -1248,6 +1242,7 @@ impl Sender {
                 tracing::warn!(target: "app_send", session = %request.session, %error,
                     client_message_id = request.client_message_id.as_deref().unwrap_or_default(),
                     "a send's receipt can't be stored");
+                is_noted = false;
                 self.note_unanswered(request);
             }
             if listed {
@@ -1272,7 +1267,8 @@ impl Sender {
                 let _ = self.queue_changed.send(request.session.clone());
             }
         }
-        if receipt["ok"] == true {
+        // A repeat of a send that isn't noted has to find its files.
+        if receipt["ok"] == true && is_noted {
             self.mark_sent(request.attachments()).await;
         }
         if let Some(follow) = follow {

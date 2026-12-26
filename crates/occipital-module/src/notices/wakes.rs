@@ -345,7 +345,8 @@ impl NoticeStore {
 
     /// Drop the wake and notice records written and the sends seen before
     /// `cutoff_ms`, except the notice records of a module whose records are
-    /// kept for good (`super::KEPT_MIGRATIONS`).
+    /// kept for good (`super::KEPT_MIGRATIONS`), and voice calls. An earlier version
+    /// brought those in with an agent's move and didn't name their module.
     pub(super) fn prune_wakes(&self, cutoff_ms: i64) -> Result<usize, StoreError> {
         self.file.with_conn_fenced(|tx| {
             let records = tx.execute(
@@ -353,7 +354,8 @@ impl NoticeStore {
                 [cutoff_ms],
             )? + tx.execute(
                 "DELETE FROM notice_records WHERE written_at_ms < ?1
-                 AND sender NOT IN (SELECT sender FROM notice_records_kept)",
+                 AND sender NOT IN (SELECT sender FROM notice_records_kept)
+                 AND json_extract(CAST(body AS TEXT),'$.view') IS NOT 'call:1'",
                 [cutoff_ms],
             )?;
             let sends = tx.execute("DELETE FROM sends WHERE seen_at_ms < ?1", [cutoff_ms])?;

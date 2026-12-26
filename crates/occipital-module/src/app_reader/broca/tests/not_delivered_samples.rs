@@ -137,7 +137,7 @@ async fn the_send_not_delivered_samples_are_what_the_reader_serves() {
     let listed = || {
         receipts
             .queue()
-            .list("ses_head", NOW)
+            .list("ses_head")
             .unwrap()
             .is_some_and(|(entries, _)| entries[0]["state"] == "unsent")
     };

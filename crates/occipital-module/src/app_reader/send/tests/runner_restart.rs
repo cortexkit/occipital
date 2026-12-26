@@ -470,3 +470,29 @@ async fn a_chat_that_comes_back_from_the_backup_takes_the_message_later() {
         assert_eq!(refusal.detail, Some(told));
     }
 }
+
+/// The runner took the message, its answer was lost, and then it went away for good.
+/// Nobody can say whether the agent got it, so the person decides about sending it
+/// again. The same after a restart of this module, which forgot how far it had come.
+#[tokio::test]
+async fn a_kept_send_that_may_have_arrived_is_unknown() {
+    for restarted in [false, true] {
+        let mut f = granted_fixture(Kind::Head);
+        f.runner
+            .lose_next_send_reply
+            .store(!restarted, Ordering::SeqCst);
+        f.runner.unreachable.store(restarted, Ordering::SeqCst);
+        f.sender.send(message("m1", "hello")).await.unwrap();
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        f.now.fetch_add(
+            crate::app_reader::send_retry::RESEND_LIMIT_MS,
+            Ordering::SeqCst,
+        );
+        if restarted {
+            f.restart();
+        }
+        assert!(f.sender.resend_kept_now("s").await);
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        assert_eq!(list[0]["state"], "unknown", "{restarted}: {list}");
+    }
+}

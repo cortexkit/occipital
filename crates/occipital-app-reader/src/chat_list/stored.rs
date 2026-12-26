@@ -21,6 +21,9 @@ pub struct Facts {
     /// The record its module wrote about such a message or a notice, by the
     /// member an app reads it under.
     pub record: Map<String, Value>,
+    /// The agent has no tool to reach the person by (`say`), so a reply that names no
+    /// method speaks to them in all its text.
+    pub speaks_in_text: bool,
     /// The same of each message that the host stored in this one ([`JOINED`]),
     /// in their order.
     pub joined: Vec<Facts>,
@@ -174,7 +177,7 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
         return vec![entry];
     }
     let kind = match who::speaker(display, facts.answers_ask) {
-        Speaker::Agent => return step(row, &base),
+        Speaker::Agent => return step(row, facts, &base),
         Speaker::Person => Kind::Person,
         Speaker::HandOff if facts.voice_call().is_some() => Kind::VoiceCall,
         Speaker::HandOff => Kind::HandOff,
@@ -196,8 +199,12 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
         entry.simple = kind != Kind::Arrival;
         entry.content = without(display, &ROW_ONLY);
         entry.content.extend(facts.record.clone());
-        if kind == Kind::VoiceCall {
-            // Its text repeats the record's words for the agent.
+        let omitted = facts
+            .voice_call()
+            .map(|call| &call["data"]["omitted_lines"]);
+        if kind == Kind::VoiceCall && omitted.and_then(Value::as_u64).unwrap_or(0) == 0 {
+            // Its text repeats the record's words for the agent. A record is limited,
+            // so that of a long call lacks the beginning, and only the text has all.
             return entry;
         }
         entry.content.insert("text".into(), json!(words(&parts)));
@@ -340,7 +347,7 @@ fn ended_at(ended: u64) -> Option<i64> {
 }
 
 /// The entries of a reply.
-fn step(row: &Row, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
+fn step(row: &Row, known: &Facts, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
     let display = &row.display;
     let mut facts = display.as_object().cloned().unwrap_or_default();
     facts.retain(|name, _| STEP.contains(&name.as_str()));
@@ -350,7 +357,7 @@ fn step(row: &Row, base: &impl Fn(String, Kind, u32) -> Entry) -> Vec<Entry> {
     let message = base(String::new(), Kind::Other, 0)
         .message
         .unwrap_or_default();
-    let speaks = speaks_in_text(display);
+    let speaks = speaks_in_text(display, known.speaks_in_text);
     let parts = display["parts"].as_array().map_or(&[][..], Vec::as_slice);
     let mut entries = Vec::new();
     let mut closed = false;
@@ -452,12 +459,15 @@ fn blank(text: &str) -> bool {
     text.trim().is_empty()
 }
 
-/// Whether a reply's plain text speaks to the person: by its recorded method,
-/// or, with none recorded, when it ends a turn that sent no `say` message.
-fn speaks_in_text(display: &Value) -> bool {
+/// Whether a reply's plain text speaks to the person: by its recorded method, or,
+/// with none recorded, when it ends a turn that sent no `say` message. Where the
+/// agent has `no_say`, every reply does, except in a turn from when it had it.
+fn speaks_in_text(display: &Value, no_say: bool) -> bool {
+    let said = &display[crate::turns::SAID];
     match display.get("replyMethod").and_then(Value::as_str) {
         Some(method) => method == "text",
-        None => display[crate::turns::TURN_FINAL] == true && display[crate::turns::SAID] == false,
+        None if no_say => *said != true,
+        None => display[crate::turns::TURN_FINAL] == true && *said == false,
     }
 }
 

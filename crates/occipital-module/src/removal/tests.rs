@@ -702,9 +702,8 @@ async fn a_forgotten_chat_leaves_nothing_behind() {
         "call-unread".into(),
         "tp1:bash:0123:1".into(),
     );
-    let mut calls = c.histories.calls.lock().unwrap();
-    calls.insert("ses-a".into(), vec![unread]);
-    drop(calls);
+    let of = vec![unread];
+    c.histories.calls.lock().unwrap().insert("ses-a".into(), of);
 
     let ask = json!({"chats": [{"runner": "broca", "harness": "broca", "session": "ses-a"}]});
     // Its messages are long to read. The caller asks again.

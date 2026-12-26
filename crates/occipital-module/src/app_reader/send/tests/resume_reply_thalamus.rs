@@ -35,7 +35,7 @@ async fn a_send_answered_paused_with_a_turn_receipt_is_delivered() {
     let receipt = f.sender.send(message("p1", "words")).await.unwrap();
     assert_eq!(receipt["ok"], true, "{receipt}");
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    let waiting = f.receipts.queue().list("s", START).unwrap();
+    let waiting = f.receipts.queue().list("s").unwrap();
     assert!(
         waiting
             .as_ref()

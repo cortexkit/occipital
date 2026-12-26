@@ -19,6 +19,7 @@
 //! replaces, until the call's detail arrives and takes its place. It lives
 //! with the details, which it is a draft of.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -27,6 +28,7 @@ use cortexkit_role_tool_display::{
     WriteReply,
 };
 use cortexkit_store::{open_sqlite, SqliteStore, StorageBackend, StorageDescriptor, StoreError};
+use occipital_app_reader::tool_times::CallIdentity;
 use rusqlite::{params, OptionalExtension};
 use subc_protocol::ErrorBody;
 
@@ -550,6 +552,41 @@ impl DisplayStore {
             [other] => Some(other.clone()),
             _ => None,
         })
+    }
+
+    /// The one call of `sessions` whose key ends with `/` and each of `ids`.
+    pub fn calls_by_id(
+        &self,
+        sessions: &[String],
+        ids: &HashSet<String>,
+    ) -> Result<HashMap<String, CallIdentity>, StoreError> {
+        let mut calls: HashMap<String, Option<CallIdentity>> = HashMap::new();
+        self.records.with_conn(|conn| {
+            let mut statement = conn.prepare_cached(
+                "SELECT runner, call_key, pin FROM display_call_pins WHERE session = ?1",
+            )?;
+            for session in sessions {
+                let mut rows = statement.query([session])?;
+                while let Some(row) = rows.next()? {
+                    let call_key: String = row.get(1)?;
+                    let id = call_key.rsplit_once('/').map(|(_, id)| id);
+                    let Some(id) = id.filter(|id| ids.contains(*id)) else {
+                        continue;
+                    };
+                    let several = calls.contains_key(id);
+                    let id = id.to_owned();
+                    let call = CallIdentity {
+                        carrier: row.get(0)?,
+                        call_key,
+                        schema_pin: row.get(2)?,
+                    };
+                    calls.insert(id, (!several).then_some(call));
+                }
+            }
+            Ok(())
+        })?;
+        let one = |(id, call): (String, Option<_>)| Some((id, call?));
+        Ok(calls.into_iter().filter_map(one).collect())
     }
 
     /// Every writer's kept answer for `pin`, by writer.

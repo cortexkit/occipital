@@ -778,6 +778,39 @@ async fn a_failed_receipt_write_leaves_the_prompt_upload_replayable() {
     );
 }
 
+/// Two photos with the same words are two messages: sending the second one doesn't
+/// take the first back, and sending the first one again does.
+#[tokio::test]
+async fn another_photo_with_the_same_words_is_another_message() {
+    let p = Prompt::new();
+    let photos = [
+        p.upload("image/png", b"one").await,
+        p.upload("image/png", b"two").await,
+    ];
+    let send = |id: &str, photo: &str| {
+        let send = with_files(id, "What is this?", &[photo]);
+        p.sender.send_from(Some(PHONE), send)
+    };
+    send("first", &photos[0]).await.unwrap();
+    let queue = p.sender.receipts.clone().unwrap();
+    let queue = queue.queue();
+    assert!(queue.unsent("s", "first", "not_sent", None, START).unwrap());
+    let unsent = || {
+        let (list, _) = queue.list("s").unwrap().unwrap_or_default();
+        let mut ids = Vec::new();
+        for entry in list.as_array().into_iter().flatten() {
+            if entry["state"] == "unsent" {
+                ids.push(entry["clientMessageId"].clone());
+            }
+        }
+        ids
+    };
+    send("second", &photos[1]).await.unwrap();
+    assert_eq!(unsent(), ["first"]);
+    send("again", &photos[0]).await.unwrap();
+    assert!(unsent().is_empty());
+}
+
 /// Copying a file to a slow runner counts to the app's wait. The send is kept
 /// then, and goes out once with its file.
 #[tokio::test(start_paused = true)]

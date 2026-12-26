@@ -59,6 +59,9 @@ pub struct Live {
     /// The tool the agent talks to the person through, by its plan. A run
     /// that names its reply method says it before this does.
     pub message_tool: Option<String>,
+    /// The agent has no such tool, so all its plain text is for the person, also
+    /// where the run names no method.
+    pub speaks_in_text: bool,
     /// The word its plan has it end a turn with.
     pub closing_word: Option<String>,
     /// The runner promises that a model never gets what a stopped step hadn't
@@ -447,6 +450,10 @@ impl Live {
 
     /// The runner seeds a reader that joins a running turn from its head.
     pub fn join(&mut self, turn: Option<String>, rich_ui: Option<Value>, method: Option<&str>) {
+        if turn.is_some() {
+            // It may have begun while nobody followed the chat.
+            self.go_on();
+        }
         self.turn = turn;
         self.stamps.clear();
         if let Some(rich) = rich_ui {
@@ -602,7 +609,8 @@ impl Live {
             .rev()
             .find(|(_, block)| block.kind != "reasoning")
             .map(|(order, _)| *order);
-        let speaks = step.stamps.get("replyMethod").and_then(Value::as_str) == Some("text");
+        let method = step.stamps.get("replyMethod").and_then(Value::as_str);
+        let speaks = method.map_or(self.speaks_in_text, |method| method == "text");
         let mut next = 0;
         for (order, block) in &step.blocks {
             // What stands behind a block that isn't known yet waits for it.

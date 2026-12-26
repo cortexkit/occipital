@@ -66,7 +66,7 @@ async fn a_host_refused_send_lists_its_cause_and_is_final() {
         }
         f.sender.send(message("held", "words")).await.unwrap();
         f.now.store(START + 5_000, Ordering::SeqCst);
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["reason"], "host_refused", "{cause}: {entry}");
@@ -133,7 +133,7 @@ async fn agent_runners_recorded_host_refusals_list_their_cause() {
         let receipt = f.sender.send(message("held", "words")).await.unwrap();
         assert_eq!(receipt["ok"], true, "{cause}: {receipt}");
         f.now.store(START + 5_000, Ordering::SeqCst);
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["reason"], "host_refused", "{cause}: {entry}");
@@ -173,7 +173,7 @@ async fn an_unnamed_cause_is_left_out() {
         }
         f.sender.send(message("held", "words")).await.unwrap();
         f.now.store(START + 5_000, Ordering::SeqCst);
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["runnerCode"], "provider_error", "{entry}");

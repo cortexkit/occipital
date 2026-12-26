@@ -74,7 +74,7 @@ async fn a_queued_send_whose_run_ended_without_capacity_is_listed_as_a_wait() {
             captured.insert("run.status", recorded(run));
         }
         f.sender.send(message("q1", "queued words")).await.unwrap();
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["reason"], "error", "{run}: {entry}");

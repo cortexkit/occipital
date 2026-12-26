@@ -139,7 +139,7 @@ pub fn module_operations() -> Vec<ManagementOperation> {
     vec![ManagementOperation {
         name: crate::removal::FORGET.into(),
         kind: ManagementOperationKind::Mutate,
-        description: Some("Deletes what is kept here of chats that are deleted.".into()),
+        description: described(crate::removal::FORGET),
     }]
 }
 

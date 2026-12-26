@@ -123,7 +123,9 @@ fn describe_with(groups: &[&str]) -> Value {
     if groups.contains(&"send_promote") {
         served.push(ops::SESSION_PROMOTE.into());
     }
-    if groups.contains(&"steer") && !served.iter().any(|op| op == ops::SESSION_SEND) {
+    if (groups.contains(&"steer") || groups.contains(&"delivery_order"))
+        && !served.iter().any(|op| op == ops::SESSION_SEND)
+    {
         served.push(ops::SESSION_SEND.into());
     }
     let mut describe = serde_json::to_value(

@@ -7,8 +7,10 @@
 //! asks the runner (`session.send_status`) until the send settles: delivered removes the row,
 //! any undelivered end keeps it as `unsent` with the runner's reason, and a send the
 //! runner handed on but can't confirm (`delivered.as: unknown`) keeps it as
-//! `unknown`, each for [`UNSENT_RETENTION_MS`]. A queued row is never pruned by age:
-//! the runner holds the send, and the follower settles it however long that takes.
+//! `unknown`. No row goes by its age: a queued send is the runner's, and the follower
+//! settles it however long that takes, and of one that wasn't delivered nobody else
+//! tells the person, who may not open the chat for months. It leaves when they take
+//! it back or send the same message again.
 //!
 //! It is its own namespace, not a change to `harness_app_send`, so a build without
 //! it can still open the store after a rollback. For the same reason the code a
@@ -69,11 +71,6 @@ CREATE TABLE harness_app_send_wait (
         statements: "ALTER TABLE harness_app_send_wait ADD COLUMN cause TEXT;",
     },
 ];
-
-/// An unsent send stays listed this long after it ended, unless the person takes
-/// it back or sends the same words again. Nobody else tells them that it wasn't
-/// delivered, and they may not open the chat for weeks.
-pub const UNSENT_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 /// At most this many entries ride on one reply, the newest ones, oldest first; the
 /// reply says when more exist. The phone shows each as its own pending bubble, and a
@@ -215,8 +212,8 @@ impl SendQueue {
         Ok(())
     }
 
-    /// The session's messages that ended undelivered and have the same words as the
-    /// message `id`: what the person now sent again.
+    /// The session's messages that ended undelivered and have the same words and files
+    /// as the message `id`: what the person now sent again.
     pub(super) fn sent_before(
         tx: &rusqlite::Transaction<'_>,
         session: &str,
@@ -225,7 +222,8 @@ impl SendQueue {
         tx.prepare(
             "SELECT q.client_message_id FROM harness_app_send_words w \
              JOIN harness_app_send_words o ON o.session=w.session AND o.text=w.text \
-             AND json_array_length(o.parts)=json_array_length(w.parts) \
+             AND (SELECT json_group_array(value->>'$.sha256') FROM json_each(o.parts))\
+             =(SELECT json_group_array(value->>'$.sha256') FROM json_each(w.parts)) \
              JOIN harness_app_send_queue q ON q.session=o.session \
              AND q.client_message_id=o.client_message_id \
              WHERE w.session=?1 AND w.client_message_id=?2 AND w.text<>'' \
@@ -302,6 +300,18 @@ impl SendQueue {
     ) -> Result<bool, crate::Error> {
         self.update_alone(session, id, End::Unsent(reason.into()), ended, now)
     }
+    /// The person took it back.
+    #[cfg(test)]
+    fn taken_back(&self, session: &str, id: &str) -> bool {
+        let gone = self.0.with_conn(|conn| {
+            conn.execute(
+                "DELETE FROM harness_app_send_queue WHERE session=?1 AND client_message_id=?2",
+                params![session, id],
+            )
+        });
+        gone.unwrap() == 1
+    }
+
     #[cfg(test)]
     pub fn unconfirmed(&self, session: &str, id: &str, now: i64) -> Result<bool, crate::Error> {
         self.update_alone(session, id, End::Unconfirmed, None, now)
@@ -356,16 +366,16 @@ impl SendQueue {
     /// The session's list as a page reply carries it: at most [`LIST_CAP`] of
     /// [`Self::all`].
     /// `None` when there are none; the flag says more than the cap exist.
-    pub fn list(&self, session: &str, now: i64) -> Result<Option<(Value, bool)>, crate::Error> {
-        let mut rows = self.all(session, now)?;
+    pub fn list(&self, session: &str) -> Result<Option<(Value, bool)>, crate::Error> {
+        let mut rows = self.all(session)?;
         let truncated = rows.len() > LIST_CAP;
         rows.drain(..rows.len().saturating_sub(LIST_CAP));
         Ok((!rows.is_empty()).then_some((Value::Array(rows), truncated)))
     }
 
-    /// Every queued send of the session and those that ended unsent or unknown
-    /// within [`UNSENT_RETENTION_MS`], oldest first.
-    pub fn all(&self, session: &str, now: i64) -> Result<Vec<Value>, crate::Error> {
+    /// Every queued send of the session and those that ended unsent or unknown, oldest
+    /// first.
+    pub fn all(&self, session: &str) -> Result<Vec<Value>, crate::Error> {
         let rows =
             self.0.with_read(|conn| {
                 conn.prepare(
@@ -375,11 +385,11 @@ impl SendQueue {
                  ON w.session=q.session AND w.client_message_id=q.client_message_id \
                  LEFT JOIN harness_app_send_retry r \
                  ON r.session=q.session AND r.client_message_id=q.client_message_id \
-                 WHERE q.session=?1 AND (q.state='queued' OR q.ended_at>=?2) \
+                 WHERE q.session=?1 \
                  ORDER BY q.accepted_at, q.client_message_id",
             )?
             .query_map(
-                params![session, now.saturating_sub(UNSENT_RETENTION_MS)],
+                params![session],
                 |row| {
                     let mut entry = json!({
                         "clientMessageId": row.get::<_, String>(0)?,
@@ -429,12 +439,11 @@ impl SendQueue {
 
     /// Whether any chat but `session` has a message that wasn't delivered, or
     /// that still waits and may end so.
-    pub(super) fn others(&self, session: &str, now: i64) -> Result<bool, crate::Error> {
+    pub(super) fn others(&self, session: &str) -> Result<bool, crate::Error> {
         Ok(self.0.with_read(|conn| {
             conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM harness_app_send_queue \
-                 WHERE session<>?1 AND (state='queued' OR ended_at>=?2))",
-                params![session, now.saturating_sub(UNSENT_RETENTION_MS)],
+                "SELECT EXISTS(SELECT 1 FROM harness_app_send_queue WHERE session<>?1)",
+                params![session],
                 |row| row.get(0),
             )
         })?)
@@ -500,23 +509,15 @@ impl SendQueue {
         })?)
     }
 
-    /// Remove unsent and unknown rows whose listing window has passed, at most
-    /// `chunk` at once.
-    pub fn prune(&self, now: i64, chunk: usize) -> Result<usize, crate::Error> {
+    /// Remove the waits whose entry left the list.
+    pub fn prune_waits(&self) -> Result<usize, crate::Error> {
         Ok(self.0.with_conn(|conn| {
-            let pruned = conn.execute(
-                "DELETE FROM harness_app_send_queue WHERE rowid IN (SELECT rowid FROM harness_app_send_queue \
-                 WHERE ended_at < ?1 ORDER BY ended_at LIMIT ?2)",
-                params![now.saturating_sub(UNSENT_RETENTION_MS), chunk as i64],
-            )?;
-            // A wait row lives only as long as the entry it explains.
             conn.execute(
                 "DELETE FROM harness_app_send_wait WHERE NOT EXISTS (SELECT 1 FROM harness_app_send_queue q \
                  WHERE q.session=harness_app_send_wait.session \
                  AND q.client_message_id=harness_app_send_wait.client_message_id)",
                 [],
-            )?;
-            Ok(pruned)
+            )
         })?)
     }
 }
@@ -566,12 +567,12 @@ mod tests {
     #[test]
     fn a_send_is_listed_until_delivered_and_an_unsent_one_for_a_month() {
         let q = queue();
-        assert_eq!(q.list("ses", 0).unwrap(), None);
+        assert_eq!(q.list("ses").unwrap(), None);
         q.queue(&entry("a", 10)).unwrap();
         q.queue(&entry("b", 20)).unwrap();
         // A repeat changes nothing.
         q.queue(&entry("a", 99)).unwrap();
-        let (list, truncated) = q.list("ses", 30).unwrap().unwrap();
+        let (list, truncated) = q.list("ses").unwrap().unwrap();
         assert!(!truncated);
         assert_eq!(
             list,
@@ -585,15 +586,11 @@ mod tests {
         // An unsent send can't end twice.
         assert!(!q.unsent("ses", "b", "not_sent", None, 50).unwrap());
         assert_eq!(
-            q.list("ses", 41).unwrap().unwrap().0,
+            q.list("ses").unwrap().unwrap().0,
             json!([{"clientMessageId":"b","effectId":"send-b","acceptedAtMs":20,
                 "state":"unsent","reason":"superseded","endedAtMs":40}])
         );
         assert!(q.queued_heads(10).unwrap().is_empty());
-        // Past its window it is no longer listed, then pruned.
-        let later = 40 + UNSENT_RETENTION_MS + 1;
-        assert_eq!(q.list("ses", later).unwrap(), None);
-        assert_eq!(q.prune(later, 128).unwrap(), 1);
     }
 
     /// An unsent send whose run ended on a contract code lists it, with the wait
@@ -618,7 +615,7 @@ mod tests {
             .unsent("ses", "b", "error", Some(&final_code), 50)
             .unwrap());
         assert_eq!(
-            q.list("ses", 60).unwrap().unwrap().0,
+            q.list("ses").unwrap().unwrap().0,
             json!([
                 {"clientMessageId":"a","effectId":"send-a","acceptedAtMs":10,"state":"unsent",
                     "reason":"error","endedAtMs":40,"runnerCode":"account_limit_exhausted",
@@ -636,7 +633,8 @@ mod tests {
             .unwrap()
         };
         assert_eq!(waits(&q), 2);
-        assert_eq!(q.prune(40 + UNSENT_RETENTION_MS + 1, 128).unwrap(), 1);
+        assert!(q.taken_back("ses", "a"));
+        assert_eq!(q.prune_waits().unwrap(), 1);
         assert_eq!(waits(&q), 1);
         // A later send under the same id starts clean.
         assert!(q.delivered("ses", "b").unwrap());
@@ -649,7 +647,7 @@ mod tests {
         for n in 0..=LIST_CAP as i64 {
             q.queue(&entry(&format!("{n:02}"), n)).unwrap();
         }
-        let (list, truncated) = q.list("ses", 0).unwrap().unwrap();
+        let (list, truncated) = q.list("ses").unwrap().unwrap();
         assert!(truncated);
         assert_eq!(list.as_array().unwrap().len(), LIST_CAP);
         assert_eq!(list[0]["clientMessageId"], "01");
@@ -691,7 +689,7 @@ mod tests {
             .unsent("ses", b, "not_sent", None, 1_793_213_460_000)
             .unwrap());
         let mut notice = json!({});
-        attach(&mut notice, q.list("ses", 1_793_213_500_000).unwrap());
+        attach(&mut notice, q.list("ses").unwrap());
         let published: Value = serde_json::from_slice(
             &std::fs::read(concat!(
                 env!("CARGO_MANIFEST_DIR"),

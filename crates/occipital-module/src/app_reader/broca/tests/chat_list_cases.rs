@@ -888,7 +888,7 @@ async fn an_undelivered_message_stays_after_a_harness_switch() {
     screen.take(&app.settle().await);
     // Written in the same moment, they stand by their ids.
     assert_eq!(refused(&screen), [two.clone(), one]);
-    assert_eq!(queue.list(HERE, now).unwrap(), None);
+    assert_eq!(queue.list(HERE).unwrap(), None);
 
     // Why it wasn't delivered comes along.
     let entries = screen.entries();
@@ -925,8 +925,8 @@ async fn a_move_finds_undelivered_messages_from_before_a_harness_switch() {
         session: super::event_cases::THERE.into(),
     };
     app.reader.bring_undelivered(&moved).await.unwrap();
-    assert_eq!(queue.list(HERE, now).unwrap(), None);
-    let (brought, _) = queue.list(&moved.session, now).unwrap().unwrap();
+    assert_eq!(queue.list(HERE).unwrap(), None);
+    let (brought, _) = queue.list(&moved.session).unwrap().unwrap();
     assert_eq!(brought[0]["clientMessageId"], "c-refused", "{brought}");
 }
 
@@ -1199,7 +1199,7 @@ async fn every_waiting_message_is_on_the_list() {
         app.write(id, "Hello").await;
     }
     let queue = app.receipts.queue();
-    assert_eq!(queue.all(HERE, since_epoch_ms()).unwrap().len(), ids.len());
+    assert_eq!(queue.all(HERE).unwrap().len(), ids.len());
     let mut words = app.reader.sends.words(HERE).await;
     words.retain(|id, _| ids.contains(id));
     assert_eq!(words.len(), ids.len());
@@ -1309,6 +1309,10 @@ async fn an_old_message_that_was_rewritten_while_nobody_looked() {
 
     route.entries.lock().unwrap()[19] = message(20, "assistant", "Other words");
     route.history.fetch_add(1, Ordering::Relaxed);
+    // What is held shows at once. The first look at the runner ends that watch, and
+    // the app opens the chat anew.
+    Screen::open(&mut app, json!({})).await;
+    app.settle().await;
     let mut again = Screen::open(&mut app, json!({})).await;
     again.take(&app.settle().await);
     assert_ne!(log(&again), log(&screen));

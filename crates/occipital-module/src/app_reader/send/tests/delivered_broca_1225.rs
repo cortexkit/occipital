@@ -49,7 +49,7 @@ async fn a_receipt_that_names_the_stored_message_ends_the_wait() {
             f.runner.scripted.lock().unwrap().push_back(queued);
             let sent = f.sender.send(message("joins", "words")).await.unwrap();
             assert_eq!(sent["ok"], true, "{way}.{step}: {sent}");
-            let listed = || f.receipts.queue().list("s", START).unwrap();
+            let listed = || f.receipts.queue().list("s").unwrap();
             assert_eq!(listed().unwrap().0[0]["state"], "queued", "{way}.{step}");
             let captured = &f.runner.captured;
             captured

@@ -55,7 +55,7 @@ async fn a_queued_send_without_capacity_is_listed_as_a_wait() {
     f.sender.send(message("q1", "queued words")).await.unwrap();
     // Its turn comes five seconds after it was queued.
     f.now.store(START + 5_000, Ordering::SeqCst);
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
     let entry = list().unwrap().0[0].clone();
     assert_eq!(entry["runnerCode"], "concurrency_full", "{entry}");

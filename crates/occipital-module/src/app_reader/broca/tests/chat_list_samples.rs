@@ -550,7 +550,8 @@ async fn a_notice_that_rides_a_result_shows_when_it_arrives() {
     // Its record comes later, and says that it brought the answer to an ask.
     let wake = json!({"kind": "wake", "runner": {"kind": "reserved", "module_id": "broca"},
         "session": SESSION, "send_id": "send_9", "body": {"items": [{"kind": "ask_answer",
-            "refs": {"ask": "ask_1", "question": "Is it done?", "answer": {"text": "Yes."}},
+            "refs": {"ask": "ask_1", "question": "Is it done?", "answer": {"text": "Yes."},
+                "by": "person"},
             "at": 1_793_800_000_000_u64, "excerpt": "You answered: Yes."}]}});
     let sender = Some(reserved("magic-context"));
     let outcome = crate::notices::wakes::write(Some(&c.notices), sender, &wake).await;
@@ -856,7 +857,8 @@ async fn an_answer_stored_with_another_message_stays_an_answer() {
     let c = chat(true, vec![together, prose(2)]).await;
     let wake = json!({"kind": "wake", "runner": {"kind": "reserved", "module_id": "broca"},
         "session": SESSION, "send_id": "send_answer", "body": {"items": [{"kind": "ask_answer",
-            "refs": {"ask": "ask_1", "question": "Publish it?", "answer": {"text": "Yes"}},
+            "refs": {"ask": "ask_1", "question": "Publish it?", "answer": {"text": "Yes"},
+                "by": "person"},
             "at": 1_793_800_000_000_u64, "excerpt": "You answered: Yes"}]}});
     let ask = json!({"session": SESSION, "harness": "broca", "count": 200, "view": "simple"});
     let shown = async || {

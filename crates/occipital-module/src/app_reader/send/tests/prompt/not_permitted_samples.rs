@@ -100,13 +100,14 @@ async fn the_folder_gone_samples_are_what_the_reader_serves() {
         corr: 0,
     };
     std::fs::rename(&project, project.with_extension("renamed")).unwrap();
-    let begin = || begin_params("recording.mov", "video/quicktime", RECORDING);
-    let for_the_prompt = r.keep("01-for-the-prompt", uploads::BEGIN, begin()).await;
+    let photo = begin_params("photo.png", "image/png", b"a photo\n");
+    let for_the_prompt = r.keep("01-for-the-prompt", uploads::BEGIN, photo).await;
     assert_eq!(for_the_prompt["destination"], "prompt", "{for_the_prompt}");
 
     // The model takes no video, so the recording is headed for the folder.
     p.resolver.4.store(false, Ordering::SeqCst);
-    let refused = r.keep("02-for-the-folder", uploads::BEGIN, begin()).await;
+    let recording = begin_params("recording.mov", "video/quicktime", RECORDING);
+    let refused = r.keep("02-for-the-folder", uploads::BEGIN, recording).await;
     assert_eq!(refused["code"], "destination_unsafe", "{refused}");
     let detail = json!({"cause": "project_folder_missing", "path": project.to_string_lossy()});
     assert_eq!(refused["detail"], detail, "{refused}");

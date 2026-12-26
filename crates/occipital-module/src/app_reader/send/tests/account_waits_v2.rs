@@ -33,7 +33,7 @@ async fn a_send_delivered_into_the_turn_leaves_the_list() {
                 );
             }
             f.sender.send(message("q1", "queued words")).await.unwrap();
-            let list = || f.receipts.queue().list("s", START).unwrap();
+            let list = || f.receipts.queue().list("s").unwrap();
             eventually(|| list().is_none()).await;
             assert!(
                 f.runner

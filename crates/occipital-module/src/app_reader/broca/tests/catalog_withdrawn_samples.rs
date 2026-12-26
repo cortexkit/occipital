@@ -216,7 +216,7 @@ async fn the_catalog_withdrawn_samples_are_what_the_reader_serves() {
         let listed = || {
             receipts
                 .queue()
-                .list("ses_head", NOW)
+                .list("ses_head")
                 .unwrap()
                 .is_some_and(|(entries, _)| entries[0]["state"] == "unsent")
         };
@@ -363,7 +363,7 @@ async fn model_runners_withdrawn_list_reads_the_same() {
         assert!(sender.nudge(held["effectId"].as_str().unwrap()), "{held}");
         let mut listed = Value::Null;
         for _ in 0..500 {
-            let queue = receipts.queue().list("ses_head", NOW).unwrap();
+            let queue = receipts.queue().list("ses_head").unwrap();
             listed = queue.map_or(Value::Null, |(entries, _)| entries[0].clone());
             if listed["state"] == "unsent" {
                 break;

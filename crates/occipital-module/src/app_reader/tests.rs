@@ -923,11 +923,7 @@ fn only_agent_coordination_may_forget_a_chat() {
     };
     assert!(admit(Some(&reserved("prefrontal")), forget).is_ok());
     assert_desktop_refuses(forget);
-    let mut phone = reserved("callosum");
-    phone.3 = Some(subc_protocol::BindIdentity::new(
-        "",
-        "fed-phone:00112233445566778899aabbccddeeff",
-    ));
+    let phone = binding("fed-phone:test");
     assert!(admit(Some(&phone), TRANSCRIPT_PAGE).is_ok());
     for binding in [phone, reserved("callosum"), reserved("magic-context")] {
         let refused = admit(Some(&binding), forget).unwrap_err();
