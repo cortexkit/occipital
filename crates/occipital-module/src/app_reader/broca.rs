@@ -4034,7 +4034,10 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
 /// A paused run's spend limit as the apps read it: which limit (`scope`, and
 /// `id`, the agent, project or sign-in it covers, absent for the overall
 /// one), its `period`, the limit and what was spent in US nanodollars, when it
-/// resets, and `cardId` while the person's approval card for it is open.
+/// resets, and `cardId` while the person's approval card for it is open. Its
+/// `reason` is there when the Spending Tracker gave one, unchanged: with
+/// `totals_unsynced` the other computers' spending can't be read, so the limit
+/// may not have been reached at all.
 fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Value {
     let limit = &reached.limit;
     let mut value = json!({
@@ -4049,6 +4052,9 @@ fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Valu
     }
     if let Some(card) = &reached.card_id {
         value["cardId"] = json!(card);
+    }
+    if let Some(reason) = &limit.reason {
+        value["reason"] = json!(reason.as_str());
     }
     value
 }
