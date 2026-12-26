@@ -1418,7 +1418,7 @@ fn call_view() -> Vector {
 /// rules crate itself so the vector can't record a wrong answer.
 fn text_references() -> Vector {
     let text = "Fixed by PR #499 — see cortexkit/aft#12, not `PR 1`. Thanks @CKDESK.";
-    let project = r#"{"id":"pj-030ff29a745f4ef9","name":"occipital","repository":{"host":"github.com","owner":"cortexkit","name":"occipital"}}"#;
+    let project = r#"{"id":"pj-0123456789abcdef","name":"occipital","repository":{"host":"github.com","owner":"cortexkit","name":"occipital"}}"#;
     let project_c = c(project);
     // SAFETY: `text` and `project_c` outlive the call; `out` is the helper's.
     let result = call(|out| unsafe {
