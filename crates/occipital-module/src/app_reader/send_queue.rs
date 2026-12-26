@@ -121,6 +121,17 @@ pub struct EndedRun {
     pub cause: Option<String>,
 }
 
+/// What a session's kept sends wait for, for as long as it takes: the person, or
+/// something that the person or an account ends.
+pub(super) struct Hold {
+    pub party: &'static str,
+    pub reason: &'static str,
+    pub cause: Option<String>,
+    pub path: Option<String>,
+    /// Since when, or `None` for since it was noted first.
+    pub since: Option<i64>,
+}
+
 /// How a followed send ended, for its entry on the apps' list.
 pub(super) enum End {
     /// Its message is in a step or a turn: the entry leaves the list.
@@ -184,27 +195,52 @@ impl SendQueue {
         }
     }
 
-    /// Note that the session's kept sends wait for the person to wake its agent,
-    /// asleep since `since`, or with `None` that they no longer do. While they
-    /// wait their time doesn't run out. True when the apps' list changes.
-    pub(super) fn note_sleep(
+    /// Note that the session's kept sends wait for what `hold` says. While they do,
+    /// their time doesn't run out. True when the apps' list changes.
+    pub(super) fn note_hold(
         &self,
         session: &str,
-        since: Option<i64>,
+        hold: &Hold,
         now: i64,
     ) -> Result<bool, crate::Error> {
-        let mut changed = match since {
-            Some(_) => {
-                (self.0).with_conn_fenced(|tx| super::send_retry::extend(tx, session, now))?
-            }
-            None => false,
-        };
+        let mut changed =
+            (self.0).with_conn_fenced(|tx| super::send_retry::extend(tx, session, now))?;
         let names = (self.0).with_read(|conn| super::send_retry::names(conn, session))?;
-        let wait = since.map(
-            |since| json!({"party": "person", "reason": super::sleep::ASLEEP, "sinceMs": since}),
-        );
+        let since = |id: &str| {
+            let held = self.1.guard();
+            let noted = held.get(&(session.to_owned(), id.to_owned()));
+            let same = noted.filter(|wait| wait["reason"] == hold.reason);
+            same.and_then(|wait| wait["sinceMs"].as_i64())
+        };
         for id in names {
-            changed |= self.note_wait(session, &id, wait.clone());
+            let since = hold.since.or_else(|| since(&id)).unwrap_or(now);
+            let mut wait = json!({"party": hold.party, "reason": hold.reason, "sinceMs": since});
+            for (name, value) in [("cause", &hold.cause), ("path", &hold.path)] {
+                if let Some(value) = value {
+                    wait[name] = json!(value);
+                }
+            }
+            changed |= self.note_wait(session, &id, Some(wait));
+        }
+        Ok(changed)
+    }
+
+    /// The session's kept sends no longer wait for what [`Self::note_hold`] noted,
+    /// where `over` says so of its reason. True when the apps' list changes.
+    pub(super) fn end_hold(
+        &self,
+        session: &str,
+        over: impl Fn(&str) -> bool,
+    ) -> Result<bool, crate::Error> {
+        let names = (self.0).with_read(|conn| super::send_retry::names(conn, session))?;
+        let mut held = self.1.guard();
+        let mut changed = false;
+        for id in names {
+            let key = (session.to_owned(), id);
+            let reason = held.get(&key).and_then(|wait| wait["reason"].as_str());
+            if reason.is_some_and(&over) {
+                changed |= held.remove(&key).is_some();
+            }
         }
         Ok(changed)
     }

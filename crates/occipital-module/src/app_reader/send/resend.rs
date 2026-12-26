@@ -15,10 +15,13 @@
 //! may have got after all, and can't be asked about, is listed as unknown.
 //!
 //! While the person has the agent asleep, what they sent before stays here, however
-//! long, and goes out once it wakes: a sleeping agent starts no turn.
+//! long, and goes out once it wakes: a sleeping agent starts no turn. So does one
+//! refused for something that the person, an account or the backup ends
+//! ([`waits_for`]).
 
-use super::super::send_queue::{End, EndedRun};
+use super::super::send_queue::{End, EndedRun, Hold};
 use super::super::send_retry::{Kept, RESEND_LIMIT_MS, RUNNER_UNAVAILABLE};
+use super::super::sleep::ASLEEP;
 use super::*;
 
 /// The resender's first wait after a resend the runner couldn't take, doubled
@@ -38,6 +41,10 @@ const AFTER_SLEEP: Duration = Duration::from_secs(30);
 /// How long a kept send waits when nobody can say whether its agent sleeps. It goes
 /// out then, since a message mustn't depend on one more module running.
 const SLEEP_UNKNOWN: Duration = Duration::from_secs(30);
+
+/// How long a message waits between two tries while it waits for the person or an
+/// account, which can take days.
+const HOLD_WAIT: Duration = Duration::from_secs(30);
 
 /// What one resend did.
 enum Resent {
@@ -237,6 +244,14 @@ impl Sender {
         let tried = self.send_kept(&kept).await;
         // Only what the last try met counts.
         self.held_up.guard().remove(&key);
+        let hold = tried.as_ref().err().and_then(waits_for);
+        let still = hold.as_ref().map(|hold| hold.reason);
+        self.end_hold(session, move |reason| Some(reason) != still)
+            .await;
+        if let Some(hold) = hold {
+            self.hold(session, hold).await;
+            return Resent::Later(Some(HOLD_WAIT));
+        }
         match tried {
             Ok(Tried::Answered) => Resent::Settled,
             Ok(Tried::Away) => Resent::Later(None),
@@ -268,9 +283,7 @@ impl Sender {
     /// after they put the agent to sleep is meant to wake it, and one the runner has
     /// already isn't held back by waiting here.
     async fn waits_for_waking(&self, kept: &Kept) -> bool {
-        let (Some(receipts), Ok(request)) =
-            (self.receipts.clone(), SendRequest::parse(&kept.params))
-        else {
+        let Ok(request) = SendRequest::parse(&kept.params) else {
             return false;
         };
         let harness = request.harness.as_deref();
@@ -300,14 +313,57 @@ impl Sender {
             Some(_) if went_out && self.runner_has(kept).await == Some(true) => None,
             since => since,
         };
-        let session = kept.session.clone();
-        let now = (self.clock)();
-        let noted =
-            tokio::task::spawn_blocking(move || receipts.queue().note_sleep(&session, since, now));
-        if matches!(noted.await, Ok(Ok(true))) {
-            let _ = self.queue_changed.send(kept.session.clone());
+        match since {
+            Some(since) => {
+                let hold = Hold {
+                    party: "person",
+                    reason: ASLEEP,
+                    cause: None,
+                    path: None,
+                    since: Some(since),
+                };
+                self.hold(&kept.session, hold).await;
+            }
+            None => {
+                self.end_hold(&kept.session, |reason| reason == ASLEEP)
+                    .await
+            }
         }
         since.is_some()
+    }
+
+    /// Note that the session's kept sends wait for what `hold` says, as long as it
+    /// takes ([`super::super::send_queue::SendQueue::note_hold`]).
+    async fn hold(&self, session: &str, hold: Hold) {
+        let now = (self.clock)();
+        self.on_queue(session, move |queue, session| {
+            queue.note_hold(session, &hold, now)
+        })
+        .await;
+    }
+
+    async fn end_hold(&self, session: &str, over: impl Fn(&str) -> bool + Send + 'static) {
+        self.on_queue(session, move |queue, session| queue.end_hold(session, over))
+            .await;
+    }
+
+    /// Change what is noted of the session's kept sends, and tell the apps when their
+    /// list changed.
+    async fn on_queue(
+        &self,
+        session: &str,
+        change: impl FnOnce(&super::super::send_queue::SendQueue, &str) -> Result<bool, crate::Error>
+            + Send
+            + 'static,
+    ) {
+        let Some(receipts) = self.receipts.clone() else {
+            return;
+        };
+        let of = session.to_owned();
+        let changed = tokio::task::spawn_blocking(move || change(receipts.queue(), &of)).await;
+        if matches!(changed, Ok(Ok(true))) {
+            let _ = self.queue_changed.send(session.to_owned());
+        }
     }
 
     /// Whether the computer slept past the limit of `kept`, which this process
@@ -461,6 +517,44 @@ fn may_pass(refusal: &SendRefusal) -> bool {
         || refusal.code == UPLOAD_GONE
         || class.is_some_and(|class| class == "transient")
 }
+
+/// What a kept send refused this way waits for without an end, because the person,
+/// an account or the backup ends it: a chat that comes back from the backup, a last
+/// reply that is paused, or a locked vault. The person was told that the message goes
+/// out by itself, and an app can't take it up again safely. `None` for any other
+/// refusal, which counts against the limit.
+fn waits_for(refusal: &SendRefusal) -> Option<Hold> {
+    use cortexkit_role_llm_runner::errors::RUN_PAUSED;
+    let detail = refusal.detail.as_ref()?;
+    let cause = detail["cause"].as_str();
+    let (party, reason, named) = match (detail["runnerCode"].as_str()?, cause) {
+        (super::super::broca::SESSION_RESTORING, _) if detail["class"] == "transient" => {
+            let party = if cause == Some("needs_folder") {
+                "person"
+            } else {
+                "runner"
+            };
+            (party, super::super::broca::SESSION_RESTORING, true)
+        }
+        (RUN_PAUSED, Some("account_limit")) => ("runner", RUN_PAUSED, true),
+        (RUN_PAUSED, Some("auth_required" | "spend_limit" | "tool_held")) => {
+            ("person", RUN_PAUSED, true)
+        }
+        (_, Some(KEY_UNAVAILABLE)) => ("person", KEY_UNAVAILABLE, false),
+        _ => return None,
+    };
+    Some(Hold {
+        party,
+        reason,
+        cause: cause.filter(|_| named).map(str::to_owned),
+        path: detail["path"].as_str().map(str::to_owned),
+        since: None,
+    })
+}
+
+/// The cause of a refusal while the key of the runner's store can't be read, as with
+/// a locked vault.
+const KEY_UNAVAILABLE: &str = "key_unavailable";
 
 /// The runner's code and cause of a refusal passed on as `runner_refused`, and the
 /// wait it named, for the entry of a kept send that it ended. The app says the same

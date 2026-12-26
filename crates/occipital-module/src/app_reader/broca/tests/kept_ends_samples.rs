@@ -23,8 +23,6 @@ fn refusal(code: &str, detail: Option<Value>) -> Option<RunnerError> {
 
 #[tokio::test(start_paused = true)]
 async fn the_kept_ends_samples_are_what_the_reader_serves() {
-    let restoring = json!({"reason": "needs_folder", "folder": "/home/mara/meadow",
-        "retry_after_ms": 900_000});
     let gone = json!({"field": "scope", "problem": "workdir_missing",
         "path": "/home/mara/meadow"});
     let mut kept = App::new(SET);
@@ -40,13 +38,6 @@ async fn the_kept_ends_samples_are_what_the_reader_serves() {
             refusal("session_moving", None),
             false,
             json!({"reason": "session_moving"}),
-        ),
-        (
-            "restoring.json",
-            refusal("session_restoring", Some(restoring)),
-            false,
-            json!({"reason": "runner_refused", "runnerCode": "session_restoring",
-                "cause": "needs_folder", "retryAfterMs": 300_000}),
         ),
         (
             "folder-gone.json",
@@ -135,4 +126,70 @@ async fn the_asleep_samples_are_what_the_reader_serves() {
         app.served.keep_file(name, shown);
     }
     app.served.check();
+}
+
+/// A message that waits as long as it takes, because the person, an account or the
+/// backup ends what the runner refused it for. An hour later it still waits, and it
+/// goes out when the runner takes it. The entries are the sample set
+/// `chat-list-holds-v1`.
+#[tokio::test(start_paused = true)]
+async fn the_holds_samples_are_what_the_reader_serves() {
+    const SET: &str = "chat-list-holds-v1";
+    let folder = json!({"reason": "needs_folder", "folder": "/home/mara/meadow"});
+    let paused = |reason: &str| refusal("run_paused", Some(json!({"reason": reason})));
+    let mut kept = App::new(SET);
+    for (name, refuses, wait) in [
+        (
+            "from-the-backup.json",
+            refusal("session_restoring", Some(folder)),
+            json!({"party": "person", "reason": "session_restoring", "cause": "needs_folder",
+                "path": "/home/mara/meadow"}),
+        ),
+        (
+            "paused-for-a-sign-in.json",
+            paused("auth_required"),
+            json!({"party": "person", "reason": "run_paused", "cause": "auth_required"}),
+        ),
+        (
+            "paused-at-a-limit.json",
+            paused("account_limit"),
+            json!({"party": "runner", "reason": "run_paused", "cause": "account_limit"}),
+        ),
+        (
+            "locked-vault.json",
+            refusal("transient", Some(json!({"cause": "key_unavailable"}))),
+            json!({"party": "person", "reason": "key_unavailable"}),
+        ),
+    ] {
+        let mut app = App::new(SET);
+        let here = app.places.here.clone();
+        here.sends_here.store(true, Ordering::SeqCst);
+        here.away(true);
+        app.write("c-1", "And the hour before that?").await;
+        *here.refuses.lock().unwrap() = refuses;
+        here.away(false);
+        for later in [0, 3_600_000] {
+            app.now.fetch_add(later, Ordering::SeqCst);
+            app.sender.resend_kept_now(HERE).await;
+            app.settle().await;
+        }
+        let ask = app.request(chat_list::READ, json!({}));
+        let (_, reply) = app.ask(ask).await;
+        let entries = reply["result"]["entries"].as_array().unwrap();
+        let entry = entries.iter().find(|entry| entry["id"] == "c-1").unwrap();
+        assert_eq!(entry["state"], "waiting", "{name}: {entry}");
+        let mut told = entry["content"]["awaits"].clone();
+        let since = told.as_object_mut().unwrap().remove("sinceMs");
+        assert!(since.is_some(), "{name}: {entry}");
+        assert_eq!(told, wait, "{name}: {entry}");
+        let shown = super::chat_list_samples::steady(json!({ "entries": [entry] }));
+        kept.served
+            .keep_file(name, serde_json::to_vec_pretty(&shown).unwrap());
+
+        *here.refuses.lock().unwrap() = None;
+        app.sender.resend_kept_now(HERE).await;
+        app.quiet(std::time::Duration::from_secs(1)).await;
+        assert_eq!(here.got(), 1, "{name}");
+    }
+    kept.served.check();
 }
