@@ -38,6 +38,11 @@ pub const DOCTOR_CAPABILITY: &str = "doctor/v1";
 /// this; an older Chat Views draws such a wake as an ordinary notice.
 pub const VOICE_CALL_WAKE_CAPABILITY: &str = "voice-call-wake/v1";
 
+/// "A message the person sends is announced to Agent Coordination, which ends the
+/// agent's Sleep" (`agent.person_wrote`). Where that module provides
+/// `person-wrote/v1` as well, an app needn't wake the agent itself.
+pub const WAKES_SLEEPING_CAPABILITY: &str = "wakes-sleeping/v1";
+
 /// The one tool Occipital declares in its manifest.
 #[cfg(feature = "show-ui")]
 pub const SHOW_UI: &str = "show_ui";
@@ -224,6 +229,7 @@ pub fn manifest() -> Result<ModuleManifest, String> {
                 cortexkit_role_agent_data::PROVIDES.into(),
                 DOCTOR_CAPABILITY.into(),
                 VOICE_CALL_WAKE_CAPABILITY.into(),
+                WAKES_SLEEPING_CAPABILITY.into(),
             ],
             requires: vec![],
             must_never_reach: vec![],
@@ -504,7 +510,8 @@ mod tests {
                 "notice-record-display/v1",
                 "agent-data/v1",
                 "doctor/v1",
-                "voice-call-wake/v1"
+                "voice-call-wake/v1",
+                "wakes-sleeping/v1"
             ])
         );
         assert!(value.get("rich_ui").is_none());

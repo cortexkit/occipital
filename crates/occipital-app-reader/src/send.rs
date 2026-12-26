@@ -86,6 +86,9 @@ pub struct SendRequest {
     pub send_id: Option<String>,
     /// `None` when the request names no mode.
     pub mode: Option<Mode>,
+    /// How many milliseconds ago the person wrote it, where the app says so, as for
+    /// one from its outbox. No part of what a repeat must match.
+    pub age_ms: Option<i64>,
     /// The `parts` value exactly as sent, or `[]` when absent: the duplicate check
     /// compares it byte for byte, as prefrontal's digest does.
     parts: Value,
@@ -122,6 +125,12 @@ impl SendRequest {
                 ))
             }
         };
+        let age_ms = match params.get("ageMs") {
+            None => None,
+            Some(age) => Some(age.as_i64().filter(|age| *age >= 0).ok_or_else(|| {
+                SendRefusal::invalid("ageMs must be a whole number of milliseconds")
+            })?),
+        };
         let parts = params.get("parts").cloned().unwrap_or_else(|| json!([]));
         let attachments = attachment_ids(&parts)?;
         if text.trim().is_empty() && attachments.is_empty() {
@@ -136,6 +145,7 @@ impl SendRequest {
             client_message_id,
             send_id,
             mode,
+            age_ms,
             parts,
             attachments,
         })

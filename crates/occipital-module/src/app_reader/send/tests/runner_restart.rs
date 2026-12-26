@@ -571,3 +571,72 @@ async fn a_kept_send_waits_only_shortly_for_an_unknown_sleep() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(f.runner.written().len(), 1);
 }
+
+/// The person's message wakes a sleeping agent: whoever keeps the Sleep hears when it
+/// was written, once, however often the app repeats it. A failed call is repeated with
+/// the same time, and so is one that a restart cut off.
+#[tokio::test(start_paused = true)]
+async fn whoever_keeps_the_sleep_hears_that_the_person_wrote() {
+    let mut f = granted_fixture(Kind::Head);
+    f.runner.deaf.store(3, Ordering::SeqCst);
+    let mut aged = message("m1", "hello");
+    aged["ageMs"] = json!(5_000);
+    f.sender.send(aged.clone()).await.unwrap();
+    aged["ageMs"] = json!(9_000);
+    let again = f.sender.send(aged.clone()).await.unwrap();
+    assert_eq!(again["duplicate"], true);
+    f.now.fetch_add(60_000, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(*f.runner.wrote.lock().unwrap(), [START - 5_000]);
+
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.runner.deaf.store(1, Ordering::SeqCst);
+    f.sender.send(message("m2", "and this")).await.unwrap();
+    tokio::task::yield_now().await;
+    f.runner.wrote.lock().unwrap().clear();
+    f.now.fetch_add(1, Ordering::SeqCst);
+    f.restart();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    f.sender.resend_kept_now("s").await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(*f.runner.wrote.lock().unwrap(), [START + 60_000]);
+
+    aged["ageMs"] = json!(-1);
+    assert_eq!(
+        f.sender.send(aged).await.unwrap_err().code,
+        "invalid_request"
+    );
+}
+
+/// A message out of an app's outbox, written before the person put the agent to
+/// sleep, doesn't wake it: it waits, and goes out when the agent wakes. One written
+/// afterwards goes out at once.
+#[tokio::test]
+async fn a_message_from_before_the_sleep_waits_for_the_agent() {
+    use crate::app_reader::sleep::Sleep;
+    for (age, waits) in [(3_600_000, true), (60_000, false)] {
+        let f = granted_fixture(Kind::Head);
+        *f.runner.sleep.lock().unwrap() = Ok(Some(Sleep {
+            asleep: true,
+            since_ms: Some(START - 1_800_000),
+        }));
+        let mut aged = message("m1", "hello");
+        aged["ageMs"] = json!(age);
+        let receipt = f.sender.send(aged).await.unwrap();
+        assert_eq!(receipt["ok"], true);
+        assert_eq!(receipt["held"] == true, waits, "{age}: {receipt}");
+        assert_eq!(f.runner.written().is_empty(), waits, "{age}");
+        if !waits {
+            continue;
+        }
+        assert!(!f.sender.resend_kept_now("s").await);
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        assert_eq!(list[0]["awaits"]["reason"], "agent_asleep", "{list}");
+        *f.runner.sleep.lock().unwrap() = Ok(Some(Sleep {
+            asleep: false,
+            since_ms: None,
+        }));
+        assert!(f.sender.resend_kept_now("s").await);
+        assert_eq!(f.runner.written().len(), 1);
+    }
+}
