@@ -829,6 +829,7 @@ impl<'a> Reader<'a> {
             let other = held.as_ref().is_some_and(|list| {
                 self.is_renumbered
                     || !is_of(list.log(), head.incarnation.as_deref())
+                    || (list.has_let_go() && self.version != head.history_version)
                     || list.renumbered(&messages)
             });
             if other || held.is_none() {
@@ -1280,10 +1281,22 @@ fn stamped(mut answer: Answer) -> Answer {
 /// Answers `session.chat_read`.
 pub(super) async fn read(app: &Arc<AppReader>, params: &Value) -> Result<Value, ReadError> {
     let asked = Asked::parse(params)?;
-    let user = open(app, &asked).await?;
+    let text = params["text"].as_str();
+    let from = params["from"].as_u64().unwrap_or(0) as usize;
+    let user = match (open(app, &asked).await, text) {
+        (Ok(user), _) => user,
+        // The words of a message that waits are kept here, whether its runner is
+        // there or not.
+        (Err(error), Some(id)) if error.code == "provider_unavailable" => {
+            let waiting = waiting(app, &asked.session).await.unwrap_or_default();
+            let words = occipital_app_reader::chat_list::words_of(waiting, id, from);
+            let (text, length) = words.ok_or(error)?;
+            return Ok(json!({ "id": id, "from": from, "text": text, "length": length }));
+        }
+        (Err(error), _) => return Err(error),
+    };
     let chat = &user.0;
-    if let Some(id) = params["text"].as_str() {
-        let from = params["from"].as_u64().unwrap_or(0) as usize;
+    if let Some(id) = text {
         let words = chat.change_silently(|list| list.words(id, from));
         let words = match words.ok_or_else(stopped)? {
             Some(words) => Some(words),
@@ -1822,7 +1835,7 @@ pub(super) async fn serve_watch(
 }
 
 /// What this module itself keeps of a chat whose runner is away: the messages
-/// that wait or weren't delivered. An app that shows its own copy of the chat
+/// that wait, weren't delivered or were taken back. An app that shows its own copy of the chat
 /// gets them on top of it before its watch is refused; otherwise a message
 /// would stand there as being sent for as long as the runner is off. Nothing is
 /// said about the rest of the chat, and an app without a copy gets nothing,
@@ -1832,13 +1845,21 @@ async fn kept_here(app: &AppReader, session: &str, params: &Value) -> Option<Ans
     let after = params["after"].as_u64()?;
     let view = Asked::parse(params).ok()?.view;
     let mut entries = waiting(app, session).await?;
-    if entries.is_empty() {
+    let taken_back = app.sends.all_taken_back(session).await;
+    if entries.is_empty() && taken_back.is_empty() {
         return None;
     }
     // Below every number of the list that is made once the runner is back, so
     // that the app gets the newest entries of it.
     let as_of = first_number().max(after + 1);
     occipital_app_reader::chat_list::fit_waiting(&mut entries);
+    entries.extend(taken_back.into_iter().map(|id| {
+        let mut entry = Entry::new(id, Kind::Person);
+        entry.place = "~".to_owned();
+        entry.simple = true;
+        entry.state = State::Withdrawn;
+        entry
+    }));
     for entry in &mut entries {
         entry.rev = as_of;
     }

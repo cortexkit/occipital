@@ -166,6 +166,73 @@ async fn a_kept_send_is_given_up_after_the_limit() {
     assert!(f.runner.written().is_empty());
 }
 
+/// The computer sleeps past the limit. Awake, it still sends the message, and
+/// gives it up when the runner isn't there some seconds later either. One that
+/// an earlier process kept, as in a store that was put back, isn't sent.
+#[tokio::test(start_paused = true)]
+async fn a_kept_send_goes_out_after_a_sleep() {
+    const NIGHT: i64 = 8 * 60 * 60 * 1000;
+    let mut f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.sender.send(message("m1", "hello")).await.unwrap();
+    f.sender.send(message("m2", "again")).await.unwrap();
+    f.now.fetch_add(NIGHT, Ordering::SeqCst);
+    assert!(!f.sender.resend_kept_now("s").await);
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    assert!(f.sender.resend_kept_now("s").await);
+    assert_eq!(f.runner.written()[0]["prompt"], "hello");
+
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    assert!(!f.sender.resend_kept_now("s").await);
+    tokio::time::advance(Duration::from_secs(31)).await;
+    assert!(f.sender.resend_kept_now("s").await);
+    let reasons: Vec<Value> = listed(&f).await.into_iter().map(|entry| entry.3).collect();
+    assert_eq!(reasons, [json!("runner_unavailable")]);
+
+    f.sender.send(message("m3", "later")).await.unwrap();
+    f.now.fetch_add(NIGHT, Ordering::SeqCst);
+    f.restart();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    assert!(f.sender.resend_kept_now("s").await);
+    assert_eq!(f.runner.written().len(), 1);
+}
+
+/// The agent begins to move while a message waits for its runner. It goes on
+/// waiting, and goes out when the move is broken off.
+#[tokio::test]
+async fn a_kept_send_waits_for_a_move() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.sender.send(message("m1", "hello")).await.unwrap();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    let moving = FakeRunner::refuse("session_moving", None);
+    f.runner.scripted.lock().unwrap().push_back(moving);
+    assert!(!f.sender.resend_kept_now("s").await);
+    assert!(f.sender.resend_kept_now("s").await);
+    assert!(listed(&f).await.is_empty());
+}
+
+/// A message that comes while the one before it is still handed over waits for
+/// it, and never reaches the agent first.
+#[tokio::test(start_paused = true)]
+async fn a_second_message_doesnt_overtake_the_first() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.stalls.lock().unwrap().insert("session.head", 1);
+    let (first, second) = tokio::join!(
+        f.sender.send(message("m1", "first")),
+        f.sender.send(message("m2", "second"))
+    );
+    assert_eq!(
+        (&first.unwrap()["held"], &second.unwrap()["held"]),
+        (&json!(true), &json!(true))
+    );
+    assert!(f.sender.resend_kept_now("s").await);
+    assert!(f.sender.resend_kept_now("s").await);
+    let written = f.runner.written();
+    let prompts: Vec<&Value> = written.iter().map(|send| &send["prompt"]).collect();
+    assert_eq!(prompts, [&json!("first"), &json!("second")]);
+}
+
 /// A refusal the runner says can't pass later ends the send at once, listed
 /// unsent with its code; one it says may pass is tried again.
 #[tokio::test]

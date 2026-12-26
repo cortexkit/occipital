@@ -42,13 +42,17 @@ fn runner_json(runner: &str) -> String {
     .unwrap()
 }
 
+fn write(file: &SqliteStore, sql: &str, values: Vec<Sql>) {
+    file.with_conn_fenced(|tx| tx.execute(sql, rusqlite::params_from_iter(values)))
+        .unwrap();
+}
+
+fn text(text: &str) -> Sql {
+    Sql::Text(text.into())
+}
+
 /// One row in every table for `session`, with a call minted by `runner`.
 pub(crate) fn seed(files: &Files<'_>, session: &str, runner: &str, call: &str) {
-    let write = |file: &SqliteStore, sql: &str, values: Vec<Sql>| {
-        file.with_conn_fenced(|tx| tx.execute(sql, rusqlite::params_from_iter(values)))
-            .unwrap();
-    };
-    let text = |s: &str| Sql::Text(s.into());
     write(
         files.records,
         "INSERT INTO display_call_pins (runner, call_key, session, pin, seen_at_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -239,6 +243,88 @@ fn a_moved_in_call_s_records_follow_its_pin() {
         .collect();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].1[2], Sql::Text(runner_json("thalamus-harness")));
+}
+
+/// A message kept for a runner that was off isn't "waiting" at the new computer,
+/// where nobody would send it: it says that it wasn't delivered. Here it stays
+/// as it is, for a move that is broken off.
+#[test]
+fn a_kept_message_goes_along_as_undelivered() {
+    let dir = ScratchDir::new("moves-kept");
+    let opened = opened(&dir);
+    let files = opened.files();
+    for id in ["kept", "taken"] {
+        write(
+            files.store,
+            "INSERT INTO harness_app_send_queue (session,client_message_id,harness,send_id,accepted_at,state) VALUES ('moved',?1,'broca',?1,8,'queued')",
+            vec![text(id)],
+        );
+    }
+    write(
+        files.store,
+        "INSERT INTO harness_app_send_retry (session, client_message_id, device, params, kept_at, give_up_at) VALUES ('moved', 'kept', NULL, '{}', 8, 600008)",
+        vec![],
+    );
+    let told: Vec<_> = exported(&files, "moved")
+        .into_iter()
+        .map(|(_, row)| {
+            (
+                row[1].clone(),
+                row[6].clone(),
+                row[7].clone(),
+                row[8].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (
+                text("kept"),
+                text("unsent"),
+                text("runner_unavailable"),
+                Sql::Integer(8)
+            ),
+            (text("taken"), text("queued"), Sql::Null, Sql::Null),
+        ]
+    );
+}
+
+/// What was said on a call stays for good at the new computer too, also when its
+/// voice module has never run there.
+#[test]
+fn a_moved_call_s_words_are_kept_for_good() {
+    let dir = ScratchDir::new("moves-call");
+    let opened = opened(&dir);
+    let files = opened.files();
+    let table = table("notice_records").unwrap();
+    let row = |sender: &str, view: &str| {
+        let body = format!("{{\"view\":\"{view}\"}}").into_bytes();
+        let id = format!("{sender}-1");
+        let row = vec![
+            text("moved"),
+            text(sender),
+            text(&id),
+            text("broca"),
+            Sql::Blob(body),
+            Sql::Integer(4),
+        ];
+        (table, row)
+    };
+    let rows = [
+        row("colliculus", "nv1:colliculus:call:1"),
+        row("aft", "nv1:aft:bash_finished:1"),
+    ];
+    files.import(&rows).unwrap();
+    let kept: Vec<String> = files
+        .notices
+        .with_conn(|conn| {
+            conn.prepare("SELECT sender FROM notice_records_kept")?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(kept, ["colliculus"]);
 }
 
 #[test]

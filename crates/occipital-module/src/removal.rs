@@ -25,7 +25,7 @@ mod samples;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -189,6 +189,8 @@ pub struct Removal {
     wake: tokio::sync::Notify,
     /// Only one pass works at a time.
     pass: tokio::sync::Mutex<()>,
+    /// When Agent Coordination first answered for a run that isn't finished.
+    answered: std::sync::Mutex<BTreeMap<String, tokio::time::Instant>>,
 }
 
 impl Removal {
@@ -205,6 +207,7 @@ impl Removal {
             clock,
             wake: tokio::sync::Notify::new(),
             pass: tokio::sync::Mutex::new(()),
+            answered: std::sync::Mutex::default(),
         })
     }
 
@@ -379,9 +382,9 @@ impl Removal {
     pub(crate) async fn pass(&self) -> Result<(), String> {
         let _working = self.pass.lock().await;
         let now = (self.clock)();
-        let (open_reviews, open_runs) = self.prune_and_count(now)?;
+        let (open_reviews, open_runs) = self.count_open()?;
         if open_reviews == 0 && open_runs == 0 {
-            return Ok(());
+            return self.prune(now);
         }
         let Some(computer) = self
             .remote
@@ -401,16 +404,20 @@ impl Removal {
                 self.note_receipt(&receipt, &computer, now)?;
             }
         }
+        // Only now: a computer that was off for a week has just read the receipt
+        // of a removal that the person confirmed before.
+        self.prune(now)?;
         // One removal that can't be finished now doesn't hold up the others.
-        for (removal_id, digest, started_at) in self.open_runs()? {
-            if let Err(error) = self.work(&removal_id, &digest, started_at, now).await {
+        for (removal_id, digest) in self.open_runs()? {
+            if let Err(error) = self.work(&removal_id, &digest).await {
                 tracing::debug!(%removal_id, %error, "project removal not finished; trying again later");
             }
         }
         Ok(())
     }
 
-    fn prune_and_count(&self, now: i64) -> Result<(u64, u64), String> {
+    /// Drops the reviews no receipt names after their lifetime, and old runs.
+    fn prune(&self, now: i64) -> Result<(), String> {
         self.stores
             .store
             .with_conn_fenced(|tx| {
@@ -423,13 +430,23 @@ impl Removal {
                     "DELETE FROM chat_removal_run WHERE done = 1 AND started_at_ms < ?1",
                     [now - RUN_LIFETIME_MS],
                 )?;
-                let reviews: i64 = tx.query_row(
+                Ok(())
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    /// How many reviews nothing follows yet, and how many runs aren't finished.
+    fn count_open(&self) -> Result<(u64, u64), String> {
+        self.stores
+            .store
+            .with_conn(|conn| {
+                let reviews: i64 = conn.query_row(
                     "SELECT count(*) FROM chat_removal_review
                      WHERE review_digest NOT IN (SELECT review_digest FROM chat_removal_run)",
                     [],
                     |row| row.get(0),
                 )?;
-                let runs: i64 = tx.query_row(
+                let runs: i64 = conn.query_row(
                     "SELECT count(*) FROM chat_removal_run WHERE done = 0",
                     [],
                     |row| row.get(0),
@@ -501,16 +518,16 @@ impl Removal {
             .transpose()
     }
 
-    fn open_runs(&self) -> Result<Vec<(String, String, i64)>, String> {
+    fn open_runs(&self) -> Result<Vec<(String, String)>, String> {
         self.stores
             .store
             .with_conn(|conn| {
                 let mut statement = conn.prepare(
-                    "SELECT removal_id, review_digest, started_at_ms FROM chat_removal_run
+                    "SELECT removal_id, review_digest FROM chat_removal_run
                      WHERE done = 0 ORDER BY started_at_ms",
                 )?;
                 let rows = statement
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 Ok(rows)
             })
@@ -552,13 +569,7 @@ impl Removal {
     /// Finish the run `removal_id` once Agent Coordination has settled which
     /// reviewed chats it deleted. Each group is saved as it finishes, so a
     /// restart part way through doesn't delete a group twice.
-    async fn work(
-        &self,
-        removal_id: &str,
-        digest: &str,
-        started_at: i64,
-        now: i64,
-    ) -> Result<(), String> {
+    async fn work(&self, removal_id: &str, digest: &str) -> Result<(), String> {
         let Some(mut answer) = self.answer(removal_id)? else {
             return Ok(());
         };
@@ -583,8 +594,19 @@ impl Removal {
             return Err("Agent Coordination answered for another project".into());
         }
         let waits = !known || settled.groups.iter().any(|group| group.status == "pending");
-        if waits && now - started_at < REVIEW_LIFETIME_MS {
-            return Ok(());
+        if waits {
+            // Counted from the first answer that this process got, by a clock
+            // that stands still while the computer sleeps: Agent Coordination
+            // was off for as long as this module was.
+            let first = {
+                let mut answered = self.answered.lock().map_err(|error| error.to_string())?;
+                *answered
+                    .entry(removal_id.to_owned())
+                    .or_insert_with(tokio::time::Instant::now)
+            };
+            if first.elapsed() < Duration::from_millis(REVIEW_LIFETIME_MS as u64) {
+                return Ok(());
+            }
         }
         let deleted: BTreeSet<Chat> = settled
             .groups

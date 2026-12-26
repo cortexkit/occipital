@@ -512,6 +512,34 @@ async fn an_unused_review_expires() {
     );
 }
 
+/// The computer was switched off right after the person confirmed, and for more
+/// than a week. What was confirmed still happens, also when Agent Coordination
+/// has yet to delete the chats itself.
+#[tokio::test(start_paused = true)]
+async fn a_removal_confirmed_before_a_week_off_still_happens() {
+    let c = chats();
+    let digest = c.preview(&["ses-a"]).await["reviewDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    c.receipt("rm-9", &digest, &[DISPLAY]);
+    let pending = json!([{"group": "quick_sessions", "status": "pending"}]);
+    c.settle("rm-9", pending);
+    at(20 + REVIEW_LIFETIME_MS);
+    c.removal.pass().await.unwrap();
+    assert_eq!(c.status("rm-9").await["state"], "waiting");
+
+    // And off again, while a group is still pending.
+    at(20 + 3 * REVIEW_LIFETIME_MS);
+    c.removal.pass().await.unwrap();
+    assert_eq!(c.status("rm-9").await["state"], "waiting");
+    c.settle("rm-9", done_chats(&["ses-a"]));
+    c.removal.pass().await.unwrap();
+    let status = c.status("rm-9").await;
+    assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["groups"][0]["deleted"], 5, "{status}");
+}
+
 /// Agent Coordination's recorded answers (`prefrontal-project-removal-v1.2`,
 /// copied byte for byte): the `result` of `deleted-chats-<name>.json`.
 fn recorded(name: &str) -> Value {

@@ -50,6 +50,10 @@ use super::{
 /// a worker steer when its target run ends, not while a long tool call is running.
 pub const WORKER_STEER_EXPIRY: Duration = Duration::from_secs(30 * 60);
 
+/// The runner takes nothing for this session while its agent moves. A message
+/// that was accepted and kept waits for it as for a restart.
+const MOVING: &str = "session_moving";
+
 /// How often a held send is checked until it lands or ends, while the runners'
 /// state notices don't reach this module.
 pub const FOLLOW_INTERVAL: Duration = Duration::from_secs(5);
@@ -273,6 +277,9 @@ pub struct Sender {
     resending: Mutex<HashSet<String>>,
     /// The sends a runner didn't answer, and since when this process sends.
     unanswered: Mutex<take_back::Unanswered>,
+    /// The kept sends whose limit passed while the computer slept, with when
+    /// this was seen first.
+    woken: Mutex<HashMap<(String, String), tokio::time::Instant>>,
     began: i64,
 }
 
@@ -328,6 +335,7 @@ impl Sender {
             me: std::sync::OnceLock::new(),
             resending: Mutex::default(),
             unanswered: Mutex::default(),
+            woken: Mutex::default(),
             began,
         }
     }
@@ -405,6 +413,20 @@ impl Sender {
             ids
         });
         read.await.unwrap_or_default()
+    }
+
+    /// The session's messages that the person took back, as long as that is
+    /// remembered.
+    pub async fn all_taken_back(&self, session: &str) -> Vec<String> {
+        let Some(receipts) = self.receipts.clone() else {
+            return Vec::new();
+        };
+        let (session, now) = (session.to_owned(), (self.clock)());
+        let read = tokio::task::spawn_blocking(move || receipts.all_taken_back(&session, now));
+        match read.await {
+            Ok(Ok(ids)) => ids,
+            _ => Vec::new(),
+        }
     }
 
     /// Whether this computer took the app's message `id` for the session. It
@@ -554,6 +576,8 @@ impl Sender {
         }))
     }
 
+    /// The lock of one message, or with an empty `id`, which no message has, that
+    /// of the chat. Whoever takes both takes the message's first.
     fn lock(&self, session: &str, id: &str) -> Arc<tokio::sync::Mutex<()>> {
         let mut locks = self.locks.guard();
         locks.retain(|_, lock| lock.strong_count() > 0);
@@ -690,6 +714,11 @@ impl Sender {
         };
 
         let head_id = runner_send_id(target.reference(), key, Role::Head);
+        // One message of a chat after the other, in the order they came: the
+        // first may take seconds to hand its files over. A runner that takes too
+        // long has the message kept, so no one waits here for long.
+        let turn = self.lock(&request.session, "");
+        let _turn = turn.lock().await;
         // A chat with sends kept for its runner waits behind them, so nothing
         // overtakes a message the person sent before it.
         if self.keeps(&request.session).await {
@@ -788,6 +817,9 @@ impl Sender {
         let head = match within(deadline, target.call("session.head", json!({}))).await {
             Ok(head) => head,
             Err(RunnerError::Unreachable(message)) => {
+                return Ok(Delivered::Unreachable { message, admitted })
+            }
+            Err(RunnerError::Refused { code, message, .. }) if resend && code == MOVING => {
                 return Ok(Delivered::Unreachable { message, admitted })
             }
             Err(RunnerError::Refused {
@@ -935,6 +967,9 @@ impl Sender {
                     // send it already has if this one did reach it.
                     Err(RunnerError::Unreachable(message)) => {
                         self.note_unanswered(request);
+                        return Ok(Delivered::Unreachable { message, admitted });
+                    }
+                    Err(RunnerError::Refused { code, message, .. }) if resend && code == MOVING => {
                         return Ok(Delivered::Unreachable { message, admitted });
                     }
                     Err(RunnerError::Refused {
@@ -1784,7 +1819,6 @@ impl Sender {
     pub fn start(self: &Arc<Self>) -> Vec<(&'static str, tokio::task::JoinHandle<()>)> {
         let mut started = Vec::new();
         let _ = self.me.set(Arc::downgrade(self));
-        self.resume_kept();
         if let Some(pruning) = self.spawn_pruning() {
             started.push(("send receipt pruning", pruning));
         }
@@ -1792,7 +1826,10 @@ impl Sender {
         let follow_up = tokio::spawn(async move {
             loop {
                 match sender.upgrade() {
-                    Some(sender) => sender.recover().await,
+                    Some(sender) => {
+                        sender.resume_kept();
+                        sender.recover().await;
+                    }
                     None => return,
                 }
                 tokio::time::sleep(RECOVERY_INTERVAL).await;
@@ -2326,7 +2363,7 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
         // the app doesn't need. A session its chat has left for another harness
         // (`session_left`) gets the same code though the switch is over: the
         // runner took nothing, and the words belong in the agent's new chat.
-        "session_moving" | cortexkit_role_llm_runner::errors::SESSION_LEFT => {
+        MOVING | cortexkit_role_llm_runner::errors::SESSION_LEFT => {
             SendRefusal::new(crate::moves::SESSION_MOVING, said)
         }
         // The chat's agent moved to another computer and the runner here let

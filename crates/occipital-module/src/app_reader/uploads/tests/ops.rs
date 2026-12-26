@@ -307,6 +307,27 @@ async fn admission_is_the_app_readers_and_comes_before_the_params() {
     }
 }
 
+/// One upload whose file can't be removed doesn't keep the others: every pass
+/// begins with it again.
+#[tokio::test]
+async fn a_file_that_cant_be_removed_doesnt_stop_the_cleanup() {
+    let f = Fixture::new();
+    let mut wire = f.wire();
+    wire.bind_all().await;
+    let first = wire.begin("a.bin", &content(2_000)).await;
+    f.advance(1_000);
+    let second = wire.begin("b.bin", &content(3_000)).await;
+    std::fs::remove_file(f.blob(&first)).unwrap();
+    std::fs::create_dir(f.blob(&first)).unwrap();
+    f.advance(DAY);
+    let swept = f.uploads.cleanup_pass().unwrap();
+    assert_eq!(swept.expired, 1);
+    assert!(!f.blob(&second).exists());
+    // Once it can be removed, it is.
+    std::fs::remove_dir(f.blob(&first)).unwrap();
+    assert_eq!(f.uploads.cleanup_pass().unwrap().expired, 1);
+}
+
 #[tokio::test]
 async fn an_upload_expires_after_a_day_and_its_record_after_thirty() {
     let f = Fixture::new();

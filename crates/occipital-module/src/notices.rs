@@ -252,6 +252,15 @@ impl NoticeStore {
         })
     }
 
+    /// The senders given to [`Self::keep_records_of`] so far.
+    fn records_kept_of(&self) -> Result<BTreeSet<String>, StoreError> {
+        self.file.with_conn(|conn| {
+            conn.prepare("SELECT sender FROM notice_records_kept")?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        })
+    }
+
     /// The file, for a move that copies a session's rows whole
     /// (`crate::moves::rows`).
     pub(crate) fn file(&self) -> &SqliteStore {
@@ -479,12 +488,16 @@ impl Notices {
     pub fn start(store: Arc<NoticeStore>) -> (Arc<Self>, tokio::task::JoinHandle<()>) {
         let (queue, mut batches) = mpsc::channel::<Batch>(QUEUE);
         let arrivals = broadcast::channel(ARRIVALS).0;
+        let kept = store.records_kept_of().unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot read which modules front voice calls");
+            BTreeSet::new()
+        });
         let notices = Arc::new(Self {
             store: store.clone(),
             queue,
             queued: Mutex::new(HashMap::new()),
             sends: Mutex::new(HashMap::new()),
-            kept: Mutex::new(BTreeSet::new()),
+            kept: Mutex::new(kept),
             arrivals: arrivals.clone(),
             records: broadcast::channel(ARRIVALS).0,
         });
@@ -684,6 +697,16 @@ impl Notices {
         if !new.is_empty() && self.queue.try_send(Batch::Kept(new.clone())).is_ok() {
             kept.extend(new);
         }
+    }
+
+    /// The modules that front voice calls as far as this computer ever learned:
+    /// [`Self::keep_records_of`] names only those the daemon verified. Theirs
+    /// stay hand-offs when the module is off or gone.
+    pub fn voice_modules(&self) -> BTreeSet<String> {
+        self.kept
+            .lock()
+            .map(|kept| kept.clone())
+            .unwrap_or_default()
     }
 
     /// Each wake and notice record kept from now on.

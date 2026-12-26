@@ -492,6 +492,12 @@ async fn a_voice_call_s_hand_offs_are_drawn_in_both_views() {
     );
     assert!(of(7)["content"].get("noticeRecord").is_none(), "{}", of(7));
 
+    // The voice module is switched off: its hand-offs stay hand-offs.
+    c.route.voice_fronts.lock().unwrap().clear();
+    let one = json!({"session": SESSION, "harness": "broca", "messageOrdinal": 3});
+    let one = c.app.read(crate::app_reader::TRANSCRIPT_PAGE, one).await;
+    assert_eq!(one.unwrap()["messages"][0]["handOff"], true);
+
     // The voice front's notice view, and its row and page templates.
     let mut served = Served::new("phone-reader-simple-hand-off-v8", c.app.clone());
     let mut corr = 0;

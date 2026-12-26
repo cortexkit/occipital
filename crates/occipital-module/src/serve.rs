@@ -681,6 +681,9 @@ impl ModuleHandler for OccipitalHandler {
                 ),
             };
         }
+        if let Some(missing) = self.unopened_file() {
+            return missing;
+        }
         match (self.store.get(), self.app.get()) {
             (Some(store), Some(_)) => match self.stopped_background().as_slice() {
                 [] => HealthReport {
@@ -979,6 +982,28 @@ impl OccipitalHandler {
     /// The names of background tasks that have finished. The list is written
     /// once at startup, so `try_lock` only fails then; a health check never
     /// waits for it.
+    /// What the health says when a file beside the store couldn't be opened at
+    /// the start. Nothing tries again, so the person has to know.
+    fn unopened_file(&self) -> Option<HealthReport> {
+        self.store.get()?;
+        let (file, missing) = if !matches!(self.display.get(), Some(crate::display::State::Open(_)))
+        {
+            ("display", "the cards of tool calls")
+        } else if self.notice_store.get().is_none() {
+            ("notices", "notices and calls")
+        } else {
+            return None;
+        };
+        Some(HealthReport {
+            status: HealthStatus::Failing,
+            detail: Some(format!("the {file} file isn't open")),
+            metrics: None,
+            summary: Some(format!(
+                "Can't open its file for {missing}, so chats show without them until it is restarted."
+            )),
+        })
+    }
+
     fn stopped_background(&self) -> Vec<&'static str> {
         match self.background.try_lock() {
             Ok(tasks) => tasks

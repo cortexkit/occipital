@@ -18,7 +18,8 @@ use cortexkit_doctor::{
     Evidence, EvidenceValue, Finding, FindingId, Fix, Mode, PathCategory, Severity,
 };
 
-/// The manifest `cortexkit-log-manifest` writes from this crate's log calls
+/// The manifest `cortexkit-log-manifest` writes from the log calls of this
+/// crate and of `occipital-app-reader`
 /// (`tests/doctor_conformance.rs` checks it is current).
 const MANIFEST: &str = include_str!("../doctor-manifest.json");
 

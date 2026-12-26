@@ -228,6 +228,24 @@ impl Table {
 /// One row: its table and its column values.
 pub(crate) type Row = (&'static Table, Vec<Sql>);
 
+/// A message that this module keeps for a runner that couldn't take it goes
+/// along as one that wasn't delivered, which it is: only this computer would send
+/// it again, and it goes on doing so when the move is broken off.
+const KEPT: &str = "state='queued' AND EXISTS (SELECT 1 FROM harness_app_send_retry r \
+    WHERE r.session=harness_app_send_queue.session \
+    AND r.client_message_id=harness_app_send_queue.client_message_id)";
+
+/// The SQL that reads `column` for the stream of a move.
+fn read_as(table: &Table, column: &str) -> String {
+    let told = match (table.name, column) {
+        ("queued_sends", "state") => "'unsent'",
+        ("queued_sends", "reason") => "'runner_unavailable'",
+        ("queued_sends", "ended_at") => "accepted_at",
+        _ => return column.to_owned(),
+    };
+    format!("CASE WHEN {KEPT} THEN {told} ELSE {column} END")
+}
+
 impl Files<'_> {
     fn file(&self, file: File) -> &SqliteStore {
         match file {
@@ -260,7 +278,9 @@ impl Files<'_> {
                 count += 1;
                 Ok(())
             };
-            let select = format!("SELECT {} FROM {}", table.columns.join(","), table.sql_name);
+            let columns = table.columns.iter();
+            let columns: Vec<String> = columns.map(|column| read_as(table, column)).collect();
+            let select = format!("SELECT {} FROM {}", columns.join(","), table.sql_name);
             if table.belongs == Belongs::Call {
                 let by_call = format!("{select} WHERE runner=?1 AND call_key=?2");
                 self.records.with_conn(|conn| {
@@ -298,6 +318,11 @@ impl Files<'_> {
                         "{} OR (session,sender,send_id) IN (SELECT session, json_extract(CAST(body AS TEXT),'$.notice_record.writer'), json_extract(CAST(body AS TEXT),'$.notice_record.id') FROM wake_records WHERE {})",
                         named("notice_records"),
                         named("wake_records"),
+                    ),
+                    // The words of a message that nobody lists any more are about to
+                    // be removed here.
+                    "send_words" => format!(
+                        "{MOVED} AND EXISTS (SELECT 1 FROM harness_app_send_queue q WHERE q.session=harness_app_send_words.session AND q.client_message_id=harness_app_send_words.client_message_id)"
                     ),
                     _ => MOVED.to_owned(),
                 };
@@ -372,6 +397,15 @@ impl Files<'_> {
                         }
                         let mut statement = tx.prepare_cached(&insert)?;
                         n += statement.execute(rusqlite::params_from_iter(values.iter()))? as u64;
+                        if table.name == "notice_records" {
+                            // The words of a call live nowhere else, and this
+                            // computer may not have met its voice module yet.
+                            tx.execute(
+                                "INSERT OR IGNORE INTO notice_records_kept (sender) SELECT ?1 \
+                                 WHERE json_extract(CAST(?2 AS TEXT),'$.view') LIKE 'nv1:%:call:1'",
+                                rusqlite::params![values[1], values[4]],
+                            )?;
+                        }
                     }
                     Ok(n)
                 })

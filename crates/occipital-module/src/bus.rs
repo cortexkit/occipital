@@ -26,6 +26,7 @@
 //! read (a recognised subject with a body that doesn't decode, or a record the
 //! client can't parse) is terminated, so it isn't redelivered forever.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -242,6 +243,7 @@ impl Handlers {
 /// the reader is live; a failure to connect or attach is logged at INFO once
 /// per streak, then at debug.
 pub fn start(calls: Arc<DaemonCalls>, handlers: Handlers) -> tokio::task::JoinHandle<()> {
+    let handlers = Arc::new(handlers);
     tokio::spawn(async move {
         let mut backoff = Backoff::default();
         loop {
@@ -395,8 +397,40 @@ pub(crate) fn served_view(key: &str, value: &[u8]) -> Result<(String, ViewsReply
     Ok((pin, reply))
 }
 
+/// How many records of one module are read at a time, and how long another one
+/// waits for its turn before the bus is asked to bring it later. It brings an
+/// event again by itself after 30 seconds without an answer.
+const RECORDS_AT_ONCE: usize = 4;
+const RECORD_TURN: Duration = Duration::from_secs(10);
+
+/// Reads the record that `delivery` names, apart from the other events: a module
+/// that answers slowly holds up its own records only.
+fn read_record(
+    handlers: &Arc<Handlers>,
+    turns: &Arc<tokio::sync::Semaphore>,
+    wake: Wake,
+    delivery: cortexkit_bus_client::EventDelivery,
+) {
+    let (handlers, turns) = (handlers.clone(), turns.clone());
+    tokio::spawn(async move {
+        let done = match tokio::time::timeout(RECORD_TURN, turns.acquire()).await {
+            Ok(_turn) => handlers.hand_on(&wake).await,
+            Err(_) => Done::Again(RECORD_RETRY),
+        };
+        let told = match done {
+            Done::Ack => delivery.ack().await,
+            Done::Again(after) => delivery.nak(after).await,
+        };
+        if let Err(error) = told {
+            // It comes again, and what is stored already is stored once.
+            tracing::debug!(%error, "a tool record's event couldn't be answered");
+        }
+    });
+}
+
 /// Hand on each event until the reader fails, and say why it did.
-async fn read(reader: &mut cortexkit_bus_client::EventReader, handlers: &Handlers) -> String {
+async fn read(reader: &mut cortexkit_bus_client::EventReader, handlers: &Arc<Handlers>) -> String {
+    let mut turns: HashMap<String, Arc<tokio::sync::Semaphore>> = HashMap::new();
     loop {
         let done = match reader.next().await {
             Ok(EventItem::Delivery(delivery)) => {
@@ -408,6 +442,16 @@ async fn read(reader: &mut cortexkit_bus_client::EventReader, handlers: &Handler
                     subject.reader.as_deref(),
                     &delivery.body,
                 ) {
+                    Ok(Some(found @ Wake::ToolRecord { .. })) => {
+                        let turns =
+                            turns
+                                .entry(delivery.subject.module.clone())
+                                .or_insert_with(|| {
+                                    Arc::new(tokio::sync::Semaphore::new(RECORDS_AT_ONCE))
+                                });
+                        read_record(handlers, turns, found, delivery);
+                        Ok(())
+                    }
                     Ok(found) => {
                         let done = match &found {
                             Some(wake) => handlers.hand_on(wake).await,

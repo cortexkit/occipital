@@ -65,6 +65,9 @@ pub struct ChatList {
     last: u64,
     /// Nothing stands before the messages held here.
     from_start: bool,
+    /// Messages that apps may show were let go while nobody had the chat open.
+    /// When the runner changes a stored one, it can't be compared any more.
+    let_go: bool,
     live: Live,
     /// Nothing but the words of the step being written, and the chat's own
     /// state, can differ from what was told last. Then the stored messages
@@ -140,6 +143,7 @@ impl ChatList {
             first: 0,
             last: 0,
             from_start: false,
+            let_go: false,
             live: Live::default(),
             only_words: false,
             settled: HashMap::new(),
@@ -298,8 +302,14 @@ impl ChatList {
     /// Nobody has the chat open. The newest messages are kept, so that it opens
     /// at once, and those further back are read again when somebody asks.
     pub fn rest(&mut self) {
+        self.let_go |= self.messages.len() > NEWEST;
         self.cut_to(NEWEST);
         self.forget_unheld();
+    }
+
+    /// Whether [`Self::rest`] let messages of this list go.
+    pub fn has_let_go(&self) -> bool {
+        self.let_go
     }
 
     /// Lets go of the oldest messages until no more than `most` are held.
@@ -1259,7 +1269,8 @@ fn cut_words(entry: &mut Entry, most: usize) {
     }
 }
 
-fn words_of(entries: Vec<Entry>, id: &str, from: usize) -> Option<(String, usize)> {
+/// The words of the entry `id` among `entries`, as [`ChatList::words`] says them.
+pub fn words_of(entries: Vec<Entry>, id: &str, from: usize) -> Option<(String, usize)> {
     let whole = entries.into_iter().find(|entry| entry.id == id)?;
     let text = whole.text()?;
     let rest = text.get(from.min(text.len())..)?;

@@ -1047,6 +1047,11 @@ fn result(value: Value) -> Result<Value, ReadError> {
     Ok(value.get("result").cloned().unwrap_or(value))
 }
 
+/// How long the first read of a chat waits for a runner that isn't there. A
+/// restart takes a few seconds; after that the app is told that the runner is
+/// off, and the chat's reader tries again by itself.
+const HEAD_OPEN: std::time::Duration = std::time::Duration::from_secs(8);
+
 #[async_trait]
 impl BrocaRoute for DaemonRoute {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
@@ -1058,6 +1063,10 @@ impl BrocaRoute for DaemonRoute {
                 body(op, params),
                 CallOptions {
                     role_versions: versions(),
+                    route_retry_deadline: match op {
+                        ReadOp::Head => HEAD_OPEN,
+                        _ => CallOptions::default().route_retry_deadline,
+                    },
                     ..Default::default()
                 },
             )
@@ -1814,16 +1823,19 @@ impl BrocaSource {
     /// call in either view, never as the person's words or as an ordinary
     /// module message, and the Simple view shows it
     /// (`occipital_lang::chat::who`). The catalog is read only for
-    /// rows some module sent.
+    /// rows some module sent. A module it listed so before counts for good, since
+    /// an old call stays a call when its module is switched off.
     async fn mark_hand_offs(&self, rows: &mut [Row]) {
         let sent_by = |row: &Row| row.display["sentBy"]["module"].as_str().map(str::to_owned);
         if !rows.iter().any(|row| sent_by(row).is_some()) {
             return;
         }
-        let fronts = self.route.voice_fronts().await;
+        let mut fronts = self.route.voice_fronts().await;
         let notices = self.notices.guard().clone();
         if let Some(notices) = notices.get() {
             notices.keep_records_of(&fronts);
+            // One that is off, or that hasn't run since this module started.
+            fronts.extend(notices.voice_modules());
         }
         for row in rows {
             if sent_by(row).is_some_and(|module| fronts.contains(&module)) {

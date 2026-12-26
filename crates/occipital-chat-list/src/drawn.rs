@@ -59,9 +59,13 @@ impl Drawn {
         let entries: Vec<&'a Entry> = runs.iter().flat_map(|run| &run.entries).copied().collect();
         let since = (self.changes, self.arrangement);
         (self.changes, self.arrangement) = (held.changes(), held.arrangement());
-        // The Simple view shows some of the whole view's entries. So with one
-        // arrangement and as many rows as before, they are the same rows.
-        if since.1 == self.arrangement && entries.len() == self.rows.len() {
+        // Each view has its own stretches, so a change of the view can bring other
+        // rows although nothing moved, even as many as before.
+        let shown = |(entry, row): (&&Entry, &Row)| entry.id == row.id;
+        if since.1 == self.arrangement
+            && entries.len() == self.rows.len()
+            && entries.iter().zip(&self.rows).all(shown)
+        {
             if let Some(changed) = held.changed_since(since.0) {
                 return self.reworded(held, &entries, &changed);
             }

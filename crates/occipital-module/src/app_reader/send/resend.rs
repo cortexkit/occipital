@@ -21,6 +21,15 @@ use super::*;
 pub const RESEND_FIRST_WAIT: Duration = Duration::from_secs(1);
 pub const RESEND_MAX_WAIT: Duration = Duration::from_secs(10);
 
+/// How long after its limit a kept send must be looked at again for this process
+/// to have stood still meanwhile, as in a computer that slept: the resender
+/// looks at least every [`RESEND_MAX_WAIT`].
+const STOOD_STILL_MS: i64 = 60 * 1000;
+
+/// How long such a send is still tried. Waking up, the other modules need some
+/// seconds, too.
+const AFTER_SLEEP: Duration = Duration::from_secs(30);
+
 /// What one resend did.
 enum Resent {
     /// The session has no kept send left.
@@ -114,7 +123,7 @@ impl Sender {
     }
 
     /// Start a resender for every session with kept sends, as a restart finds
-    /// them.
+    /// them. Called again and again, since the store can be busy at the start.
     pub(super) fn resume_kept(&self) {
         let Some(receipts) = self.receipts.clone() else {
             return;
@@ -160,7 +169,8 @@ impl Sender {
             Ok(Ok(None)) => return Resent::Nothing,
             _ => return Resent::Later,
         };
-        if (self.clock)() >= kept.give_up_at {
+        let late = (self.clock)().saturating_sub(kept.give_up_at);
+        if late >= 0 && !self.woke_up(&kept, late) && !self.runner_has(&kept).await {
             return self.give_up(&kept, RUNNER_UNAVAILABLE, None).await;
         }
         match self.send_kept(&kept).await {
@@ -187,6 +197,41 @@ impl Sender {
         }
     }
 
+    /// Whether the computer slept past the limit of `kept`, which this process
+    /// kept, and woke up only just now. One from an earlier process may come from
+    /// a store that was put back, and an old message must not go out then.
+    fn woke_up(&self, kept: &Kept, late: i64) -> bool {
+        if kept.kept_at < self.began || late < STOOD_STILL_MS {
+            return false;
+        }
+        let key = (kept.session.clone(), kept.client_message_id.clone());
+        let mut woken = self.woken.guard();
+        woken.retain(|_, at| at.elapsed() < AFTER_SLEEP * 2);
+        let seen = woken.entry(key).or_insert_with(tokio::time::Instant::now);
+        seen.elapsed() < AFTER_SLEEP
+    }
+
+    /// Whether the runner knows `kept` after all: it took the send, and its
+    /// answer was lost. Sent again, it is answered with what became of it.
+    async fn runner_has(&self, kept: &Kept) -> bool {
+        let Ok(request) = SendRequest::parse(&kept.params) else {
+            return false;
+        };
+        let Ok(key) = send_key(&request) else {
+            return false;
+        };
+        let target = self
+            .targets
+            .open(&request.session, request.harness.as_deref())
+            .await;
+        let Ok(target) = target else {
+            return false;
+        };
+        let send_id = runner_send_id(target.reference(), key, Role::Head);
+        let status = target.call(SESSION_SEND_STATUS, json!({ "send_id": send_id }));
+        status.await.is_ok()
+    }
+
     /// Send `kept` again as the app first sent it. `Ok(true)` when the runner
     /// answered, `Ok(false)` when it still can't be reached.
     async fn send_kept(&self, kept: &Kept) -> Result<bool, SendRefusal> {
@@ -204,11 +249,18 @@ impl Sender {
         if let Some(cuts) = self.moves.get() {
             cuts.check_readable()?;
         }
-        let admitted = self
+        let admitted = match self
             .moves
             .get()
             .map(|cuts| cuts.admit(&request.session))
-            .transpose()?;
+            .transpose()
+        {
+            Ok(admitted) => admitted,
+            // The app was told that this message is accepted, so it waits until
+            // the move is over, or broken off.
+            Err(refusal) if refusal.code == crate::moves::SESSION_MOVING => return Ok(false),
+            Err(refusal) => return Err(refusal),
+        };
         let target = match self
             .targets
             .open(&request.session, request.harness.as_deref())
