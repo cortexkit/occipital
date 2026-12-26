@@ -79,6 +79,46 @@ fn partial_answer() -> Value {
             {"kind": "fork_answer", "label": "Open fork answer", "outcome": "stopped"}]}})
 }
 
+#[test]
+fn broca_stop_all_local_replies() {
+    let read = |name: &str| -> Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "tests/data/broca-stop-all-v1/{name}.session.stop_all.reply.json"
+        ));
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    };
+    for name in ["idle.1-nothing-ran", "turn.1-stopped", "turn.2-repeat"] {
+        serde_json::from_value::<cortexkit_role_llm_runner::stop_all::StopAllReply>(
+            read(name)["result"].clone(),
+        )
+        .unwrap();
+    }
+    assert_eq!(read("turn.1-stopped"), read("turn.2-repeat"));
+    for name in [
+        "refused.1-foreign-run",
+        "refused.2-unknown-member",
+        "refused.3-another-caller",
+        "refused.4-turn-not-ended",
+    ] {
+        let reply = read(name);
+        let answer = refused(reply["code"].as_str().unwrap(), "", reply.get("detail"));
+        if name == "refused.3-another-caller" {
+            assert_eq!(answer.code, codes::NOT_AUTHORIZED);
+        } else {
+            let detail = answer.detail.unwrap();
+            assert_eq!(detail["runnerCode"], reply["code"]);
+            assert_eq!(
+                detail["class"],
+                if name == "refused.4-turn-not-ended" {
+                    "transient"
+                } else {
+                    "final"
+                }
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn the_stop_all_samples_are_what_the_reader_serves() {
     let f = granted_fixture(Kind::Head);
@@ -90,7 +130,7 @@ async fn the_stop_all_samples_are_what_the_reader_serves() {
         Arc::new(move || clock.load(Ordering::SeqCst)),
     ));
     let app = Arc::new(AppReader::with_sender(Arc::new(NoSources), sender));
-    let mut served = Served::new(SET, app);
+    let mut served = Served::new(SET, app.clone());
     let asked = |runner: &FakeRunner| -> Vec<Value> {
         runner
             .calls()
@@ -175,5 +215,27 @@ async fn the_stop_all_samples_are_what_the_reader_serves() {
     let reply = serve(&mut served, 5, "05-not-authorized", &refused).await;
     assert_eq!(reply["code"], "enqueue_not_authorized", "{reply}");
 
+    served.check();
+
+    let mut served = Served::new("phone-stop-all-count-v1", app);
+    for (corr, name, source) in [
+        (6, "01-count", "turn.1-stopped"),
+        (7, "02-retry", "refused.4-turn-not-ended"),
+    ] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "tests/data/broca-stop-all-v1/{source}.session.stop_all.reply.json"
+        ));
+        set(
+            "session.stop_all",
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap(),
+        );
+        let reply = serve(&mut served, corr, name, &request(name, None)).await;
+        if corr == 6 {
+            assert_eq!(reply["result"]["providers"][0]["more"], 2);
+        } else {
+            assert_eq!(reply["code"], "runner_refused");
+            assert_eq!(reply["detail"]["class"], "transient");
+        }
+    }
     served.check();
 }

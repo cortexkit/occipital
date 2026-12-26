@@ -2669,6 +2669,9 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     // the call, but the pause ends: the person signs in, or the account is free.
     let passes = match code {
         super::broca::SESSION_RESTORING => missing != Some(NEEDS_OWNER),
+        // No provider was asked yet. The app can repeat Stop everything with
+        // the same request id, unless a newer turn has superseded it.
+        "stop_all_turn_not_ended" => true,
         RUN_PAUSED => true,
         _ => is_retryable(code) || is_wait(code),
     };
