@@ -433,6 +433,56 @@ fn a_streaming_reply_reads_as_the_stored_one() {
     assert_eq!(open.readable_text.as_str(), "Next: Keep");
 }
 
+/// A code block carries its code in the same member while the reply streams and
+/// once it is stored, in the reply itself, in a list and in a box.
+#[test]
+fn a_streaming_code_block_carries_its_code_as_the_stored_one() {
+    use crate::eval::tree::{MarkdownKind, TreeNode};
+    fn codes(nodes: &[TreeNode], out: &mut Vec<(String, String)>) {
+        for node in nodes {
+            match node {
+                TreeNode::Markdown {
+                    kind: MarkdownKind::CodeBlock { language, text },
+                    children,
+                } => {
+                    assert!(children.is_empty(), "{children:?}");
+                    out.push((language.as_str().into(), text.as_str().into()));
+                }
+                TreeNode::Markdown { children, .. } | TreeNode::Component { children, .. } => {
+                    codes(children, out)
+                }
+                _ => {}
+            }
+        }
+    }
+    let codes_of = |tree: &Tree| {
+        let mut out = Vec::new();
+        codes(&tree.blocks, &mut out);
+        out
+    };
+    let source = "If `x < 3`:\n\n```rust\nlet x: Option<u32> = None;\n\nlet y = 1;\n```\n\n\
+        1. one\n\n   ```sh\n   ls\n   ```\n\n\
+        <Callout title=\"Next\">\n```\nplain\n```\n</Callout>\n\nDone.";
+    let mut s = session();
+    let live = s.chunk(source.as_bytes()).unwrap().unwrap();
+    let stored = s.finish(&[], BTreeMap::new(), vec![]).unwrap();
+    let written = codes_of(&stored.tree);
+    assert_eq!(written.len(), 3, "{written:?}");
+    let trimmed = |codes: Vec<(String, String)>| {
+        let line = |(language, code): (String, String)| (language, code.trim_end().to_owned());
+        codes.into_iter().map(line).collect::<Vec<_>>()
+    };
+    assert_eq!(trimmed(codes_of(&live.tree)), trimmed(written));
+    assert!(live.readable_text.as_str().contains("let y = 1;\n\n"));
+    // A block that isn't closed yet has the code so far.
+    let mut open = session();
+    let open = open.chunk(b"a < b\n\n```rust\nlet x = 1;\nlet").unwrap();
+    assert_eq!(
+        codes_of(&open.unwrap().tree),
+        [("rust".to_owned(), "let x = 1;\nlet".to_owned())]
+    );
+}
+
 /// A long reply keeps growing on screen until its end, in whatever pieces it
 /// arrives, and most of its budget is left when it does in pieces of a few
 /// words, as an app feeds it.
