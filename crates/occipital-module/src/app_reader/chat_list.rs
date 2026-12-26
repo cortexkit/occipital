@@ -126,6 +126,8 @@ struct Chat {
     runs: Mutex<(bool, Option<Instant>)>,
     /// The sessions this chat went on from, once that was asked.
     before: Mutex<Vec<String>>,
+    /// Held by the task that asks for them.
+    asks_before: tokio::sync::Mutex<()>,
 }
 
 /// By runner, session and harness: a runner hosts several harnesses.
@@ -190,6 +192,7 @@ impl Chats {
                     version: Mutex::new(None),
                     runs: Mutex::new((false, None)),
                     before: Mutex::default(),
+                    asks_before: Default::default(),
                 })
             })
             .clone();
@@ -459,6 +462,10 @@ impl Chat {
 /// when its agent changed its harness. They are asked for only while another
 /// chat has such a message.
 async fn bring_along(app: Arc<AppReader>, chat: Arc<Chat>) {
+    // One from an earlier subscription still asks.
+    let Ok(_only) = chat.asks_before.try_lock() else {
+        return;
+    };
     for pause in [2, 10].into_iter().chain(std::iter::repeat(60)) {
         if *chat.users.borrow() == 0 || !app.sends.others_wait(&chat.session).await {
             return;

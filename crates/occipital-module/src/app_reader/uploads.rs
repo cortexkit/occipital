@@ -95,6 +95,10 @@ pub const MAX_FILE_BYTES: u64 = 2 << 30;
 pub const DISK_FLOOR_BYTES: u64 = 2 << 30;
 /// How long an unfinished upload lives.
 pub const OPEN_LIFE_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// How long a file is kept beyond the last time that a message naming it was seen
+/// waiting. That is longer than a weekend with the computer off.
+const HELD_LIFE_MS: i64 = 7 * OPEN_LIFE_MS;
 /// How long a finished upload's answer is kept, and how long its file is left before
 /// cleanup may remove it (only if it is still exactly the file written).
 pub const RESULT_LIFE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -955,6 +959,19 @@ impl Uploads {
                 "finish the upload before a send names it",
             )),
         }
+    }
+
+    /// Keep each ready upload of `upload_ids` for [`HELD_LIFE_MS`] from now, because a
+    /// message that waits names it. One with more than half of that left stays as it is.
+    pub(crate) fn hold(&self, upload_ids: &[String]) -> Result<(), crate::Error> {
+        let now = (self.clock)();
+        for upload_id in upload_ids {
+            let lock = self.lock(upload_id);
+            let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+            self.rows
+                .extend_ready(upload_id, now + HELD_LIFE_MS / 2, now + HELD_LIFE_MS)?;
+        }
+        Ok(())
     }
 
     /// The SHA-256 and size of each file `attachment_ids` names, in order, for a send from

@@ -101,23 +101,50 @@ pub(super) fn sessions(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<Stri
         .collect()
 }
 
-/// Keep the session's sends at least half of [`RESEND_LIMIT_MS`] beyond `now`.
-/// Those that have less left get the whole of it, so that this seldom writes. Whether
-/// it did.
+/// How far ahead the limit of a message is set that waits for as long as it takes.
+/// It is set anew while the message waits, so it only counts for a program that
+/// doesn't run: after a restart, however long this computer was off, such a message
+/// goes on waiting. Any other is over by then, also in a store that came back from
+/// a backup, where it may have gone out long ago.
+pub const HOLD_LIMIT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+const HOLD_STEP_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Set the limit of the session's sends to [`HOLD_LIMIT_MS`] from `now`, unless it is
+/// less than a day short of that, so that this seldom writes. Whether it did.
 pub(super) fn extend(
     tx: &rusqlite::Transaction<'_>,
     session: &str,
     now: i64,
 ) -> rusqlite::Result<bool> {
+    let limit = now.saturating_add(HOLD_LIMIT_MS);
     let extended = tx.execute(
         "UPDATE harness_app_send_retry SET give_up_at=?2 WHERE session=?1 AND give_up_at<?3",
-        params![
-            session,
-            now.saturating_add(RESEND_LIMIT_MS),
-            now.saturating_add(RESEND_LIMIT_MS / 2)
-        ],
+        params![session, limit, limit - HOLD_STEP_MS],
     )?;
     Ok(extended > 0)
+}
+
+/// Give the session's sends no longer than [`RESEND_LIMIT_MS`] from `now`: what they
+/// waited for is over, and only their runner still has to take them.
+pub(super) fn shorten(
+    tx: &rusqlite::Transaction<'_>,
+    session: &str,
+    now: i64,
+) -> rusqlite::Result<bool> {
+    let limit = now.saturating_add(RESEND_LIMIT_MS);
+    let shortened = tx.execute(
+        "UPDATE harness_app_send_retry SET give_up_at=?2 WHERE session=?1 AND give_up_at>?2",
+        params![session, limit],
+    )?;
+    Ok(shortened > 0)
+}
+
+/// What the app asked with each of the session's kept sends.
+pub(super) fn asked(conn: &rusqlite::Connection, session: &str) -> rusqlite::Result<Vec<Value>> {
+    conn.prepare("SELECT params FROM harness_app_send_retry WHERE session=?1")?
+        .query_map(params![session], |row| row.get::<_, String>(0))?
+        .map(|asked| Ok(serde_json::from_str(&asked?).unwrap_or(Value::Null)))
+        .collect()
 }
 
 /// The app's names of the session's kept sends.

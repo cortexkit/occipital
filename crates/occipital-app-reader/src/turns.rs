@@ -99,6 +99,8 @@ pub struct Scan {
     /// An end above belongs to the turn of the stretch's first message, which
     /// reaches back past it, so reading earlier history would decide it.
     pub open_at_start: bool,
+    /// Each reply of a turn that sent a `say` message, as far as the stretch shows.
+    pub said: Vec<String>,
 }
 
 /// What a message is part of.
@@ -151,7 +153,20 @@ pub fn scan(messages: &[Message], at_start: bool, settled_end: bool) -> Scan {
             .zip(&turns)
             .any(|(message, of)| of == turn && message.said)
     };
+    let mut said_turns: Vec<&Turn> = Vec::new();
+    for (message, turn) in messages.iter().zip(&turns) {
+        if message.said && *turn != Turn::Orphan && !said_turns.contains(&turn) {
+            said_turns.push(turn);
+        }
+    }
     let mut scan = Scan::default();
+    if !said_turns.is_empty() {
+        let replies = messages
+            .iter()
+            .zip(&turns)
+            .filter(|(message, turn)| message.reply && said_turns.contains(turn));
+        scan.said = replies.map(|(message, _)| message.mid.clone()).collect();
+    }
     for (at, message) in messages.iter().enumerate() {
         let turn = &turns[at];
         let end = message.reply
@@ -199,6 +214,13 @@ fn closed_after(messages: &[Message], turns: &[Turn], at: usize, settled_end: bo
         }
     }
     settled_end
+}
+
+/// Mark the row `display` as a reply of a turn that sent a `say` message. It tells
+/// the plain text of an agent that has no `say` any more from the work notes it
+/// wrote while it had it.
+pub fn mark_said(display: &mut Value) {
+    display[SAID] = Value::Bool(true);
 }
 
 /// Mark the row `display` as ending a turn, with `said` when its method is

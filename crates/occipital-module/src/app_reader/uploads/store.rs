@@ -327,6 +327,23 @@ impl Rows {
         Ok(())
     }
 
+    /// Let a ready upload that expires before `short_of` expire at `expires_at`.
+    pub fn extend_ready(
+        &self,
+        upload_id: &str,
+        short_of: i64,
+        expires_at: i64,
+    ) -> Result<(), crate::Error> {
+        self.0.with_conn(|conn| {
+            conn.execute(
+                "UPDATE harness_app_upload SET expires_at=?3 \
+                 WHERE upload_id=?1 AND state='ready' AND expires_at<?2",
+                params![upload_id, short_of, expires_at],
+            )
+        })?;
+        Ok(())
+    }
+
     /// Remember, or forget with `None`, the runner upload a ready upload was copied to.
     pub fn set_runner_upload(
         &self,

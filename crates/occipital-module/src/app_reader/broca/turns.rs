@@ -85,9 +85,13 @@ impl TurnsSaid {
 /// A turn's key: its run, or the row that ends it when it has none.
 fn key(end: &turns::End) -> String {
     match &end.run {
-        Some(run) => format!("run\u{1f}{run}"),
+        Some(run) => run_key(run),
         None => format!("row\u{1f}{}", end.mid),
     }
+}
+
+fn run_key(run: &str) -> String {
+    format!("run\u{1f}{run}")
 }
 
 /// Whether `entries` end at the newest message of the history `head` names,
@@ -159,12 +163,13 @@ impl BrocaSource {
             scan
         };
         let mut scan = scan_for(&messages, at_start);
-        if scan.ends.is_empty() {
-            return;
-        }
         self.turns_said
             .guard()
             .history(head.history_version, head.incarnation.as_deref());
+        self.mark_said(rows, &messages, &scan.said);
+        if scan.ends.is_empty() {
+            return;
+        }
         let unknown: HashSet<String> = rows
             .iter()
             .filter(|row| {
@@ -205,6 +210,9 @@ impl BrocaSource {
             scan = scan_for(&messages, at_start);
             self.fill_kept(&mut scan);
         }
+        if read > 0 {
+            self.mark_said(rows, &messages, &scan.said);
+        }
         let out_of_reach = scan.open_at_start && !at_start && first <= bound;
         let mut kept = self.turns_said.guard();
         for end in &scan.ends {
@@ -215,6 +223,24 @@ impl BrocaSource {
             }
             if let Some(row) = rows.iter_mut().find(|row| row.mid == end.mid) {
                 turns::mark(&mut row.display, end.said);
+            }
+        }
+    }
+
+    /// Mark the rows of turns that sent a `say` message: those in `said`, and those
+    /// of a run that a later page decided already.
+    fn mark_said(&self, rows: &mut [Row], messages: &[Message], said: &[String]) {
+        let said: HashSet<&str> = said.iter().map(String::as_str).collect();
+        let kept = self.turns_said.guard();
+        let of_run = |message: &&Message| {
+            let run = message.run.as_deref();
+            message.reply && run.is_some_and(|run| kept.said.get(&run_key(run)) == Some(&true))
+        };
+        let later = messages.iter().filter(of_run);
+        let later: HashSet<&str> = later.map(|message| message.mid.as_str()).collect();
+        for row in rows {
+            if said.contains(row.mid.as_str()) || later.contains(row.mid.as_str()) {
+                turns::mark_said(&mut row.display);
             }
         }
     }

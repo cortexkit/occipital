@@ -19,6 +19,7 @@
 use crate::app_reader::Guard as _;
 use std::{
     collections::{HashMap, HashSet},
+    future::Future,
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
@@ -32,6 +33,7 @@ use cortexkit_role_llm_runner::{
     read::HeadMeta,
     send::{states, Delivery, SendReply, SendRequest as RunnerSend},
 };
+use futures_util::FutureExt as _;
 use occipital_app_reader::{
     send::{codes, Mode, SendRefusal, SendRequest},
     source::{Attachments, InputCapability, ReadError, SendGrant},
@@ -320,7 +322,33 @@ pub struct Sender {
     held_up: Mutex<HashMap<(String, String), resend::HeldUp>>,
     /// Since when nobody can say whether a session's agent sleeps.
     sleep_unknown: Mutex<HashMap<String, tokio::time::Instant>>,
+    /// The chats whose newest message prefrontal is being told of, with when the
+    /// person wrote it.
+    announcing: Arc<Mutex<HashMap<String, i64>>>,
     began: i64,
+}
+
+/// A place in the line for a lock, taken before its holder waits for anything else.
+struct Place {
+    guard: Option<tokio::sync::OwnedMutexGuard<()>>,
+    waiting: std::pin::Pin<Box<dyn Future<Output = tokio::sync::OwnedMutexGuard<()>> + Send>>,
+}
+
+impl Place {
+    /// Never waits: the lock is free, or this one is next in line.
+    fn take(lock: Arc<tokio::sync::Mutex<()>>) -> Self {
+        let mut waiting: std::pin::Pin<Box<dyn Future<Output = _> + Send>> =
+            Box::pin(lock.lock_owned());
+        let guard = waiting.as_mut().now_or_never();
+        Self { guard, waiting }
+    }
+
+    async fn reached(self) -> tokio::sync::OwnedMutexGuard<()> {
+        match self.guard {
+            Some(guard) => guard,
+            None => self.waiting.await,
+        }
+    }
 }
 
 /// How [`Sender::deliver`] ended.
@@ -379,6 +407,7 @@ impl Sender {
             unanswered: Mutex::default(),
             held_up: Mutex::default(),
             sleep_unknown: Mutex::default(),
+            announcing: Arc::default(),
             woken: Mutex::default(),
             began,
         }
@@ -654,21 +683,17 @@ impl Sender {
         // first may take seconds to hand its files over. The place in the line is
         // taken now, before anything here waits. A runner that takes too long has
         // the message kept, so no one waits here for long.
-        let mut turn = Box::pin(self.lock(&request.session, "").lock_owned());
-        let has_turn = match futures_util::poll!(turn.as_mut()) {
-            std::task::Poll::Ready(guard) => Some(guard),
-            std::task::Poll::Pending => None,
-        };
+        // Concurrent attempts for one message are answered one after the other,
+        // so the second sees the first one's receipt instead of racing it. They
+        // take their places in both lines in the same order, or each could hold
+        // what the other waits for.
+        let id = request.client_message_id.as_deref();
+        let same = id.map(|id| Place::take(self.lock(&request.session, id)));
+        let turn = Place::take(self.lock(&request.session, ""));
         let files = self.files(device, &request).await?;
         let digest = content_digest(&request, &files);
-        // Concurrent attempts for one message are answered one after the other,
-        // so the second sees the first one's receipt instead of racing it.
-        let lock = request
-            .client_message_id
-            .as_deref()
-            .map(|id| self.lock(&request.session, id));
-        let _guard = match &lock {
-            Some(lock) => Some(lock.lock().await),
+        let _guard = match same {
+            Some(same) => Some(same.reached().await),
             None => None,
         };
         if let Some(id) = request.client_message_id.as_deref() {
@@ -761,10 +786,7 @@ impl Sender {
         };
 
         let head_id = runner_send_id(target.reference(), key, Role::Head);
-        let _turn = match has_turn {
-            Some(guard) => guard,
-            None => turn.await,
-        };
+        let _turn = turn.reached().await;
         let written_at = (self.clock)().saturating_sub(request.age_ms.unwrap_or(0));
         // A chat with sends kept for its runner waits behind them, so nothing
         // overtakes a message the person sent before it.
@@ -838,19 +860,42 @@ impl Sender {
     /// Tell prefrontal in the background that the person wrote to `session` at
     /// `written_at`, again and again until it answers: a sleeping agent wakes from
     /// it. Repeating is harmless, because only a Sleep from before that time ends.
+    /// The newest message of a chat says all that earlier ones would.
     fn tell_person_wrote(&self, target: Arc<dyn SendTarget>, session: String, written_at: i64) {
+        use std::collections::hash_map::Entry;
+        match self.announcing.guard().entry(session.clone()) {
+            Entry::Occupied(mut going) => {
+                let newest = (*going.get()).max(written_at);
+                going.insert(newest);
+                return;
+            }
+            Entry::Vacant(free) => free.insert(written_at),
+        };
+        let announcing = self.announcing.clone();
         let mut tasks = self.tasks.guard();
         while tasks.try_join_next().is_some() {}
         tasks.spawn(async move {
             let began = tokio::time::Instant::now();
             let mut wait = TELL_FIRST_WAIT;
-            while let Err(error) = target.person_wrote(written_at).await {
+            let mut newest = written_at;
+            loop {
+                let told = target.person_wrote(newest).await;
+                {
+                    let mut going = announcing.guard();
+                    let now = going.get(&session).copied().unwrap_or(newest);
+                    let is_told = told.is_ok() && now == newest;
+                    if is_told || began.elapsed() > HEAD_HOLD {
+                        going.remove(&session);
+                        return;
+                    }
+                    newest = now;
+                }
+                let Err(error) = told else {
+                    continue;
+                };
                 if wait == TELL_FIRST_WAIT {
                     tracing::warn!(target: "app_send", session = %session,
                         reason = %error.message, "a message couldn't be announced yet");
-                }
-                if began.elapsed() > HEAD_HOLD {
-                    return;
                 }
                 tokio::time::sleep(wait).await;
                 wait = (wait * 2).min(TELL_LAST_WAIT);

@@ -88,6 +88,47 @@ mod tests {
         assert!(refused("unavailable").is_err());
     }
 
+    /// Prefrontal's own recordings, in `tests/data/prefrontal-agent-sleep-v1`.
+    #[test]
+    fn prefrontals_recordings_are_asked_for_and_read() {
+        let recorded = |name: &str| -> Value {
+            let folder = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/data/prefrontal-agent-sleep-v1"
+            );
+            let file = std::fs::read(format!("{folder}/{name}.json")).unwrap();
+            serde_json::from_slice(&file).unwrap()
+        };
+        for (name, since) in [
+            ("asleep", Some(1_798_000_000_000)),
+            ("awake", None),
+            ("without-a-fonso", None),
+        ] {
+            let told = recorded(name);
+            let of_chat = |member: &str| told["request"]["params"][member].as_str().unwrap();
+            let chat = SessionRef {
+                runner: of_chat("runner").into(),
+                session: of_chat("session").into(),
+            };
+            assert_eq!(
+                request(&chat, of_chat("harness")),
+                told["request"],
+                "{name}"
+            );
+            let sleep = of(Ok(told["reply"].to_string().into_bytes()))
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                (sleep.asleep, sleep.since_ms),
+                (since.is_some(), since),
+                "{name}"
+            );
+        }
+        let refused = recorded("wrong-request")["reply"]["error"].clone();
+        let refused = subc_protocol::ErrorBody::new(refused["code"].as_str().unwrap(), "no");
+        assert!(of(Err(CallError::Module(refused))).is_err());
+    }
+
     #[test]
     fn a_failed_call_is_repeated_and_an_older_prefrontal_is_not_asked_again() {
         let refused = |code: &str| {

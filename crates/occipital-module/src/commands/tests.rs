@@ -615,62 +615,42 @@ fn a_number_default_keeps_the_modules_digest() {
     described.check().unwrap();
 }
 
-/// `phone-commands-v1` and `-v2`: what the relay served the apps from the live
-/// Magic Context module, before and after it stopped putting token figures in
-/// a flush preview's version. Every request is one the contract's app request
-/// types take, every answer is one its reply types take, and every fact in a
-/// preview, a run's answer or a table row draws through the apps' shared
-/// formatter, so the palette never meets a fact it refuses. The steps the
-/// palette leans on keep their outcomes: a flush that runs and is
-/// `scheduled`, a repeat answered byte for byte from the stored reply, a stale
-/// version, and the refusals.
+/// `phone-commands-v4`: what the relay served the apps from the live Magic Context
+/// and AFT modules. Every request is one the contract's app request types take,
+/// every answer is one its reply types take, and every fact in a preview, a run's
+/// answer or a table row draws through the apps' shared formatter, so the palette
+/// never meets a fact it refuses. The steps the palette leans on keep their
+/// outcomes: a flush that runs and is `scheduled`, a repeat answered byte for byte
+/// from the stored reply, a stale version, and the refusals.
 #[test]
 fn the_live_command_samples_are_what_the_apps_decode_and_draw() {
-    for (set, requests) in [("phone-commands-v1", 16), ("phone-commands-v2", 12)] {
-        let read = live_command_set(set, requests);
-        let outcome = |name: &str| read(name)["result"]["outcome"].clone();
-        assert_eq!(
-            read("10-preview-flush-available.json")["result"]["available"],
-            true
-        );
-        assert_eq!(outcome("08-run-flush-stale.json"), "preview_stale");
-        assert_eq!(outcome("11-run-flush-scheduled.json"), "scheduled");
-        // The repeat is answered from the module's stored reply, byte for byte.
-        let bytes = |name: &str| {
-            std::fs::read(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../occipital-app-reader/test-vectors")
-                    .join(set)
-                    .join(name),
-            )
-            .unwrap()
-        };
-        assert_eq!(
-            bytes("11-run-flush-scheduled.json"),
-            bytes("12-run-flush-repeat.json"),
-            "{set}"
-        );
-        assert_eq!(read("09-unknown-module.json")["code"], "unknown_command");
-        assert_eq!(read("04-details-opencode1.json")["code"], "invalid_request");
-        if set == "phone-commands-v1" {
-            // Only v1 holds a flush with nothing it may land.
-            assert_eq!(
-                read("06-preview-flush.json")["result"]["reason"],
-                "queued_in_recent_tail"
-            );
-        } else {
-            assert_eq!(
-                read("07-preview-status.json")["result"]["table"]["columns"],
-                serde_json::json!(["Now"])
-            );
-        }
-    }
-    // v3: AFT's `status` and Magic Context's `wrapup` on two agents' chats
-    // (sessions on an OpenCode 2 runner and on Broca), and the answers for a
-    // session neither module serves.
-    let v3 = live_command_set("phone-commands-v3", 7);
+    let set = "phone-commands-v4";
+    let read = live_command_set(set, 20);
+    let outcome = |name: &str| read(name)["result"]["outcome"].clone();
+    assert_eq!(outcome("08-run-flush-stale.json"), "preview_stale");
+    assert_eq!(outcome("11-run-flush-scheduled.json"), "scheduled");
+    // The repeat is answered from the module's stored reply, byte for byte.
+    let bytes = |name: &str| {
+        std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../occipital-app-reader/test-vectors")
+                .join(set)
+                .join(name),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        bytes("11-run-flush-scheduled.json"),
+        bytes("12-run-flush-repeat.json"),
+    );
+    assert_eq!(read("09-unknown-module.json")["code"], "unknown_command");
+    assert_eq!(read("04-details-opencode1.json")["code"], "invalid_request");
+    assert_eq!(
+        read("07-preview-status.json")["result"]["table"]["columns"],
+        serde_json::json!(["Now"])
+    );
     let ids = |name: &str| -> Vec<String> {
-        v3(name)["result"]["commands"]
+        read(name)["result"]["commands"]
             .as_array()
             .unwrap()
             .iter()
@@ -689,23 +669,23 @@ fn the_live_command_samples_are_what_the_apps_decode_and_draw() {
         "magic-context/status",
         "magic-context/wrapup",
     ];
-    assert_eq!(ids("01-list-opencode2.json"), palette);
-    assert_eq!(ids("02-list-broca.json"), palette);
+    assert_eq!(ids("14-list-opencode2.json"), palette);
+    assert_eq!(ids("15-list-broca.json"), palette);
     for name in [
-        "03-preview-aft-status-opencode2.json",
-        "04-preview-aft-status-broca.json",
-        "06-preview-wrapup-opencode2.json",
+        "10-preview-flush-available.json",
+        "16-preview-aft-status-opencode2.json",
+        "17-preview-aft-status-broca.json",
+        "19-preview-wrapup-opencode2.json",
     ] {
-        assert_eq!(v3(name)["result"]["available"], true, "{name}");
+        assert_eq!(read(name)["result"]["available"], true, "{name}");
     }
-    assert_eq!(
-        v3("05-preview-aft-status-not-bound.json")["result"]["reason"],
-        "not_bound"
-    );
-    assert_eq!(
-        v3("07-preview-wrapup-not-managed.json")["result"]["reason"],
-        "not_managed"
-    );
+    for (name, reason) in [
+        ("13-preview-flush-unavailable.json", "queued_in_recent_tail"),
+        ("18-preview-aft-status-not-bound.json", "not_bound"),
+        ("20-preview-wrapup-not-managed.json", "not_managed"),
+    ] {
+        assert_eq!(read(name)["result"]["reason"], reason, "{name}");
+    }
 }
 
 /// Checks one recorded set and hands back a reader for its replies.
@@ -734,14 +714,10 @@ fn live_command_set(set: &str, requests: usize) -> impl Fn(&str) -> Value {
         let request = read(request_name);
         let reply_name = request_name.replace(".request.json", ".json");
         let reply = read(&reply_name);
-        // The relay's request files are `{method, params}`; the phone's hold
-        // only the params, and the step's name says the method.
-        let (method, params) = match request["method"].as_str() {
-            Some(method) => (method.to_owned(), request["params"].clone()),
-            None if request_name.contains("-list") => (LIST.to_owned(), request.clone()),
-            None if request_name.contains("-preview") => (PREVIEW.to_owned(), request.clone()),
-            None => ("session.details".to_owned(), request.clone()),
-        };
+        let (method, params) = (
+            request["method"].as_str().unwrap().to_owned(),
+            request["params"].clone(),
+        );
         let Some(result) = reply.get("result").cloned() else {
             assert!(reply["code"].is_string(), "{set}/{reply_name}");
             continue;

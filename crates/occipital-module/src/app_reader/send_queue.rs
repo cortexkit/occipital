@@ -225,6 +225,23 @@ impl SendQueue {
         Ok(changed)
     }
 
+    /// The session's kept sends wait only for their runner now, so their time runs
+    /// again. True when the apps' list changes.
+    pub(super) fn limit_again(&self, session: &str, now: i64) -> Result<bool, crate::Error> {
+        Ok((self.0).with_conn_fenced(|tx| super::send_retry::shorten(tx, session, now))?)
+    }
+
+    /// The files that the session's kept sends name, by their upload ids.
+    pub(super) fn kept_files(&self, session: &str) -> Result<Vec<String>, crate::Error> {
+        let asked = (self.0).with_read(|conn| super::send_retry::asked(conn, session))?;
+        let parsed = asked
+            .iter()
+            .filter_map(|asked| occipital_app_reader::send::SendRequest::parse(asked).ok());
+        Ok(parsed
+            .flat_map(|request| request.attachments().to_vec())
+            .collect())
+    }
+
     /// The session's kept sends no longer wait for what [`Self::note_hold`] noted,
     /// where `over` says so of its reason. True when the apps' list changes.
     pub(super) fn end_hold(
