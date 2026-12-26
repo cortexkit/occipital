@@ -627,6 +627,10 @@ async fn history_before_a_cut_pages_back_to_the_first_entry() {
     assert_eq!(exact.ordinal, Some(1));
     let after = source.after(4, 2).await.unwrap();
     assert_eq!(mids(&after.page), ["m5", "m6"]);
+    // Nothing behind the end, but told of which history.
+    let past = source.after(8, 2).await.unwrap().page;
+    assert!(past.rows.is_empty() && past.incarnation.is_some());
+    assert_eq!(past.incarnation, after.page.incarnation);
     assert!(source.exact(&Anchor::Ordinal(99)).await.unwrap().is_none());
 }
 

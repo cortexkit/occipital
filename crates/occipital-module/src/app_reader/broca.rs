@@ -1663,7 +1663,6 @@ pub struct BrocaSource {
     /// its destination without asking the runner (see
     /// [`BrocaSource::held_prompt_answer`]).
     held_input: Mutex<Option<InputCapability>>,
-    /// Which run each message read here belongs to.
     /// Whether each turn read whole sent a `say` message (`turns`), kept for
     /// the chat.
     turns_said: Arc<Mutex<turns::TurnsSaid>>,
@@ -1809,15 +1808,6 @@ impl BrocaSource {
             .await
     }
 
-    /// Draw the rows' `say` calls as the agent's messages where the plan gives
-    /// the agent prefrontal's `say`, and as tool calls elsewhere
-    /// (`occipital_app_reader::say`). The plan is read only for rows that have
-    /// a `say` call, and its answer is kept for a minute.
-    ///
-    /// Rows whose `say` calls can't be settled yet are refused, retryably,
-    /// rather than served either way: an app keeps a page until its version
-    /// moves, and settling the calls doesn't move it, so a guess would stay on
-    /// the app's screen after the plan can be read again.
     /// Mark `handOff: true` on each row a voice front sent (`sentBy` naming a
     /// module the daemon's catalog lists as providing [`VOICE_FRONT`]): what a
     /// voice call hands the agent. The apps draw such a row as a line from the
@@ -2614,7 +2604,6 @@ struct Snapshot {
     rows: Vec<Row>,
     head: Head,
     entries: Vec<Value>,
-    pruned_reasoning: Vec<PrunedReasoning>,
     /// The number of the first entry a numbered window covers.
     begins: Option<u64>,
     older: bool,
@@ -2862,8 +2851,13 @@ impl TranscriptSource for BrocaSource {
         let newest = head.last_ordinal;
         let from = ordinal.saturating_add(1).max(FIRST_ORDINAL);
         let Some(last) = newest.filter(|last| from <= *last && limit > 0) else {
+            // Named, so that the caller knows which history has nothing there.
+            let page = HistoryPage {
+                incarnation: head.incarnation.clone(),
+                ..HistoryPage::default()
+            };
             return Ok(Positioned {
-                page: HistoryPage::default(),
+                page,
                 anchor: None,
                 newest,
             });
@@ -2892,7 +2886,7 @@ impl TranscriptSource for BrocaSource {
             .saturating_add(u64::from(SOURCE_PAGE_LIMIT))
             .min(head.last_ordinal.unwrap_or(ordinal).saturating_add(1));
         let mut window = self.raw_window(&head, ordinal, end, Start::Exact).await?;
-        let head = self.unchanged(&head).await?;
+        self.unchanged(&head).await?;
         window.entries.truncate(window.served);
         // A number no message has, or whose message the runner doesn't list,
         // names none; the window then starts at a later one.
@@ -2907,14 +2901,6 @@ impl TranscriptSource for BrocaSource {
         // does, so an older unanswered call cannot consume an id-less result.
         let mut rows = self.rows(&window.entries, true, &window.pruned_reasoning)?;
         self.settle_say(&mut rows, &window.entries).await;
-        self.mark_turns(
-            &head,
-            &mut rows,
-            &window.entries,
-            Vec::new(),
-            ordinal <= FIRST_ORDINAL,
-        )
-        .await;
         self.close_turns(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         let mut row = rows.remove(0);

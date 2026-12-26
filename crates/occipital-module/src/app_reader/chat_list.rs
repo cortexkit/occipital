@@ -763,7 +763,6 @@ impl<'a> Reader<'a> {
         use crate::display::app::Hint;
         let calls = match hint {
             None => return self.want_all(),
-            Some(Hint::Live { .. }) => return,
             Some(Hint::Write { call_key, .. }) => {
                 let said = self.chat.change_silently(|list| list.said_with(&call_key));
                 if let Some(said) = said.flatten() {
@@ -1787,6 +1786,8 @@ pub(super) async fn serve_watch(
             };
             if let Err(error) = &opened {
                 super::observe::refused(error.code, &error.message);
+                tracing::warn!(method = %WATCH, session = %session, caller = %caller,
+                    code = error.code, "app watch refused");
             }
             opened
         });

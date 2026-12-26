@@ -2,8 +2,8 @@
 //! call's detail. The chat list (`crate::app_reader::chat_list`) reads the
 //! records of its calls here and hears of new ones over [`ToolDisplay::hints`].
 //!
-//! Pages carry only each call's `callKey` and `schemaPin`; everything here is
-//! read beside them, so a provider's write never changes a page's version.
+//! A row carries only its call's `callKey` and `schemaPin`; everything here is
+//! read beside it, so a provider's write never has a message read again.
 //!
 //! A write joins a call only through a view its own writer serves for the pin
 //! the runner stored for the call, as the `cortexkit-role-tool-display`
@@ -42,13 +42,6 @@ const MAX_ID_BYTES: usize = 256;
 pub enum Hint {
     /// A write was stored for a call of `runner`.
     Write { runner: String, call_key: String },
-    /// Newer live output, numbered `seq`, was stored for a running call of
-    /// `runner`.
-    Live {
-        runner: String,
-        call_key: String,
-        seq: u64,
-    },
     /// A newer template revision was kept for a pin.
     Pin(String),
 }

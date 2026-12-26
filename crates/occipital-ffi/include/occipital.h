@@ -539,11 +539,10 @@ int32_t occ_format_schedule(const char *schedule_json, int32_t shift_minutes,
 int32_t occ_chat_levels(char **out);
 
 /*
- * The items of one row. `row_json` is the row as Chat Views serves it, with
- * "turnFinal": true when Chat Views' `turnEnds` names it, and `facts_json`
- * {"turnSaid"?: bool, "answersAsk"?: bool}: the row's entry in Chat Views'
- * `turnSaid` map (absent while undecided), and the row is a wake whose
- * record holds the person's answer to an ask. A row speaks in text when its
+ * The items of one row. `row_json` is the row, with "turnFinal": true when it
+ * ends its turn, and `facts_json` {"turnSaid"?: bool, "answersAsk"?: bool}:
+ * whether that turn sent a `say` message (absent while undecided), and that
+ * the row's record holds the person's answer to an ask. A row speaks in text when its
  * "replyMethod" is "text", or when it has none, ends its turn and
  * "turnSaid" is false; each of its text parts with words is then "final",
  * and one with no words gives no item. Another row's text parts are

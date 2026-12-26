@@ -1,5 +1,5 @@
-//! Transport-independent session reads for the phone and desktop apps: transcript pages and their
-//! claims, activity and change signals, and the live display of a turn in progress.
+//! Transport-independent session reads for the phone and desktop apps: a session's stored messages
+//! and live events as one list of entries, single messages in full, and what a send may hold.
 
 pub mod broca_entries;
 pub mod chat_list;

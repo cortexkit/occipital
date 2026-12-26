@@ -14,8 +14,7 @@
 //! through the send that notice carries. It joins only when its writer serves
 //! the notice view it names, which is kept beside the tool views as
 //! `nv1:<writer>:<name>:<version>`, so a module draws only its own notices with
-//! its own views. The apps read it beside the wake records, when they ask with
-//! `acceptNoticeRecords`.
+//! its own views. The chat list serves it with the message or the notice it joins.
 //!
 //! A module may also write a record for work another module tells the agent
 //! about, such as a background command whose end prefrontal's wake reports

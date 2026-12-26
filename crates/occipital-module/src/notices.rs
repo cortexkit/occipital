@@ -3,13 +3,12 @@
 //!
 //! A notice is a module's message to the agent, such as Magic Context's
 //! reminders or prefrontal's status line. A runner delivers one either as its own
-//! message, which makes a transcript entry the pages carry, or riding the next
+//! message, which makes an entry of the history, or riding the next
 //! tool result, which makes none (llm-runner's `notices` group). A riding
 //! notice is learned two ways: a page read lists it in the `notices` display
 //! fact of the message holding the call, and the runner's live stream sends
 //! `notice_delivered` when it rides. It usually lands seconds after its call's
-//! page was read, on a message the app already holds, and the page's version
-//! doesn't move for it. So the chat list (`crate::app_reader::chat_list`) reads
+//! message was read, and the history's version doesn't move for it. So the chat list (`crate::app_reader::chat_list`) reads
 //! notices beside pages, by call, and hears when one arrives
 //! ([`Notices::arrivals`]).
 //!

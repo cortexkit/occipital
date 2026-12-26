@@ -11,17 +11,16 @@ use serde_json::Value;
 
 use super::who::{self, Speaker};
 
-/// What Chat Views says about a row beyond the row itself.
+/// What is known about a row beyond the row itself.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RowFacts {
     /// For a row that ends a turn whose reply method is unknown, whether the
-    /// turn sent a `say` message: the row's entry in Chat Views' `turnSaid`.
-    /// `None` while Chat Views hasn't decided it, which is never `false`.
+    /// turn sent a `say` message. `None` while that isn't decided, which is
+    /// never `false`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_said: Option<bool>,
-    /// The row is a wake whose record holds the person's answer to an ask
-    /// (`session.wake_records`).
+    /// The row's record holds the person's answer to an ask.
     #[serde(default)]
     pub answers_ask: bool,
 }

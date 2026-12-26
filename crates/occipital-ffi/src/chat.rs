@@ -77,8 +77,7 @@ struct WordsRequest {
 
 /// A call's words: `request_json` is `{"tool", "summary"?, "record"?,
 /// "start"?}`, its view's `summary` as `display.views` serves it and its
-/// record or start record as `session.tool_records` does. `*out` is the
-/// words.
+/// record or start record as the chat list does. `*out` is the words.
 ///
 /// # Safety
 ///

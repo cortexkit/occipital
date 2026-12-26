@@ -74,9 +74,8 @@ CREATE TABLE harness_app_send_wait (
 /// repeat of the send is answered from its receipt.
 pub const UNSENT_RETENTION_MS: i64 = 48 * 60 * 60 * 1000;
 
-/// At most this many entries ride on one reply, oldest first; the reply says when
-/// more exist. The phone shows each as its own pending bubble, and a watch notice must
-/// fit its 192 KiB bound beside the page it carries, so the list stays small.
+/// At most this many entries come with `session.details`, oldest first; the reply
+/// says when more exist. The chat list has every one as an entry.
 pub const LIST_CAP: usize = 20;
 
 pub const QUEUED: &str = "queued";

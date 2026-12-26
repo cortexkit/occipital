@@ -11,11 +11,11 @@ extension Occipital {
     /// The items of one row, which a chat is folded from.
     ///
     /// - Parameters:
-    ///   - row: the row as Chat Views serves it, as JSON text, with
-    ///     `"turnFinal": true` when Chat Views' `turnEnds` names it.
-    ///   - facts: `{"turnSaid"?: Bool, "answersAsk"?: true}`: the row's
-    ///     entry in Chat Views' `turnSaid` map (absent while undecided), and
-    ///     the row is a wake whose record holds the person's answer to an ask.
+    ///   - row: the row as JSON text, with `"turnFinal": true` when it ends
+    ///     its turn.
+    ///   - facts: `{"turnSaid"?: Bool, "answersAsk"?: true}`: whether that turn
+    ///     sent a `say` message (absent while undecided), and that the
+    ///     row's record holds the person's answer to an ask.
     /// - Returns: the items, as a JSON list. Keep them with the row.
     public static func chatItems(row: String, facts: String) throws(OccipitalError) -> String {
         try withCStrings(row, facts) { row, facts in
@@ -28,7 +28,7 @@ extension Occipital {
     ///
     /// - Parameter request: `{"tool", "summary"?, "record"?, "start"?}`, the
     ///   view's `summary` as `display.views` serves it and the call's record
-    ///   or start record as `session.tool_records` does.
+    ///   or start record as the chat list does.
     public static func chatCallWords(_ request: String) throws(OccipitalError) -> String {
         try request.withCString { request in
             call { occ_chat_call_words(request, $0) }

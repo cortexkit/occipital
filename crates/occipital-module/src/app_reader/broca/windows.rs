@@ -87,7 +87,7 @@ impl BrocaSource {
         pruned_reasoning: Vec<PrunedReasoning>,
         older: bool,
     ) -> Result<Snapshot, ReadError> {
-        let after = self.unchanged(&head).await?;
+        self.unchanged(&head).await?;
         let (mut rows, ahead) = crate::app_reader::observe::synchronous("projection", || {
             self.rows_in_window(&entries, served, false, &pruned_reasoning)
         })?;
@@ -142,7 +142,6 @@ impl BrocaSource {
             rows,
             head,
             entries,
-            pruned_reasoning,
             begins: None,
             older,
         })

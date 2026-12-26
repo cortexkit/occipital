@@ -298,8 +298,8 @@ Tool providers write each call's record, completion and detail with
 `display.write` on Occipital's tool-provider route, keyed by the writer the
 daemon attests. Occipital fetches each provider's view of a tool version
 (`tool.views`) off the write path, and again when the provider's version
-changes. The apps read views, templates, records and details beside the
-transcript pages, which carry each call's `callKey` and `schemaPin`. A write
+changes. The apps read views, templates and details beside the chat
+list, whose calls carry their record, `callKey` and `schemaPin`. A write
 joins a call only through a view its own writer serves for the pin the runner
 stored for the call; Occipital keeps that pin while it builds pages. A
 template that fails Occipital's checks is left out, and its calls draw as the
