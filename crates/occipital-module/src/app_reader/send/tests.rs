@@ -1272,7 +1272,9 @@ async fn repaired_chat_keeps_delivery_unknown() {
 
 #[tokio::test(start_paused = true)]
 async fn queued_harness_refusals() {
+    use crate::app_reader::broca::tests::served_samples::Served;
     use crate::app_reader::{chat_list, AppReader, UnwiredResolver};
+    let mut samples = None;
     for (name, code) in [
         ("model-unknown", "model_unknown"),
         ("provider-not-signed-in", "provider_not_signed_in"),
@@ -1317,7 +1319,11 @@ async fn queued_harness_refusals() {
         assert_eq!(entry["content"]["runnerCode"], code);
         assert_eq!(entry["content"]["reason"], status["reason"]);
         assert_eq!(entry["content"]["cause"], row["cause"]);
+        samples
+            .get_or_insert_with(|| Served::new("chat-list-queued-refusals-v1", Arc::new(app)))
+            .keep_file(&format!("{name}.json"), serde_json::to_vec(&entry).unwrap());
     }
+    samples.unwrap().check();
 }
 
 /// A send whose first answer already says the runner can't confirm it is listed
