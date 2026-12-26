@@ -413,6 +413,8 @@ impl OccipitalHandler {
         crate::removal::migrate(&store.shared()).map_err(fatal)?;
         let uploads =
             app_reader::uploads::Uploads::open(store.shared(), store.data_root()).map_err(fatal)?;
+        // No follower, resender or cleanup may see the previous computer's work.
+        crate::backup::restore::finish(store).map_err(fatal)?;
         let resolver = Arc::new(match &self.consumer {
             Some(consumer) => app_reader::broca::LazyBrocaSources::live(
                 consumer.connection_file.clone(),
@@ -2164,6 +2166,24 @@ mod tests {
             assert_eq!(report.status, HealthStatus::Degraded, "{file}");
             assert!(report.summary.unwrap().contains(lost), "{file}");
         }
+    }
+
+    #[tokio::test]
+    async fn replacement_home_requires_a_readable_marker_before_starting_any_sender() {
+        let dir = cortexkit_test_support::ScratchDir::new("restored-home");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let root = dir.path().join("cortexkit/occipital");
+        std::fs::create_dir_all(&root).unwrap();
+        let marker = root.join("restored.json");
+        std::fs::write(&marker, b"{").unwrap();
+        let (handler, seen) = recording();
+        handler
+            .on_hello_ack(&ack(Some(serde_json::to_value(&descriptor).unwrap())))
+            .await;
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert!(handler.sends.get().is_none());
+        assert!(handler.app.get().is_none());
+        assert!(marker.exists());
     }
 
     #[tokio::test]

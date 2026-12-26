@@ -290,6 +290,7 @@ def release_manifest(revision):
     manifest = {
         "binaries": {BINARY: {"reports": revision}},
         "stores": json.loads(STORES.read_text(encoding="utf-8")),
+        "restore": {"how": "copy", "after": []},
         "requires_core": core_floor(),
     }
     return json.dumps(manifest, indent=2) + "\n"

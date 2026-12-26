@@ -199,7 +199,7 @@ All stores sit in Occipital's data folder, normally `<data home>/cortexkit/occip
 - **One writer:** `store.db` is opened with cortexkit-store, which holds a single-writer lease; every write is fenced.
 - **Migrations only move forward.** Each file, and each table group in `store.db` and `notices.db`, has its own version, and a binary refuses to start on one ahead of what it knows. So a build that adds a migration makes rollback a store step, not a plain binary swap: copy the changed files aside before the new build first starts. Copy `store.db` aside as well before going back to a version from before 2027: it deletes undelivered messages that are older than two days, which later versions keep.
 - **Backups:** at every start the module writes `engram-catalog.json`, so Engram backs up the files marked yes, live.
-- **Restores are safe:** an older restored copy never makes Occipital resend: sends are deduplicated by the runner, and uploads resume.
+- **Restoring a computer:** the release manifest declares `copy`. The daemon sets the entire old data folder aside for undo and places the three backed-up databases and `restored.json` in a fresh folder. Before starting any background work on the copy, Chat Views marks queued sends as `unknown`, retains their words and receipts, and clears retry requests, worker follow-ups, uploads and removal reviews. The runner's backup may be from another minute, so even a message that was waiting for its first try may already have arrived. An unreadable marker stops startup. A normal restart has no marker and resumes work as usual.
 
 ## Message bus
 
