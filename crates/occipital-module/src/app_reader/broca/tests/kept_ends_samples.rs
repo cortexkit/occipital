@@ -120,6 +120,7 @@ async fn the_asleep_samples_are_what_the_reader_serves() {
         }
         app.sender.resend_kept_now(HERE).await;
         assert_eq!(here.got(), usize::from(wakes), "{name}");
+        app.settle().await;
         let ask = app.request(chat_list::READ, json!({}));
         let (_, reply) = app.ask(ask).await;
         let entries = reply["result"]["entries"].as_array().unwrap();

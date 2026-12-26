@@ -192,7 +192,8 @@
             "lastRun": {
               "runId": "r0",
               "state": "completed"
-            }
+            },
+            "messageTool": "say"
           },
           "id": "chat",
           "kind": "chat",
@@ -322,7 +323,8 @@
               "maxImages": 4
             },
             "harness": "broca",
-            "incarnation": "inc-a"
+            "incarnation": "inc-a",
+            "messageTool": "say"
           },
           "id": "chat",
           "kind": "chat",
@@ -389,7 +391,8 @@
               "maxImages": 4
             },
             "harness": "broca",
-            "incarnation": "inc-a"
+            "incarnation": "inc-a",
+            "messageTool": "say"
           },
           "id": "chat",
           "kind": "chat",
@@ -459,7 +462,8 @@
             "lastRun": {
               "runId": "r1",
               "state": "active"
-            }
+            },
+            "messageTool": "say"
           },
           "id": "chat",
           "kind": "chat",

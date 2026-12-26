@@ -28,6 +28,7 @@
     {
       "atMs": 2000,
       "content": {
+        "final": true,
         "network": "unknown",
         "partIndex": 0,
         "step": {
@@ -42,6 +43,7 @@
       "part": "0",
       "place": "0000000002.00001",
       "rev": 2,
+      "simple": true,
       "turn": "run_1"
     },
     {

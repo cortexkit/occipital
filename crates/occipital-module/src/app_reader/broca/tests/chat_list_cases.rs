@@ -448,9 +448,9 @@ async fn a_step_sent_again_keeps_nothing_of_the_first_try() {
     assert_eq!(screen.words(), with(&["All is"]));
 }
 
-/// A file of the sample set `chat-list-stopped-v2`.
+/// A file of the sample set `chat-list-stopped-v3`.
 fn keep_stopped(name: &str, told: Heard) {
-    keep_told("chat-list-stopped-v2", name, told);
+    keep_told("chat-list-stopped-v3", name, told);
 }
 
 /// A file of a sample set. Its versions are counted from one, in their order,

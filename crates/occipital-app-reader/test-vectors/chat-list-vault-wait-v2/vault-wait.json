@@ -141,7 +141,8 @@
             "reason": "error",
             "runId": "sample-waiting-run",
             "state": "error"
-          }
+          },
+          "messageTool": "say"
         },
         "id": "chat",
         "kind": "chat",
@@ -284,7 +285,8 @@
             "maxImages": 4
           },
           "harness": "broca",
-          "incarnation": "inc-a"
+          "incarnation": "inc-a",
+          "messageTool": "say"
         },
         "id": "chat",
         "kind": "chat",

@@ -310,8 +310,9 @@ async fn a_second_message_doesnt_overtake_the_first() {
     );
     assert!(f.sender.resend_kept_now("s").await);
     assert!(f.sender.resend_kept_now("s").await);
-    let written = f.runner.written();
-    let prompts: Vec<&Value> = written.iter().map(|send| &send["prompt"]).collect();
+    let calls = f.runner.calls();
+    let sends = calls.iter().filter(|(method, _)| method == "session.send");
+    let prompts: Vec<&Value> = sends.map(|(_, send)| &send["prompt"]).collect();
     assert_eq!(prompts, [&json!("first"), &json!("second")]);
 }
 

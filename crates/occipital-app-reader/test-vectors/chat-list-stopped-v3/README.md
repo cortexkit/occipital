@@ -1,4 +1,4 @@
-# chat-list-stopped-v2
+# chat-list-stopped-v3
 
 The unfinished part of an answer that the person stopped, as the watches of the chat list tell it. Synthetic; written by `app_reader/broca/tests/chat_list_cases.rs` from the module's own answers. Versions are counted from 1 and every `atMs` is the same.
 
@@ -33,3 +33,5 @@ Against `chat-list-stopped-v1` only `say.json` is new.
 - A tool call in that message never ran and isn't shown.
 - It's only told where the runner promises that no model gets it (`stopped_reply`). For another runner the entry is `gone` when the run ends, as before.
 - An app that doesn't know the state reads it as `other` and draws the words as written.
+
+New in this version: the entry `chat` names the tool the agent talks to the person through (`messageTool`). Nothing else changed.
