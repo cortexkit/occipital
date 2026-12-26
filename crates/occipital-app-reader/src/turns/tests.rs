@@ -9,6 +9,8 @@ fn person(mid: &str, run: Option<&str>) -> Message {
         person: true,
         reply: false,
         said: false,
+        calls: false,
+        sent: false,
     }
 }
 
@@ -20,6 +22,8 @@ fn reply(mid: &str, run: Option<&str>, ends_run: bool, said: bool) -> Message {
         person: false,
         reply: true,
         said,
+        calls: said,
+        sent: false,
     }
 }
 
@@ -31,6 +35,8 @@ fn notice(mid: &str, run: Option<&str>) -> Message {
         person: false,
         reply: false,
         said: false,
+        calls: false,
+        sent: true,
     }
 }
 
@@ -118,6 +124,38 @@ fn a_seed_turn_ends_at_the_next_person_or_run() {
     );
 }
 
+/// After an agent changed to another harness its older messages name no run.
+/// A module's message starts a turn there as one of a person does: at the
+/// history's start, and after a reply that called no tool. One that arrives
+/// while the agent works joins that turn.
+#[test]
+fn a_module_s_message_starts_a_seed_turn_when_none_goes_on() {
+    let messages = [
+        notice("n1", None),
+        reply("a1", None, false, false),
+        person("p1", None),
+        reply("a2", None, false, true),
+        notice("n2", None),
+        reply("a3", None, false, false),
+        notice("n3", None),
+        reply("a4", None, false, false),
+        person("p2", Some("r1")),
+    ];
+    assert_eq!(
+        scan(&messages, true, false).ends,
+        [
+            end("a1", None, Some(false)),
+            end("a3", None, Some(true)),
+            end("a4", None, Some(false))
+        ]
+    );
+    // Read from the middle, the first message can belong to a turn before it.
+    assert_eq!(
+        scan(&messages[4..], false, false).ends[0],
+        end("a3", None, None)
+    );
+}
+
 /// The newest turn with no run ids hasn't ended while nothing follows it and
 /// the history may still grow; once the stretch ends the history settled, with
 /// no run going, nothing can join it, so its last reply ends it.
@@ -126,8 +164,8 @@ fn a_trailing_seed_turn_ends_once_the_history_is_settled() {
     let messages = [
         person("p1", None),
         reply("a1", None, false, true),
-        reply("a2", None, false, false),
         notice("n1", None),
+        reply("a2", None, false, false),
     ];
     assert_eq!(scan(&messages, true, false), Scan::default());
     assert_eq!(

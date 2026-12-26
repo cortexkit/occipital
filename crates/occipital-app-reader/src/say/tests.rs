@@ -226,3 +226,29 @@ fn the_plan_decides_only_a_call_that_still_runs() {
     stamped["replyMethod"] = json!("say");
     assert!(!needs_plan(&stamped));
 }
+
+/// A row that came from another harness names no run, and its call has another
+/// key than the one prefrontal filed the record under. The plan of the same
+/// agent tells for it, unless the row names its method.
+#[test]
+fn the_plan_decides_an_old_call_from_another_harness() {
+    let old = json!({"role": "assistant", "parts": [{"type": "tool", "name": "say",
+        "callId": "c1", "content": "sent", "sayText": "It works."}]});
+    let mut brought = old.clone();
+    brought_over(&mut brought);
+    assert!(needs_plan(&brought) && !needs_plan(&old));
+    for (display, planned, kind) in [
+        (&brought, true, "message"),
+        (&brought, false, "tool"),
+        (&old, true, "tool"),
+    ] {
+        let mut display = display.clone();
+        resolve(&mut display, planned);
+        assert_eq!(display["parts"][0]["type"], kind);
+        assert_eq!(display.as_object().unwrap().len(), 2, "{display}");
+    }
+    let mut named = old;
+    named["replyMethod"] = json!("text");
+    brought_over(&mut named);
+    assert!(!needs_plan(&named));
+}

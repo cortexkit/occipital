@@ -1,0 +1,71 @@
+{
+ "result": {
+  "first_ordinal": 1,
+  "head": {
+   "epoch": "699045687b46452802e4fab042fa44a9",
+   "session": "c702776c81c73e97",
+   "sub_index": 0,
+   "wal_seq": 24
+  },
+  "history_version": 0,
+  "incarnation": "inc_7d2d77016e334c91af805f454a672ae7",
+  "input": {
+   "attachments": "yes",
+   "mime_types": [
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "application/pdf"
+   ],
+   "modalities": [
+    "text",
+    "image",
+    "pdf"
+   ]
+  },
+  "last_ordinal": 11,
+  "last_run_rich_ui": {
+   "catalog_digest": "a6ea6f5d65a8e71f9794c1a19da76730fe3c83eb22387d3d2aeaa0d9fc440963",
+   "dialect": "1.0"
+  },
+  "last_run_state": {
+   "run_id": "run_5abb915a518a682cd89fc96e",
+   "state": "completed"
+  },
+  "model": {
+   "model": "claude-fable-5-2",
+   "provider": "anthropic-gw-test"
+  },
+  "retention_policy": {
+   "archive_after_days": 0,
+   "backup": true,
+   "keep": "forever",
+   "request_dumps": false
+  },
+  "retention_state": {
+   "source": "runner"
+  },
+  "updated_at": 1798251250459,
+  "usage": {
+   "by_model": [
+    {
+     "cache_write_tokens": 0,
+     "cached_input_tokens": 0,
+     "input_tokens": 6000,
+     "model": "claude-fable-5-2",
+     "output_tokens": 400,
+     "provider": "anthropic",
+     "steps": 5,
+     "unreported_steps": 0
+    }
+   ],
+   "cache_write_tokens": 0,
+   "cached_input_tokens": 0,
+   "input_tokens": 6000,
+   "output_tokens": 400,
+   "since": "run_b69954f86a8d72b71019cfb8",
+   "steps": 5,
+   "unreported_steps": 0
+  }
+ }
+}

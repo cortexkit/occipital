@@ -179,8 +179,8 @@ every case.
 With `acceptTurnSaid: true` on either operation, a reply carries `turnSaid`:
 for each row it covers, as for `turnEnds`, that ends a turn whose reply method
 is unknown, whether that turn sent a `say` message (`{"<messageId>": true}`).
-A turn is a run, or in history with no run ids, from a person's message to the
-last reply before the next one. Occipital reads a turn back from the runner,
+A turn is a run, or in history with no run ids, from a person's message, or a
+module's when no turn goes on, to the last reply before the next one. Occipital reads a turn back from the runner,
 up to 2,000 messages, when it starts before the rows it covers, and names it
 only once it has read it whole: a row not in the map is undecided, never
 `false`. A row the map names always ends a turn, so an app marks it

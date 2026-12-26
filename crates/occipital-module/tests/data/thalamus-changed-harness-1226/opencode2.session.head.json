@@ -1,0 +1,67 @@
+{
+ "result": {
+  "first_ordinal": 1,
+  "head": {
+   "epoch": "699045687b46452802e4fab042fa44a9",
+   "session": "f6bf70387ee2d9a1",
+   "sub_index": 0,
+   "wal_seq": 9
+  },
+  "history_version": 0,
+  "incarnation": "inc_9d7c26de2e5c0bd7",
+  "input": {
+   "attachments": "yes",
+   "mime_types": [
+    "image/png",
+    "image/jpeg",
+    "image/webp"
+   ],
+   "modalities": [
+    "text",
+    "image"
+   ]
+  },
+  "last_ordinal": 10,
+  "last_run_rich_ui": {
+   "catalog_digest": "a6ea6f5d65a8e71f9794c1a19da76730fe3c83eb22387d3d2aeaa0d9fc440963",
+   "dialect": "1.0"
+  },
+  "last_run_state": {
+   "run_id": "run_ef3ecf30cb296e277d831754",
+   "state": "completed"
+  },
+  "model": {
+   "model": "gpt-5.4-mini",
+   "provider": "openai-platform"
+  },
+  "retention_policy": {
+   "archive_after_days": 0,
+   "backup": true,
+   "keep": "forever",
+   "request_dumps": false
+  },
+  "retention_state": {
+   "source": "runner"
+  },
+  "service_tier": "standard",
+  "updated_at": 1798256641787,
+  "usage": {
+   "by_model": [
+    {
+     "input_tokens": 1200,
+     "model": "gpt-5.4-mini",
+     "output_tokens": 80,
+     "provider": "openai-platform",
+     "steps": 1,
+     "unreported_steps": 0,
+     "variant": "default"
+    }
+   ],
+   "input_tokens": 1200,
+   "output_tokens": 80,
+   "since": "run_ef3ecf30cb296e277d831754",
+   "steps": 1,
+   "unreported_steps": 0
+  }
+ }
+}
