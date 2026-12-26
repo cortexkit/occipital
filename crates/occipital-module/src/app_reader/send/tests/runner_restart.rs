@@ -221,9 +221,9 @@ async fn a_kept_send_ends_with_what_held_it_up() {
     let limit = crate::app_reader::send_retry::RESEND_LIMIT_MS;
     let refused = || {
         Err(RunnerError::Refused {
-            code: "session_restoring".into(),
+            code: "catalog_withdrawn".into(),
             message: "For the person.".into(),
-            detail: Some(json!({"retry_after_ms": 900_000, "reason": "needs_folder"})),
+            detail: Some(json!({"retry_after_ms": 900_000, "cause": "model_list_refresh_failed"})),
         })
     };
     for (answer, reason, code, cause) in [
@@ -236,8 +236,8 @@ async fn a_kept_send_ends_with_what_held_it_up() {
         (
             refused(),
             "runner_refused",
-            json!("session_restoring"),
-            json!("needs_folder"),
+            json!("catalog_withdrawn"),
+            json!("model_list_refresh_failed"),
         ),
     ] {
         let f = granted_fixture(Kind::Head);

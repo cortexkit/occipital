@@ -9,7 +9,6 @@ entry alone, as `session.chat_read` has it in `entries`.
 |---|---|---|
 | `nobody-there.json` | `reason: "runner_unavailable"` | The runner wasn't there for 10 minutes. |
 | `moving.json` | `reason: "session_moving"` | The Fonso was moving to another computer or changing its program, and the time ran out. |
-| `restoring.json` | `reason: "runner_refused"`, `runnerCode`, `cause`, `retryAfterMs` | The runner was there, and refused the message in a way that can pass. `retryAfterMs` is what is left of the wait it named, counted from `endedAtMs`. |
 | `folder-gone.json` | `reason: "runner_refused"`, `runnerCode`, `cause` | The runner refused it for good, so it ended at once. |
 
 An app words each state itself and shows the message with its words, to send again
