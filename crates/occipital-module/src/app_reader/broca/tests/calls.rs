@@ -40,9 +40,12 @@ async fn every_call_of_a_chat_is_filed_under_it() {
         Arc::new(Resolver::new(Arc::new(OneChat))),
         Arc::new(OneRoute(route.clone())),
     );
-    let reference = SessionRef {
-        runner: "broca".into(),
-        session: SESSION.into(),
+    let chat = Address {
+        reference: SessionRef {
+            runner: "broca".into(),
+            session: SESSION.into(),
+        },
+        harness: "broca".into(),
     };
     let reads = |route: &FakeRoute| {
         let calls = route.calls.lock().unwrap();
@@ -60,14 +63,14 @@ async fn every_call_of_a_chat_is_filed_under_it() {
         kept.is_some_and(|(session, _)| session == SESSION)
     };
     let mut named = NamedCalls::default();
-    SourceResolver::name_calls(&sources, &reference, 0, &mut named, &store)
+    SourceResolver::name_calls(&sources, &chat, 0, &mut named, &store)
         .await
         .unwrap();
     assert!((1..=1_203).all(filed));
     let first = reads(&route);
 
     route.entries.lock().unwrap().push(worked(1_204));
-    SourceResolver::name_calls(&sources, &reference, 0, &mut named, &store)
+    SourceResolver::name_calls(&sources, &chat, 0, &mut named, &store)
         .await
         .unwrap();
     assert!(filed(1_204));
@@ -89,7 +92,7 @@ async fn every_call_of_a_chat_is_filed_under_it() {
     store.write(&reserved("aft"), &write, oldest).unwrap();
     assert_eq!(store.oldest_record_ms().unwrap(), Some(oldest));
     let mut named = NamedCalls::default();
-    SourceResolver::name_calls(&sources, &reference, oldest, &mut named, &store)
+    SourceResolver::name_calls(&sources, &chat, oldest, &mut named, &store)
         .await
         .unwrap();
     let filed = |ordinal: u64| {
@@ -97,4 +100,36 @@ async fn every_call_of_a_chat_is_filed_under_it() {
         kept.is_some()
     };
     assert!(filed(1_000) && filed(1_202) && !filed(1));
+}
+
+/// A quick session: no agent owns it, so Entorhinal has no record of it, and only
+/// the caller knows which harness it runs in.
+#[tokio::test]
+async fn the_calls_of_an_unrecorded_chat_are_filed_too() {
+    let dir = ScratchDir::new("occipital-name-calls-unrecorded");
+    let descriptor = crate::store::tests::descriptor(&dir);
+    let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
+    let (_, route) = chat_of(vec![worked(1)], false);
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "attachments",
+        "transcript_reads",
+        "read_display_facts",
+    ]));
+    let sources = BrocaSources::new(
+        Arc::new(Resolver::new(Arc::new(super::Lookup))),
+        Arc::new(OneRoute(route)),
+    );
+    let chat = Address {
+        reference: SessionRef {
+            runner: THALAMUS_RUNNER_MODULE_ID.into(),
+            session: SESSION.into(),
+        },
+        harness: "claude-code".into(),
+    };
+    let mut named = NamedCalls::default();
+    SourceResolver::name_calls(&sources, &chat, 0, &mut named, &store)
+        .await
+        .unwrap();
+    let kept = store.call_pin(THALAMUS_RUNNER_MODULE_ID, "ck_1").unwrap();
+    assert!(kept.is_some_and(|(session, _)| session == SESSION));
 }

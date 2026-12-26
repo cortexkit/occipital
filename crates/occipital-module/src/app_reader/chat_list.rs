@@ -22,9 +22,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures_util::FutureExt as _;
+use occipital_app_reader::broca_entries::JOINED;
 use occipital_app_reader::chat_list::{
     live::Next,
-    stored::{Facts, NOTICE_RECORD, PASSED_ON},
+    stored::{joined_id, Facts, NOTICE_RECORD, PASSED_ON},
     Change, ChatList, Message,
 };
 use occipital_app_reader::source::{
@@ -692,17 +693,19 @@ impl<'a> Reader<'a> {
             })
         });
         self.want(ridden.unwrap_or_default());
+        let kept = &kept;
         let held = self.chat.change_silently(|list| {
-            let sent = list.messages().filter(|message| is_modules(message));
-            let of = |message: &Message| {
-                let wake = message.facts.record.get("wake")?;
-                let points = points_at(wake, &kept.sender, Some(&kept.send_id));
-                Some((message.row.mid.clone(), message.row.ordinal?, points))
-            };
-            let plain =
-                |message: &Message| Some((message.row.mid.clone(), message.row.ordinal?, false));
-            sent.filter_map(|message| of(message).or_else(|| plain(message)))
-                .collect::<Vec<_>>()
+            let sent = list.messages().filter_map(|message| {
+                let ordinal = message.row.ordinal?;
+                let own = of_modules(message).into_iter().map(move |own| {
+                    let wake = own.facts.and_then(|facts| facts.record.get("wake"));
+                    let points =
+                        wake.is_some_and(|wake| points_at(wake, &kept.sender, Some(&kept.send_id)));
+                    (own.name, ordinal, points)
+                });
+                Some(own)
+            });
+            sent.flatten().collect::<Vec<_>>()
         });
         let (Some(held), Some(notices)) = (held, self.app.notices.get()) else {
             return;
@@ -734,18 +737,17 @@ impl<'a> Reader<'a> {
         });
         self.want(ridden.unwrap_or_default());
         let bare = self.chat.change_silently(|list| {
-            let bare = list.messages().filter(|message| {
-                let row = &message.row.display;
+            let is_bare = |own: ModulesOwn| {
+                let row = own.display;
                 let sender = row["sentBy"]["module"]
                     .as_str()
                     .or_else(|| row["notice"]["sender"].as_str());
-                is_modules(message)
-                    && !message.facts.record.contains_key(NOTICE_RECORD)
-                    && of(
-                        sender,
-                        message.facts.record.get("wake").unwrap_or(&Value::Null),
-                    )
-            });
+                let kept = |name| own.facts.and_then(|facts| facts.record.get(name));
+                kept(NOTICE_RECORD).is_none() && of(sender, kept("wake").unwrap_or(&Value::Null))
+            };
+            let bare = list
+                .messages()
+                .filter(|message| of_modules(message).into_iter().any(is_bare));
             let mut bare: Vec<u64> = bare.filter_map(|message| message.row.ordinal).collect();
             bare.sort_unstable();
             bare.split_off(bare.len().saturating_sub(MOST_AGAIN))
@@ -1163,13 +1165,11 @@ async fn messages(
 ) -> (Vec<Message>, Kept) {
     let mut records: HashMap<String, Map<String, Value>> = HashMap::new();
     if let Some(notices) = app.notices.get() {
-        let sent: Vec<&str> = rows
+        let sent: Vec<String> = rows
             .iter()
-            .filter(|row| {
-                row.display["role"] == "user" && !row.display["clientMessageId"].is_string()
-            })
-            .map(|row| row.mid.as_str())
+            .flat_map(|row| own_of(row).into_iter().map(|(name, _, _)| name))
             .collect();
+        let sent: Vec<&str> = sent.iter().map(String::as_str).collect();
         for some in sent.chunks(crate::notices::wakes::MAX_MESSAGES) {
             let some = some.iter().map(|mid| (*mid).to_owned()).collect();
             let Ok(reply) = notices
@@ -1186,8 +1186,9 @@ async fn messages(
                 }
             }
         }
-        for row in rows.iter().filter(|row| row.display["handOff"] == true) {
-            let Some(facts) = records.get_mut(&row.mid) else {
+        let handed = rows.iter().flat_map(own_of);
+        for (name, _, _) in handed.filter(|(_, _, own)| own["handOff"] == true) {
+            let Some(facts) = records.get_mut(&name) else {
                 continue;
             };
             let Some((sender, sends)) = passed_on(facts) else {
@@ -1214,14 +1215,26 @@ async fn messages(
     let messages = rows
         .into_iter()
         .map(|row| {
-            let record = records.remove(&row.mid).unwrap_or_default();
-            let items = record.get("wake").and_then(|wake| wake["items"].as_array());
-            Message {
-                facts: Facts {
-                    turn: row.run.clone(),
+            let mut facts_of = |name: &str| {
+                let record = records.remove(name).unwrap_or_default();
+                let items = record.get("wake").and_then(|wake| wake["items"].as_array());
+                Facts {
                     answers_ask: items
                         .is_some_and(|items| items.iter().any(|item| item["kind"] == "ask_answer")),
                     record,
+                    ..Facts::default()
+                }
+            };
+            let joined = row.display[JOINED].as_array().into_iter().flatten();
+            let joined = joined
+                .enumerate()
+                .map(|(slot, _)| facts_of(&joined_id(&row.mid, slot)))
+                .collect();
+            Message {
+                facts: Facts {
+                    turn: row.run.clone(),
+                    joined,
+                    ..facts_of(&row.mid)
                 },
                 row,
             }
@@ -1230,10 +1243,40 @@ async fn messages(
     (messages, kept)
 }
 
-/// Whether a module sent the message, which can have a record then.
-fn is_modules(message: &Message) -> bool {
-    let row = &message.row.display;
-    row["role"] == "user" && !row["clientMessageId"].is_string()
+/// The messages in `row` that modules sent, which can have records: the row
+/// itself, or those of several that a host stored in it. Each has the name its
+/// record is found by, and its slot among several.
+fn own_of(row: &Row) -> Vec<(String, Option<usize>, &Value)> {
+    let is_modules = |own: &Value| own["role"] == "user" && !own["clientMessageId"].is_string();
+    let own = match row.display[JOINED].as_array() {
+        Some(joined) => (joined.iter().enumerate())
+            .map(|(slot, own)| (joined_id(&row.mid, slot), Some(slot), own))
+            .collect(),
+        None => vec![(row.mid.clone(), None, &row.display)],
+    };
+    own.into_iter()
+        .filter(|(_, _, own)| is_modules(own))
+        .collect()
+}
+
+/// One message of a module's, with what is known of it.
+struct ModulesOwn<'a> {
+    name: String,
+    display: &'a Value,
+    facts: Option<&'a Facts>,
+}
+
+fn of_modules(message: &Message) -> Vec<ModulesOwn<'_>> {
+    let own = own_of(&message.row).into_iter();
+    own.map(|(name, slot, display)| ModulesOwn {
+        name,
+        display,
+        facts: match slot {
+            Some(slot) => message.facts.joined.get(slot),
+            None => Some(&message.facts),
+        },
+    })
+    .collect()
 }
 
 /// Who wrote the record of a finished voice call among a message's `facts`,

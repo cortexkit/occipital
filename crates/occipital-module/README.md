@@ -146,7 +146,8 @@ again and refuses for good (`destination_unsafe`, `detail.cause:
 "project_folder_changed"`) when the project left the folder recorded at begin,
 or `not_permitted` when the computer won't let Chat Views write there; either way
 nothing is written and the upload stays whole until it expires (the begin's
-`expires_at`, or a prompt finish's). `upload.begin` answers
+`expires_at`, or a prompt finish's). `upload.begin` itself refuses a file for a
+folder that isn't there any more (`project_folder_missing`, with its `path`). `upload.begin` answers
 `placement_checks_folder: true`. A message naming files with no text, to a runner
 that stores no message of files alone (the begin reply's `media_only: false`, or
 unknown when the reply leaves it out), is refused `files_need_text`, so an app

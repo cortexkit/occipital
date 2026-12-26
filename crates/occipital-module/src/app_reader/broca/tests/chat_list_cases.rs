@@ -1253,7 +1253,7 @@ async fn a_long_chat_with_little_to_show() {
         let calls = route.calls.lock().unwrap();
         calls
             .iter()
-            .filter(|call| call["op"] == "session.head")
+            .filter(|call| call["method"] == "session.head")
             .count()
     };
     let before = heads();
@@ -1297,7 +1297,7 @@ async fn an_old_message_that_was_rewritten_while_nobody_looked() {
     *route.entries.lock().unwrap() = lines(1, 400);
     let mut screen = Screen::open(&mut app, json!({"count": 200})).await;
     screen.take(&app.settle().await);
-    let above = json!({"before": first_place(201), "count": 200});
+    let above = json!({"before": first_place(301), "count": 200});
     read(&mut app, above).await;
     let log = |screen: &Screen| screen.held.resume(View::Full).unwrap().0.to_owned();
     app.served.cancel(screen.corr);

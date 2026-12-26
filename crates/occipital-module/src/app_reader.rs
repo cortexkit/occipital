@@ -493,12 +493,12 @@ pub trait SourceResolver: Send + Sync {
         ))
     }
 
-    /// File every call of the session `reference` names under it in `store`,
+    /// File every call of the session `chat` names under it in `store`,
     /// so that its records are known to be that chat's, for the move of its
     /// agent. `named` keeps how far that got.
     async fn name_calls(
         &self,
-        _reference: &resolve::SessionRef,
+        _chat: &broca::Address,
         _oldest: i64,
         _named: &mut broca::NamedCalls,
         _store: &Arc<crate::display::store::DisplayStore>,
@@ -1084,7 +1084,8 @@ pub(crate) fn request(mut body: Vec<u8>, binary: bool) -> Result<AppRequest, Han
     })
 }
 
-/// The largest app request apart from a send and an upload chunk's payload.
+/// The largest app request apart from a send, the preview of a project's removal
+/// and an upload chunk's payload.
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
 
 /// The refusal of a request that is larger than its operation takes. `reason` and
@@ -1199,6 +1200,7 @@ impl AppReader {
         }
         let most = match method.as_str() {
             occipital_app_reader::send::OPERATION => occipital_app_reader::send::MAX_BYTES,
+            crate::removal::PREVIEW => crate::removal::MAX_BYTES,
             _ => MAX_REQUEST_BYTES,
         };
         if body_len > most {

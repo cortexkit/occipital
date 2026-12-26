@@ -291,13 +291,13 @@ impl SourceResolver for LazyBrocaSources {
 
     async fn name_calls(
         &self,
-        reference: &SessionRef,
+        chat: &Address,
         oldest: i64,
         named: &mut NamedCalls,
         store: &Arc<crate::display::store::DisplayStore>,
     ) -> Result<(), ReadError> {
         let sources = self.connected().await?;
-        SourceResolver::name_calls(sources.as_ref(), reference, oldest, named, store).await
+        SourceResolver::name_calls(sources.as_ref(), chat, oldest, named, store).await
     }
 
     async fn reference(
@@ -1281,9 +1281,9 @@ pub struct BrocaSources {
 /// A session as an app names it. One runner hosts several harnesses, and only
 /// Entorhinal says that a session's name stands for one chat among them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct Address {
-    reference: SessionRef,
-    harness: String,
+pub struct Address {
+    pub reference: SessionRef,
+    pub harness: String,
 }
 
 type SourceSlot = Arc<tokio::sync::Mutex<Weak<BrocaSource>>>;
@@ -1415,6 +1415,7 @@ impl BrocaSources {
 
     /// The session's source, whatever harness it is of. Only for a session that
     /// Entorhinal records, or one of Broca's.
+    #[cfg(test)]
     pub async fn source(&self, reference: &SessionRef) -> Result<Arc<BrocaSource>, ReadError> {
         let harness = match reference.runner == BROCA_RUNNER_MODULE_ID {
             true => "broca".into(),
@@ -1654,12 +1655,14 @@ impl SourceResolver for BrocaSources {
 
     async fn name_calls(
         &self,
-        reference: &SessionRef,
+        chat: &Address,
         oldest: i64,
         named: &mut NamedCalls,
         store: &Arc<crate::display::store::DisplayStore>,
     ) -> Result<(), ReadError> {
-        let source = self.source(reference).await?;
+        // A quick session has no record in Entorhinal, so its harness can't be
+        // looked up there.
+        let source = self.source_at(chat).await?;
         source.name_calls(oldest, named, store).await
     }
 
@@ -1869,8 +1872,15 @@ impl BrocaSource {
     /// rows some module sent. A module it listed so before counts for good, since
     /// an old call stays a call when its module is switched off.
     async fn mark_hand_offs(&self, rows: &mut [Row]) {
-        let sent_by = |row: &Row| row.display["sentBy"]["module"].as_str().map(str::to_owned);
-        if !rows.iter().any(|row| sent_by(row).is_some()) {
+        let sent_by = |own: &Value| own["sentBy"]["module"].as_str().map(str::to_owned);
+        // Each message a host stored in the row has a sender of its own.
+        let any = |row: &Row| {
+            let joined = row.display[JOINED].as_array().into_iter().flatten();
+            std::iter::once(&row.display)
+                .chain(joined)
+                .any(|own| sent_by(own).is_some())
+        };
+        if !rows.iter().any(any) {
             return;
         }
         let mut fronts = self.route.voice_fronts().await;
@@ -1880,10 +1890,15 @@ impl BrocaSource {
             // One that is off, or that hasn't run since this module started.
             fronts.extend(notices.voice_modules());
         }
-        for row in rows {
-            if sent_by(row).is_some_and(|module| fronts.contains(&module)) {
-                row.display["handOff"] = Value::Bool(true);
+        let mark = |own: &mut Value| {
+            if sent_by(own).is_some_and(|module| fronts.contains(&module)) {
+                own["handOff"] = Value::Bool(true);
             }
+        };
+        for row in rows {
+            mark(&mut row.display);
+            let joined = row.display.get_mut(JOINED).and_then(Value::as_array_mut);
+            joined.into_iter().flatten().for_each(mark);
         }
     }
 

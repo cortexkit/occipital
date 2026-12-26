@@ -10,7 +10,8 @@
 //! runner did get is answered with that send and never runs twice. A later
 //! send to the same session is kept behind them rather than sent past them.
 //! The resender gives a send up, listed unsent, when the runner refuses it for
-//! good or when it has been kept for [`RESEND_LIMIT_MS`].
+//! good or when it has been kept for [`RESEND_LIMIT_MS`]. Then its entry says what
+//! the last try met: the runner's refusal, a move, or nobody there.
 
 use super::super::send_queue::EndedRun;
 use super::super::send_retry::{Kept, RESEND_LIMIT_MS, RUNNER_UNAVAILABLE};
@@ -36,8 +37,39 @@ enum Resent {
     Nothing,
     /// The first kept send is settled: taken, refused for good or given up.
     Settled,
-    /// The runner still can't take it; try again later.
-    Later,
+    /// The runner still can't take it; try again later, and no sooner than the
+    /// wait it named, if it did.
+    Later(Option<Duration>),
+}
+
+/// What became of sending a kept send again.
+enum Tried {
+    Answered,
+    /// Its runner isn't there, or didn't answer.
+    Away,
+    /// Its chat moves to another computer or harness, and takes no sends.
+    Moving,
+}
+
+/// Why a kept send wasn't taken though its runner was there.
+pub(super) enum HeldUp {
+    Moving,
+    /// The runner's refusal, which may pass, and when it came.
+    Refused(EndedRun, i64),
+}
+
+impl HeldUp {
+    /// The reason its entry has when its time is up, and the run that ended it.
+    fn told(self, now: i64) -> (&'static str, Option<EndedRun>) {
+        match self {
+            Self::Moving => (crate::moves::SESSION_MOVING, None),
+            Self::Refused(mut run, at) => {
+                let waited = now.saturating_sub(at).max(0);
+                run.retry_after_ms = run.retry_after_ms.map(|wait| (wait - waited).max(0));
+                ("runner_refused", Some(run))
+            }
+        }
+    }
 }
 
 impl Sender {
@@ -167,28 +199,39 @@ impl Sender {
         let kept = match first {
             Ok(Ok(Some(kept))) => kept,
             Ok(Ok(None)) => return Resent::Nothing,
-            _ => return Resent::Later,
+            _ => return Resent::Later(None),
         };
+        let key = (kept.session.clone(), kept.client_message_id.clone());
         let late = (self.clock)().saturating_sub(kept.give_up_at);
         if late >= 0 && !self.woke_up(&kept, late) && !self.runner_has(&kept).await {
-            return self.give_up(&kept, RUNNER_UNAVAILABLE, None).await;
+            let held_up = self.held_up.guard().remove(&key);
+            let (reason, ended) = match held_up {
+                Some(held_up) => held_up.told((self.clock)()),
+                None => (RUNNER_UNAVAILABLE, None),
+            };
+            return self.give_up(&kept, reason, ended).await;
         }
-        match self.send_kept(&kept).await {
-            Ok(true) => Resent::Settled,
-            Ok(false) => Resent::Later,
-            // A store or placement that can't be read now may be readable on
-            // the next try, a file the runner lost is copied again, and a
-            // refusal the runner says may pass later is tried again until the
-            // limit. Any other refusal is final for this send.
-            Err(refusal)
-                if refusal.code == "provider_unavailable"
-                    || refusal.code == UPLOAD_GONE
-                    || refusal
-                        .detail
-                        .as_ref()
-                        .is_some_and(|detail| detail["class"] == "transient") =>
-            {
-                Resent::Later
+        let tried = self.send_kept(&kept).await;
+        // Only what the last try met counts.
+        self.held_up.guard().remove(&key);
+        match tried {
+            Ok(Tried::Answered) => Resent::Settled,
+            Ok(Tried::Away) => Resent::Later(None),
+            Ok(Tried::Moving) => {
+                self.held_up.guard().insert(key, HeldUp::Moving);
+                Resent::Later(None)
+            }
+            Err(refusal) if may_pass(&refusal) => {
+                let now = (self.clock)();
+                let run = refused_run(refusal.detail.as_ref());
+                let named = run.as_ref().and_then(|run| run.retry_after_ms);
+                if let Some(run) = run {
+                    self.held_up.guard().insert(key, HeldUp::Refused(run, now));
+                }
+                let left = kept.give_up_at.saturating_sub(now).max(0);
+                Resent::Later(
+                    named.map(|wait| Duration::from_millis(wait.clamp(0, left).unsigned_abs())),
+                )
             }
             Err(refusal) => {
                 let ended = refused_run(refusal.detail.as_ref());
@@ -232,9 +275,8 @@ impl Sender {
         status.await.is_ok()
     }
 
-    /// Send `kept` again as the app first sent it. `Ok(true)` when the runner
-    /// answered, `Ok(false)` when it still can't be reached.
-    async fn send_kept(&self, kept: &Kept) -> Result<bool, SendRefusal> {
+    /// Send `kept` again as the app first sent it.
+    async fn send_kept(&self, kept: &Kept) -> Result<Tried, SendRefusal> {
         let request = SendRequest::parse(&kept.params)?;
         let key = send_key(&request)?;
         let files = self.files(kept.device.as_deref(), &request).await?;
@@ -244,7 +286,7 @@ impl Sender {
         let _guard = lock.lock().await;
         // The person may have taken it back meanwhile.
         if !self.is_kept(&kept.session, &kept.client_message_id).await {
-            return Ok(true);
+            return Ok(Tried::Answered);
         }
         if let Some(cuts) = self.moves.get() {
             cuts.check_readable()?;
@@ -258,7 +300,9 @@ impl Sender {
             Ok(admitted) => admitted,
             // The app was told that this message is accepted, so it waits until
             // the move is over, or broken off.
-            Err(refusal) if refusal.code == crate::moves::SESSION_MOVING => return Ok(false),
+            Err(refusal) if refusal.code == crate::moves::SESSION_MOVING => {
+                return Ok(Tried::Moving)
+            }
             Err(refusal) => return Err(refusal),
         };
         let target = match self
@@ -273,7 +317,7 @@ impl Sender {
             Err(error) if error.code == "session_on_other_machine" => {
                 return Err(SendRefusal::new(error.code, error.message))
             }
-            Err(_) => return Ok(false),
+            Err(_) => return Ok(Tried::Away),
         };
         let head_id = runner_send_id(target.reference(), key, Role::Head);
         let delivered = self
@@ -288,7 +332,13 @@ impl Sender {
                 true,
             )
             .await?;
-        Ok(matches!(delivered, Delivered::Answered(_)))
+        Ok(match delivered {
+            Delivered::Answered(_) => Tried::Answered,
+            Delivered::Unreachable {
+                is_moving: true, ..
+            } => Tried::Moving,
+            Delivered::Unreachable { .. } => Tried::Away,
+        })
     }
 
     /// Resend the session's first kept send once, as its resender would, and
@@ -315,7 +365,7 @@ impl Sender {
         })
         .await;
         if !matches!(written, Ok(Ok(()))) {
-            return Resent::Later;
+            return Resent::Later(None);
         }
         tracing::info!(target: "app_send", session = %kept.session,
             client_message_id = %kept.client_message_id, reason,
@@ -325,14 +375,26 @@ impl Sender {
     }
 }
 
-/// The runner's code and cause of a refusal passed on as `runner_refused`, for
+/// Whether a kept send refused this way is tried again until its limit: a store
+/// or placement that can't be read now may be readable on the next try, a file the
+/// runner lost is copied again, and the runner may say that its refusal can pass.
+/// Any other refusal is final for the send.
+fn may_pass(refusal: &SendRefusal) -> bool {
+    let class = refusal.detail.as_ref().map(|detail| &detail["class"]);
+    refusal.code == "provider_unavailable"
+        || refusal.code == UPLOAD_GONE
+        || class.is_some_and(|class| class == "transient")
+}
+
+/// The runner's code and cause of a refusal passed on as `runner_refused`, and the
+/// wait it named, for
 /// the entry of a kept send that it ended. The app says the same then as for a
 /// send that was refused at once.
 fn refused_run(detail: Option<&Value>) -> Option<EndedRun> {
     let detail = detail?;
     Some(EndedRun {
         runner_code: detail["runnerCode"].as_str()?.to_owned(),
-        retry_after_ms: None,
+        retry_after_ms: detail["retryAfterMs"].as_i64(),
         cause: detail["cause"].as_str().map(str::to_owned),
     })
 }
@@ -347,9 +409,9 @@ async fn resend(me: Weak<Sender>, session: String) {
         };
         match sender.resend_first(&session).await {
             Resent::Settled => wait = RESEND_FIRST_WAIT,
-            Resent::Later => {
+            Resent::Later(named) => {
                 drop(sender);
-                tokio::time::sleep(wait).await;
+                tokio::time::sleep(wait.max(named.unwrap_or_default())).await;
                 wait = (wait * 2).min(RESEND_MAX_WAIT);
             }
             Resent::Nothing => {

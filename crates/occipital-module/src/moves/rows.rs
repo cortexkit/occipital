@@ -229,8 +229,9 @@ impl Table {
 pub(crate) type Row = (&'static Table, Vec<Sql>);
 
 /// A message that this module keeps for a runner that couldn't take it goes
-/// along as one that wasn't delivered, which it is: only this computer would send
-/// it again, and it goes on doing so when the move is broken off.
+/// along as one that wasn't delivered because of the move, which it is: only this
+/// computer would send it again, and it goes on doing so when the move is broken
+/// off.
 const KEPT: &str = "state='queued' AND EXISTS (SELECT 1 FROM harness_app_send_retry r \
     WHERE r.session=harness_app_send_queue.session \
     AND r.client_message_id=harness_app_send_queue.client_message_id)";
@@ -239,7 +240,7 @@ const KEPT: &str = "state='queued' AND EXISTS (SELECT 1 FROM harness_app_send_re
 fn read_as(table: &Table, column: &str) -> String {
     let told = match (table.name, column) {
         ("queued_sends", "state") => "'unsent'",
-        ("queued_sends", "reason") => "'runner_unavailable'",
+        ("queued_sends", "reason") => "'session_moving'",
         ("queued_sends", "ended_at") => "accepted_at",
         _ => return column.to_owned(),
     };
@@ -402,7 +403,7 @@ impl Files<'_> {
                             // computer may not have met its voice module yet.
                             tx.execute(
                                 "INSERT OR IGNORE INTO notice_records_kept (sender) SELECT ?1 \
-                                 WHERE json_extract(CAST(?2 AS TEXT),'$.view') LIKE 'nv1:%:call:1'",
+                                 WHERE json_extract(CAST(?2 AS TEXT),'$.view') = 'call:1'",
                                 rusqlite::params![values[1], values[4]],
                             )?;
                         }

@@ -854,7 +854,10 @@ impl Moves {
                 if let Some(item) = cut.item.clone() {
                     let (stores, path) = (self.stores.clone(), self.cuts.stream_path(cut_id));
                     tokio::task::spawn_blocking(move || {
-                        apply_stream(&path, &item, |batch| stores.files().import(batch))
+                        let applied =
+                            apply_stream(&path, &item, |batch| stores.files().import(batch));
+                        stores.notices.learn_kept();
+                        applied
                     })
                     .await
                     .map_err(unavailable)??;

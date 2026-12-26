@@ -88,6 +88,23 @@ fn states() -> Vec<State> {
     ]
 }
 
+/// Entorhinal, which has a record of every chat here.
+struct AnyChat;
+
+#[async_trait]
+impl Entorhinal for AnyChat {
+    async fn request(&self, _: &str, params: Value) -> Result<Value, ReadError> {
+        Ok(
+            json!({"result": {"agent_id": "agent-test", "ref_kind": "alfonso", "ref": "test-ref",
+            "incarnation": "entorhinal-test", "ended_at_ms": null,
+            "runner": "thalamus-harness", "session": params["session"],
+            "harness": "claude-code",
+            "project_root": crate::test_paths::absolute("/workspace/head"),
+            "network": "unknown", "network_history": []}}),
+        )
+    }
+}
+
 /// The app's request gets its one answer, a refusal, which is kept as a sample.
 async fn refused(
     served: &mut super::served_samples::Served,
@@ -131,10 +148,7 @@ async fn the_restoring_samples_are_what_the_reader_serves() {
     let route = FakeRoute::new();
     let app = Arc::new(super::super::super::AppReader::with_sender(
         Arc::new(BrocaSources::new(
-            Arc::new(Resolver::new(Arc::new(super::Hosts(
-                "thalamus-harness",
-                "claude-code",
-            )))),
+            Arc::new(Resolver::new(Arc::new(AnyChat))),
             Arc::new(AnyHarness(route.clone())),
         )),
         sender,

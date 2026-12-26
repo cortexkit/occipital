@@ -550,8 +550,7 @@ async fn a_notice_that_rides_a_result_shows_when_it_arrives() {
     // Its record comes later, and says that it brought the answer to an ask.
     let wake = json!({"kind": "wake", "runner": {"kind": "reserved", "module_id": "broca"},
         "session": SESSION, "send_id": "send_9", "body": {"items": [{"kind": "ask_answer",
-            "refs": {"family": "ask", "id": "ask_1"}, "at": 1_793_800_000_000_u64,
-            "excerpt": "Yes."}]}});
+            "refs": {"ask": "ask_1", "question": "Is it done?", "answer": {"text": "Yes."}}}]}});
     let sender = Some(reserved("magic-context"));
     let outcome = crate::notices::wakes::write(Some(&c.notices), sender, &wake).await;
     let written = matches!(outcome, subc_client_rs::HandlerOutcome::Response(_));
@@ -838,6 +837,51 @@ async fn several_messages_in_one() {
     );
     assert_eq!(answer.entries[2].content["notice"]["sender"], "prefrontal");
     keep("several-in-one", &steady(full));
+}
+
+/// A host stores the person's answer to an ask together with the message they sent
+/// right after. Both are theirs: the answer's wake record is found by its own send.
+#[tokio::test]
+async fn an_answer_stored_with_another_message_stays_an_answer() {
+    let words = "And please hurry.\n\nYes, publish it.";
+    let mut first = json!({"part": 0, "start": 0, "end": 17, "sender": crate::MODULE_ID});
+    first["client_message_id"] = json!("c-first");
+    let second = json!({"part": 0, "start": 19, "end": words.len(), "sender": "prefrontal",
+        "send_id": "send_answer", "notice": true});
+    let mut together = person(1, words);
+    together["sender"] = json!(crate::MODULE_ID);
+    together["client_message_id"] = json!("c-first");
+    together["joined_sends"] = json!([first, second]);
+    let c = chat(true, vec![together, prose(2)]).await;
+    let wake = json!({"kind": "wake", "runner": {"kind": "reserved", "module_id": "broca"},
+        "session": SESSION, "send_id": "send_answer", "body": {"items": [{"kind": "ask_answer",
+            "refs": {"ask": "ask_1", "question": "Publish it?", "answer": {"text": "Yes"}}}]}});
+    let ask = json!({"session": SESSION, "harness": "broca", "count": 200, "view": "simple"});
+    let shown = async || {
+        let answer = chat_list::read(&c.app, &ask).await.unwrap();
+        let answer: Answer = serde_json::from_value(answer).unwrap();
+        let entries = answer
+            .entries
+            .into_iter()
+            .filter(|entry| entry.kind != Kind::Chat);
+        let entries = entries.take(2).map(|entry| (entry.id.clone(), entry.kind));
+        entries.collect::<Vec<_>>()
+    };
+    let first = ("c-first".to_owned(), Kind::Person);
+    assert_ne!(shown().await[1].1, Kind::AskAnswer);
+
+    let outcome =
+        crate::notices::wakes::write(Some(&c.notices), Some(reserved("prefrontal")), &wake).await;
+    let written = matches!(outcome, subc_client_rs::HandlerOutcome::Response(_));
+    assert!(written, "{outcome:?}");
+    let expected = [first, ("m1#s1".to_owned(), Kind::AskAnswer)];
+    for _ in 0..500 {
+        if shown().await == expected {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the answer never showed: {:?}", shown().await);
 }
 
 /// `tests/data/broca-reply-model-v1`, copied unchanged from Model Runner's

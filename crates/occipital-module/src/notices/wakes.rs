@@ -23,6 +23,7 @@
 use std::collections::HashMap;
 
 use cortexkit_role_tool_display::{write_outcome, InvalidParams, WakeWrite, WriteReply};
+use occipital_app_reader::chat_list::stored::joined_id;
 use rusqlite::OptionalExtension;
 use serde_json::Value;
 use subc_client_rs::HandlerOutcome;
@@ -83,7 +84,9 @@ impl Sent {
 }
 
 /// The sends a page read's entries name: each entry with a `sender` and a
-/// `send_id` beside its `mid`. Every other entry names none.
+/// `send_id` beside its `mid`. Every other entry names none. A message in which a
+/// host stored several (`joined_sends`) names the first send itself, and each one
+/// under the name its own entry on the chat list has.
 pub fn sends_of(entries: &[Value], runner: &str, session: &str) -> Vec<Sent> {
     let text = |entry: &Value, field: &str| {
         entry[field]
@@ -91,18 +94,27 @@ pub fn sends_of(entries: &[Value], runner: &str, session: &str) -> Vec<Sent> {
             .filter(|value| !value.is_empty())
             .map(str::to_owned)
     };
-    entries
-        .iter()
-        .filter_map(|entry| {
-            Some(Sent {
-                runner: runner.to_owned(),
-                session: session.to_owned(),
-                mid: text(entry, "mid")?,
-                sender: text(entry, "sender")?,
-                send_id: text(entry, "send_id")?,
-            })
+    let sent = |mid: String, from: &Value| {
+        Some(Sent {
+            runner: runner.to_owned(),
+            session: session.to_owned(),
+            mid,
+            sender: text(from, "sender")?,
+            send_id: text(from, "send_id")?,
         })
-        .collect()
+    };
+    let mut sends = Vec::new();
+    for entry in entries {
+        let Some(mid) = text(entry, "mid") else {
+            continue;
+        };
+        let joined = entry["joined_sends"].as_array().into_iter().flatten();
+        let joined = joined
+            .enumerate()
+            .filter_map(|(slot, own)| sent(joined_id(&mid, slot), own));
+        sends.extend(sent(mid.clone(), entry).into_iter().chain(joined));
+    }
+    sends
 }
 
 impl NoticeStore {
@@ -306,7 +318,8 @@ impl NoticeStore {
     }
 
     /// The message in `runner`'s `session` that `sender`'s send `send_id`
-    /// became, once a read has named it.
+    /// became, once a read has named it. The first of several stored in one has
+    /// that message's name and its own; its own is the one the chat list shows.
     fn message_of(
         &self,
         runner: &str,
@@ -317,7 +330,8 @@ impl NoticeStore {
         self.file.with_conn(|conn| {
             conn.query_row(
                 "SELECT mid FROM sends
-                 WHERE runner = ?1 AND session = ?2 AND sender = ?3 AND send_id = ?4",
+                 WHERE runner = ?1 AND session = ?2 AND sender = ?3 AND send_id = ?4
+                 ORDER BY length(mid) DESC LIMIT 1",
                 rusqlite::params![runner, session, sender, send_id],
                 |row| row.get(0),
             )

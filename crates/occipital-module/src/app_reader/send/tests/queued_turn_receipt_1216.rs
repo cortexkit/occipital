@@ -94,7 +94,8 @@ async fn the_words_go_when_the_message_is_delivered_or_refused() {
     assert!(kept().is_empty());
 
     // Its turn began at once: it was never on a list.
-    let began = json!({"state": "active", "run_id": "r2"});
+    let began = json!({"state": "active", "run_id": "r2",
+        "delivered": {"as": "turn", "ref": "r2"}});
     f.runner.scripted.lock().unwrap().push_back(Ok(began));
     f.sender.send(message("begun", "words")).await.unwrap();
     assert!(kept().is_empty());

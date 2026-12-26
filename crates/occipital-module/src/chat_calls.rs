@@ -12,7 +12,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use occipital_app_reader::source::ReadError;
 
-use crate::app_reader::broca::NamedCalls;
+use crate::app_reader::broca::{Address, NamedCalls};
 use crate::app_reader::resolve::SessionRef;
 use crate::display::store::DisplayStore;
 use crate::moves::payload::Session;
@@ -54,12 +54,15 @@ impl Chats for crate::app_reader::AppReader {
         named: &mut NamedCalls,
         store: &Arc<DisplayStore>,
     ) -> Result<(), ReadError> {
-        let reference = SessionRef {
-            runner: session.runner.clone(),
-            session: session.session.clone(),
+        let chat = Address {
+            reference: SessionRef {
+                runner: session.runner.clone(),
+                session: session.session.clone(),
+            },
+            harness: session.harness.clone(),
         };
         self.resolver()
-            .name_calls(&reference, oldest, named, store)
+            .name_calls(&chat, oldest, named, store)
             .await
     }
 

@@ -56,10 +56,13 @@ pub const SEND_RECORDS: &str = "send_records";
 /// The most chats one preview takes; the desktop blocks a larger selection.
 pub const MAX_CHATS: usize = 1_000;
 const MAX_ID_BYTES: usize = 256;
+/// The largest preview request: [`MAX_CHATS`] chats with the longest ids.
+pub const MAX_BYTES: usize = 1024 * 1024;
 
 /// How long a preview waits for the chats to be read before it answers that it
-/// can't count yet. The reading goes on, so asking again soon succeeds.
-const READ_FOR: Duration = Duration::from_secs(15);
+/// can't count yet. The reading goes on, so asking again soon succeeds. The
+/// desktop waits 60 s for the answer.
+const READ_FOR: Duration = Duration::from_secs(50);
 
 /// How long a preview stays usable without a receipt naming it, and how long
 /// a removal whose chats Agent Coordination hasn't settled is waited for.
