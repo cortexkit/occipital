@@ -1,9 +1,11 @@
-//! A chat whose Fonso changed from Claude Code to OpenCode 2, as Third-Party
-//! Harnesses `09e2d8a9` served it before and after
+//! A chat whose agent changed from Claude Code to OpenCode 2, as Third-Party
+//! Harnesses served it before and after
 //! (`tests/data/thalamus-changed-harness-1226/`, recorded on a test computer).
-//! After the change its older messages name neither their run nor how the Fonso
+//! After the change its older messages name neither their run nor how the agent
 //! answered, and each call has a new key, so prefrontal's record of a `say`
-//! isn't found. What the Fonso said must still show.
+//! isn't found. What the agent said must still show. `broca.session.read.json`
+//! is another such chat, as Model Runner 0.4.288 served it after a change from
+//! Claude Code, without the list of tools it also named.
 
 use super::moved_chat_samples::Nothing;
 use super::*;
@@ -22,6 +24,16 @@ struct Recorded(&'static str);
 impl BrocaRoute for Recorded {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
         Ok(match op {
+            // Only the page of the chat on Model Runner was recorded.
+            ReadOp::Head if self.0 == "broca" => {
+                let page = recorded("broca", "read");
+                json!({"first_ordinal": 1, "last_ordinal": 83, "head": page["head"],
+                    "history_version": page["history_version"],
+                    "incarnation": page["incarnation"],
+                    "updated_at": 1_798_210_500_000_u64,
+                    "model": {"provider": "anthropic", "model": "claude-fable-5-2"},
+                    "last_run_state": {"state": "completed", "run_id": "run-test"}})
+            }
             ReadOp::Head => recorded(self.0, "head"),
             ReadOp::Read => {
                 let from = params["from_ordinal"].as_u64().unwrap();
@@ -61,7 +73,7 @@ impl Entorhinal for Hosted {
         Ok(
             json!({"result":{"agent_id":"agent-test", "ref_kind":"alfonso", "ref":"test-ref",
             "incarnation":"entorhinal-test", "ended_at_ms":null,
-            "runner":THALAMUS_RUNNER_MODULE_ID, "session":params["session"], "harness":self.0,
+            "runner":if self.0 == "broca" { BROCA_RUNNER_MODULE_ID } else { THALAMUS_RUNNER_MODULE_ID }, "session":params["session"], "harness":self.0,
             "project_root": crate::test_paths::absolute("/workspace/head"),
             "network":"unknown", "network_history":[]}}),
         )
@@ -110,4 +122,15 @@ async fn a_fonso_s_answers_stay_after_it_changed_its_harness() {
     assert_eq!(after[2].0, "say");
     assert_eq!(texts[3], "And a second message, please.");
     assert_eq!(texts[4], "Hello.");
+}
+
+/// The same on Model Runner, after many changes back and forth between
+/// computers and one from Claude Code: each question still has its answer.
+#[tokio::test]
+async fn a_fonso_s_answers_stay_after_it_changed_to_model_runner() {
+    let after = shown("broca").await;
+    let said = after.iter().filter(|(kind, _)| kind == "say");
+    assert_eq!(said.count(), 3, "{after:?}");
+    let answers = after.iter().filter(|(kind, _)| kind == "passage");
+    assert_eq!(answers.count(), 27, "{after:?}");
 }
