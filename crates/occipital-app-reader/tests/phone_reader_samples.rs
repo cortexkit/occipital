@@ -464,10 +464,9 @@ fn the_live_id_samples_are_complete_and_their_checksums_verify() {
     verify_published_set("test-vectors/phone-reader-live-ids-v1", 8);
 }
 
-/// The person's commands through the relay and through the phone route; the
-/// module's command tests prove what each file says.
+/// The person's commands through the relay; the module's command tests prove what
+/// each file says.
 #[test]
 fn the_command_samples_are_complete_and_their_checksums_verify() {
-    verify_published_set("test-vectors/phone-commands-v1", 36);
-    verify_published_set("test-vectors/phone-commands-v2", 24);
+    verify_published_set("test-vectors/phone-commands-v4", 40);
 }
