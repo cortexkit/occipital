@@ -106,7 +106,8 @@
  *   JSON parameter that does not parse, and a JSON envelope with a member
  *   it does not define or without a member it requires all return
  *   OCC_INVALID_ARGUMENT. Envelopes are
- *   closed: unknown members are an error, never ignored. Decimals in JSON
+ *   closed: unknown members are an error, never ignored. The one exception
+ *   is occ_call_view, which takes a call as it was recorded. Decimals in JSON
  *   are canonical decimal strings (such as "390" or "12.5"), byte strings
  *   are base64 strings, and enumerations are lower-case strings.
  *
@@ -618,6 +619,36 @@ int32_t occ_chat_fold_update(OccChatFold *fold, const char *change_json,
 
 /* Frees a fold. NULL does nothing. */
 void occ_chat_fold_free(OccChatFold *fold);
+
+/* ------------------------------------------------------------------------
+ * A tool call's page
+ *
+ * What the page of an opened tool call shows, by the same builders in every
+ * app: cortexkit-occipital-call-view. Its readme lists every member of the
+ * call and every part of the answer, and its tests/calls has a call and its
+ * answer for each tool.
+ * --------------------------------------------------------------------- */
+
+/*
+ * What to show for one call. `call_json` is the call and, beside it, what
+ * the app knows: {"tool", "input"?: {"text"?, "bytes"?, "shortened"?},
+ * "output"? (the same), "status"?, "isError"?, "unanswered"?,
+ * "startedAtMs"?, "finishedAtMs"?, "media"?, "record"?, "completion"?,
+ * "detail"?, "runs"?, "counted"?, "author"?, "authorId"?, "readingWhole"?,
+ * "shell"?, "now", "zone": {"now", "at"} (minutes east of UTC now and when
+ * the call started), "names"?: {<agent id>: name}, "page"?: "none" |
+ * "reading" | "drawable", "builderFirst"?}. This envelope is open: a member
+ * that is unknown, missing or of another type says nothing and is no error,
+ * and a tool nobody knows shows its plain fields. Only a text that isn't
+ * JSON is OCC_INVALID_ARGUMENT.
+ *
+ * *out is {"show": "view", "view": {"head"?, "action"?, "parts"}},
+ * {"show": "page"} (draw the page of the tool's own module), {"show":
+ * "reading"} (wait: a read that is due decides) or {"show": "nothing"}. Each
+ * part names its "kind"; skip a kind you don't know, or draw its "plain" if
+ * it has one. Byte offsets are UTF-8.
+ */
+int32_t occ_call_view(const char *call_json, char **out);
 
 /* ------------------------------------------------------------------------
  * A chat
