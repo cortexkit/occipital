@@ -177,35 +177,52 @@ fn members(object: &Map<String, Value>) -> impl Iterator<Item = (&str, &Value)> 
 
 fn change(value: &Value) -> Option<Vec<TableRow>> {
     let op = value.as_object()?;
-    let rows = match word(op.get("op")?)? {
-        "item" => {
-            let item = word(op.get("item")?)?;
-            let mut rows = vec![field("Item", item)];
-            if let Some(state) = op
-                .get("state")
-                .and_then(word)
-                .and_then(|state| match state {
-                    "done" => Some("Done"),
-                    "blocked" => Some("Blocked"),
-                    "active" => Some("Active"),
-                    _ => None,
-                })
-            {
-                rows.push(field("State", state));
-            }
-            rows.extend(fields(members(op), &[("follow_up", "Follow-up")], &[]));
-            rows
+    let text = |name| op.get(name).and_then(word);
+    let rows = match text("op")? {
+        "item" => item_rows("Item", text("item")?, op),
+        "add_item" => {
+            let item = op.get("item")?.as_object()?;
+            item_rows("New item", item.get("text").and_then(word)?, item)
         }
         "lane" => {
             let lane = op.get("lane")?.as_object()?;
-            let mut rows = vec![field("Lane", word(lane.get("title")?)?)];
+            let name = lane.get("title").or_else(|| lane.get("id"))?;
+            let mut rows = vec![field("Lane", word(name)?)];
             rows.extend(fields(members(lane), &[("status", "Status")], &[]));
+            if let Some(items) = lane.get("items").and_then(Value::as_array) {
+                rows.push(field("Items", items.len().to_string()));
+            }
             rows
         }
-        "status" => vec![field("Status", word(op.get("status")?)?)],
+        "status" => vec![field("Status", text("status")?)],
+        "post" => vec![field(
+            "Status",
+            word(op.get("props")?.as_object()?.get("text")?)?,
+        )],
+        "retire_lane" => vec![field("Retired lane", text("title").or_else(|| text("id"))?)],
+        "retire" => vec![field("Retired", text("blockId")?)],
+        "decline" => {
+            let mut rows = vec![field("Declined", text("ref")?)];
+            rows.extend(text("reason").map(|reason| field("Reason", reason)));
+            rows
+        }
         _ => return None,
     };
     Some(rows)
+}
+
+fn item_rows(label: &str, name: &str, item: &Map<String, Value>) -> Vec<TableRow> {
+    let mut rows = vec![field(label, name)];
+    let state = match item.get("state").and_then(word) {
+        Some("done") => Some("Done"),
+        Some("blocked") => Some("Blocked"),
+        Some("active") => Some("Active"),
+        Some("pending") => Some("Pending"),
+        _ => None,
+    };
+    rows.extend(state.map(|state| field("State", state)));
+    rows.extend(fields(members(item), &[("follow_up", "Follow-up")], &[]));
+    rows
 }
 
 fn applied_item<'a>(text: &'a str, ops: &[Value]) -> Option<&'a str> {

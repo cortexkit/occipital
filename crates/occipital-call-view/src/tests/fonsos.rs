@@ -262,6 +262,51 @@ fn board_update_uses_input_order_not_the_refusal_order() {
     ));
 }
 
+/// One change nobody knows would leave the whole call to its plain fields.
+#[test]
+fn board_update_words_every_kind_of_change() {
+    let input = json!({"verb":"update", "ops":[
+        {"op":"post", "lane":"status", "blockId":"status.main", "kind":"status", "props":{"text":"Reading the gauges.", "state":"active"}},
+        {"op":"add_item", "lane":"ln_1234567890abcdef", "item":{"text":"The west gauge is clean.", "state":"pending", "follow_up":"Ask WREN"}},
+        {"op":"lane", "lane":{"id":"ln_1234567890abcdef", "status":"Two gauges left", "items":[{"id":"it_1"}, {"text":"The lid"}]}},
+        {"op":"retire_lane", "title":"Last winter"},
+        {"op":"decline", "ref":"item:agent_a1/it_2", "reason":"Not mine"}
+    ]});
+    let view = built(
+        &call("board", input, Some("ok: post status.main"), false),
+        None,
+    );
+    let rows = |at: usize| match &view.parts[at] {
+        Part::Table { rows, .. } => rows.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(rows(0), [field("Status", "Reading the gauges.")]);
+    assert_eq!(
+        rows(1),
+        [
+            field("New item", "The west gauge is clean."),
+            field("State", "Pending"),
+            field("Follow-up", "Ask WREN")
+        ]
+    );
+    assert_eq!(
+        rows(2),
+        [
+            field("Lane", "ln_1234567890abcdef"),
+            field("Status", "Two gauges left"),
+            field("Items", "2")
+        ]
+    );
+    assert_eq!(rows(3), [field("Retired lane", "Last winter")]);
+    assert_eq!(
+        rows(4),
+        [
+            field("Declined", "item:agent_a1/it_2"),
+            field("Reason", "Not mine")
+        ]
+    );
+}
+
 #[test]
 fn work_launch_and_settlement_name_the_work_and_keep_its_report() {
     let title = "Compare the coastal gauge";
