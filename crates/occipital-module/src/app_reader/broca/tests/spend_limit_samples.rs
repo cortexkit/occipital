@@ -106,6 +106,23 @@ async fn a_run_paused_at_a_spend_limit_names_the_limit_to_the_apps() {
     );
 }
 
+#[tokio::test]
+async fn money_set_aside_is_part_of_the_total_not_an_extra_charge() {
+    for held in [None, Some(0), Some(2_990_000_000_u64)] {
+        let mut recorded = head("refused.head.json");
+        let limit = &mut recorded["last_run_spend_limit"]["limit"];
+        limit["spent_nanos"] = json!(3_160_000_000_u64);
+        limit["later_member"] = json!(1);
+        if let Some(amount) = held {
+            limit["held_nanos"] = json!(amount);
+        }
+        let run = last_run(&recorded).await;
+        let shown = &run["spendLimit"];
+        assert_eq!(shown["spentNanos"], 3_160_000_000_u64);
+        assert_eq!(shown.get("heldNanos"), held.map(Value::from).as_ref());
+    }
+}
+
 /// Why the limit refused reaches the apps as the Spending Tracker wrote it, also
 /// a reason that this build doesn't know.
 #[tokio::test]

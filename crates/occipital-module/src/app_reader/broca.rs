@@ -3255,6 +3255,10 @@ fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Valu
         "spentNanos": limit.spent_nanos,
         "resetsAtMs": limit.resets_at_ms,
     });
+    // The total includes reservations. Absent means the split is unknown, not zero.
+    if let Some(held) = limit.held_nanos {
+        value["heldNanos"] = json!(held);
+    }
     if let Some(id) = &limit.id {
         value["id"] = json!(id);
     }
