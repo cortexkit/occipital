@@ -1,0 +1,79 @@
+{
+  "call": {
+    "tool": "glob",
+    "input": {
+      "text": "{\"path\":\"/work/stations\",\"pattern\":\"*.csv\"}",
+      "bytes": 43
+    },
+    "output": {
+      "text": "3 files matching *.csv\n\n/work/stations/wind.csv\n/work/stations/rain.csv\n/work/stations/archive/daily.csv",
+      "bytes": 104
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "*.csv",
+        "beside": "stations",
+        "outcome": {
+          "label": "3 files",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "folder",
+              "text": "/work/stations"
+            },
+            {
+              "icon": "file",
+              "text": "*.csv"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Found",
+          "facts": [
+            "3 files"
+          ]
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "label": "/work/stations/wind.csv"
+            },
+            {
+              "label": "/work/stations/rain.csv"
+            },
+            {
+              "label": "/work/stations/archive/daily.csv"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

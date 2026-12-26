@@ -1,0 +1,75 @@
+{
+  "call": {
+    "tool": "browser_use",
+    "input": {
+      "text": "{\"action\":\"snapshot\",\"url\":\"https://weather.example\"}",
+      "bytes": 53
+    },
+    "output": {
+      "text": "Station dashboard\n  Current readings",
+      "bytes": 36
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "control",
+        "title": "Read the page",
+        "beside": "https://weather.example",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Did",
+              "text": "Read what is on the page"
+            },
+            {
+              "name": "Ended",
+              "text": "Done, after 1.2 s"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Output",
+          "facts": [
+            "2 lines"
+          ],
+          "copies": "Station dashboard\n  Current readings"
+        },
+        {
+          "kind": "output",
+          "text": "Station dashboard\n  Current readings",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "call": {
+    "tool": "work",
+    "input": {
+      "text": "{\"action\":\"show\",\"id\":\"wi_1234567890abcdef\",\"transcript_message\":24}",
+      "bytes": 68
+    },
+    "output": {
+      "text": "[24] assistant · characters 0-222 of 222\nT: functions.submit_result\ninput: {\"notes\":[\"See `station.rs`.\"],\"status\":\"completed\",\"changed_files\":[]}\noutput: The station report was recorded.\nT: station_read\ninput: {\"site\":\"coast\"}\noutput: 17 mm\nCheck again tomorrow.",
+      "bytes": 264
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "work",
+        "title": "Read the work",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "action": {
+        "label": "Open the work",
+        "opens": {
+          "kind": "work",
+          "id": "wi_1234567890abcdef"
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Work item",
+              "text": "wi_1234567890abcdef"
+            }
+          ]
+        },
+        {
+          "kind": "hint",
+          "text": "Message 24 · assistant",
+          "style": "quiet"
+        },
+        {
+          "kind": "caption",
+          "label": "Submitted the result",
+          "facts": []
+        },
+        {
+          "kind": "outcome",
+          "label": "Completed",
+          "tone": "muted",
+          "running": false
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "No commit"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Notes",
+          "facts": [
+            "1 note"
+          ]
+        },
+        {
+          "kind": "words",
+          "text": "See `station.rs`."
+        },
+        {
+          "kind": "caption",
+          "label": "Output",
+          "facts": [],
+          "copies": "The station report was recorded."
+        },
+        {
+          "kind": "output",
+          "text": "The station report was recorded.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        },
+        {
+          "kind": "caption",
+          "label": "station_read",
+          "facts": [],
+          "copies": "{\"site\":\"coast\"}"
+        },
+        {
+          "kind": "output",
+          "text": "{\"site\":\"coast\"}",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "json"
+        },
+        {
+          "kind": "output",
+          "text": "17 mm\nCheck again tomorrow.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

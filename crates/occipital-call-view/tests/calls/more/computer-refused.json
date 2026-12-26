@@ -1,0 +1,57 @@
+{
+  "call": {
+    "tool": "computer_use",
+    "input": {
+      "text": "{\"action\":\"click\",\"app\":\"Station Viewer\"}",
+      "bytes": 41
+    },
+    "output": {
+      "text": "Refused: the screen is locked.",
+      "bytes": 30
+    },
+    "status": "refused",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "control",
+        "title": "Press a button",
+        "beside": "Station Viewer",
+        "outcome": {
+          "label": "Refused",
+          "tone": "danger",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Ended",
+              "text": "Refused, after 1.2 s"
+            }
+          ],
+          "refusal": {
+            "title": "Refused: the screen is locked."
+          }
+        }
+      ]
+    }
+  }
+}

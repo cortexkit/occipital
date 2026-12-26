@@ -1,0 +1,66 @@
+{
+  "call": {
+    "tool": "bash_kill",
+    "input": {
+      "text": "{\"taskId\":\"bash-0123456789abcdef\"}",
+      "bytes": 34
+    },
+    "output": {
+      "text": "Task bash-0123456789abcdef: killed",
+      "bytes": 34
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "detail": {
+      "command": "weather --serve",
+      "runDurationMs": 71000
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "Stopped a background command",
+        "beside": "weather --serve",
+        "outcome": {
+          "label": "Stopped",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Task",
+              "text": "bash-0123456789abcdef"
+            },
+            {
+              "name": "Had run",
+              "text": "1 m 11 s"
+            },
+            {
+              "name": "Ended",
+              "text": "Killed"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

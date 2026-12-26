@@ -1,0 +1,148 @@
+{
+  "call": {
+    "tool": "ctx_search",
+    "input": {
+      "text": "{\"query\":\"café station\",\"limit\":5,\"from\":\"2026-11-01\"}",
+      "bytes": 55
+    },
+    "output": {
+      "text": "Found 3 results for \"café station\":\n\n[1] [memory] score=0.8 id=31 category=PROJECT_RULES match=fts\nThe café station held its reading.\n\n[2] [message] score=0.4 compartment_id=77 range=15-20 match=semantic title=Weather report\nThe western station lost power.\n\n[3] [git_commit] score=0.2 sha=6cdef12 5d ago match=semantic\nExport the last observation.\n\nMemories: 7 additional matches suppressed because they are already visible.",
+      "bytes": 426
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "archive",
+        "title": "café station",
+        "beside": "the archive",
+        "outcome": {
+          "label": "3 results",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Searched for",
+          "facts": [],
+          "copies": "café station"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "café station"
+            },
+            {
+              "icon": "archive",
+              "text": "Memories, messages, commits and notes"
+            }
+          ]
+        },
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "From",
+              "text": "2026-11-01"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Found",
+          "facts": [
+            "3 results"
+          ]
+        },
+        {
+          "kind": "sourceMatches",
+          "sources": [
+            {
+              "icon": "archive",
+              "name": "Memory 31",
+              "detail": "Project rules",
+              "lines": [
+                {
+                  "text": "The café station held its reading.",
+                  "spans": [
+                    [
+                      4,
+                      9
+                    ],
+                    [
+                      10,
+                      17
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "icon": "message",
+              "name": "Messages 15 to 20",
+              "detail": "Weather report",
+              "lines": [
+                {
+                  "text": "The western station lost power.",
+                  "spans": [
+                    [
+                      12,
+                      19
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "icon": "change",
+              "name": "Commit 6cdef12",
+              "detail": "5d ago",
+              "lines": [
+                {
+                  "text": "Export the last observation.",
+                  "spans": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Search notes",
+          "facts": [
+            "1 line"
+          ],
+          "copies": "Memories: 7 additional matches suppressed because they are already visible."
+        },
+        {
+          "kind": "output",
+          "text": "Memories: 7 additional matches suppressed because they are already visible.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

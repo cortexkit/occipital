@@ -1,0 +1,68 @@
+{
+  "call": {
+    "tool": "flow",
+    "input": {
+      "text": "{\"action\":\"instantiate\",\"template\":\"remind-at\",\"params\":{\"at\":\"2026-12-05T10:45:00Z\",\"note\":\"Check the next reading.\"},\"expires_in\":\"3d\"}",
+      "bytes": 137
+    },
+    "output": {
+      "text": "Instance remind-at_1234abcdeeff5678 created from remind-at v8; expires 2026-12-08T17:19:22.000Z.",
+      "bytes": 96
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "timer",
+        "title": "Set a reminder",
+        "beside": "5 December 2026, 10:45:00 UTC",
+        "outcome": {
+          "label": "Started",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Did",
+              "text": "Started a reminder",
+              "code": "remind-at_1234abcdeeff5678"
+            },
+            {
+              "name": "Will say",
+              "text": "Check the next reading."
+            },
+            {
+              "name": "Ends by itself",
+              "text": "8 December 2026, 17:19:22 UTC"
+            }
+          ]
+        },
+        {
+          "kind": "hint",
+          "text": "When it fires, the flow wakes the Fonso with the note.",
+          "style": "info"
+        }
+      ]
+    }
+  }
+}

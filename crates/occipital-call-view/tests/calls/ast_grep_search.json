@@ -1,0 +1,88 @@
+{
+  "call": {
+    "tool": "ast_search",
+    "input": {
+      "text": "{\"pattern\":\"struct $STATION { $$$ }\",\"lang\":\"rust\",\"paths\":[\"src\"]}",
+      "bytes": 67
+    },
+    "output": {
+      "text": "src/station.rs:9\npub struct Station {",
+      "bytes": 37
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "struct $STATION { $$$ }",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Searched for",
+          "facts": [],
+          "copies": "struct $STATION { $$$ }"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "struct $STATION { $$$ }"
+            }
+          ]
+        },
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Language",
+              "text": "rust"
+            },
+            {
+              "name": "Paths",
+              "text": "src"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "2 lines"
+          ],
+          "copies": "src/station.rs:9\npub struct Station {"
+        },
+        {
+          "kind": "output",
+          "text": "src/station.rs:9\npub struct Station {",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "call": {
+    "tool": "station_chart",
+    "input": {
+      "text": "{\"site\":\"coast\",\"hours\":24}",
+      "bytes": 27
+    },
+    "output": {
+      "text": "The rain of the last day.",
+      "bytes": 25
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "media": [
+      {
+        "mime": "image/png",
+        "bytes": 48210,
+        "sha256": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3a94a8fe5ccb19ba61c4c0873",
+        "width": 1280,
+        "height": 800
+      }
+    ],
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "label": "site",
+              "text": "coast"
+            },
+            {
+              "label": "hours",
+              "text": "24"
+            }
+          ]
+        },
+        {
+          "kind": "picture",
+          "name": "Picture",
+          "detail": "PNG · 1280 × 800",
+          "mime": "image/png",
+          "sha256": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3a94a8fe5ccb19ba61c4c0873",
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "1 line"
+          ],
+          "copies": "The rain of the last day."
+        },
+        {
+          "kind": "output",
+          "text": "The rain of the last day.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "json"
+        }
+      ]
+    }
+  }
+}

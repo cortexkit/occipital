@@ -1,0 +1,87 @@
+{
+  "call": {
+    "tool": "callgraph",
+    "input": {
+      "text": "{\"op\":\"trace_data\",\"path\":\"src/observations.rs\",\"symbol\":\"wind\",\"expression\":\"speed\",\"depth\":3}",
+      "bytes": 95
+    },
+    "output": {
+      "text": "src/observations.rs\n  wind (line 12)\n    average (line 30)",
+      "bytes": 58
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "wind",
+        "beside": "where a value goes",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "Trace a value"
+            },
+            {
+              "icon": "file",
+              "text": "src/observations.rs"
+            },
+            {
+              "label": "Levels",
+              "text": "3"
+            }
+          ]
+        },
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Value",
+              "text": "speed"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "3 lines"
+          ],
+          "copies": "src/observations.rs\n  wind (line 12)\n    average (line 30)"
+        },
+        {
+          "kind": "output",
+          "text": "src/observations.rs\n  wind (line 12)\n    average (line 30)",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

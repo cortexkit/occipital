@@ -1,0 +1,104 @@
+{
+  "call": {
+    "tool": "ast_replace",
+    "input": {
+      "text": "{\"pattern\":\"read_gauge($A)\",\"rewrite\":\"read_gauge($A, Zone::Local)\",\"lang\":\"rust\",\"paths\":[\"src\"]}",
+      "bytes": 98
+    },
+    "output": {
+      "text": "3 replacements in 2 files\nsrc/station.rs: 2\nsrc/weather.rs: 1",
+      "bytes": 61
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "change",
+        "title": "Replace a pattern in code",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Language",
+              "text": "rust"
+            },
+            {
+              "name": "Paths",
+              "text": "src"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Pattern",
+          "facts": [],
+          "copies": "read_gauge($A)"
+        },
+        {
+          "kind": "output",
+          "text": "read_gauge($A)",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        },
+        {
+          "kind": "caption",
+          "label": "Replaced by",
+          "facts": [],
+          "copies": "read_gauge($A, Zone::Local)"
+        },
+        {
+          "kind": "output",
+          "text": "read_gauge($A, Zone::Local)",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "3 lines"
+          ],
+          "copies": "3 replacements in 2 files\nsrc/station.rs: 2\nsrc/weather.rs: 1"
+        },
+        {
+          "kind": "output",
+          "text": "3 replacements in 2 files\nsrc/station.rs: 2\nsrc/weather.rs: 1",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

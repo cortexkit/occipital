@@ -1,0 +1,84 @@
+{
+  "call": {
+    "tool": "web_search",
+    "input": {
+      "text": "{\"query\":\"weather stations on islands\",\"recency\":\"month\"}",
+      "bytes": 57
+    },
+    "output": {
+      "text": "1. Station guide\n   https://weather.example/guide\n   How a station is built on rock.",
+      "bytes": 84
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "search",
+        "title": "weather stations on islands",
+        "beside": "the web",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "Searched for",
+          "facts": [],
+          "copies": "weather stations on islands"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "weather stations on islands"
+            },
+            {
+              "icon": "search",
+              "text": "The public web"
+            },
+            {
+              "icon": "timer",
+              "text": "Past month"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Output",
+          "facts": [
+            "3 lines"
+          ],
+          "copies": "1. Station guide\n   https://weather.example/guide\n   How a station is built on rock."
+        },
+        {
+          "kind": "output",
+          "text": "1. Station guide\n   https://weather.example/guide\n   How a station is built on rock.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "call": {
+    "tool": "submit_result",
+    "input": {
+      "text": "{\"status\":\"completed\",\"confidence\":95,\"commit_sha\":\"ae245ba957391c0d2e3f4a5b6c7d8e9f00112233\",\"changed_files\":[\"src/station.rs\",\"README.md\"],\"notes\":[\"Only the **coast** was checked.\"],\"least_confident\":[{\"path\":\"src/station.rs\",\"hunk_or_symbol\":\"read_gauge\",\"why\":\"The lid can be open.\"}],\"mutation_evidence\":[{\"control\":\"Use the wrong clock\",\"outcome\":\"reddened\"}],\"verified\":[\"`cargo test` passed.\"]}",
+      "bytes": 403
+    },
+    "output": {
+      "text": "The station report was recorded.",
+      "bytes": 32
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "work",
+        "title": "Submitted the result",
+        "outcome": {
+          "label": "Completed",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "Confidence 95"
+            },
+            {
+              "label": "Commit",
+              "text": "ae245ba9",
+              "copies": "ae245ba957391c0d2e3f4a5b6c7d8e9f00112233"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Notes",
+          "facts": [
+            "1 note"
+          ]
+        },
+        {
+          "kind": "words",
+          "text": "Only the **coast** was checked."
+        },
+        {
+          "kind": "caption",
+          "label": "Changed files",
+          "facts": []
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "label": "station.rs",
+              "detail": "src"
+            },
+            {
+              "label": "README.md"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Least confident",
+          "facts": []
+        },
+        {
+          "kind": "words",
+          "text": "src/station.rs · read_gauge\n\nThe lid can be open."
+        },
+        {
+          "kind": "caption",
+          "label": "Mutation evidence",
+          "facts": []
+        },
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "control",
+              "text": "Use the wrong clock"
+            },
+            {
+              "name": "outcome",
+              "text": "reddened"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Verified",
+          "facts": []
+        },
+        {
+          "kind": "words",
+          "text": "`cargo test` passed."
+        },
+        {
+          "kind": "caption",
+          "label": "Output",
+          "facts": [],
+          "copies": "The station report was recorded."
+        },
+        {
+          "kind": "output",
+          "text": "The station report was recorded.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

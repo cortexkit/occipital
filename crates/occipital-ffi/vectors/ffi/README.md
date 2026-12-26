@@ -152,3 +152,7 @@ record, where the record decides the words (`record-over-start`), and
 `occ_chat_moving_line` on the first words and on `null`. A fold's updates
 are pinned by the `chat-fold-*` vectors of cortexkit-occipital-lang; these
 cases pin the entry points' JSON.
+
+The `call-view` case is `occ_call_view` on a call that read some lines of a
+file. cortexkit-occipital-call-view has a sample for every tool in its
+`tests/calls`; this case pins the entry point's JSON.
