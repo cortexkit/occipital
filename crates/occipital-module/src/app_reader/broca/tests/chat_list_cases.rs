@@ -886,8 +886,9 @@ async fn an_undelivered_message_stays_after_a_harness_switch() {
         .unwrap();
     let change = json!({"session": HERE, "harness": "broca", "ids": ["c-never"]});
     let change = app.request(crate::app_reader::TAKE_BACK, change);
-    app.ask(change).await;
-    screen.take(&app.settle().await);
+    // The watch update may arrive before the take-back reply. Read both;
+    // App::ask discards frames for other requests.
+    screen.ask(&mut app, change).await;
     // Written in the same moment, they stand by their ids.
     assert_eq!(refused(&screen), [two.clone(), one]);
     assert_eq!(queue.list(HERE).unwrap(), None);
@@ -899,9 +900,8 @@ async fn an_undelivered_message_stays_after_a_harness_switch() {
 
     let ids = json!({ "ids": ["c-refused"] });
     let take = app.request(crate::app_reader::TAKE_BACK, ids);
-    let (_, reply) = app.ask(take).await;
+    let reply = screen.ask(&mut app, take).await;
     assert_eq!(reply["result"], json!({"gone": ["c-refused"], "stays": {}}));
-    screen.take(&app.settle().await);
     assert_eq!(refused(&screen), [two]);
     assert_eq!(there.got(), 0, "nothing is sent by itself");
 }
