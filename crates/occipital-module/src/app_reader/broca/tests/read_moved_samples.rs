@@ -51,7 +51,7 @@ fn contract_with_holder() -> Value {
 
 /// Broca's own bodies: the same refusal for a send and for a read, and it
 /// names no new computer, so a send reaches the app without `detail`, as
-/// `phone-reader-send-moved-v1`'s fourth sample shows.
+/// `phone-reader-send-moved-v2`'s fourth sample shows.
 #[test]
 fn broca_s_held_elsewhere_bodies_read_as_the_contract_s_code() {
     assert_eq!(BROCA_READ, BROCA_SEND);

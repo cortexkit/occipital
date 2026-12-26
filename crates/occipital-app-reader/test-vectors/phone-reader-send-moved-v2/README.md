@@ -1,4 +1,4 @@
-# phone-reader-send-moved-v1
+# phone-reader-send-moved-v2
 
 What the apps receive when the person sends a message to a chat whose agent is
 moving, or has moved, to another computer. Each reply is the error frame

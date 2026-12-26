@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-send-moved-v1`: what the apps receive for a
+//! The sample set `phone-reader-send-moved-v2`: what the apps receive for a
 //! message sent to a chat whose agent is moving, or has moved, to another
 //! computer. The app keeps the words as a draft and offers them again once it
 //! knows where the agent lives; it never resends on its own.
@@ -20,10 +20,10 @@ use crate::app_reader::send::{SendTarget, SendTargets, Sender};
 use crate::app_reader::send_store::Receipts;
 use crate::moves::state::{Cut, Cuts, Side, Step};
 
-const SET: &str = "phone-reader-send-moved-v1";
+const SET: &str = "phone-reader-send-moved-v2";
 const NOW: i64 = 1_794_950_000_000;
 /// The computer the agent moved to, as a box id.
-const HOLDER: &str = "628c5a7a92589861e4f9f74836c34819";
+const HOLDER: &str = "0123456789abcdef0123456789abcdef";
 
 /// The runner's answer to each send, in order.
 pub(super) struct Recorded {
