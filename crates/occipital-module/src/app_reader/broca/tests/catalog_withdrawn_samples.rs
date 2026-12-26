@@ -392,3 +392,69 @@ async fn model_runners_withdrawn_list_reads_the_same() {
     assert_eq!(refused["detail"]["runnerCode"], "catalog_withdrawn");
     assert!(refused["detail"].get("cause").is_none(), "{refused}");
 }
+
+/// A message whose model can't be used, in Model Runner's own recordings
+/// (`broca-model-refused-v1`): the provider has no sign-in left, or there is no such
+/// model. Sending it again changes nothing, so each is final, refused at once as
+/// well as after a wait, and names its code.
+#[tokio::test]
+async fn a_message_whose_model_cant_be_used_says_why() {
+    super::antigravity_samples::keeps_checksums("broca-model-refused-v1", "bd4b9208bb6b3f91", 13);
+    let recorded = |name: String| -> Value {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/broca-model-refused-v1")
+            .join(format!("{name}.reply.json"));
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    for code in ["provider_not_signed_in", "model_unknown"] {
+        let reference = || SessionRef {
+            runner: THALAMUS_RUNNER_MODULE_ID.into(),
+            session: "ses_head".into(),
+        };
+        let send = |id: &str| {
+            json!({"session": "ses_head", "harness": "opencode2", "text": "And the appendix?",
+                "clientMessageId": id})
+        };
+        let folder = dir.path().join(code);
+        std::fs::create_dir_all(&folder).unwrap();
+        let receipts =
+            Receipts::open(crate::store::tests::shared(&folder.join("store.db"))).unwrap();
+        let refused = Recorded {
+            reference: reference(),
+            refusal: Some(recorded(format!("{code}.session.send"))),
+            run: Value::Null,
+        };
+        let (_, sender) = chat(refused, conversation(), &receipts);
+        let refusal = sender.send(send("at-once")).await.unwrap_err();
+        let detail = json!({"class": "final", "runnerCode": code});
+        assert_eq!(
+            (refusal.code, refusal.detail),
+            ("runner_refused", Some(detail))
+        );
+
+        let waited = Recorded {
+            reference: reference(),
+            refusal: None,
+            run: json!({
+                "send_status": recorded(format!("{code}.session.send_status"))["result"],
+                "status": recorded(format!("{code}.run.status"))["result"],
+            }),
+        };
+        let (_, sender) = chat(waited, conversation(), &receipts);
+        let taken = sender.send(send("waited")).await.unwrap();
+        assert_eq!(taken["ok"], true, "{taken}");
+        assert!(sender.nudge(taken["effectId"].as_str().unwrap()));
+        let mut entry = Value::Null;
+        for _ in 0..500 {
+            let (listed, _) = receipts.queue().list("ses_head").unwrap().unwrap();
+            entry = listed[0].clone();
+            if entry["state"] == "unsent" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(entry["state"], "unsent", "{entry}");
+        assert_eq!(entry["runnerCode"], code, "{entry}");
+    }
+}
