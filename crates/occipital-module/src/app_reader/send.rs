@@ -2627,6 +2627,14 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
             out["harness"] = json!(harness);
         }
     }
+    // Who has no sign-in left, or which model isn't there, as the runner names them.
+    if matches!(code, "provider_not_signed_in" | "model_unknown") {
+        for name in ["provider", "model"] {
+            if let Some(value) = detail.and_then(|detail| detail[name].as_str()) {
+                out[name] = json!(value);
+            }
+        }
+    }
     // A final refusal names no wait, even when its detail carries a hint: only
     // the outer code decides, and waiting can't cure it.
     if let Some(wait_ms) = detail

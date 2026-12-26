@@ -420,14 +420,16 @@ async fn a_message_whose_model_cant_be_used_says_why() {
         std::fs::create_dir_all(&folder).unwrap();
         let receipts =
             Receipts::open(crate::store::tests::shared(&folder.join("store.db"))).unwrap();
+        let answer = recorded(format!("{code}.session.send"));
         let refused = Recorded {
             reference: reference(),
-            refusal: Some(recorded(format!("{code}.session.send"))),
+            refusal: Some(answer.clone()),
             run: Value::Null,
         };
         let (_, sender) = chat(refused, conversation(), &receipts);
         let refusal = sender.send(send("at-once")).await.unwrap_err();
-        let detail = json!({"class": "final", "runnerCode": code});
+        let detail = json!({"class": "final", "runnerCode": code,
+            "provider": answer["detail"]["provider"], "model": answer["detail"]["model"]});
         assert_eq!(
             (refusal.code, refusal.detail),
             ("runner_refused", Some(detail))
