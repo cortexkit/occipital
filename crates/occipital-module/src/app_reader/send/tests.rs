@@ -1270,6 +1270,62 @@ async fn repaired_chat_keeps_delivery_unknown() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn queued_harness_refusals() {
+    use crate::app_reader::broca::tests::served_samples::Served;
+    use crate::app_reader::{chat_list, AppReader, UnwiredResolver};
+    let mut samples = None;
+    for (name, code) in [
+        ("model-unknown", "model_unknown"),
+        ("provider-not-signed-in", "provider_not_signed_in"),
+        ("off", "provider_error"),
+    ] {
+        let f = fixture(Kind::Head);
+        let off = name == "off";
+        let read = |file: String| -> Value {
+            serde_json::from_slice(&std::fs::read(format!("tests/data/{file}.json")).unwrap())
+                .unwrap()
+        };
+        let (status, run) = if off {
+            let set = "thalamus-message-ends-switched-off-v1/waited";
+            (
+                read(format!("{set}.session.send_status.reply")),
+                read(format!("{set}.run.status.reply")),
+            )
+        } else {
+            let set = "thalamus-model-unavailable-v1.1";
+            (
+                read(format!("{set}/send-status-{name}")),
+                read(format!("{set}/run-status-{name}")),
+            )
+        };
+        {
+            let mut replies = f.runner.captured.lock().unwrap();
+            replies.insert("session.send_status", json!({"result":status}));
+            replies.insert("run.status", json!({"result":run}));
+        }
+        f.sender.send(message("q1", "hello")).await.unwrap();
+        f.now.store(START + 5_000, Ordering::SeqCst);
+        let list = || f.receipts.queue().list("s").unwrap();
+        eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+        let row = &list().unwrap().0[0];
+        assert_eq!(row["reason"], status["reason"]);
+        assert_eq!(row["runnerCode"], code);
+        assert_eq!(row["cause"].as_str(), off.then_some("switched_off"));
+        let app = AppReader::with_sender(Arc::new(UnwiredResolver), f.sender.clone());
+        let entries = chat_list::waiting(&app, "s").await.unwrap();
+        let entry = serde_json::to_value(entries.first().unwrap()).unwrap();
+        assert_eq!(entry["state"], "refused");
+        assert_eq!(entry["content"]["runnerCode"], code);
+        assert_eq!(entry["content"]["reason"], status["reason"]);
+        assert_eq!(entry["content"]["cause"], row["cause"]);
+        samples
+            .get_or_insert_with(|| Served::new("chat-list-queued-refusals-v1", Arc::new(app)))
+            .keep_file(&format!("{name}.json"), serde_json::to_vec(&entry).unwrap());
+    }
+    samples.unwrap().check();
+}
+
 /// A send whose first answer already says the runner can't confirm it is listed
 /// `unknown` at once, and not followed.
 #[tokio::test(start_paused = true)]
