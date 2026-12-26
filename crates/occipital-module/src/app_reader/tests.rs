@@ -1175,6 +1175,38 @@ async fn refused_callers_cannot_probe_session_existence_or_request_validity() {
     }
 }
 
+/// A pasted log is an ordinary message, so a send may be far longer than a read.
+/// What is too long is refused with the numbers an app needs to say so.
+#[tokio::test(start_paused = true)]
+async fn a_send_takes_a_long_text_and_a_refusal_names_the_limit() {
+    let mut h = Harness::new();
+    h.bind(7, 1, binding("fed-phone:fp")).await;
+    let long = |method: &str, bytes: usize| {
+        let mut params = params(method, "s");
+        params["text"] = json!("\"".repeat(bytes));
+        params
+    };
+    // Each quote takes two bytes on the wire, and those count.
+    h.request(SEND, 1, long(SEND, 500_000)).await;
+    let receipt = h.next().await;
+    assert_eq!(
+        receipt.header.ty,
+        FrameType::Response,
+        "{:?}",
+        body(&receipt)
+    );
+    assert_eq!(body(&receipt)["result"]["ok"], true);
+    for (method, most) in [(SEND, 1024 * 1024), (TRANSCRIPT_PAGE, 64 * 1024)] {
+        h.request(method, 2, long(method, most / 2)).await;
+        let refused = body(&h.next().await);
+        assert_eq!(refused["code"], "invalid_request");
+        assert_eq!(refused["detail"]["reason"], "request_too_large");
+        assert_eq!(refused["detail"]["maxBytes"], most);
+        assert!(refused["detail"]["bytes"].as_u64().unwrap() > most as u64);
+    }
+    h.finish().await;
+}
+
 #[test]
 fn the_send_is_advertised_as_a_mutation_beside_the_reads() {
     let manifest = serde_json::to_value(crate::manifest::manifest().unwrap()).unwrap();

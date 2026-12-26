@@ -16,6 +16,11 @@ use serde_json::{json, Value};
 
 pub const OPERATION: &str = "session.enqueue_user_message";
 
+/// The largest send, as the JSON body of its request. People paste logs and whole
+/// documents, so it's far above the limit of other requests; whether the model
+/// can take that much is the runner's to say.
+pub const MAX_BYTES: usize = 1024 * 1024;
+
 /// Maximum number of ASCII characters in a client-chosen `send_id` (prefrontal's
 /// `ENQUEUE_SEND_ID_MAX_CHARS`).
 pub const ENQUEUE_SEND_ID_MAX_CHARS: usize = 128;

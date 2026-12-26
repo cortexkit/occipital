@@ -1424,8 +1424,18 @@ pub(crate) fn request(mut body: Vec<u8>, binary: bool) -> Result<AppRequest, Han
     })
 }
 
-/// The largest app request apart from an upload chunk's payload.
+/// The largest app request apart from a send and an upload chunk's payload.
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
+
+/// The refusal of a request that is larger than its operation takes. `reason` and
+/// the numbers let an app say that a message is too long, and how much too long.
+fn too_large(bytes: usize, most: usize) -> HandlerOutcome {
+    HandlerOutcome::ErrorWithDetail {
+        code: "invalid_request".into(),
+        message: format!("request exceeds {} KiB", most / 1024),
+        detail: serde_json::json!({"reason": "request_too_large", "bytes": bytes, "maxBytes": most}),
+    }
+}
 
 fn refusal(code: &str, message: impl Into<String>) -> HandlerOutcome {
     HandlerOutcome::Error {
@@ -1527,8 +1537,12 @@ impl AppReader {
         if payload.is_some() {
             return refusal("invalid_request", format!("{method} takes no payload"));
         }
-        if body_len > MAX_REQUEST_BYTES {
-            return refusal("invalid_request", "request exceeds 64 KiB");
+        let most = match method.as_str() {
+            occipital_app_reader::send::OPERATION => occipital_app_reader::send::MAX_BYTES,
+            _ => MAX_REQUEST_BYTES,
+        };
+        if body_len > most {
+            return too_large(body_len, most);
         }
         if crate::commands::METHODS.contains(&method.as_str()) {
             return Box::pin(observe::request(&method, "", correlation, async {
