@@ -126,7 +126,12 @@ async fn a_chat_offers_stop_everything_only_where_its_runner_can() {
         *here.route.head_extra.lock().unwrap() = head.as_object().unwrap().clone();
         let mut groups = vec!["transcript_reads", "read_display_facts", "live_events"];
         if served {
-            groups.extend(["run_cancel_by_interrupt", "stop_all"]);
+            groups.extend([
+                "run_cancel",
+                "delivery_order",
+                "run_cancel_by_interrupt",
+                "stop_all",
+            ]);
         }
         *here.route.describe.lock().unwrap() = Some(super::describe_with(&groups));
         let ask = app.request(chat_list::READ, json!({}));

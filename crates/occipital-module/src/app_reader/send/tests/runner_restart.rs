@@ -187,7 +187,8 @@ async fn a_kept_send_goes_out_after_a_sleep() {
     tokio::time::advance(Duration::from_secs(31)).await;
     assert!(f.sender.resend_kept_now("s").await);
     let reasons: Vec<Value> = listed(&f).await.into_iter().map(|entry| entry.3).collect();
-    assert_eq!(reasons, [json!("runner_unavailable")]);
+    // The runner has the first one now.
+    assert_eq!(reasons, [Value::Null, json!("runner_unavailable")]);
 
     f.sender.send(message("m3", "later")).await.unwrap();
     f.now.fetch_add(NIGHT, Ordering::SeqCst);
@@ -209,7 +210,88 @@ async fn a_kept_send_waits_for_a_move() {
     f.runner.scripted.lock().unwrap().push_back(moving);
     assert!(!f.sender.resend_kept_now("s").await);
     assert!(f.sender.resend_kept_now("s").await);
-    assert!(listed(&f).await.is_empty());
+    let taken = (json!("m1"), json!("queued"), false, Value::Null);
+    assert_eq!(listed(&f).await, [taken]);
+}
+
+/// The time of a kept message is up. Its entry says what the last try met: a move
+/// that took too long, or the runner's own refusal with the wait it named.
+#[tokio::test]
+async fn a_kept_send_ends_with_what_held_it_up() {
+    let limit = crate::app_reader::send_retry::RESEND_LIMIT_MS;
+    let refused = || {
+        Err(RunnerError::Refused {
+            code: "session_restoring".into(),
+            message: "For the person.".into(),
+            detail: Some(json!({"retry_after_ms": 900_000, "reason": "needs_folder"})),
+        })
+    };
+    for (answer, reason, code, cause) in [
+        (
+            FakeRunner::refuse("session_moving", None),
+            "session_moving",
+            Value::Null,
+            Value::Null,
+        ),
+        (
+            refused(),
+            "runner_refused",
+            json!("session_restoring"),
+            json!("needs_folder"),
+        ),
+    ] {
+        let f = granted_fixture(Kind::Head);
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        f.sender.send(message("m1", "hello")).await.unwrap();
+        f.now.fetch_add(limit - 1_000, Ordering::SeqCst);
+        f.runner.unreachable.store(false, Ordering::SeqCst);
+        f.runner.scripted.lock().unwrap().push_back(answer);
+        assert!(!f.sender.resend_kept_now("s").await, "{reason}");
+        f.now.fetch_add(1_000, Ordering::SeqCst);
+        // Nothing tells that the runner has it.
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        assert!(f.sender.resend_kept_now("s").await, "{reason}");
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        let entry = &list[0];
+        assert_eq!(entry["state"], "unsent");
+        assert_eq!(entry["reason"], reason, "{entry}");
+        assert_eq!(entry["runnerCode"], code, "{entry}");
+        assert_eq!(entry["cause"], cause, "{entry}");
+        if code != Value::Null {
+            assert_eq!(entry["retryAfterMs"], 899_000, "{entry}");
+        }
+    }
+}
+
+/// The person sends an undelivered message again, as a new one. The old one goes
+/// from every list, also when the app doesn't take it back. Another one stays.
+#[tokio::test]
+async fn a_message_sent_again_replaces_the_undelivered_one() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    for (id, words) in [("m1", "hello"), ("m2", "something else")] {
+        f.sender.send(message(id, words)).await.unwrap();
+    }
+    f.now.fetch_add(
+        crate::app_reader::send_retry::RESEND_LIMIT_MS,
+        Ordering::SeqCst,
+    );
+    assert!(f.sender.resend_kept_now("s").await);
+    assert!(f.sender.resend_kept_now("s").await);
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    f.sender.send(message("m3", "hello")).await.unwrap();
+    let left: Vec<(Value, Value)> = listed(&f)
+        .await
+        .into_iter()
+        .map(|(id, state, _, _)| (id, state))
+        .collect();
+    assert_eq!(
+        left,
+        [
+            (json!("m2"), json!("unsent")),
+            (json!("m3"), json!("queued"))
+        ]
+    );
 }
 
 /// A message that comes while the one before it is still handed over waits for

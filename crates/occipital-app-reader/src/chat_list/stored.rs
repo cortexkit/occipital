@@ -21,6 +21,15 @@ pub struct Facts {
     /// The record its module wrote about such a message or a notice, by the
     /// member an app reads it under.
     pub record: Map<String, Value>,
+    /// The same of each message that the host stored in this one ([`JOINED`]),
+    /// in their order.
+    pub joined: Vec<Facts>,
+}
+
+/// The name of the message at `slot` of those a host stored in the message
+/// `mid`, where no app gave it one.
+pub fn joined_id(mid: &str, slot: usize) -> String {
+    format!("{mid}#s{slot}")
 }
 
 /// The member that holds a notice record, as its writer's view draws it.
@@ -32,13 +41,20 @@ pub const PASSED_ON: &str = "passedOn";
 /// said, is then drawn as the call.
 const VOICE_CALL_VIEW: &str = ":call:1";
 
+/// Whether `view`, a notice view's qualified key, is that of a finished voice
+/// call. The apps draw the call themselves, so its record is served whether its
+/// module's view is here or not.
+pub fn is_voice_call(view: &str) -> bool {
+    view.starts_with("nv1:") && view.ends_with(VOICE_CALL_VIEW)
+}
+
 impl Facts {
     /// The record of the finished voice call this message tells the agent of.
     /// It counts only on a message a voice-call module sent (`handOff`).
     pub fn voice_call(&self) -> Option<&Value> {
         let record = self.record.get(NOTICE_RECORD)?;
         let view = record["view"].as_str()?;
-        (view.starts_with("nv1:") && view.ends_with(VOICE_CALL_VIEW)).then_some(record)
+        is_voice_call(view).then_some(record)
     }
 }
 
@@ -138,13 +154,13 @@ pub fn entries(row: &Row, facts: &Facts) -> Vec<Entry> {
             };
             let facts = Facts {
                 turn: facts.turn.clone(),
-                ..Facts::default()
+                ..facts.joined.get(slot as usize).cloned().unwrap_or_default()
             };
             let mut own = entries(&own, &facts);
             for entry in &mut own {
                 entry.place = place(ordinal, slot);
                 if entry.id == row.mid {
-                    entry.id = format!("{}#s{slot}", row.mid);
+                    entry.id = joined_id(&row.mid, slot as usize);
                 }
             }
             own

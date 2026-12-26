@@ -39,6 +39,7 @@ use occipital_app_reader::source::ReadError;
 use serde_json::{json, Map, Value};
 use tokio::sync::{broadcast, mpsc};
 
+use crate::app_reader::Guard as _;
 use crate::display::store::now_ms;
 use crate::store::OpenError;
 
@@ -232,6 +233,9 @@ pub struct Kept {
 /// `notices.db`.
 pub struct NoticeStore {
     file: SqliteStore,
+    /// The senders whose notice records are kept for good, as the file names them
+    /// and as they are queued for it.
+    kept: Mutex<BTreeSet<String>>,
 }
 
 impl NoticeStore {
@@ -244,7 +248,23 @@ impl NoticeStore {
                 found: kept.recorded.into(),
             });
         }
-        Ok(Self { file })
+        let store = Self {
+            file,
+            kept: Mutex::default(),
+        };
+        store.learn_kept();
+        Ok(store)
+    }
+
+    /// Takes in the senders that the file names, at the start and after a move
+    /// brought records of a module that never ran here.
+    pub(crate) fn learn_kept(&self) {
+        match self.records_kept_of() {
+            Ok(senders) => self.kept.guard().extend(senders),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read which modules front voice calls");
+            }
+        }
     }
 
     /// Never drop the notice records of `senders` for their age.
@@ -483,8 +503,6 @@ pub struct Notices {
     /// records read looks here first, so it finds a send the file doesn't
     /// hold yet.
     sends: Mutex<wakes::Remembered>,
-    /// The modules already queued as ones whose notice records are kept.
-    kept: Mutex<BTreeSet<String>>,
     arrivals: broadcast::Sender<Arrived>,
     records: broadcast::Sender<RecordKept>,
 }
@@ -495,16 +513,11 @@ impl Notices {
     pub fn start(store: Arc<NoticeStore>) -> (Arc<Self>, tokio::task::JoinHandle<()>) {
         let (queue, mut batches) = mpsc::channel::<Batch>(QUEUE);
         let arrivals = broadcast::channel(ARRIVALS).0;
-        let kept = store.records_kept_of().unwrap_or_else(|error| {
-            tracing::warn!(%error, "cannot read which modules front voice calls");
-            BTreeSet::new()
-        });
         let notices = Arc::new(Self {
             store: store.clone(),
             queue,
             queued: Mutex::new(HashMap::new()),
             sends: Mutex::new(HashMap::new()),
-            kept: Mutex::new(kept),
             arrivals: arrivals.clone(),
             records: broadcast::channel(ARRIVALS).0,
         });
@@ -550,7 +563,7 @@ impl Notices {
                         // Forgotten, so that the next page read reports them
                         // again.
                         if let Some(reporter) = reporter.upgrade() {
-                            if let Ok(mut kept) = reporter.kept.lock() {
+                            if let Ok(mut kept) = reporter.store.kept.lock() {
                                 kept.retain(|sender| !fronts.contains(sender));
                             }
                         }
@@ -693,7 +706,7 @@ impl Notices {
     /// Report the modules that front voice calls: their notice records hold
     /// what was said, and stay however old they are. Never waits.
     pub fn keep_records_of(&self, fronts: &HashSet<String>) {
-        let Ok(mut kept) = self.kept.lock() else {
+        let Ok(mut kept) = self.store.kept.lock() else {
             return;
         };
         let new: BTreeSet<String> = fronts
@@ -710,10 +723,7 @@ impl Notices {
     /// [`Self::keep_records_of`] names only those the daemon verified. Theirs
     /// stay hand-offs when the module is off or gone.
     pub fn voice_modules(&self) -> BTreeSet<String> {
-        self.kept
-            .lock()
-            .map(|kept| kept.clone())
-            .unwrap_or_default()
+        self.store.kept.guard().clone()
     }
 
     /// Each wake and notice record kept from now on.

@@ -289,6 +289,9 @@ pub struct Sender {
     /// The kept sends whose limit passed while the computer slept, with when
     /// this was seen first.
     woken: Mutex<HashMap<(String, String), tokio::time::Instant>>,
+    /// Why each kept send wasn't taken when it was last tried, unless its runner
+    /// just wasn't there. It is what the app hears when its time is up.
+    held_up: Mutex<HashMap<(String, String), resend::HeldUp>>,
     began: i64,
 }
 
@@ -302,6 +305,8 @@ enum Delivered {
     Unreachable {
         message: String,
         admitted: Option<crate::moves::state::Admitted>,
+        /// The runner is there, but the chat moves and takes no sends.
+        is_moving: bool,
     },
 }
 
@@ -345,6 +350,7 @@ impl Sender {
             me: std::sync::OnceLock::new(),
             resending: Mutex::default(),
             unanswered: Mutex::default(),
+            held_up: Mutex::default(),
             woken: Mutex::default(),
             began,
         }
@@ -619,7 +625,8 @@ impl Sender {
     }
 
     /// The lock of one message, or with an empty `id`, which no message has, that
-    /// of the chat. Whoever takes both takes the message's first.
+    /// of the chat. A send holds the chat's until it is answered, and may wait for
+    /// its message's meanwhile, so nobody waits for the chat's with a message's.
     fn lock(&self, session: &str, id: &str) -> Arc<tokio::sync::Mutex<()>> {
         let mut locks = self.locks.guard();
         locks.retain(|_, lock| lock.strong_count() > 0);
@@ -653,9 +660,18 @@ impl Sender {
         }
         let request = SendRequest::parse(&params)?;
         let key = send_key(&request)?;
+        let requested = request.mode.unwrap_or(Mode::Queue);
+        // One message of a chat after the other, in the order they came: the
+        // first may take seconds to hand its files over. The place in the line is
+        // taken now, before anything here waits. A runner that takes too long has
+        // the message kept, so no one waits here for long.
+        let mut turn = Box::pin(self.lock(&request.session, "").lock_owned());
+        let has_turn = match futures_util::poll!(turn.as_mut()) {
+            std::task::Poll::Ready(guard) => Some(guard),
+            std::task::Poll::Pending => None,
+        };
         let files = self.files(device, &request).await?;
         let digest = content_digest(&request, &files);
-        let requested = request.mode.unwrap_or(Mode::Queue);
         // Concurrent attempts for one message are answered one after the other,
         // so the second sees the first one's receipt instead of racing it.
         let lock = request
@@ -756,11 +772,10 @@ impl Sender {
         };
 
         let head_id = runner_send_id(target.reference(), key, Role::Head);
-        // One message of a chat after the other, in the order they came: the
-        // first may take seconds to hand its files over. A runner that takes too
-        // long has the message kept, so no one waits here for long.
-        let turn = self.lock(&request.session, "");
-        let _turn = turn.lock().await;
+        let _turn = match has_turn {
+            Some(guard) => guard,
+            None => turn.await,
+        };
         // A chat with sends kept for its runner waits behind them, so nothing
         // overtakes a message the person sent before it.
         if self.keeps(&request.session).await {
@@ -790,7 +805,9 @@ impl Sender {
             .await?
         {
             Delivered::Answered(receipt) => Ok(receipt),
-            Delivered::Unreachable { message, admitted } => {
+            Delivered::Unreachable {
+                message, admitted, ..
+            } => {
                 self.keep(
                     &request, device, &params, &digest, &head_id, admitted, &message,
                 )
@@ -859,10 +876,18 @@ impl Sender {
         let head = match within(deadline, target.call("session.head", json!({}))).await {
             Ok(head) => head,
             Err(RunnerError::Unreachable(message)) => {
-                return Ok(Delivered::Unreachable { message, admitted })
+                return Ok(Delivered::Unreachable {
+                    message,
+                    admitted,
+                    is_moving: false,
+                })
             }
             Err(RunnerError::Refused { code, message, .. }) if resend && code == MOVING => {
-                return Ok(Delivered::Unreachable { message, admitted })
+                return Ok(Delivered::Unreachable {
+                    message,
+                    admitted,
+                    is_moving: true,
+                })
             }
             Err(RunnerError::Refused {
                 code,
@@ -887,7 +912,11 @@ impl Sender {
                 match within(deadline, target.call("role.describe", json!({}))).await {
                     Ok(value) => serde_json::from_value(value).ok(),
                     Err(RunnerError::Unreachable(message)) if !request.attachments().is_empty() => {
-                        return Ok(Delivered::Unreachable { message, admitted })
+                        return Ok(Delivered::Unreachable {
+                            message,
+                            admitted,
+                            is_moving: false,
+                        })
                     }
                     Err(_) => None,
                 }
@@ -961,7 +990,13 @@ impl Sender {
                     &message,
                 )))
             }
-            Err(message) => return Ok(Delivered::Unreachable { message, admitted }),
+            Err(message) => {
+                return Ok(Delivered::Unreachable {
+                    message,
+                    admitted,
+                    is_moving: false,
+                })
+            }
         };
         let (send_id, reply, follow_until) = if worker {
             match self
@@ -1009,10 +1044,18 @@ impl Sender {
                     // send it already has if this one did reach it.
                     Err(RunnerError::Unreachable(message)) => {
                         self.note_unanswered(request);
-                        return Ok(Delivered::Unreachable { message, admitted });
+                        return Ok(Delivered::Unreachable {
+                            message,
+                            admitted,
+                            is_moving: false,
+                        });
                     }
                     Err(RunnerError::Refused { code, message, .. }) if resend && code == MOVING => {
-                        return Ok(Delivered::Unreachable { message, admitted });
+                        return Ok(Delivered::Unreachable {
+                            message,
+                            admitted,
+                            is_moving: true,
+                        });
                     }
                     Err(RunnerError::Refused {
                         code,
@@ -1022,13 +1065,14 @@ impl Sender {
                 }
             }
         };
-        let reply: SendReply = serde_json::from_value(reply).map_err(|error| {
+        let answer = reply;
+        let reply: SendReply = serde_json::from_value(answer.clone()).map_err(|error| {
             SendRefusal::new(
                 "invalid_provider_reply",
                 format!("runner send reply: {error}"),
             )
         })?;
-        let receipt = match reply.state.as_str() {
+        let mut receipt = match reply.state.as_str() {
             states::EXPIRED => steer_expired_for(&send_id, request.client_message_id.as_deref()),
             states::SUPERSEDED | states::TEMPLATE_PART_GONE => json!({
                 "ok": false, "effectId": send_id, "code": reply.state, "terminal": true,
@@ -1046,6 +1090,22 @@ impl Sender {
             }),
             _ => accepted(&send_id, request),
         };
+        // It ended undelivered at once. Its run says why, as for one that waited.
+        let run_end = match receipt["ok"] != true && follow_until.is_none() {
+            true => ended_run(target.as_ref(), Some(&answer), (self.clock)()).await,
+            false => None,
+        };
+        if let Some(run) = &run_end {
+            receipt["runnerCode"] = json!(run.runner_code);
+            for (name, value) in [
+                ("retryAfterMs", run.retry_after_ms.map(|wait| json!(wait))),
+                ("cause", run.cause.as_ref().map(|cause| json!(cause))),
+            ] {
+                if let Some(value) = value {
+                    receipt[name] = value;
+                }
+            }
+        }
         // The log line names the mode the app asked for, how it went out (to a
         // head, or as a worker's steer) and the runner's state, so a trace of
         // "did this steer reach a running turn" doesn't need the runner's store.
@@ -1119,6 +1179,7 @@ impl Sender {
                     &row,
                     held.zip(run_id.as_deref()),
                     end.as_ref(),
+                    run_end.as_ref(),
                     now,
                 )
             })
@@ -1180,9 +1241,14 @@ impl Sender {
             .await
             .map_err(|error| error.to_string())
             .and_then(|recorded| recorded.map_err(|error| error.to_string()));
+            let sent_again = recorded.as_ref().is_ok_and(|sent_again| *sent_again);
             if let Err(error) = recorded {
+                // The runner answered, so the app hears its answer. A repeat goes
+                // out under the same send id and gets the same one.
+                tracing::warn!(target: "app_send", session = %request.session, %error,
+                    client_message_id = request.client_message_id.as_deref().unwrap_or_default(),
+                    "a send's receipt can't be stored");
                 self.note_unanswered(request);
-                return Err(store_error(error));
             }
             if listed {
                 if let (true, Some(id)) = (follow.is_some(), request.client_message_id.as_deref()) {
@@ -1201,6 +1267,8 @@ impl Sender {
                     client_message_id = request.client_message_id.as_deref().unwrap_or_default(),
                     unconfirmed = unconfirmed_now,
                     "queued send listed");
+            }
+            if listed || sent_again {
                 let _ = self.queue_changed.send(request.session.clone());
             }
         }

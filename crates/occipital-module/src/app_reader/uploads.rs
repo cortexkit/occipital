@@ -537,7 +537,26 @@ impl Uploads {
         project_root: PathBuf,
         answer: PromptAnswer,
     ) -> Result<Value, ReadError> {
-        self.disk_floor(&project_root, request.size, request.size)?;
+        // The person moved or renamed the folder. Only a file for the model's
+        // prompt can do without it.
+        let is_gone =
+            !project_root.as_os_str().is_empty() && matches!(project_root.try_exists(), Ok(false));
+        if is_gone && answer == PromptAnswer::Refused {
+            return Err(refusal(
+                codes::DESTINATION_UNSAFE,
+                "the chat's project folder isn't there any more",
+            )
+            .with_detail(json!({
+                "cause": "project_folder_missing",
+                "path": project_root.to_string_lossy(),
+            })));
+        }
+        let checked = if is_gone {
+            Path::new("")
+        } else {
+            &project_root
+        };
+        self.disk_floor(checked, request.size, request.size)?;
         let destination = if answer == PromptAnswer::Refused {
             Destination::Folder
         } else {

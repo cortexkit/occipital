@@ -1196,7 +1196,11 @@ async fn a_send_takes_a_long_text_and_a_refusal_names_the_limit() {
         body(&receipt)
     );
     assert_eq!(body(&receipt)["result"]["ok"], true);
-    for (method, most) in [(SEND, 1024 * 1024), (TRANSCRIPT_PAGE, 64 * 1024)] {
+    for (method, most) in [
+        (SEND, 1024 * 1024),
+        (crate::removal::PREVIEW, 1024 * 1024),
+        (TRANSCRIPT_PAGE, 64 * 1024),
+    ] {
         h.request(method, 2, long(method, most / 2)).await;
         let refused = body(&h.next().await);
         assert_eq!(refused["code"], "invalid_request");

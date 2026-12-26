@@ -233,6 +233,30 @@ async fn a_row_gets_its_record_only_when_asked_and_its_writer_serves_the_view() 
     );
 }
 
+/// The apps draw a finished voice call themselves, so its record is served on a
+/// computer where the module that wrote it never ran, as after a move.
+#[tokio::test]
+async fn a_voice_call_needs_no_view_of_its_module() {
+    let dir = ScratchDir::new("occipital-notice-call");
+    let (_main, notices) = started(&dir);
+    let write = vectors()["cases"][0]["write"].clone();
+    let write = with(write, "/body/view", json!("call:1"));
+    stored(&notices, &write).await.unwrap();
+    notices.sent(vec![sent("session-example", "m1", "send-finished")]);
+    let asked = json!({"messageIds": ["m1"], "acceptNoticeRecords": true});
+    let read = notices
+        .wake_records(
+            "example-runner",
+            "session-example",
+            &asked,
+            Some(serving(false)),
+        )
+        .await
+        .unwrap();
+    let view = format!("nv1:{WRITER}:call:1");
+    assert_eq!(read["notices"]["m1"]["view"], view, "{read}");
+}
+
 /// A row whose history moved here from another session takes the one record
 /// its send has, as a wake record's row does, and none when two sessions hold
 /// one for that send.

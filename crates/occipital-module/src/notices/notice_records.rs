@@ -14,7 +14,8 @@
 //! through the send that notice carries. It joins only when its writer serves
 //! the notice view it names, which is kept beside the tool views as
 //! `nv1:<writer>:<name>:<version>`, so a module draws only its own notices with
-//! its own views. The apps read it beside the wake records, when they ask with
+//! its own views. Only a finished voice call joins without it, since the apps draw
+//! that one themselves. The apps read it beside the wake records, when they ask with
 //! `acceptNoticeRecords`.
 //!
 //! A module may also write a record for work another module tells the agent
@@ -34,6 +35,7 @@ use std::sync::Arc;
 use cortexkit_role_tool_display::{
     NoticeBody, NoticeRecord, NoticeRecordRef, NoticeWrite, WriteReply,
 };
+use occipital_app_reader::chat_list::stored::is_voice_call;
 use occipital_lang::Schema;
 use serde_json::Value;
 use subc_client_rs::HandlerOutcome;
@@ -141,7 +143,7 @@ impl NoticeStore {
 }
 
 /// `sender`'s kept notice record `body` as the apps read it, when `serves`
-/// says the sender serves its view, and with `fits`, when its `data` also fits
+/// says the sender serves its view, or it is a voice call's, and with `fits`, when its `data` also fits
 /// that view's data schema.
 fn served(sender: &str, body: &[u8], serves: &ServesView, fits: bool) -> Option<Value> {
     // The body was stored after its checks, so it decodes and qualifies.
@@ -150,9 +152,13 @@ fn served(sender: &str, body: &[u8], serves: &ServesView, fits: bool) -> Option<
         module_id: sender.to_owned(),
     };
     let record = NoticeRecord::from_body(&writer, body).ok()?;
-    let schema = serves(sender, &record.view)?;
+    let schema = serves(sender, &record.view);
+    // After a move to a computer without the voice module nobody serves the view.
+    if schema.is_none() && (fits || !is_voice_call(&record.view)) {
+        return None;
+    }
     let served = serde_json::to_value(record).ok()?;
-    if fits && !schema.accepts(&served["data"]) {
+    if fits && !schema.is_some_and(|schema| schema.accepts(&served["data"])) {
         return None;
     }
     Some(served)

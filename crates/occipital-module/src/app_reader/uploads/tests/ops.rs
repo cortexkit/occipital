@@ -226,6 +226,26 @@ async fn begin_keeps_twenty_gib_free_on_both_volumes() {
     wire.id_call(FINISH, &id).await.ok();
 }
 
+/// The person renamed the project's folder. A file for it is refused with the
+/// folder's name, at once and not after its whole way here.
+#[tokio::test]
+async fn a_file_for_a_folder_that_is_gone_is_refused_at_begin() {
+    let f = Fixture::new();
+    let mut wire = f.wire();
+    wire.bind_all().await;
+    let renamed = f.project.with_extension("renamed");
+    std::fs::rename(&f.project, &renamed).unwrap();
+    let begin = begin_params("a.bin", &content(10));
+    let refused = wire.call(PHONE_ROUTE, BEGIN, begin.clone()).await;
+    assert_eq!(refused.code(), codes::DESTINATION_UNSAFE);
+    assert_eq!(
+        refused.body()["detail"],
+        json!({"cause": "project_folder_missing", "path": f.project.to_string_lossy()})
+    );
+    std::fs::rename(&renamed, &f.project).unwrap();
+    wire.call(PHONE_ROUTE, BEGIN, begin).await.ok();
+}
+
 #[tokio::test]
 async fn unknown_and_malformed_ids_are_refused_by_name() {
     let f = Fixture::new();

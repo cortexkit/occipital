@@ -70,13 +70,15 @@ CREATE TABLE harness_app_send_wait (
     },
 ];
 
-/// An unsent send stays listed this long after it ended, the same 48 hours a
-/// repeat of the send is answered from its receipt.
-pub const UNSENT_RETENTION_MS: i64 = 48 * 60 * 60 * 1000;
+/// An unsent send stays listed this long after it ended, unless the person takes
+/// it back or sends the same words again. Nobody else tells them that it wasn't
+/// delivered, and they may not open the chat for weeks.
+pub const UNSENT_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
-/// At most this many entries ride on one reply, oldest first; the reply says when
-/// more exist. The phone shows each as its own pending bubble, and a watch notice must
-/// fit its 192 KiB bound beside the page it carries, so the list stays small.
+/// At most this many entries ride on one reply, the newest ones, oldest first; the
+/// reply says when more exist. The phone shows each as its own pending bubble, and a
+/// watch notice must fit its 192 KiB bound beside the page it carries, so the list
+/// stays small.
 pub const LIST_CAP: usize = 20;
 
 pub const QUEUED: &str = "queued";
@@ -213,6 +215,26 @@ impl SendQueue {
         Ok(())
     }
 
+    /// The session's messages that ended undelivered and have the same words as the
+    /// message `id`: what the person now sent again.
+    pub(super) fn sent_before(
+        tx: &rusqlite::Transaction<'_>,
+        session: &str,
+        id: &str,
+    ) -> rusqlite::Result<Vec<String>> {
+        tx.prepare(
+            "SELECT q.client_message_id FROM harness_app_send_words w \
+             JOIN harness_app_send_words o ON o.session=w.session AND o.text=w.text \
+             AND json_array_length(o.parts)=json_array_length(w.parts) \
+             JOIN harness_app_send_queue q ON q.session=o.session \
+             AND q.client_message_id=o.client_message_id \
+             WHERE w.session=?1 AND w.client_message_id=?2 AND w.text<>'' \
+             AND q.client_message_id<>?2 AND q.state='unsent'",
+        )?
+        .query_map(params![session, id], |row| row.get(0))?
+        .collect()
+    }
+
     pub(super) fn update(
         tx: &rusqlite::Transaction<'_>,
         session: &str,
@@ -337,7 +359,7 @@ impl SendQueue {
     pub fn list(&self, session: &str, now: i64) -> Result<Option<(Value, bool)>, crate::Error> {
         let mut rows = self.all(session, now)?;
         let truncated = rows.len() > LIST_CAP;
-        rows.truncate(LIST_CAP);
+        rows.drain(..rows.len().saturating_sub(LIST_CAP));
         Ok((!rows.is_empty()).then_some((Value::Array(rows), truncated)))
     }
 
@@ -542,7 +564,7 @@ mod tests {
     }
 
     #[test]
-    fn a_send_is_listed_until_delivered_and_an_unsent_one_for_48_hours() {
+    fn a_send_is_listed_until_delivered_and_an_unsent_one_for_a_month() {
         let q = queue();
         assert_eq!(q.list("ses", 0).unwrap(), None);
         q.queue(&entry("a", 10)).unwrap();
@@ -622,7 +644,7 @@ mod tests {
     }
 
     #[test]
-    fn the_list_is_capped_oldest_first_and_says_so() {
+    fn the_list_is_capped_to_the_newest_and_says_so() {
         let q = queue();
         for n in 0..=LIST_CAP as i64 {
             q.queue(&entry(&format!("{n:02}"), n)).unwrap();
@@ -630,7 +652,7 @@ mod tests {
         let (list, truncated) = q.list("ses", 0).unwrap().unwrap();
         assert!(truncated);
         assert_eq!(list.as_array().unwrap().len(), LIST_CAP);
-        assert_eq!(list[0]["clientMessageId"], "00");
+        assert_eq!(list[0]["clientMessageId"], "01");
         let mut reply = json!({"messages": []});
         attach(&mut reply, Some((list, truncated)));
         assert_eq!(reply["queuedSendsTruncated"], true);

@@ -282,7 +282,7 @@ fn a_kept_message_goes_along_as_undelivered() {
             (
                 text("kept"),
                 text("unsent"),
-                text("runner_unavailable"),
+                text("session_moving"),
                 Sql::Integer(8)
             ),
             (text("taken"), text("queued"), Sql::Null, Sql::Null),
@@ -298,8 +298,17 @@ fn a_moved_call_s_words_are_kept_for_good() {
     let opened = opened(&dir);
     let files = opened.files();
     let table = table("notice_records").unwrap();
+    // As their writers send them, and as this module stores them.
     let row = |sender: &str, view: &str| {
-        let body = format!("{{\"view\":\"{view}\"}}").into_bytes();
+        let write = serde_json::json!({"kind": "notice", "runner": {"kind": "reserved",
+            "module_id": "broca"}, "session": "moved", "send_id": "send-1",
+            "body": {"view": view, "key": "k-1", "data": {"said": "Is it done?"}}});
+        let writer = subc_protocol::Principal::Reserved {
+            module_id: sender.into(),
+        };
+        let write: cortexkit_role_tool_display::NoticeWrite =
+            serde_json::from_value(write).unwrap();
+        let body = write.check(&writer).unwrap();
         let id = format!("{sender}-1");
         let row = vec![
             text("moved"),
@@ -311,10 +320,7 @@ fn a_moved_call_s_words_are_kept_for_good() {
         ];
         (table, row)
     };
-    let rows = [
-        row("colliculus", "nv1:colliculus:call:1"),
-        row("aft", "nv1:aft:bash_finished:1"),
-    ];
+    let rows = [row("colliculus", "call:1"), row("aft", "bash_finished:1")];
     files.import(&rows).unwrap();
     let kept: Vec<String> = files
         .notices

@@ -206,8 +206,11 @@ impl Receipts {
         self.record_send(
             session, id, digest, mode, send_id, receipt, follow, now, None,
         )
+        .map(|_| ())
     }
 
+    /// `true` when an undelivered message left the list, because this is the same
+    /// one sent again.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn record_send(
         &self,
@@ -220,9 +223,10 @@ impl Receipts {
         follow: Option<(i64, &str)>,
         now: i64,
         queued: Option<(&Queued, bool)>,
-    ) -> Result<(), crate::Error> {
-        self.0.with_conn(|conn| {
+    ) -> Result<bool, crate::Error> {
+        Ok(self.0.with_conn(|conn| {
             let tx = conn.unchecked_transaction()?;
+            let mut sent_again = false;
             let changed = tx.execute(
                 "INSERT INTO harness_app_send(session,client_message_id,content_digest,mode,send_id,receipt_json,follow_until,created_at) \
                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8) \
@@ -232,6 +236,7 @@ impl Receipts {
                 params![session, id, digest, mode, send_id, receipt.to_string(), follow.map(|(until, _)| until), now, now.saturating_sub(RETENTION_MS)],
             )?;
             if changed > 0 {
+                sent_again = Self::sent_again(&tx, session, id, now)?;
                 match queued {
                     Some((queued, unknown)) => SendQueue::insert(&tx, queued, unknown)?,
                     // The runner has it, so nobody shows these words any more.
@@ -248,9 +253,25 @@ impl Receipts {
                     )?;
                 }
             }
-            tx.commit()
-        })?;
-        Ok(())
+            tx.commit()?;
+            Ok(sent_again)
+        })?)
+    }
+
+    /// The message `id` was accepted, so the same message that ended undelivered
+    /// before is taken back: the person sent it again, and not every app takes the
+    /// old one back itself. `true` when there was one.
+    fn sent_again(
+        tx: &rusqlite::Transaction<'_>,
+        session: &str,
+        id: &str,
+        now: i64,
+    ) -> rusqlite::Result<bool> {
+        let before = SendQueue::sent_before(tx, session, id)?;
+        for id in &before {
+            Self::took_back(tx, session, id, now)?;
+        }
+        Ok(!before.is_empty())
     }
 
     /// Commit the list change and the worker's final receipt together: recovery must
@@ -319,6 +340,7 @@ impl Receipts {
                 accepted_at: now,
                 steer_until: None,
             };
+            Self::sent_again(&tx, session, id, now)?;
             SendQueue::insert(&tx, &queued, false)?;
             super::send_retry::insert(&tx, kept)?;
             tx.commit()
@@ -340,6 +362,7 @@ impl Receipts {
         receipt: &Value,
         follow: Option<(i64, &str)>,
         end: Option<&End>,
+        ended: Option<&EndedRun>,
         now: i64,
     ) -> Result<(), crate::Error> {
         self.0.with_conn(|conn| {
@@ -366,7 +389,7 @@ impl Receipts {
                 )?;
             }
             if let Some(end) = end {
-                SendQueue::update(&tx, session, id, end, None, now)?;
+                SendQueue::update(&tx, session, id, end, ended, now)?;
             }
             super::send_retry::remove(&tx, session, id)?;
             tx.commit()
