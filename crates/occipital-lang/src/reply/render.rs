@@ -39,7 +39,7 @@ pub(super) fn provisional_text(tree: &Tree) -> DisplayText {
                 T::Text(s) => out.push_str(s.as_str()),
                 T::Markdown { kind, children } => {
                     match kind {
-                        M::Code(s) => out.push_str(s.as_str()),
+                        M::Code(s) | M::CodeBlock { text: s, .. } => out.push_str(s.as_str()),
                         M::SoftBreak => out.push(' '),
                         M::HardBreak => out.push('\n'),
                         _ => {}
@@ -144,10 +144,25 @@ pub(super) fn provisional(picture: &cortexkit_rich_ui_syntax::Revision) -> Tree 
             D::Paragraph => M::Paragraph,
             D::Heading(n) => M::Heading(*n),
             D::ThematicBreak => M::ThematicBreak,
-            D::CodeBlock { language } => M::CodeBlock {
-                language: DisplayText::new(language),
-                text: DisplayText::new(""),
-            },
+            // The syntax crate gives a streaming block's code as its children.
+            // The stored reply's tree has it in `text`, and so has this one.
+            D::CodeBlock { language } => {
+                let code: String = n
+                    .children
+                    .iter()
+                    .filter_map(|child| match &child.kind {
+                        D::Text(code) | D::Literal(code) => Some(code.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                return T::Markdown {
+                    kind: M::CodeBlock {
+                        language: DisplayText::new(language),
+                        text: DisplayText::new(&code),
+                    },
+                    children: vec![],
+                };
+            }
             D::Quote => M::Quote,
             D::List { start } => M::List { start: *start },
             D::Item => M::Item,
