@@ -1,0 +1,8 @@
+{
+  "entry": "occ_call_view",
+  "request": {
+    "call_json": "{\"finishedAtMs\":1004,\"input\":{\"text\":\"{\\\"path\\\":\\\"src/station.rs\\\",\\\"startLine\\\":8,\\\"endLine\\\":9}\"},\"now\":60000,\"output\":{\"text\":\"8: struct Station;\\n9: impl Station {}\\n\"},\"page\":\"none\",\"startedAtMs\":1000,\"status\":\"completed\",\"tool\":\"read\",\"zone\":{\"at\":60,\"now\":60}}"
+  },
+  "status": 0,
+  "response": "{\"show\":\"view\",\"view\":{\"head\":{\"icon\":\"file\",\"title\":\"station.rs\",\"beside\":\"src\",\"outcome\":{\"label\":\"2 lines\",\"tone\":\"muted\",\"running\":false}},\"parts\":[{\"kind\":\"lines\",\"path\":\"src/station.rs\",\"first\":8,\"lines\":[\"struct Station;\",\"impl Station {}\"]}]}}"
+}

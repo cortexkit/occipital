@@ -6,7 +6,8 @@
 //! `out` pointer as a Rust-owned JSON string or an opaque handle; the `_free`
 //! functions return nothing. This crate only encodes, decodes and maps
 //! statuses; checking, evaluation and layout all stay in occipital-lang, and
-//! finding issue, pull request and `@NAME` mentions in cortexkit-occipital-refs.
+//! finding issue, pull request and `@NAME` mentions in cortexkit-occipital-refs,
+//! and describing a tool call's page in cortexkit-occipital-call-view.
 //!
 //! Every `extern "C"` function runs its body inside `catch_unwind`, so a panic
 //! in the library never unwinds into C code (which is undefined behaviour) or
@@ -40,6 +41,7 @@ compile_error!(
 mod account;
 mod base64;
 mod boundary;
+mod call_view;
 mod chat;
 mod chat_follow;
 mod decimal;

@@ -21,7 +21,8 @@
 //! with error diagnostics and a source with invalid UTF-8, have no golden
 //! trace and are checked by assertions instead, as are the tool row cases
 //! (a long command beside a Slot, evaluated and measured as a row), the
-//! version descriptor, one call of `occ_text_references`, the
+//! version descriptor, one call of `occ_text_references` and one of
+//! `occ_call_view`, the
 //! `occ_format_fact`, `occ_format_page_fact` and `occ_format_schedule` calls,
 //! and the notice row cases. The
 //! scheduler traces drive a program session, which no entry point exposes, so
@@ -43,6 +44,7 @@ use serde_json::{json, Value as Json};
 
 use crate::account::occ_account_free;
 use crate::base64;
+use crate::call_view::occ_call_view;
 use crate::chat::{occ_chat_call_words, occ_chat_items, occ_chat_levels, occ_chat_moving_line};
 use crate::fact::{occ_format_fact, occ_format_page_fact, occ_format_schedule};
 use crate::measure::{occ_measure_block, occ_measure_blocks, occ_measure_tree};
@@ -230,6 +232,10 @@ record, where the record decides the words (`record-over-start`), and
 `occ_chat_moving_line` on the first words and on `null`. A fold's updates
 are pinned by the `chat-fold-*` vectors of cortexkit-occipital-lang; these
 cases pin the entry points' JSON.
+
+The `call-view` case is `occ_call_view` on a call that read some lines of a
+file. cortexkit-occipital-call-view has a sample for every tool in its
+`tests/calls`; this case pins the entry point's JSON.
 "#;
 
 /// One recorded call, or for a reply session the session.
@@ -1386,6 +1392,27 @@ fn tool_row(
     );
 }
 
+/// `occ_call_view` on a read, checked against the crate itself so the vector
+/// can't record a wrong answer.
+fn call_view() -> Vector {
+    let call_json = json!({
+        "tool": "read",
+        "input": {"text": r#"{"path":"src/station.rs","startLine":8,"endLine":9}"#},
+        "output": {"text": "8: struct Station;\n9: impl Station {}\n"},
+        "status": "completed", "startedAtMs": 1000, "finishedAtMs": 1004,
+        "now": 60000, "zone": {"now": 60, "at": 60}, "page": "none",
+    })
+    .to_string();
+    let call_c = c(&call_json);
+    // SAFETY: `call_c` outlives the call; `out` is the helper's.
+    let result = call(|out| unsafe { occ_call_view(call_c.as_ptr(), out) });
+    let vector = Vector::call("occ_call_view", json!({"call_json": call_json}), result);
+    let shown = occipital_call_view::choose_json(&call_json).unwrap();
+    assert_eq!(json(vector.ok()), json(&shown));
+    assert_eq!(json(&shown)["view"]["parts"][0]["kind"], "lines");
+    vector
+}
+
 /// Every vector file, `README.md` and `SHA256SUMS`, by file name.
 /// `occ_text_references` under a served project record, checked against the
 /// rules crate itself so the vector can't record a wrong answer.
@@ -1709,6 +1736,7 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
     );
     vectors.push(("version".to_owned(), version));
     vectors.push(("text-references".to_owned(), text_references()));
+    vectors.push(("call-view".to_owned(), call_view()));
     vectors.extend(format_facts());
     vectors.extend(format_page_facts());
     vectors.extend(format_schedules());
