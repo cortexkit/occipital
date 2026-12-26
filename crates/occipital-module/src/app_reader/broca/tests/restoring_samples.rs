@@ -123,14 +123,37 @@ async fn refused(
 
 #[tokio::test(start_paused = true)]
 async fn the_restoring_samples_are_what_the_reader_serves() {
+    check_samples(SET, states()).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_missing_folder_refusal_names_the_path() {
+    let refusal = serde_json::from_str(include_str!(
+        "../../../../tests/data/thalamus-folder-gone-v1/refused-while-the-folder-is-gone.json"
+    ))
+    .unwrap();
+    check_samples(
+        "chat-list-folder-gone-v1",
+        vec![State {
+            name: "folder-gone",
+            refusal,
+            read: None,
+            send: json!({"class":"final", "runnerCode":"invalid_params",
+            "cause":"workdir_missing", "path":"/tmp/project"}),
+        }],
+    )
+    .await;
+}
+
+async fn check_samples(set: &'static str, cases: Vec<State>) {
     let dir = tempfile::tempdir().unwrap();
     let receipts =
         Receipts::open(crate::store::tests::shared(&dir.path().join("store.db"))).unwrap();
-    let refuses = |state: State| {
+    let refuses = |state: &State| {
         Err(RunnerError::Refused {
-            code: state.refusal.code,
-            message: state.refusal.message,
-            detail: state.refusal.detail,
+            code: state.refusal.code.clone(),
+            message: state.refusal.message.clone(),
+            detail: state.refusal.detail.clone(),
         })
     };
     let runner = Arc::new(Recorded {
@@ -138,7 +161,7 @@ async fn the_restoring_samples_are_what_the_reader_serves() {
             runner: "thalamus-harness".into(),
             session: "ses_head".into(),
         },
-        sends: Mutex::new(states().into_iter().map(refuses).collect()),
+        sends: Mutex::new(cases.iter().map(refuses).collect()),
     });
     let sender = Arc::new(Sender::with_clock(
         Arc::new(OneChat(runner)),
@@ -153,8 +176,8 @@ async fn the_restoring_samples_are_what_the_reader_serves() {
         )),
         sender,
     ));
-    let mut served = super::served_samples::Served::new(SET, app);
-    for (at, state) in (1..).zip(states()) {
+    let mut served = super::served_samples::Served::new(set, app);
+    for (at, state) in (1..).zip(cases) {
         let name = state.name;
         if let Some((code, detail)) = state.read {
             *route.refusal.lock().unwrap() = Some(state.refusal);

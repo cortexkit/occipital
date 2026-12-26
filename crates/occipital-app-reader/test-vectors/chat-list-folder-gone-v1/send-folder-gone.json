@@ -1,0 +1,1 @@
+{"code":"runner_refused","detail":{"cause":"workdir_missing","class":"final","path":"/tmp/project","runnerCode":"invalid_params"},"message":"the runner answered invalid_params: This chat's folder isn't on this computer: /tmp/project"}
