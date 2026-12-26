@@ -604,7 +604,7 @@ async fn whoever_keeps_the_sleep_hears_that_the_person_wrote() {
     aged["ageMs"] = json!(-1);
     assert_eq!(
         f.sender.send(aged).await.unwrap_err().code,
-        "invalid_params"
+        "invalid_request"
     );
 }
 

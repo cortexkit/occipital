@@ -258,7 +258,7 @@ impl SendTarget for Target {
         let left = |left: usize| left.checked_sub(1);
         let deaf = &self.0.deaf;
         if deaf
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, left)
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, left)
             .is_ok()
         {
             let code = "provider_unavailable";
