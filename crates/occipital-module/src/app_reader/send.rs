@@ -2790,12 +2790,13 @@ async fn ended_run(
 
 /// Why a queued send's run ended without it, when the run's error names one of
 /// the contract's causes and the app words them: a host's final refusal
-/// (`host_refused`), a disabled harness, or a model list the runner no longer trusts, can't check
-/// or couldn't read (`catalog_withdrawn`). Causes are open strings, so one this
+/// (`host_refused`), a chat program the person switched off, a spending
+/// approval that no longer covers the request, or a
+/// model list the runner can't trust. Causes are open strings, so one this
 /// module doesn't know is left out, as an unnamed code is, rather than shown
 /// to the person as text it can't word.
 fn refusal_cause(error: &Value) -> Option<String> {
-    use cortexkit_role_llm_runner::errors::{causes, provider_codes, run_error_classes};
+    use cortexkit_role_llm_runner::errors::{causes, run_error_classes};
     let cause = error["cause"].as_str()?;
     let named = if error["class"] == "host_unavailable" {
         cause == "switched_off"
@@ -2808,8 +2809,7 @@ fn refusal_cause(error: &Value) -> Option<String> {
         ]
         .contains(&cause)
     } else {
-        error["provider_code"] == provider_codes::CATALOG_WITHDRAWN
-            && occipital_app_reader::source::model_list_cause(cause)
+        occipital_app_reader::source::run_cause(error["provider_code"].as_str(), cause)
     };
     named.then(|| cause.to_owned())
 }

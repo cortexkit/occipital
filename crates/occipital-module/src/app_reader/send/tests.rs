@@ -1270,6 +1270,21 @@ async fn repaired_chat_keeps_delivery_unknown() {
     }
 }
 
+#[test]
+fn spending_placement_changed_is_specific_to_a_final_selection_error() {
+    let changed = "spending_placement_changed";
+    let detail = json!({"cause":changed,"class":"permanent","routing_code":"account_unservable"});
+    assert_eq!(
+        runner_refused_detail("account_selection_final", Some(&detail), START),
+        json!({"class":"final","runnerCode":"account_selection_final","cause":changed})
+    );
+    let cause = |code: &str| {
+        refusal_cause(&json!({"provider_code":code, "class":"permanent", "cause":changed}))
+    };
+    assert_eq!(cause("account_selection_final").as_deref(), Some(changed));
+    assert_eq!(cause("provider_error"), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn queued_harness_refusals() {
     use crate::app_reader::broca::tests::served_samples::Served;
