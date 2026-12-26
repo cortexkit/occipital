@@ -45,7 +45,7 @@ use serde_json::{json, Value as Json};
 use crate::account::occ_account_free;
 use crate::base64;
 use crate::call_view::occ_call_view;
-use crate::chat::{occ_chat_call_words, occ_chat_items, occ_chat_levels, occ_chat_moving_line};
+use crate::chat::{occ_chat_call_words, occ_chat_levels, occ_chat_moving_line};
 use crate::fact::{occ_format_fact, occ_format_page_fact, occ_format_schedule};
 use crate::measure::{occ_measure_block, occ_measure_blocks, occ_measure_tree};
 use crate::metrics::tests::{table, Script};
@@ -224,14 +224,10 @@ the same schedule an hour east (its day moves past midnight), an hourly one,
 and a cron-only one, which answers its code.
 
 The `chat-*` cases are the chat module's entries that take JSON and answer
-JSON: `occ_chat_levels` (the level table), `occ_chat_items` on an agent's
-step written under `say` that ends its turn, with `turnSaid` false, which
-the step's recorded method overrules, `occ_chat_call_words` on a running read with
-only its start record and on a read holding both its start record and its
-record, where the record decides the words (`record-over-start`), and
-`occ_chat_moving_line` on the first words and on `null`. A fold's updates
-are pinned by the `chat-fold-*` vectors of cortexkit-occipital-lang; these
-cases pin the entry points' JSON.
+JSON: `occ_chat_levels` (the level table), `occ_chat_call_words` on a running
+read with only its start record and on a read holding both its start record and
+its record, where the record decides the words (`record-over-start`), and
+`occ_chat_moving_line` on the first words and on `null`.
 
 The `call-view` case is `occ_call_view` on a call that read some lines of a
 file. cortexkit-occipital-call-view has a sample for every tool in its
@@ -1599,8 +1595,7 @@ fn format_schedules() -> Vec<(String, Vector)> {
 }
 
 /// The chat module's calls that take JSON and answer JSON: the level table,
-/// one row's items, a call's words and the moving line. The fold's own cases
-/// are the language library's `chat-fold-v1` set.
+/// a call's words and the moving line.
 fn chat_calls() -> Vec<(String, Vector)> {
     let mut vectors = vec![];
     // SAFETY: `out` is the helper's.
@@ -1611,29 +1606,6 @@ fn chat_calls() -> Vec<(String, Vector)> {
     );
     assert_eq!(json(levels.ok())["default_level"], "activity");
     vectors.push(("chat-levels".to_owned(), levels));
-    let row = json!({"messageId": "r1", "role": "assistant", "replyMethod": "say",
-        "turnFinal": true, "parts": [
-        {"type": "reasoning", "order": 0, "partKey": "0", "text": "x"},
-        {"type": "tool", "order": 1, "partKey": "1", "callKey": "ck_1", "tool": "read",
-            "startedAtMs": 1000, "finishedAtMs": 1004, "outputBytes": 12},
-        {"type": "message", "order": 2, "partKey": "2", "text": "Done."},
-        {"type": "text", "order": 3, "partKey": "3", "text": "Logged it."},
-    ]})
-    .to_string();
-    let facts = r#"{"turnSaid":false}"#;
-    let (row_c, facts_c) = (c(&row), c(facts));
-    // SAFETY: both strings outlive the call; `out` is the helper's.
-    let result = call(|out| unsafe { occ_chat_items(row_c.as_ptr(), facts_c.as_ptr(), out) });
-    let items = Vector::call(
-        "occ_chat_items",
-        json!({"row_json": row, "facts_json": facts}),
-        result,
-    );
-    let made = json(items.ok());
-    assert_eq!(made.as_array().map(Vec::len), Some(4));
-    // Written under `say`, so its last text is commentary, not its answer.
-    assert_eq!(made[3]["kind"], "commentary");
-    vectors.push(("chat-items".to_owned(), items));
     let request = json!({"tool": "read",
         "summary": [{"verb": "Read", "now": "Reading", "one": "file", "many": "files",
             "same": "path", "what": {"field": "path", "form": "file_name"}, "kind": "read"}],

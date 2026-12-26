@@ -96,8 +96,8 @@ mod prepare;
 #[cfg_attr(not(test), allow(dead_code))]
 mod builtins;
 
-// A chat at a level of detail: whose words each row holds, the items it is
-// folded from, its stretches of work and the moving line.
+// A chat at a level of detail: whose words each row holds, the table of levels,
+// a call's words and the moving line.
 pub mod chat;
 
 // Facts a module reports, worded and toned the same way in every app.

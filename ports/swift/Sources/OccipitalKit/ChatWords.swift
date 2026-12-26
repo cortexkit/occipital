@@ -8,21 +8,6 @@ extension Occipital {
         try call { occ_chat_levels($0) }.get()
     }
 
-    /// The items of one row, which a chat is folded from.
-    ///
-    /// - Parameters:
-    ///   - row: the row as JSON text, with `"turnFinal": true` when it ends
-    ///     its turn.
-    ///   - facts: `{"turnSaid"?: Bool, "answersAsk"?: true}`: whether that turn
-    ///     sent a `say` message (absent while undecided), and that the
-    ///     row's record holds the person's answer to an ask.
-    /// - Returns: the items, as a JSON list. Keep them with the row.
-    public static func chatItems(row: String, facts: String) throws(OccipitalError) -> String {
-        try withCStrings(row, facts) { row, facts in
-            call { occ_chat_items(row, facts, $0) }
-        }.get()
-    }
-
     /// A call's words: what it did, what it does while it runs, what it acts
     /// on and what kind of work it counts as.
     ///
@@ -57,42 +42,6 @@ extension Occipital {
     public static func chatHiddenQuotes(_ messages: String) throws(OccipitalError) -> String {
         try messages.withCString { messages in
             call { occ_chat_hidden_quotes(messages, $0) }
-        }.get()
-    }
-}
-
-/// One chat's items, its calls' words and its settings, folded into what the
-/// chat draws. Each change answers only the entries from the earliest one
-/// that changed.
-///
-/// A fold must have one caller at a time, so it is not `Sendable`: keep it
-/// inside the one actor that owns the chat.
-public final class ChatFold {
-    private let handle: OpaquePointer
-
-    /// An empty chat under `settings`, `{"kinds", "stretches"}`.
-    public init(settings: String) throws(OccipitalError) {
-        var out: OpaquePointer? = nil
-        let status = settings.withCString { settings in
-            occ_chat_fold_new(settings, &out)
-        }
-        guard status == OCC_OK else {
-            throw OccipitalError(status: status, output: nil)
-        }
-        guard let out else { throw .internal }
-        handle = out
-    }
-
-    deinit {
-        occ_chat_fold_free(handle)
-    }
-
-    /// Applies a change, as `occipital.h` describes it, and answers
-    /// `{"from", "entries", "renamed"?}`: the entries from `from` on replace
-    /// the app's entries from that position.
-    public func update(_ change: String) throws(OccipitalError) -> String {
-        try change.withCString { change in
-            call { occ_chat_fold_update(handle, change, $0) }
         }.get()
     }
 }

@@ -1,8 +1,8 @@
 //! Whose words a row holds, as Chat Views serves the row.
 //!
-//! Chat Views' Simple view shows only what [`speaker`] names as the person's,
-//! a hand-off, the agent's or an ask answer, and the stretch rule never
-//! folds those away, so the two can't disagree about what a conversation is.
+//! Chat Views' chat list names each entry by its speaker, and its Simple view shows only
+//! what [`speaker`] names as the person's, a hand-off, the agent's or an ask
+//! answer.
 
 use serde_json::Value;
 
@@ -174,4 +174,17 @@ fn tagged_span<'a>(text: &'a str, unclosed: &mut Vec<&'a str>) -> Option<usize> 
         return None;
     };
     Some(body + end + close.len())
+}
+
+/// Whether the agent's row `row` speaks to the person in its plain text, so
+/// every text part it holds is shown at every level, by how the row was
+/// written: its recorded reply method (`replyMethod`) is `text`. A row that
+/// records none (older history) speaks in text only when it ends a turn that
+/// sent no `say` message (`ends_silent_turn`), the one row whose way of
+/// answering is known. The chat's method today never decides an old row.
+pub fn speaks_by_method(row: &Value, ends_silent_turn: bool) -> bool {
+    match row.get("replyMethod").and_then(Value::as_str) {
+        Some(method) => method == "text",
+        None => ends_silent_turn,
+    }
 }

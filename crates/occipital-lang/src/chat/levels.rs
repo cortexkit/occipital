@@ -23,8 +23,7 @@ pub struct KindSettings {
     /// It belongs to the stretch of work around it. Otherwise it stands in
     /// the chat by itself.
     pub group: bool,
-    /// It is kept to its short form. The apps draw it; the fold doesn't
-    /// read it.
+    /// It is kept to its short form. The apps draw it.
     pub short: bool,
 }
 
@@ -43,7 +42,7 @@ pub enum Stretches {
     Open,
 }
 
-/// The settings a chat is folded under: how each kind shows, by the table's
+/// The settings a chat is shown under: how each kind shows, by the table's
 /// kind ids, and how stretches draw. A kind the settings don't name shows,
 /// grouped.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -121,7 +120,7 @@ pub struct Level {
     pub lines: bool,
 }
 
-/// The level table: the members the fold reads. The apps read the rest of
+/// The level table. The apps read the rest of
 /// [`LEVELS_JSON`] (labels for stretches and widths) themselves.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Table {

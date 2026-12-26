@@ -214,10 +214,6 @@ typedef struct OccAccount OccAccount;
 /* One streaming reply session. One caller at a time. */
 typedef struct OccReply OccReply;
 
-/* One chat's fold: its items, its calls' words and its settings. One caller
- * at a time. */
-typedef struct OccChatFold OccChatFold;
-
 /* One chat as an app holds it and draws it. One caller at a time; it may move
  * between threads. */
 typedef struct OccChatFollow OccChatFollow;
@@ -525,7 +521,7 @@ int32_t occ_format_schedule(const char *schedule_json, int32_t shift_minutes,
                             char **out);
 
 /* ------------------------------------------------------------------------
- * Chat levels and stretches
+ * A chat's levels of detail and words
  *
  * The rules of the cortexkit-occipital-lang crate's `chat` module, so a chat
  * reads the same on the phone and the desktop at every level of detail.
@@ -537,27 +533,6 @@ int32_t occ_format_schedule(const char *schedule_json, int32_t shift_minutes,
  * with how it shows each kind, and the level a new chat opens with.
  */
 int32_t occ_chat_levels(char **out);
-
-/*
- * The items of one row. `row_json` is the row, with "turnFinal": true when it
- * ends its turn, and `facts_json` {"turnSaid"?: bool, "answersAsk"?: bool}:
- * whether that turn sent a `say` message (absent while undecided), and that
- * the row's record holds the person's answer to an ask. A row speaks in text when its
- * "replyMethod" is "text", or when it has none, ends its turn and
- * "turnSaid" is false; each of its text parts with words is then "final",
- * and one with no words gives no item. Another row's text parts are
- * "commentary".
- *
- * *out is a list of {"id", "kind", "messageId", "call"?, "of"?}. "kind"
- * is person, handOff, say, ask, askAnswer, final, turnEnd, thinking,
- * commentary, call, arrival, ride, queued, unreadable or gap; a row gives
- * all but ride, queued and gap, which the app makes itself ("of" is a
- * ride's call key). "call" is {"key", "tool", "failed", "running",
- * "startedAtMs"?, "finishedAtMs"?}. An item's "id" stays the same when a
- * live block becomes its stored part and when older pages are added.
- */
-int32_t occ_chat_items(const char *row_json, const char *facts_json,
-                       char **out);
 
 /*
  * A call's words. `request_json` is {"tool", "summary"?, "record"?,
@@ -588,36 +563,6 @@ int32_t occ_chat_moving_line(const char *words_json, char **out);
  * joins.
  */
 int32_t occ_chat_hidden_quotes(const char *messages_json, char **out);
-
-/*
- * A fold for one chat, empty, under `settings_json`: {"kinds": {<kind id>:
- * {"show", "group", "short"}}, "stretches": "hidden" | "collapsed" |
- * "older" | "open"}. Free it with occ_chat_fold_free.
- */
-int32_t occ_chat_fold_new(const char *settings_json, OccChatFold **out);
-
-/*
- * Applies `change_json`, each member optional and applied in this order:
- * "replace" (the whole chat's items), "prepend" (an older page's items),
- * "rekey" ({"liveID", "messageID"}, a reply renamed when stored),
- * "messages" ([{"messageId", "items"}], rows whose items changed or
- * arrived), "append" (queued messages, rides), "remove" (item ids),
- * "words" ({<call key>: words}), "settings", "working" (bool) and
- * "reachesStart" (bool: the first item held is the chat's first).
- *
- * *out is {"from", "entries", "renamed"?}: the chat's entries from position
- * "from" on, which replace the app's from there. An entry is {"type":
- * "item", "id"}, {"type": "apart", "id", "items"} or {"type": "stretch",
- * "id", "how", "newest", "working", "items", "phrases", "failed",
- * "arrivals", "firstMs"?, "lastMs"?, "startHeld"}; "how" is line, open or
- * full. "renamed" is [{"from", "to"}]: stretches whose id changed, so the
- * app moves the person's open or shut choice.
- */
-int32_t occ_chat_fold_update(OccChatFold *fold, const char *change_json,
-                             char **out);
-
-/* Frees a fold. NULL does nothing. */
-void occ_chat_fold_free(OccChatFold *fold);
 
 /* ------------------------------------------------------------------------
  * A tool call's page

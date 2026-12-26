@@ -144,14 +144,10 @@ the same schedule an hour east (its day moves past midnight), an hourly one,
 and a cron-only one, which answers its code.
 
 The `chat-*` cases are the chat module's entries that take JSON and answer
-JSON: `occ_chat_levels` (the level table), `occ_chat_items` on an agent's
-step written under `say` that ends its turn, with `turnSaid` false, which
-the step's recorded method overrules, `occ_chat_call_words` on a running read with
-only its start record and on a read holding both its start record and its
-record, where the record decides the words (`record-over-start`), and
-`occ_chat_moving_line` on the first words and on `null`. A fold's updates
-are pinned by the `chat-fold-*` vectors of cortexkit-occipital-lang; these
-cases pin the entry points' JSON.
+JSON: `occ_chat_levels` (the level table), `occ_chat_call_words` on a running
+read with only its start record and on a read holding both its start record and
+its record, where the record decides the words (`record-over-start`), and
+`occ_chat_moving_line` on the first words and on `null`.
 
 The `call-view` case is `occ_call_view` on a call that read some lines of a
 file. cortexkit-occipital-call-view has a sample for every tool in its
