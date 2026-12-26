@@ -965,11 +965,13 @@ pub(crate) const SESSION_NOT_BACKED_UP: &str = "session_not_backed_up";
 /// reason (`restoring`, `needs_folder`, `still_used`, `failing`), and the folder
 /// it had, which the person has to choose anew for `needs_folder`.
 pub(super) fn restoring(detail: Option<&Value>) -> (Option<&str>, Option<&str>) {
-    let word = |name: &str| detail.and_then(|detail| detail[name].as_str());
-    (
-        word("reason").filter(|reason| is_code(reason)),
-        word("folder"),
-    )
+    let folder = detail.and_then(|detail| detail["folder"].as_str());
+    (refusal_reason(detail), folder)
+}
+
+/// A refusal's `detail.reason`, when it is a short code.
+pub(super) fn refusal_reason(detail: Option<&Value>) -> Option<&str> {
+    detail?["reason"].as_str().filter(|reason| is_code(reason))
 }
 
 /// Why the runner refused a read, as the app's `detail` says it: the runner's

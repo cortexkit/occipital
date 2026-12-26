@@ -2112,7 +2112,6 @@ async fn runner_refusals_reach_the_app_by_code_and_nothing_is_recorded() {
             FakeRunner::refuse("context_ceiling", None),
             "context_ceiling",
         ),
-        (FakeRunner::refuse("run_paused", None), "run_paused"),
         (
             FakeRunner::refuse("pre_user_unavailable", None),
             "runner_refused",
@@ -2140,6 +2139,16 @@ async fn runner_refusals_reach_the_app_by_code_and_nothing_is_recorded() {
         (
             FakeRunner::refuse("transient", None),
             json!({"class": "transient", "runnerCode": "transient"}),
+        ),
+        // Model Runner's detail for a turn that waits for a sign-in.
+        (
+            Err(RunnerError::Refused {
+                code: "run_paused".into(),
+                message: "refused".into(),
+                detail: Some(json!({"kind": "run_paused", "run_id": "run-6",
+                    "reason": "auth_required"})),
+            }),
+            json!({"class": "transient", "runnerCode": "run_paused", "cause": "auth_required"}),
         ),
         (
             Err(RunnerError::Refused {

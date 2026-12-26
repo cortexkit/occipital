@@ -2403,7 +2403,6 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
         // can't tell which chat is meant, as a read of it is told.
         super::broca::SESSION_ADDRESS_AMBIGUOUS => SendRefusal::new(codes::NOT_FOUND, said),
         "delivery_unsupported" => SendRefusal::new(codes::UNSUPPORTED, said),
-        "run_paused" => SendRefusal::new("run_paused", said),
         "context_ceiling" => SendRefusal::new("context_ceiling", said),
         // The session takes no sends for now: its agent is moving to another
         // computer, or to another harness. The app gets the code Occipital
@@ -2485,13 +2484,15 @@ const NEEDS_OWNER: &str = "needs_owner";
 /// app can offer to install it. One because the chat's folder is gone has the
 /// `cause` `workdir_missing` and names the folder as `path`. One because the
 /// chat isn't back from the backup (`session_restoring`) has what it waits for
-/// as `cause`, and with `needs_folder` the folder it had as `path`. The app may
+/// as `cause`, and with `needs_folder` the folder it had as `path`. One behind a
+/// paused turn (`run_paused`) has the pause's reason as `cause`. The app may
 /// send again under the same `clientMessageId` once the program, the folder or
 /// the chat is there, since the runner recorded nothing.
 ///
 /// `class` is `transient` when the runner contract says the same request may
-/// succeed later, and `final` otherwise. Two kinds are transient. A plain retry
-/// (`errors::is_retryable`). And a wait (`errors::is_wait`): the account that
+/// succeed later, or for `run_paused` and `session_restoring`, which end by
+/// themselves or once the person did something, and `final` otherwise. The
+/// contract has two kinds. A plain retry (`errors::is_retryable`). And a wait (`errors::is_wait`): the account that
 /// would serve the send is at its usage limit, routing can't choose an account
 /// yet, or routing has no free capacity (`concurrency_full`), so the send must
 /// wait for the named time and must never be shown as failed. An app holds any
@@ -2502,20 +2503,22 @@ const NEEDS_OWNER: &str = "needs_owner";
 /// `retry_after_s`, `retry_after_secs`), else the time until `resets_at_ms`, as
 /// the contract orders them; `now_ms` is when the refusal arrived.
 fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Value {
-    use cortexkit_role_llm_runner::errors::{is_retryable, is_wait};
+    use cortexkit_role_llm_runner::errors::{is_retryable, is_wait, RUN_PAUSED};
     let (missing, folder) = match code {
         super::broca::SESSION_RESTORING => super::broca::restoring(detail),
+        RUN_PAUSED => (super::broca::refusal_reason(detail), None),
         _ => (None, None),
     };
     // The runner contract doesn't name `session_restoring` yet, so its own list of
     // retryable codes can't say it. With `needs_owner` the chat is back, but nobody
-    // on this computer answers for its account.
-    let restoring = code == super::broca::SESSION_RESTORING && missing != Some(NEEDS_OWNER);
-    let class = if restoring || is_retryable(code) || is_wait(code) {
-        "transient"
-    } else {
-        "final"
+    // on this computer answers for its account. It lists `run_paused` as final for
+    // the call, but the pause ends: the person signs in, or the account is free.
+    let passes = match code {
+        super::broca::SESSION_RESTORING => missing != Some(NEEDS_OWNER),
+        RUN_PAUSED => true,
+        _ => is_retryable(code) || is_wait(code),
     };
+    let class = if passes { "transient" } else { "final" };
     let mut out = json!({"class": class, "runnerCode": code});
     if let Some(cause) = super::broca::refusal_cause(detail) {
         out["cause"] = json!(cause);
