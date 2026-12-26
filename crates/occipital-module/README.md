@@ -289,7 +289,9 @@ or a Stop. Any other runner's session is refused `session_unknown`, naming that
 runner. A session whose plan doesn't let Occipital read it (the runner refuses
 `scope_owner_mismatch`) is refused `chat_not_readable` on every read and watch,
 with no detail, so the app stops reading it and says it can't be shown
-(`phone-reader-chat-not-readable-v2`).
+(`phone-reader-chat-not-readable-v2`). A chat whose data are missing on this
+computer says whether it comes back from the backup, and what it waits for
+(`chat-list-restoring-v1`).
 
 Watches wait in their own pool of handler slots, so open chats never hold up
 reads and sends. Each watch ends with a stream end when the app cancels it,

@@ -17,9 +17,9 @@ const SET: &str = "phone-reader-harness-not-installed-v1";
 const NOW: i64 = 1_796_265_600_000;
 
 /// The runner's answer to each send, in order.
-struct Recorded {
-    reference: SessionRef,
-    sends: Mutex<std::collections::VecDeque<Result<Value, RunnerError>>>,
+pub(super) struct Recorded {
+    pub(super) reference: SessionRef,
+    pub(super) sends: Mutex<std::collections::VecDeque<Result<Value, RunnerError>>>,
 }
 
 #[async_trait]
@@ -41,7 +41,7 @@ impl SendTarget for Recorded {
     }
 }
 
-struct OneChat(Arc<Recorded>);
+pub(super) struct OneChat(pub(super) Arc<Recorded>);
 
 #[async_trait]
 impl SendTargets for OneChat {

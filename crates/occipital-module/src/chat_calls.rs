@@ -172,8 +172,14 @@ impl ChatCalls {
             return Ok(());
         };
         // A chat that isn't there, or isn't this module's to read, was never
-        // drawn by it either.
-        let gone = ["session_unknown", "chat_not_readable", "unsupported"].contains(&error.code);
+        // drawn by it either. One whose messages are gone names no calls again.
+        let gone = [
+            "session_unknown",
+            "chat_not_readable",
+            "session_not_backed_up",
+            "unsupported",
+        ]
+        .contains(&error.code);
         naming.failed += 1;
         if !gone && naming.failed < READ_TRIES {
             return Err(NotNamed::Unavailable(error.message));

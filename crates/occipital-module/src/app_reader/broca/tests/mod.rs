@@ -1225,42 +1225,27 @@ fn an_ambiguous_session_name_is_refused_as_unknown() {
     assert_eq!(send.code, "not_found");
 }
 
-/// A chat that isn't back from the backup says what it waits for, however its
-/// runner's refusal arrives, and the app tries again by itself.
+/// A chat that isn't back from the backup says what it waits for, whether its
+/// runner refuses the call or answers with a refusal. One that the backup
+/// doesn't hold has a code of its own, since asking again brings nothing back.
 #[test]
 fn a_chat_that_comes_back_from_the_backup_says_what_it_waits_for() {
-    let refusal = |code: &str, detail: Value| {
-        let body = json!({"code": code, "message": "For the person.", "detail": detail});
-        let error = super::result(body).unwrap_err();
+    let body = json!({"code": "session_restoring", "message": "For the person.",
+        "detail": {"reason": "needs_folder", "folder": "/home/mara/notes"}});
+    let told = json!({"cause": "session_restoring", "reason": "needs_folder",
+        "path": "/home/mara/notes"});
+    let call = CallError::Module(serde_json::from_value(body.clone()).unwrap());
+    for error in [
+        super::call_error("thalamus-harness", call),
+        super::result(body).unwrap_err(),
+    ] {
         assert_eq!(error.code, "provider_unavailable");
-        error.detail
-    };
-    assert_eq!(
-        refusal(
-            "session_restoring",
-            json!({"retry_after_ms": 5_000, "reason": "needs_folder", "folder": "/home/mara/notes"}),
-        ),
-        Some(
-            json!({"cause": "session_restoring", "reason": "needs_folder",
-            "path": "/home/mara/notes"})
-        )
-    );
-    // Third-Party Harnesses up to 0.1.0 gives no `reason`.
-    assert_eq!(
-        refusal("session_restoring", json!({"retry_after_ms": 5_000})),
-        Some(json!({"cause": "session_restoring"}))
-    );
-    assert_eq!(
-        refusal("session_not_backed_up", Value::Null),
-        Some(json!({"cause": "session_not_backed_up"}))
-    );
-    let mut body = subc_protocol::ErrorBody::new("session_restoring", "For the person.");
-    body.detail = Some(json!({"reason": "still_used"}));
-    let error = super::call_error("thalamus-harness", CallError::Module(body));
-    assert_eq!(
-        error.detail,
-        Some(json!({"cause": "session_restoring", "reason": "still_used"}))
-    );
+        assert_eq!(error.detail.as_ref(), Some(&told));
+    }
+    let missing = json!({"code": "session_not_backed_up", "message": "For the person."});
+    let error = super::result(missing).unwrap_err();
+    assert_eq!(error.code, "session_not_backed_up");
+    assert!(error.detail.is_none());
 }
 
 struct Routes(Arc<FakeRoute>);
@@ -1897,6 +1882,7 @@ mod read_moved_samples;
 mod read_role_samples;
 mod request_context;
 mod request_context_samples;
+mod restoring_samples;
 mod run_awaits_1112;
 mod run_provider_code_1113;
 mod runner_0842_samples;
