@@ -35,7 +35,9 @@ use std::process::ExitCode;
 
 use cortexkit_role_tool_display::RecordSchema;
 use occipital_lang::{DiagnosticSpan, Height, Severity};
-use occipital_registry::view::{check_view, row_heights, validate_sample};
+use occipital_registry::view::{
+    check_reads, check_view, page_without_data, row_heights, validate_sample,
+};
 use serde_json::Value as Json;
 
 #[path = "check/unique.rs"]
@@ -101,8 +103,8 @@ fn check(file: &str) -> Result<bool, String> {
     let mut passed = true;
     if let Some(reads) = view.get("reads") {
         let reads = reads.as_array().ok_or("the view's reads is not a list")?;
-        if !reads.is_empty() {
-            println!("{file}: the view declares reads; views make no reads in this version");
+        for problem in check_reads(reads) {
+            println!("{file}: {problem}");
             passed = false;
         }
     }
@@ -147,11 +149,24 @@ fn check(file: &str) -> Result<bool, String> {
     let row_passed = reports
         .iter()
         .any(|report| report.slot == "row" && report.passed());
+    let page_passed = reports
+        .iter()
+        .any(|report| report.slot == "page" && report.passed());
+    let page = template.get("page").filter(|_| page_passed);
     for (index, sample) in samples.iter().enumerate() {
         let n = index + 1;
         let input = sample
             .get("input")
             .ok_or(format!("sample {n} has no input"))?;
+        if let Some(page) = page {
+            match page_without_data(page, &record_schema, input_schema, input) {
+                Ok(()) => println!("{file}: sample {n}: the page draws without a record"),
+                Err(error) => {
+                    println!("{file}: sample {n}: without a record, {error}");
+                    passed = false;
+                }
+            }
+        }
         let (Some(row), true) = (row, row_passed) else {
             match validate_sample(
                 &record_schema,

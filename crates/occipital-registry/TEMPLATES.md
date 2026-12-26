@@ -73,8 +73,8 @@ pin never change.
 A call made before its provider wrote records has no record, completion,
 detail, start or live output, and never gets them. Every page must still draw
 it from `input` and `view.output`: what was asked and the reply as written.
-`occipital-check` evaluates each page with all of them null and fails a page
-whose evaluation then fails.
+`occipital-check` evaluates the page for each sample call with all of them
+null and fails a page whose evaluation then fails.
 
 **Records hold facts, details hold page data.** A record's fields take only
 the tool-display contract's kinds (`code`, `id`, `label`, `integer`,

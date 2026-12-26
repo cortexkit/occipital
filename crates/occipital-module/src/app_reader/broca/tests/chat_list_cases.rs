@@ -8,6 +8,8 @@ use occipital_chat_list::{Answer, Entry, Held, Kind, State, Taken, View};
 use serde_json::{json, Value};
 use subc_protocol::FrameType;
 
+use occipital_app_reader::chat_list::stored::first_place;
+
 use super::phone_app::{control, message, words, App, HERE};
 use super::BROCA_RUNNER_MODULE_ID;
 use crate::app_reader::chat_list::{READ, WATCH};
@@ -71,6 +73,15 @@ impl Screen {
             }
         }
         count
+    }
+
+    /// Asks, and takes what this screen's watch says before and after the reply.
+    async fn ask(&mut self, app: &mut App, request: Value) -> Value {
+        let corr = app.send(request).await;
+        let arrived = app.settle().await;
+        self.take(&arrived);
+        let reply = arrived.into_iter().find(|(of, _, _)| *of == corr);
+        reply.expect("a reply").2
     }
 
     fn entries(&self) -> Vec<Entry> {
@@ -769,21 +780,43 @@ async fn taking_back_a_refused_message() {
 
     let ids = json!({ "ids": ["c-refused", "c-never"] });
     let take = app.request(crate::app_reader::TAKE_BACK, ids);
-    let (_, reply) = app.ask(take).await;
+    let reply = screen.ask(&mut app, take).await;
     assert_eq!(
         reply["result"],
         json!({"gone": ["c-refused", "c-never"], "stays": {}})
     );
-    screen.take(&app.settle().await);
     assert_eq!(last(&screen), [waits]);
-    let words = app.receipts.words(HERE, 1).unwrap();
-    assert_eq!(words.keys().collect::<Vec<_>>(), ["c-waits"]);
+    let words = app.receipts.kept_words();
+    assert_eq!(words, ["c-waits"]);
 
     let take = app.request(crate::app_reader::TAKE_BACK, json!({ "ids": ["c-waits"] }));
-    let (_, reply) = app.ask(take).await;
+    let reply = screen.ask(&mut app, take).await;
     assert_eq!(reply["result"], json!({"gone": ["c-waits"], "stays": {}}));
-    screen.take(&app.settle().await);
     assert_eq!(last(&screen), []);
+}
+
+/// A message that waits is taken back while its runner is off. It goes from the
+/// screen at once: nobody delivered it, and no stored row will come.
+#[tokio::test(start_paused = true)]
+async fn taking_back_while_the_runner_is_off() {
+    let mut app = App::new("chat-list");
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let before = screen.words();
+    app.places.here.off(true);
+    let route = app.places.here.route.clone();
+    let feed = route.senders.lock().unwrap().last().cloned().unwrap();
+    let gone = super::ReadError::new("provider_unavailable", "Broca route lost");
+    feed.send(Err(gone)).await.unwrap();
+    let send = json!({"clientMessageId": "c-1", "text": "Hello", "mode": "queue"});
+    let send = app.request(crate::app_reader::SEND, send);
+    screen.ask(&mut app, send).await;
+    assert_eq!(screen.words().len(), before.len() + 1);
+
+    let take = app.request(crate::app_reader::TAKE_BACK, json!({"ids": ["c-1"]}));
+    let reply = screen.ask(&mut app, take).await;
+    assert_eq!(reply["result"], json!({"gone": ["c-1"], "stays": {}}));
+    assert_eq!(screen.words(), before);
 }
 
 /// What was never delivered stays in the chat when its agent changes its
@@ -1080,6 +1113,79 @@ async fn another_history_never_comes_under_the_old_name() {
     assert_eq!(again.words().len(), before.len() + 1);
 }
 
+/// An imported history without runs, longer than one read: a person's message
+/// and an answer in turns. Every answer speaks to the person, also one that
+/// ends where a read does.
+#[tokio::test(start_paused = true)]
+async fn an_answer_at_the_edge_of_a_read_is_in_the_simple_view() {
+    let mut app = App::new("chat-list");
+    let role = |at: u64| if at % 2 == 1 { "user" } else { "assistant" };
+    let entries = (1..=205).map(|at| message(at, role(at), &format!("Line {at}")));
+    *app.places.here.route.entries.lock().unwrap() = entries.collect();
+    let mut shown = Vec::new();
+    let mut before = None;
+    loop {
+        let mut ask = json!({"view": "simple", "count": 200});
+        if let Some(before) = &before {
+            ask["before"] = json!(before);
+        }
+        let page = read(&mut app, ask).await;
+        let placed = page.entries.iter().filter(|entry| entry.ordinal.is_some());
+        shown.extend(placed.map(|entry| entry.ordinal.unwrap()));
+        before.clone_from(&page.stretches[0].from);
+        if before.is_none() {
+            break;
+        }
+    }
+    shown.sort_unstable();
+    assert_eq!(shown, (1..=205).collect::<Vec<u64>>());
+}
+
+/// The runner's history begins anew, and before the chat's reader has noticed, an
+/// app asks for older messages. It gets nothing of the new history under the old
+/// name, and may ask again.
+#[tokio::test(start_paused = true)]
+async fn a_page_of_another_history_is_refused() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.entries.lock().unwrap() = lines(1, 400);
+    let mut screen = Screen::open(&mut app, json!({"count": 20})).await;
+    screen.take(&app.settle().await);
+    let begins = screen.held.runs(View::Full)[0].stretch.from.clone();
+    *route.incarnation.lock().unwrap() = "inc-b".into();
+    let mut begins = begins.unwrap();
+    loop {
+        let before = app.request(READ, json!({"before": begins, "count": 200}));
+        let (_, reply) = app.ask(before).await;
+        let Some(page) = reply.get("result") else {
+            assert_eq!(reply["code"], "provider_unavailable", "{reply}");
+            break;
+        };
+        // What was held already.
+        let page: Answer = serde_json::from_value(page.clone()).unwrap();
+        begins = page.stretches[0].from.clone().expect("a refusal first");
+    }
+}
+
+/// More messages wait than a page's reply names. The list has all of them, and
+/// none of them counts as delivered.
+#[tokio::test(start_paused = true)]
+async fn every_waiting_message_is_on_the_list() {
+    let mut app = App::new("chat-list");
+    app.places.here.away(true);
+    let ids: Vec<String> = (10..35).map(|at| format!("c-{at}")).collect();
+    for id in &ids {
+        app.write(id, "Hello").await;
+    }
+    let queue = app.receipts.queue();
+    assert_eq!(queue.all(HERE, since_epoch_ms()).unwrap().len(), ids.len());
+    let mut words = app.reader.sends.words(HERE).await;
+    words.retain(|id, _| ids.contains(id));
+    assert_eq!(words.len(), ids.len());
+    let listed = super::super::super::chat_list::waiting(&app.reader, HERE).await;
+    assert_eq!(listed.unwrap().len(), ids.len());
+}
+
 /// An old message is rewritten while nobody looks at the end. Every app gets
 /// the new words, and what is gone goes.
 #[tokio::test(start_paused = true)]
@@ -1109,6 +1215,55 @@ async fn an_old_message_that_was_rewritten() {
     let words = screen.words();
     assert_eq!(words.len(), 180);
     assert_eq!((&*words[19], &*words[29]), ("Other words", "A new branch"));
+}
+
+/// Where the Simple view shows little, a page looks through a thousand messages
+/// in a few reads that get longer. And a chat that nobody has open keeps only
+/// its newest messages, without anyone losing what is on screen.
+#[tokio::test(start_paused = true)]
+async fn a_long_chat_with_little_to_show() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.entries.lock().unwrap() = lines(1, 3_000);
+    let extra = json!({"view": "simple", "count": 50});
+    let mut screen = Screen::open(&mut app, extra).await;
+    screen.take(&app.settle().await);
+    let heads = || {
+        let calls = route.calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|call| call["op"] == "session.head")
+            .count()
+    };
+    let before = heads();
+    let above = json!({"view": "simple", "before": first_place(1_500), "count": 50});
+    let page = read(&mut app, above).await;
+    assert_eq!(page.stretches[0].from, Some(first_place(500)));
+    assert_eq!(heads() - before, 4 * 2);
+
+    let mut whole = Screen::open(&mut app, json!({"count": 200})).await;
+    whole.take(&app.settle().await);
+    let page = read(
+        &mut app,
+        json!({"before": first_place(2_901), "count": 200}),
+    )
+    .await;
+    assert_eq!(whole.held.read(&page, 1), Taken::Done);
+    let words = whole.words();
+    assert!(words.len() > 250, "{}", words.len());
+    for corr in [screen.corr, whole.corr] {
+        app.served.cancel(corr);
+    }
+    app.quiet(Duration::from_secs(90)).await;
+    assert_eq!(app.reader.chats.held(), [200]);
+
+    let entry = message(3_001, "assistant", "Line 3001");
+    route.entries.lock().unwrap().push(entry);
+    whole.reopen(&mut app).await;
+    whole.take(&app.settle().await);
+    let mut after = words;
+    after.push("Line 3001".to_owned());
+    assert_eq!(whole.words(), after);
 }
 
 /// What an app asks for by name is said to have never been there only when

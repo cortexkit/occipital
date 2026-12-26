@@ -610,8 +610,11 @@ impl Removal {
             .filter(|chat| !deleted.contains(chat))
             .cloned()
             .collect();
-        let removed = review.sessions(removed);
         let kept = review.sessions(kept);
+        let mut removed = review.sessions(removed);
+        // The rows say a chat's session and not its runner. Where a kept chat
+        // has the same name as a deleted one, nobody can say whose they are.
+        removed.retain(|session| !kept.contains(session));
         for index in 0..answer.groups.len() {
             if answer.groups[index].state != "waiting" {
                 continue;

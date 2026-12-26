@@ -164,7 +164,13 @@ impl ToolDisplay {
             ViewReadFrom::Input => None,
             from => {
                 let joined = self
-                    .join(runner, session, call_key, from == ViewReadFrom::Detail)?
+                    .join(
+                        runner,
+                        session,
+                        call_key,
+                        from == ViewReadFrom::Detail,
+                        &mut Default::default(),
+                    )?
                     .filter(|joined| joined.writer == *writer);
                 joined.and_then(|joined| match from {
                     ViewReadFrom::Record => joined.record,

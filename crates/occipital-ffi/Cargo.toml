@@ -15,6 +15,7 @@ crate-type = ["staticlib", "rlib"]
 # traces and their fixtures must stay out of the shipped archive.
 [dependencies]
 base64 = "0.22"
+occipital-call-view = { package = "cortexkit-occipital-call-view", path = "../occipital-call-view" }
 occipital-chat-list = { package = "cortexkit-occipital-chat-list", path = "../occipital-chat-list" }
 occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }
 occipital-refs = { package = "cortexkit-occipital-refs", path = "../occipital-refs" }

@@ -399,6 +399,29 @@ async fn a_removal_deletes_only_what_was_reviewed_of_the_deleted_chats() {
     assert_eq!(c.fake.asked.lock().unwrap().len(), asked);
 }
 
+/// Two runners can each have a chat of one name, and the rows name only the
+/// session. When one of them stays, everything under the name stays.
+#[tokio::test]
+async fn a_kept_chat_of_the_same_name_keeps_everything() {
+    let c = chats();
+    let mut other = chat("ses-a");
+    other["runner"] = json!("thalamus-harness");
+    other["harness"] = json!("pi");
+    let ask = json!({"projectId": PROJECT, "chats": [chat("ses-a"), other]});
+    let preview = c.removal.serve(PREVIEW, ask).await.unwrap();
+    let digest = preview["reviewDigest"].as_str().unwrap();
+    c.receipt("rm-1", digest, &[DISPLAY, SEND_RECORDS]);
+    c.settle("rm-1", done_chats(&["ses-a"]));
+    c.removal.pass().await.unwrap();
+    let status = c.status("rm-1").await;
+    assert_eq!(status["state"], "done", "{status}");
+    for group in status["groups"].as_array().unwrap() {
+        assert_eq!(group["deleted"], 0, "{status}");
+    }
+    let pins = "SELECT count(*) FROM display_call_pins WHERE session = 'ses-a'";
+    assert_eq!(c.count(c.opened.files().records, pins), 1);
+}
+
 /// A waiting-list line whose state moved after the review stays with its
 /// message; an unselected group is untouched.
 #[tokio::test]

@@ -422,6 +422,7 @@ impl Held {
                     .iter()
                     .filter(|span| span.old == old)
                     .for_each(|span| spans.fill(span));
+                spans.sort();
             }
         }
         spans
@@ -500,7 +501,7 @@ impl Held {
             };
             let entries = &self.entries;
             self.wanted
-                .retain(|id, rev| *rev > answer.as_of || entries.get(id).is_none_or(&stays));
+                .retain(|id, rev| *rev > answer.as_of || entries.get(id).is_none_or(stays));
             self.entries.retain(stays);
             self.spanned = next_look();
             match answer.view {
@@ -544,6 +545,16 @@ struct Span {
 /// Compares where two stretches begin. Without a place it's the beginning.
 fn starts(stretch: &Stretch) -> &str {
     stretch.from.as_deref().unwrap_or("")
+}
+
+impl Span {
+    fn overlaps(&self, other: &Self) -> bool {
+        let begins_before = |a: &Stretch, b: &Stretch| {
+            let end = b.before.as_deref();
+            end.is_none_or(|end| starts(a) < end)
+        };
+        begins_before(&self.stretch, &other.stretch) && begins_before(&other.stretch, &self.stretch)
+    }
 }
 
 impl Spans {
@@ -615,14 +626,13 @@ impl Spans {
         self.sort();
     }
 
-    /// Adds what `span` covers and nothing here does.
+    /// Adds what `span` covers and nothing here does, in no order.
     fn fill(&mut self, span: &Span) {
         let mut rest = Spans(vec![span.clone()]);
-        for held in &self.0 {
+        for held in self.0.iter().filter(|held| held.overlaps(span)) {
             rest.cut(&held.stretch);
         }
         self.0.append(&mut rest.0);
-        self.sort();
     }
 
     fn sort(&mut self) {

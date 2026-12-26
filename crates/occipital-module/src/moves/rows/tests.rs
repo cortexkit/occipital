@@ -289,6 +289,31 @@ fn unique_wakes_referenced_by_messages_and_notices_follow_the_session() {
     assert_eq!(wakes(), 1);
 }
 
+/// A wake from the chat before a harness switch is drawn with a record that
+/// another module keeps for that same chat. The record goes along with the
+/// wake, and one of the same name kept for a third chat doesn't.
+#[test]
+fn the_record_a_carried_wake_points_at_goes_along() {
+    let dir = ScratchDir::new("moves-pointed-record");
+    let opened = opened(&dir);
+    let files = opened.files();
+    seed(&files, "s2", "broca", "call");
+    files.notices.with_conn_fenced(|tx| tx.execute_batch(r#"
+        DELETE FROM notice_records;
+        UPDATE wake_records SET session='old', body=CAST('{"notice_record":{"writer":"aft","id":"rec-1"}}' AS BLOB);
+        INSERT INTO notice_records VALUES('old','aft','rec-1','broca',CAST('{}' AS BLOB),1);
+        INSERT INTO notice_records VALUES('other','aft','rec-1','broca',CAST('{}' AS BLOB),1);
+        INSERT INTO notice_records VALUES('old','aft','rec-2','broca',CAST('{}' AS BLOB),1);
+    "#)).unwrap();
+    let records: Vec<_> = exported(&files, "s2")
+        .into_iter()
+        .filter(|(table, _)| table == "notice_records")
+        .map(|(_, row)| [row[0].clone(), row[2].clone()])
+        .collect();
+    let text = |text: &str| Sql::Text(text.into());
+    assert_eq!(records, [[text("old"), text("rec-1")]]);
+}
+
 #[test]
 fn export_delivers_the_first_row_before_reading_the_next() {
     let dir = ScratchDir::new("moves-export-cursor");

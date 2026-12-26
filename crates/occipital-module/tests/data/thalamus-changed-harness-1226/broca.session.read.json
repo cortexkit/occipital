@@ -1,0 +1,1794 @@
+{
+ "result": {
+  "messages": [
+   {
+    "written_at": 1798196413140,
+    "ordinal": 1,
+    "mid": "msg_2f4a0b12393ec54ca95fdbc2963d723dc2d4d54caa38b8a3bd53b85283ced9b3",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Your operator hired you as a Fonso. Greet them in one or two sentences and wait for their first message. Until then, don't look for work, and don't change anything."
+      }
+     ]
+    },
+    "part_keys": [
+     "m0#0"
+    ],
+    "created_at": 1798196413140,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196413495,
+    "ordinal": 2,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m1#0"
+    ],
+    "created_at": 1798196413495,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196497256,
+    "ordinal": 3,
+    "mid": "msg_7a4c201befe6031d33ded564c5a24b0ca11e22c1490e715ec8de616fc6ef82a4",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message one about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m2#0"
+    ],
+    "created_at": 1798196497256,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196497518,
+    "ordinal": 4,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_1",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m3#0"
+    ],
+    "created_at": 1798196497518,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196505910,
+    "ordinal": 5,
+    "mid": "msg_88616d7fd847932a426f9deaab49ad1762c08e5a0c9825d135655d53845b7969",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message two about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m4#0"
+    ],
+    "created_at": 1798196505910,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196506144,
+    "ordinal": 6,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_2",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m5#0"
+    ],
+    "created_at": 1798196506144,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196514569,
+    "ordinal": 7,
+    "mid": "msg_712053992c4083211d35cd97bdde64e3d2673366f35b66a046c9162d8c5b15db",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message three about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m6#0"
+    ],
+    "created_at": 1798196514569,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196514852,
+    "ordinal": 8,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_3",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m7#0"
+    ],
+    "created_at": 1798196514852,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196523195,
+    "ordinal": 9,
+    "mid": "msg_cf519c39aba027fa1d7ae30b2aeca2a5c4114d4175908978dcb9de29c146a0ec",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message four about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m8#0"
+    ],
+    "created_at": 1798196523195,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196523407,
+    "ordinal": 10,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_4",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m9#0"
+    ],
+    "created_at": 1798196523407,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196549696,
+    "ordinal": 11,
+    "mid": "msg_b0700eb294120eb62566755b0458cc17efe6d856a75cc5497272b9a3b9657b44",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "/ctx-wrapup 2"
+      }
+     ]
+    },
+    "part_keys": [
+     "m10#0"
+    ],
+    "created_at": 1798196549696,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196549954,
+    "ordinal": 12,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_5",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m11#0"
+    ],
+    "created_at": 1798196549954,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196645109,
+    "ordinal": 13,
+    "mid": "msg_8e64fb0630bc7b85bb4ff2c4415206af99793bbe621f219f7f067570664349f7",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 5 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m12#0"
+    ],
+    "created_at": 1798196645109,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196645365,
+    "ordinal": 14,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_6",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m13#0"
+    ],
+    "created_at": 1798196645365,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196651596,
+    "ordinal": 15,
+    "mid": "msg_52b309453e9be9b12eee933d0b8aea97637343e34e095295eb3cbc0b4ad06744",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 6 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m14#0"
+    ],
+    "created_at": 1798196651596,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196651836,
+    "ordinal": 16,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_7",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m15#0"
+    ],
+    "created_at": 1798196651836,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196658057,
+    "ordinal": 17,
+    "mid": "msg_b5d479c4852466e3e5598a98880460ad67649b58563c36996b4b478781447e6f",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 7 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m16#0"
+    ],
+    "created_at": 1798196658057,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196658278,
+    "ordinal": 18,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_8",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m17#0"
+    ],
+    "created_at": 1798196658278,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196664535,
+    "ordinal": 19,
+    "mid": "msg_84eaf75231fb4d9d89938236154dbf2bc9f59aed8fcbd6eb1767e583d844362a",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 8 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m18#0"
+    ],
+    "created_at": 1798196664535,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196664828,
+    "ordinal": 20,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_9",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m19#0"
+    ],
+    "created_at": 1798196664828,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196670993,
+    "ordinal": 21,
+    "mid": "msg_607da4091e4f694cd0e137dd6263cae9aee662bc1654ab50e33eb54af374caae",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 9 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m20#0"
+    ],
+    "created_at": 1798196670993,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196671259,
+    "ordinal": 22,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_10",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m21#0"
+    ],
+    "created_at": 1798196671259,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196677471,
+    "ordinal": 23,
+    "mid": "msg_eca8854c95a45860169296215cf931c50a1efa200d7c1373a0848b1ab6508a22",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 10 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m22#0"
+    ],
+    "created_at": 1798196677471,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196677699,
+    "ordinal": 24,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_11",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m23#0"
+    ],
+    "created_at": 1798196677699,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196683957,
+    "ordinal": 25,
+    "mid": "msg_10d05da0500572a4ae37a324f41aa2872a0004f16a255ac010cb5f19a6939c29",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 11 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m24#0"
+    ],
+    "created_at": 1798196683957,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196684187,
+    "ordinal": 26,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_12",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m25#0"
+    ],
+    "created_at": 1798196684187,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196690440,
+    "ordinal": 27,
+    "mid": "msg_3d086b57689c4d1b6c3b521632c1d3cef61388e1707482bf1c466109f085836a",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 12 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m26#0"
+    ],
+    "created_at": 1798196690440,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196690687,
+    "ordinal": 28,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_13",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m27#0"
+    ],
+    "created_at": 1798196690687,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196696932,
+    "ordinal": 29,
+    "mid": "msg_151a75fbffaecefff646df3cbf6befb356729227a2ca76d4f56ef6e9151b4513",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 13 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m28#0"
+    ],
+    "created_at": 1798196696932,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196697174,
+    "ordinal": 30,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_14",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m29#0"
+    ],
+    "created_at": 1798196697174,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196703425,
+    "ordinal": 31,
+    "mid": "msg_580de59507ccfc0701c3d2ca57ce3dc8cfd1287ee4e330b00b3848d633f13ef6",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 14 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m30#0"
+    ],
+    "created_at": 1798196703425,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196703668,
+    "ordinal": 32,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_15",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m31#0"
+    ],
+    "created_at": 1798196703668,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196709901,
+    "ordinal": 33,
+    "mid": "msg_d90ed514691785db217e9ee2ae12f485178ebbab4eb35b7a291a3c67debc7da7",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 15 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m32#0"
+    ],
+    "created_at": 1798196709901,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196710135,
+    "ordinal": 34,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_16",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m33#0"
+    ],
+    "created_at": 1798196710135,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798196716377,
+    "ordinal": 35,
+    "mid": "msg_189d8f95e66d3e8492ed081b39f3b06d0036b7b07b86cf9ccfbb2fa4b967609d",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 16 about the meadow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m34#0"
+    ],
+    "created_at": 1798196716377,
+    "role": "user"
+   },
+   {
+    "written_at": 1798196716591,
+    "ordinal": 36,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_17",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m35#0"
+    ],
+    "created_at": 1798196716591,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798198060615,
+    "ordinal": 37,
+    "mid": "msg_d4f50855754b56d23d86a9baf4552b1016414fbb6fce8e092016d4146efae1af",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 17, now on Birch."
+      }
+     ]
+    },
+    "part_keys": [
+     "m36#0"
+    ],
+    "created_at": 1798198060615,
+    "role": "user"
+   },
+   {
+    "written_at": 1798198061064,
+    "ordinal": 38,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_18",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m37#0"
+    ],
+    "created_at": 1798198061064,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798198233766,
+    "ordinal": 39,
+    "mid": "msg_d23b7f4e70054ffc7453d9278f4c8a7b4bf694a68eef487cfcb4d560771c373e",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 18, on Birch again."
+      }
+     ]
+    },
+    "part_keys": [
+     "m38#0"
+    ],
+    "created_at": 1798198233766,
+    "role": "user"
+   },
+   {
+    "written_at": 1798198234046,
+    "ordinal": 40,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_19",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m39#0"
+    ],
+    "created_at": 1798198234046,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798199034860,
+    "ordinal": 41,
+    "mid": "msg_cf629d8d7d457bf5fdca0b16102ec9f911bac689fc4d39461785c740eb73fd83",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 19, after the restart."
+      }
+     ]
+    },
+    "part_keys": [
+     "m40#0"
+    ],
+    "created_at": 1798199034860,
+    "role": "user"
+   },
+   {
+    "written_at": 1798199035252,
+    "ordinal": 42,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_20",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m41#0"
+    ],
+    "created_at": 1798199035252,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798199096128,
+    "ordinal": 43,
+    "mid": "msg_b8681131dd119ee2c6e53ee46076bd347c8d6a5e7231e9f10896f30a30c402f6",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 20, after the flush."
+      }
+     ]
+    },
+    "part_keys": [
+     "m42#0"
+    ],
+    "created_at": 1798199096128,
+    "role": "user"
+   },
+   {
+    "written_at": 1798199096373,
+    "ordinal": 44,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_21",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m43#0"
+    ],
+    "created_at": 1798199096373,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798199246683,
+    "ordinal": 45,
+    "mid": "msg_778a7874f392c69982f395bc9d261b8ea8d3722546d968623f72eb04b993e1d1",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 21, back on Willow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m44#0"
+    ],
+    "created_at": 1798199246683,
+    "role": "user"
+   },
+   {
+    "written_at": 1798199247036,
+    "ordinal": 46,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_22",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m45#0"
+    ],
+    "created_at": 1798199247036,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798199545487,
+    "ordinal": 47,
+    "mid": "msg_faf5f0803d7c0f1f242e6035491bacae4b5dd7eb0de1b038e79b7f3b3401b1b3",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "PLAIN twentytwo"
+      }
+     ]
+    },
+    "part_keys": [
+     "m46#0"
+    ],
+    "created_at": 1798199545487,
+    "role": "user"
+   },
+   {
+    "written_at": 1798199545733,
+    "ordinal": 48,
+    "mid": "msg_2c0d992f76cd0849018717d1ceda0d846600cc7b59f3a9d5667f4e1c92c187d2",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Plain answer twentytwo."
+      }
+     ]
+    },
+    "part_keys": [
+     "m47#0"
+    ],
+    "created_at": 1798199545733,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798203444702,
+    "ordinal": 49,
+    "mid": "msg_67559914b5da4429d97dc129c7155b0d9dfbaeffffef354620cc720e04f971e7",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "STEP-SECRET: please call the service."
+      }
+     ]
+    },
+    "part_keys": [
+     "m48#0"
+    ],
+    "created_at": 1798203444702,
+    "role": "user"
+   },
+   {
+    "written_at": 1798203445170,
+    "ordinal": 50,
+    "mid": "msg_f3887b5c136d76d886723912c52a46595237878327d09c67fa7f88e54a962403",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_call",
+       "tool_call_id": "toolu_e-Qg24VukDfgqQaJ",
+       "tool_name": "bash",
+       "input": {
+        "command": "curl -sS -o /dev/null -w 'status %{http_code}' -H 'Authorization: Bearer {{ck-secret:ck-e2e-key}}' https://example.com/",
+        "description": "Calling a service with the stored key",
+        "timeout": 600000,
+        "wait": true
+       }
+      }
+     ]
+    },
+    "tool_calls": [
+     {
+      "tool_call_id": "toolu_e-Qg24VukDfgqQaJ",
+      "call_key": "msg_f3887b5c136d76d886723912c52a46595237878327d09c67fa7f88e54a962403/toolu_e-Qg24VukDfgqQaJ",
+      "call_carrier": "thalamus-harness",
+      "indeterminate": false
+     }
+    ],
+    "part_keys": [
+     "m49#0"
+    ],
+    "tool_times": [
+     {
+      "tool_call_id": "toolu_e-Qg24VukDfgqQaJ",
+      "call_key": "msg_f3887b5c136d76d886723912c52a46595237878327d09c67fa7f88e54a962403/toolu_e-Qg24VukDfgqQaJ",
+      "call_carrier": "thalamus-harness"
+     }
+    ],
+    "created_at": 1798203445170,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798203445170,
+    "ordinal": 51,
+    "mid": "g414226097563a13d.105",
+    "message": {
+     "role": "tool",
+     "content": [
+      {
+       "type": "tool_result",
+       "tool_call_id": "toolu_e-Qg24VukDfgqQaJ",
+       "output": {
+        "kind": "text",
+        "text": "status 200\n[task bash-d289bc67b8e1401f]"
+       },
+       "is_error": false
+      }
+     ]
+    },
+    "part_keys": [
+     "m50#0"
+    ],
+    "role": "tool"
+   },
+   {
+    "written_at": 1798203574601,
+    "ordinal": 52,
+    "mid": "msg_fc2ffc66c555ff71ac383abdc6ce6f614d87d0636765430201bca68c7ea8d049",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_call",
+       "tool_call_id": "toolu_8OzL6TsrRnNkE2Fu",
+       "tool_name": "say",
+       "input": {
+        "text": "The service says: §50§ status 200\n[task bash-d289bc67b8e1401f]\n\nNow: Fri 25 Dec 12:57Z"
+       }
+      }
+     ]
+    },
+    "tool_calls": [
+     {
+      "tool_call_id": "toolu_8OzL6TsrRnNkE2Fu",
+      "call_key": "msg_fc2ffc66c555ff71ac383abdc6ce6f614d87d0636765430201bca68c7ea8d049/toolu_8OzL6TsrRnNkE2Fu",
+      "call_carrier": "thalamus-harness",
+      "indeterminate": false
+     }
+    ],
+    "part_keys": [
+     "m51#0"
+    ],
+    "tool_times": [
+     {
+      "tool_call_id": "toolu_8OzL6TsrRnNkE2Fu",
+      "call_key": "msg_fc2ffc66c555ff71ac383abdc6ce6f614d87d0636765430201bca68c7ea8d049/toolu_8OzL6TsrRnNkE2Fu",
+      "call_carrier": "thalamus-harness"
+     }
+    ],
+    "created_at": 1798203574601,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798203574601,
+    "ordinal": 53,
+    "mid": "g414226097563a13d.110",
+    "message": {
+     "role": "tool",
+     "content": [
+      {
+       "type": "tool_result",
+       "tool_call_id": "toolu_8OzL6TsrRnNkE2Fu",
+       "output": {
+        "kind": "text",
+        "text": "sent"
+       },
+       "is_error": false
+      }
+     ]
+    },
+    "part_keys": [
+     "m52#0"
+    ],
+    "role": "tool"
+   },
+   {
+    "written_at": 1798203574946,
+    "ordinal": 54,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m53#0"
+    ],
+    "created_at": 1798203574946,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798204246627,
+    "ordinal": 55,
+    "mid": "msg_f7962d07d7ffca35f621c2ab44af4b7e9276dd79eeb3907a6dcb99800b27cd08",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 23, on Birch without a restart."
+      }
+     ]
+    },
+    "part_keys": [
+     "m54#0"
+    ],
+    "created_at": 1798204246627,
+    "role": "user"
+   },
+   {
+    "written_at": 1798204246980,
+    "ordinal": 56,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26_1",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m55#0"
+    ],
+    "created_at": 1798204246980,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798204865593,
+    "ordinal": 57,
+    "mid": "msg_03066bae0379f6f75c9723ddc52ff8ecb3803bb0ec8e4db8f7c45d2385587bd1",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 24, back on Willow."
+      }
+     ]
+    },
+    "part_keys": [
+     "m56#0"
+    ],
+    "created_at": 1798204865593,
+    "role": "user"
+   },
+   {
+    "written_at": 1798204865965,
+    "ordinal": 58,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26_2",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m57#0"
+    ],
+    "created_at": 1798204865965,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798210391105,
+    "ordinal": 59,
+    "mid": "msg_7a00f2535def0674afb7abf6aeecc4ab22c7b2a8dd48ee30796faf994950edd2",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "STEP-SECRET: please call tMessage 25, on Birch after the power loss.he service."
+      }
+     ]
+    },
+    "part_keys": [
+     "m58#0"
+    ],
+    "created_at": 1798210391105,
+    "role": "user"
+   },
+   {
+    "written_at": 1798210391501,
+    "ordinal": 60,
+    "mid": "msg_6252f6c63ac2a658044603ab9e62db4599201b856b79cf7095d38e6f36f12a12",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_call",
+       "tool_call_id": "toolu_U_ahadmabO6R7z78",
+       "tool_name": "bash",
+       "input": {
+        "command": "curl -sS -o /dev/null -w 'status %{http_code}' -H 'Authorization: Bearer {{ck-secret:ck-e2e-key}}' https://example.com/",
+        "description": "Calling a service with the stored key",
+        "timeout": 600000,
+        "wait": true
+       }
+      }
+     ]
+    },
+    "tool_calls": [
+     {
+      "tool_call_id": "toolu_U_ahadmabO6R7z78",
+      "call_key": "msg_6252f6c63ac2a658044603ab9e62db4599201b856b79cf7095d38e6f36f12a12/toolu_U_ahadmabO6R7z78",
+      "call_carrier": "thalamus-harness",
+      "indeterminate": false
+     }
+    ],
+    "part_keys": [
+     "m59#0"
+    ],
+    "tool_times": [
+     {
+      "tool_call_id": "toolu_U_ahadmabO6R7z78",
+      "call_key": "msg_6252f6c63ac2a658044603ab9e62db4599201b856b79cf7095d38e6f36f12a12/toolu_U_ahadmabO6R7z78",
+      "call_carrier": "thalamus-harness"
+     }
+    ],
+    "created_at": 1798210391501,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798210391501,
+    "ordinal": 61,
+    "mid": "g414226097563a13d.127",
+    "message": {
+     "role": "tool",
+     "content": [
+      {
+       "type": "tool_result",
+       "tool_call_id": "toolu_U_ahadmabO6R7z78",
+       "output": {
+        "kind": "text",
+        "text": "Foreground bash is running in background as bash-3be895daa80a1c35. A completion reminder will be delivered automatically; use bash_status({ taskId: \"bash-3be895daa80a1c35\" }) to inspect output or bash_kill({ taskId: \"bash-3be895daa80a1c35\" }) to terminate.\nDetached because a user message arrived.\nAFT kills this task at 2026-12-25 15:03:11.693Z, when it has run 10 minutes (the `timeout` you passed); about 9 minutes remain."
+       },
+       "is_error": false
+      }
+     ]
+    },
+    "part_keys": [
+     "m60#0"
+    ],
+    "role": "tool"
+   },
+   {
+    "written_at": 1798210457544,
+    "ordinal": 62,
+    "mid": "msg_ae75665b2575cf7f1884eb8091a6379adf3fbc4e33ac659c1ad6cfe500b66ad6",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "The user sent a new message while you were working:\nMessage 26, on Willow again.\n\nThis is how Claude Code surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn."
+      }
+     ]
+    },
+    "part_keys": [
+     "m61#0"
+    ],
+    "created_at": 1798210457544,
+    "role": "user"
+   },
+   {
+    "written_at": 1798210457778,
+    "ordinal": 63,
+    "mid": "msg_fbf2d6ec6b13cfed22526e95c9a1cca0dd102384d74556f9211ed44d31fc7ef5",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_call",
+       "tool_call_id": "toolu_LW_raXijq2sIfM2h",
+       "tool_name": "say",
+       "input": {
+        "text": "The service says: §58§ Foreground bash is running in background as bash-3be895daa80a1c35. A completion reminder will be delivered automatically; use bash_status({ taskId: \"bash-3be895daa80a1c35\" }) to inspect output or bash_kill({ taskId: \"bash-3be895daa80a1c35\" }) to terminate.\nDetached because a user message arrived.\nAFT kills this task at 2026-12-25 15:03:11.693Z, when it has run 10 minutes (the `timeout` you passed); about 9 minutes remain."
+       }
+      }
+     ]
+    },
+    "tool_calls": [
+     {
+      "tool_call_id": "toolu_LW_raXijq2sIfM2h",
+      "call_key": "msg_fbf2d6ec6b13cfed22526e95c9a1cca0dd102384d74556f9211ed44d31fc7ef5/toolu_LW_raXijq2sIfM2h",
+      "call_carrier": "thalamus-harness",
+      "indeterminate": false
+     }
+    ],
+    "part_keys": [
+     "m62#0"
+    ],
+    "tool_times": [
+     {
+      "tool_call_id": "toolu_LW_raXijq2sIfM2h",
+      "call_key": "msg_fbf2d6ec6b13cfed22526e95c9a1cca0dd102384d74556f9211ed44d31fc7ef5/toolu_LW_raXijq2sIfM2h",
+      "call_carrier": "thalamus-harness"
+     }
+    ],
+    "created_at": 1798210457778,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798210457778,
+    "ordinal": 64,
+    "mid": "g414226097563a13d.134",
+    "message": {
+     "role": "tool",
+     "content": [
+      {
+       "type": "tool_result",
+       "tool_call_id": "toolu_LW_raXijq2sIfM2h",
+       "output": {
+        "kind": "text",
+        "text": "sent"
+       },
+       "is_error": false
+      }
+     ]
+    },
+    "part_keys": [
+     "m63#0"
+    ],
+    "role": "tool"
+   },
+   {
+    "written_at": 1798210458164,
+    "ordinal": 65,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26_3",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m64#0"
+    ],
+    "created_at": 1798210458164,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798210519656,
+    "ordinal": 66,
+    "mid": "msg_4d6328e8aa8a0dfd70d0d5d64a22ecda5cf8f1442bb02b61b0a9c763b8fcd0ab",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 27, on Willow again."
+      }
+     ]
+    },
+    "part_keys": [
+     "m65#0"
+    ],
+    "created_at": 1798210519656,
+    "role": "user"
+   },
+   {
+    "written_at": 1798210519958,
+    "ordinal": 67,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26_4",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m66#0"
+    ],
+    "created_at": 1798210519958,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798227723925,
+    "ordinal": 68,
+    "mid": "msg_c5a36164d20f5f24d7f6bce8dd6edbbb2cd1f8009a882138b820af142d4cd27a",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Undelivered one: the pears are ripe."
+      }
+     ]
+    },
+    "part_keys": [
+     "m67#0"
+    ],
+    "created_at": 1798227723925,
+    "role": "user"
+   },
+   {
+    "written_at": 1798227724389,
+    "ordinal": 69,
+    "mid": "msg_12a3a066a2d56a58e15c74ff8590e4370166ca62d2acccf0e4fabfeca3a3493f_23",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ]
+    },
+    "part_keys": [
+     "m68#0"
+    ],
+    "created_at": 1798227724389,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798236777079,
+    "ordinal": 70,
+    "mid": "msg_a4a2fff931271c5d83f5b3ac9ec769b9836e622eff42eda7498a3735d8312058",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "STEP-RUN: curl -sS -o /dev/null -w \"status %{http_code}\" -H \"Authorization: Bearer {{ck-secret:grape-key}}\" https://example.com/"
+      }
+     ]
+    },
+    "part_keys": [
+     "m69#0"
+    ],
+    "created_at": 1798236777079,
+    "role": "user"
+   },
+   {
+    "written_at": 1798236777608,
+    "ordinal": 71,
+    "mid": "msg_c7679561b387c3b3c25cf0add426e0343cd83e313668d3371ca68ffb8786205c",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_call",
+       "tool_call_id": "toolu_my3jqxryeqa48v",
+       "tool_name": "bash",
+       "input": {
+        "command": "curl -sS -o /dev/null -w \"status %{http_code}\" -H \"Authorization: Bearer {{ck-secret:grape-key}}\" https://example.com/",
+        "description": "Trying the command"
+       }
+      }
+     ]
+    },
+    "tool_calls": [
+     {
+      "tool_call_id": "toolu_my3jqxryeqa48v",
+      "call_key": "msg_c7679561b387c3b3c25cf0add426e0343cd83e313668d3371ca68ffb8786205c/toolu_my3jqxryeqa48v",
+      "call_carrier": "thalamus-harness",
+      "indeterminate": false
+     }
+    ],
+    "part_keys": [
+     "m70#0"
+    ],
+    "tool_times": [
+     {
+      "tool_call_id": "toolu_my3jqxryeqa48v",
+      "call_key": "msg_c7679561b387c3b3c25cf0add426e0343cd83e313668d3371ca68ffb8786205c/toolu_my3jqxryeqa48v",
+      "call_carrier": "thalamus-harness"
+     }
+    ],
+    "created_at": 1798236777608,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798236777608,
+    "ordinal": 72,
+    "mid": "g414226097563a13d.151",
+    "message": {
+     "role": "tool",
+     "content": [
+      {
+       "type": "tool_result",
+       "tool_call_id": "toolu_my3jqxryeqa48v",
+       "output": {
+        "kind": "text",
+        "text": "status 200\n[task bash-a0579cb5b52275d6]"
+       },
+       "is_error": false
+      }
+     ]
+    },
+    "part_keys": [
+     "m71#0"
+    ],
+    "role": "tool"
+   },
+   {
+    "written_at": 1798236907432,
+    "ordinal": 73,
+    "mid": "msg_5b80fb55033c4e3b00e7afa9dcfec540197ca661225493b26ee18749f19ddcc5",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "tool_call",
+       "tool_call_id": "toolu_my3jtpya5see9l",
+       "tool_name": "say",
+       "input": {
+        "text": "It answered: §67§ status 200\n[task bash-a0579cb5b52275d6]"
+       }
+      }
+     ]
+    },
+    "tool_calls": [
+     {
+      "tool_call_id": "toolu_my3jtpya5see9l",
+      "call_key": "msg_5b80fb55033c4e3b00e7afa9dcfec540197ca661225493b26ee18749f19ddcc5/toolu_my3jtpya5see9l",
+      "call_carrier": "thalamus-harness",
+      "indeterminate": false
+     }
+    ],
+    "part_keys": [
+     "m72#0"
+    ],
+    "tool_times": [
+     {
+      "tool_call_id": "toolu_my3jtpya5see9l",
+      "call_key": "msg_5b80fb55033c4e3b00e7afa9dcfec540197ca661225493b26ee18749f19ddcc5/toolu_my3jtpya5see9l",
+      "call_carrier": "thalamus-harness"
+     }
+    ],
+    "created_at": 1798236907432,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798236907432,
+    "ordinal": 74,
+    "mid": "g414226097563a13d.156",
+    "message": {
+     "role": "tool",
+     "content": [
+      {
+       "type": "tool_result",
+       "tool_call_id": "toolu_my3jtpya5see9l",
+       "output": {
+        "kind": "text",
+        "text": "sent"
+       },
+       "is_error": false
+      }
+     ]
+    },
+    "part_keys": [
+     "m73#0"
+    ],
+    "role": "tool"
+   },
+   {
+    "written_at": 1798236907816,
+    "ordinal": 75,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26_5",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m74#0"
+    ],
+    "created_at": 1798236907816,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798238144041,
+    "ordinal": 76,
+    "mid": "msg_a69c7017a383f2f596f6d7c123834e7105fd285d1fd3c06d4e2fd32178ff02f4",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 29, on Birch now."
+      }
+     ]
+    },
+    "part_keys": [
+     "m75#0"
+    ],
+    "created_at": 1798238144041,
+    "role": "user"
+   },
+   {
+    "written_at": 1798238144576,
+    "ordinal": 77,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26_6",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m76#0"
+    ],
+    "created_at": 1798238144576,
+    "role": "assistant"
+   },
+   {
+    "written_at": 1798238237197,
+    "ordinal": 78,
+    "mid": "msg_9bc171b63c0deac15d85cd3410380d0f9727991b630ac701d3950e2ed38e9bf4",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Message 30, on Willow again."
+      }
+     ]
+    },
+    "part_keys": [
+     "m77#0"
+    ],
+    "created_at": 1798238237197,
+    "role": "user"
+   },
+   {
+    "written_at": 1798238237566,
+    "ordinal": 79,
+    "mid": "msg_8bd3e158591fc215b3a8d11151f229ddc72b4f615873bafc5514b2b1dcf01f26_7",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "sent"
+      }
+     ]
+    },
+    "part_keys": [
+     "m78#0"
+    ],
+    "created_at": 1798238237566,
+    "role": "assistant"
+   },
+   {
+    "send_id": "aea58c993f461c72973127d8bb7497a7:first",
+    "sender": "prefrontal",
+    "written_at": 1798243388905,
+    "ordinal": 80,
+    "mid": "ga9629b2d40a42430.178",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "The person moved you to another harness. Your conversation came with you, so carry on where you left off."
+      }
+     ]
+    },
+    "run": {
+     "run_id": "run-sid-BbP93dcCOe8Q41y9K8QME7",
+     "episode": "run-sid-BbP93dcCOe8Q41y9K8QME7",
+     "final": false
+    },
+    "part_keys": [
+     "m79#0"
+    ],
+    "created_at": 1798243388905,
+    "role": "user"
+   },
+   {
+    "written_at": 1798243389409,
+    "ordinal": 81,
+    "mid": "ga9629b2d40a42430.179",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ],
+     "origin": {
+      "provider_module_id": "anthropic-gw-test",
+      "model_id": "claude-fable-5-2"
+     }
+    },
+    "run": {
+     "run_id": "run-sid-BbP93dcCOe8Q41y9K8QME7",
+     "episode": "run-sid-BbP93dcCOe8Q41y9K8QME7",
+     "final": true
+    },
+    "part_keys": [
+     "m80#0"
+    ],
+    "part_orders": [
+     {
+      "part": "m80#0",
+      "order": 0
+     }
+    ],
+    "reply_model": {
+     "provider": "anthropic-gw-test",
+     "model": "claude-fable-5-2"
+    },
+    "completed_at": 1798243389409,
+    "created_at": 1798243389365,
+    "role": "assistant"
+   },
+   {
+    "send_id": "app-ddbb15da06eff69c70a02fc4d4bf95aa21cd322de76dead01bb395460960a677",
+    "sender": "occipital",
+    "written_at": 1798243458112,
+    "ordinal": 82,
+    "mid": "ga9629b2d40a42430.190",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Undelivered two: the plums are sweet."
+      }
+     ]
+    },
+    "run": {
+     "run_id": "run-sid-8097GtSGp3xFPmIvWTKCj4",
+     "episode": "run-sid-8097GtSGp3xFPmIvWTKCj4",
+     "final": false
+    },
+    "part_keys": [
+     "m81#0"
+    ],
+    "delivered_as": {
+     "mode": "idle_start"
+    },
+    "client_message_id": "desktop-856d-18f4a4e5c9950303-6",
+    "created_at": 1798243458112,
+    "role": "user"
+   },
+   {
+    "written_at": 1798243458346,
+    "ordinal": 83,
+    "mid": "ga9629b2d40a42430.191",
+    "message": {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "Hello."
+      }
+     ],
+     "origin": {
+      "provider_module_id": "anthropic-gw-test",
+      "model_id": "claude-fable-5-2"
+     }
+    },
+    "run": {
+     "run_id": "run-sid-8097GtSGp3xFPmIvWTKCj4",
+     "episode": "run-sid-8097GtSGp3xFPmIvWTKCj4",
+     "final": true
+    },
+    "part_keys": [
+     "m82#0"
+    ],
+    "part_orders": [
+     {
+      "part": "m82#0",
+      "order": 0
+     }
+    ],
+    "reply_model": {
+     "provider": "anthropic-gw-test",
+     "model": "claude-fable-5-2"
+    },
+    "completed_at": 1798243458346,
+    "created_at": 1798243458332,
+    "role": "assistant"
+   }
+  ],
+  "head": {
+   "wal_seq": 196,
+   "sub_index": 0,
+   "incarnation": "049bae29e00278e55844144f555e1e26",
+   "digest": "50b9ab63f1c0af93"
+  },
+  "history_version": 4503599627370497,
+  "incarnation": "049bae29e00278e55844144f555e1e26"
+ }
+}

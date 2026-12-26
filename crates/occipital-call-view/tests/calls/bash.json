@@ -1,0 +1,91 @@
+{
+  "call": {
+    "tool": "bash",
+    "input": {
+      "text": "{\"command\":\"cd /work/stations && ./export.sh --coast\",\"description\":\"Export the coastal readings\",\"timeout\":120000}",
+      "bytes": 115
+    },
+    "output": {
+      "text": "Reading 3 stations…\nnorth  16.2\nwest   15.8\neast   16.0\nExported coast.csv\n[task bash-0123456789abcdef]",
+      "bytes": 105
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401563042,
+    "record": {
+      "command": "cd /work/stations && ./export.sh --coast",
+      "description": "Export the coastal readings",
+      "workdir": "/work/stations"
+    },
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "command",
+        "title": "Export the coastal readings",
+        "outcome": {
+          "label": "Exit 0",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "caption",
+          "label": "COMMAND",
+          "facts": [],
+          "copies": "cd /work/stations && ./export.sh --coast"
+        },
+        {
+          "kind": "output",
+          "text": "cd /work/stations && ./export.sh --coast",
+          "format": "literal"
+        },
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "icon": "folder",
+              "text": "/work/stations"
+            },
+            {
+              "icon": "timer",
+              "text": "Time limit: 2 min"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "5 lines",
+            "Exit 0"
+          ],
+          "copies": "Reading 3 stations…\nnorth  16.2\nwest   15.8\neast   16.0\nExported coast.csv"
+        },
+        {
+          "kind": "output",
+          "text": "Reading 3 stations…\nnorth  16.2\nwest   15.8\neast   16.0\nExported coast.csv",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

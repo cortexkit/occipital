@@ -1,0 +1,64 @@
+{
+  "call": {
+    "tool": "outline",
+    "input": {
+      "text": "{\"target\":\"src/station.rs\"}",
+      "bytes": 27
+    },
+    "output": {
+      "text": "station.rs\n  struct Station 9:12\n  .fn record(rain: f64) 18:23\n  impl Station 14:31\n",
+      "bytes": 84
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "file",
+        "title": "station.rs",
+        "beside": "src",
+        "outcome": {
+          "label": "3 symbols",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "linesAt",
+          "path": "src/station.rs",
+          "label": "Outline · 3 symbols",
+          "rows": [
+            {
+              "number": 9,
+              "text": "struct Station  9:12"
+            },
+            {
+              "number": 18,
+              "text": ".fn record(rain: f64)  18:23"
+            },
+            {
+              "number": 14,
+              "text": "impl Station  14:31"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

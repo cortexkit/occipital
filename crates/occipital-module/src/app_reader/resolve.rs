@@ -473,7 +473,7 @@ impl Resolver {
 
 /// A session Entorhinal doesn't know under this harness: `detail.runner` is null, since
 /// no runner records it.
-fn unknown_by_harness(harness: &str, session: &str) -> ReadError {
+pub(super) fn unknown_by_harness(harness: &str, session: &str) -> ReadError {
     ReadError::new(
         "session_unknown",
         format!("no session {session} under harness {harness}"),

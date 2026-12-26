@@ -396,6 +396,8 @@ pub struct HistoryPage {
     /// The number of the first runner entry this read covered, shown or not. A
     /// page can begin later than asked while older messages can't be read.
     pub begins: Option<u64>,
+    /// The name of the log it was read from.
+    pub incarnation: Option<String>,
 }
 
 #[async_trait]

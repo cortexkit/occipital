@@ -443,8 +443,9 @@ fn every_recording_gives_every_app_the_same_list() {
 }
 
 /// Third-Party Harnesses' recordings of an answer that the person stopped
-/// halfway (`thalamus-stopped-reply-v1`): its words are never stored. They stay
-/// readable, and only until the chat goes on.
+/// halfway (`thalamus-stopped-reply-v2`): its words are never stored. They stay
+/// readable, and only until the chat goes on. In Claude Code's second one, the
+/// agent was writing them inside a call of the tool it talks through.
 #[test]
 fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
     for (name, profile, words) in [
@@ -455,19 +456,40 @@ fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
             DisplayProfile::Antigravity,
             "Held partial response.",
         ),
+        (
+            "claude-code-text",
+            DisplayProfile::ClaudeCode,
+            "The unfinished words.",
+        ),
+        (
+            "claude-code-say",
+            DisplayProfile::ClaudeCode,
+            "The unfinished words",
+        ),
     ] {
         let read = |file: &str| -> Value {
-            let folder = "thalamus-stopped-reply-v1";
+            let folder = "thalamus-stopped-reply-v2";
             serde_json::from_str(&recorded(&format!("{folder}/{name}-{file}.json"))).unwrap()
         };
-        // The recording leaves out whether a frame was a display or a control event.
+        // All but Claude Code's leave out whether a frame was a display or a
+        // control event.
         let envelope = |event: &Value| {
-            let is_words = event["type"].as_str().unwrap().ends_with("_delta");
+            if event
+                .get("kind")
+                .is_some_and(|_| name.starts_with("claude"))
+            {
+                return event.clone();
+            }
+            let kind = event["type"].as_str().unwrap();
+            let is_words = kind.ends_with("_delta") || kind == "display_reset";
             json!({"kind": if is_words { "display" } else { "control" }, "event": event})
         };
         let page = read("read");
         let page = page.get("result").unwrap_or(&page);
-        let live = read("live-events");
+        let live = match profile {
+            DisplayProfile::ClaudeCode => read("live-frames"),
+            _ => read("live-events"),
+        };
         let recording = Recording {
             name: name.into(),
             events: live.as_array().unwrap().iter().map(envelope).collect(),
@@ -486,6 +508,7 @@ fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
         let mut list = ChatList::new("log".into(), 100);
         list.last(before);
         list.live_mut().shows_stopped = true;
+        list.live_mut().message_tool = Some("say".into());
         list.read(1, before, Vec::new(), true);
         list.change();
         let mut stopped = false;
@@ -506,7 +529,9 @@ fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
                 stopped = false;
             }
             let shown = screen(&opened(&list));
-            let half = shown.iter().find(|entry| entry.state == State::Stopped);
+            let half = shown
+                .iter()
+                .find(|entry| entry.state == State::Stopped && entry.kind != Kind::Thinking);
             let half = half.and_then(|entry| entry.text());
             assert_eq!(half, stopped.then_some(words), "{name}: event {at}");
         }
@@ -1004,6 +1029,64 @@ fn a_delivered_message_stays_until_it_is_stored() {
     assert_eq!(ids(&list), ["m1#k0", "m2#k0"]);
 }
 
+/// A host stored two messages of the person in one, and the runner never says
+/// what became of them. Neither waits any more.
+#[test]
+fn messages_stored_in_one_wait_no_more() {
+    let sent = |id: &str| {
+        let mut entry = Entry::new(id, Kind::Person);
+        entry.place = "~000000000000001".into();
+        entry.state = State::Unknown;
+        entry
+    };
+    let mut together = passage(1, "m1", "");
+    let two = json!([{"clientMessageId": "c-1"}, {"clientMessageId": "c-2"}]);
+    for name in [crate::broca_entries::JOINED, "hostFrames"] {
+        together.row.display = json!({"role": "user", "clientMessageId": "c-1", name: two});
+        let mut list = ChatList::new("log".into(), 1);
+        list.read(1, 1, vec![together.clone()], true);
+        list.waiting(vec![sent("c-1"), sent("c-2"), sent("c-3")]);
+        let mut stored = list.stored_waiting();
+        stored.sort();
+        assert_eq!(stored, ["c-1", "c-2"], "{name}");
+    }
+}
+
+/// Long messages that wait come cut, so that they fit into one answer together,
+/// however many bytes their letters take.
+#[test]
+fn waiting_messages_fit_into_an_answer() {
+    for (count, letter) in [(1, "a"), (3, "\n"), (40, "\u{1}")] {
+        let text = letter.repeat(700 * 1024);
+        let mut entry = Entry::new("c-1", Kind::Person);
+        entry.content.insert("text".into(), json!(text));
+        let parts = json!([{"type": "text", "text": text}]);
+        entry.content.insert("parts".into(), parts);
+        let mut waiting = vec![entry; count];
+        fit_waiting(&mut waiting);
+        let bytes = serde_json::to_vec(&waiting).unwrap().len();
+        assert!((20_000..=150_000).contains(&bytes), "{count}: {bytes}");
+        for entry in waiting {
+            assert_eq!(entry.content["length"], text.len());
+            assert!(!entry.text().unwrap().is_empty());
+        }
+    }
+}
+
+/// An answer to names holds as much as any other. An app looks for what is left
+/// out where it stands.
+#[test]
+fn an_answer_to_names_has_a_limit() {
+    let long = "a".repeat(100 * 1024);
+    let messages = (1..=5).map(|at| passage(at, &format!("m{at}"), &long));
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 5, messages.collect(), true);
+    list.change();
+    let ids: Vec<String> = (1..=5).map(|at| format!("m{at}#k0")).collect();
+    let (answer, rest) = list.named(&ids);
+    assert_eq!((answer.entries.len(), rest.len()), (2, 0));
+}
+
 /// A message that joins the running turn stands above the reply to it from that
 /// reply's first word on. In the runner's order of names it comes after it.
 #[test]
@@ -1363,6 +1446,7 @@ fn a_message_whose_call_fails_is_a_failed_call() {
     for (outcome, kind, state) in [
         ("ok", Kind::Say, State::Writing),
         ("error", Kind::Call, State::Failed),
+        ("cancelled", Kind::Call, State::Unanswered),
     ] {
         let mut live = live::Live::default();
         live.message_tool = Some("say".into());

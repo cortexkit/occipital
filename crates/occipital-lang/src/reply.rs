@@ -440,10 +440,7 @@ impl Session {
         };
         let retention = self.accounts.retain_tree(&tree)?;
         self.revision += 1;
-        let state_hash = hmac_sha256::Hash::hash(format!("{tree:?}").as_bytes())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let state_hash = hash_of(&tree);
         let revision = Revision {
             id: self.revision,
             provisional,
@@ -458,6 +455,23 @@ impl Session {
         self.candidate = Some(revision.clone());
         Ok(revision)
     }
+}
+
+/// Identifies a tree by all that its debug form says. That form of a long reply
+/// is long, too, and each picture of it has one, so it is hashed as it comes.
+fn hash_of(tree: &Tree) -> String {
+    struct Sink(hmac_sha256::Hash);
+    impl std::fmt::Write for Sink {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.0.update(text.as_bytes());
+            Ok(())
+        }
+    }
+    let mut sink = Sink(hmac_sha256::Hash::new());
+    // The sink takes everything, and so does a derived debug form.
+    let _ = std::fmt::Write::write_fmt(&mut sink, format_args!("{tree:?}"));
+    let hash = sink.0.finalize();
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 // Golden-trace support is compiled for tests and for the `traces` feature,

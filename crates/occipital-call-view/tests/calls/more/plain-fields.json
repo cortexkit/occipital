@@ -1,0 +1,99 @@
+{
+  "call": {
+    "tool": "station_lookup",
+    "input": {
+      "text": "{\"station\":\"north\",\"limit\":3,\"exact\":true,\"brief\":\"Take the reading of noon.\\nLeave out the night.\",\"hours\":[12,13]}",
+      "bytes": 116
+    },
+    "output": {
+      "text": "{\"rain\":[1.2,0.4]}",
+      "bytes": 18
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "label": "station",
+              "text": "north"
+            },
+            {
+              "label": "limit",
+              "text": "3"
+            },
+            {
+              "label": "exact",
+              "text": "true"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "brief",
+          "facts": [],
+          "copies": "Take the reading of noon.\nLeave out the night."
+        },
+        {
+          "kind": "output",
+          "text": "Take the reading of noon.\nLeave out the night.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        },
+        {
+          "kind": "caption",
+          "label": "hours",
+          "facts": [],
+          "copies": "[12,13]"
+        },
+        {
+          "kind": "output",
+          "text": "[12,13]",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "json"
+        },
+        {
+          "kind": "caption",
+          "label": "OUTPUT",
+          "facts": [
+            "6 lines"
+          ],
+          "copies": "{\"rain\":[1.2,0.4]}"
+        },
+        {
+          "kind": "output",
+          "text": "{\"rain\":[1.2,0.4]}",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "json"
+        }
+      ]
+    }
+  }
+}

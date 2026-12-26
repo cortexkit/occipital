@@ -2,10 +2,10 @@
 # Checks that the committed ports/swift/OccipitalCore.xcframework was built
 # from the current sources: recomputes scripts/xcframework-source-hash.sh and
 # compares it with the hash scripts/build-xcframework.sh recorded in
-# ports/swift/OccipitalCore.source-hash. It does not inspect the archives'
-# contents. It also checks the layout: the two expected slices are present,
-# each archive is nonempty, and each copied header matches the crate's
-# occipital.h. A stale or broken library is rebuilt with
+# ports/swift/OccipitalCore.source-hash. The build also recorded there what it
+# made, so a library that comes from another build, as after a merge, doesn't
+# pass. And it checks the layout: the two expected slices are present and each
+# copied header matches the crate's occipital.h. A stale or broken library is rebuilt with
 # scripts/build-xcframework.sh on the build server.
 #
 # It also checks that every hand-written source file stays under 5,000 lines,
@@ -69,7 +69,13 @@ done
 if [ ! -f "$hash_file" ]; then
   problem "$hash_file is missing"
 else
-  recorded="$(cat "$hash_file")"
+  recorded="$(head -n 1 "$hash_file")"
+  for identifier in ios-arm64 ios-arm64-simulator; do
+    [ -s "$xcframework/$identifier/$library" ] || continue
+    sum="$(openssl dgst -sha256 -r "$xcframework/$identifier/$library" | cut -d' ' -f1)"
+    grep -qxF "$sum  $identifier/$library" "$hash_file" ||
+      problem "$xcframework/$identifier/$library isn't the one that $hash_file names"
+  done
   if ! current="$(scripts/xcframework-source-hash.sh)"; then
     problem "scripts/xcframework-source-hash.sh failed"
   elif [ "$recorded" != "$current" ]; then

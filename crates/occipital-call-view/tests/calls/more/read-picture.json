@@ -1,0 +1,63 @@
+{
+  "call": {
+    "tool": "read",
+    "input": {
+      "text": "{\"path\":\"captures/station.png\"}",
+      "bytes": 31
+    },
+    "output": {
+      "text": "An image of 1280x800.",
+      "bytes": 21
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "media": [
+      {
+        "mime": "image/png",
+        "bytes": 48210,
+        "sha256": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3a94a8fe5ccb19ba61c4c0873",
+        "width": 1280,
+        "height": 800
+      }
+    ],
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "image",
+        "title": "station.png",
+        "beside": "captures",
+        "outcome": {
+          "label": "1280 × 800",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "picture",
+          "name": "station.png",
+          "detail": "PNG · 1280 × 800 · 48 KB",
+          "mime": "image/png",
+          "sha256": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3a94a8fe5ccb19ba61c4c0873",
+          "width": 1280,
+          "height": 800
+        }
+      ]
+    }
+  }
+}

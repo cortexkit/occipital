@@ -311,6 +311,86 @@ pub fn row_heights(
         .collect()
 }
 
+/// Evaluates a view's page template for one sample call with nothing written for
+/// it, as a call from before its provider wrote records stays for good. An `Err`
+/// says why the page couldn't be drawn.
+pub fn page_without_data(
+    page: &Json,
+    record_schema: &RecordSchema,
+    input_schema: &Json,
+    sample_input: &Json,
+) -> Result<(), String> {
+    let template = serde_json::to_vec(page)
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| Template::parse(&bytes).map_err(|error| error.to_string()))?;
+    let context = tool_context(
+        Profile::ToolPage,
+        &template,
+        sample_input.clone(),
+        input(input_schema),
+        waiting_view(Profile::ToolPage),
+        record_schema,
+    );
+    let evaluated = occipital_lang::evaluate_template(
+        template.source.as_bytes(),
+        &context,
+        &HostValues::default(),
+    )
+    .map_err(|error| format!("the page could not be evaluated: {error:?}"))?;
+    if evaluated.abort.is_some() || evaluated.tree.is_none() {
+        return Err(format!(
+            "the page's evaluation stopped: {:?}",
+            evaluated.abort
+        ));
+    }
+    let failed = evaluated
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.severity() == Severity::Error);
+    failed.map_or(Ok(()), |diagnostic| {
+        Err(format!(
+            "the page's evaluation failed: {}: {}",
+            diagnostic.code(),
+            diagnostic.message()
+        ))
+    })
+}
+
+/// What is wrong with the reads a view declares, by the tool-provider
+/// contract: each names its operation, and one that a page can draw also has a
+/// name of its own and says where its ids come from.
+pub fn check_reads(reads: &[Json]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut names = std::collections::BTreeSet::new();
+    for (index, read) in reads.iter().enumerate() {
+        let mut wrong = |what: &str| problems.push(format!("the view's reads[{index}] {what}"));
+        if read["op"].as_str().is_none_or(str::is_empty) {
+            wrong("has no op");
+        }
+        match (read.get("name"), read.get("ids")) {
+            (None, None) => {}
+            (Some(_), None) => wrong("has a name and no ids"),
+            (None, Some(_)) => wrong("has ids and no name"),
+            (Some(name), Some(ids)) => {
+                match name.as_str().filter(|name| schema::validate_code(name)) {
+                    None => wrong("has a name that isn't a code"),
+                    Some(name) if !names.insert(name) => wrong("has the name of another read"),
+                    Some(_) => {}
+                }
+                let from = ids["from"].as_str().unwrap_or_default();
+                if !["input", "record", "completion", "detail"].contains(&from) {
+                    wrong("takes its ids from neither input, record, completion nor detail");
+                }
+                let field = ids["field"].as_str().unwrap_or_default();
+                if field.split('.').any(str::is_empty) {
+                    wrong("has no field path for its ids");
+                }
+            }
+        }
+    }
+    problems
+}
+
 /// Checks a sample's record and completion even when the provider ships no row to measure.
 pub fn validate_sample(
     record_schema: &RecordSchema,

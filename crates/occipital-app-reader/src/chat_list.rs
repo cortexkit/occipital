@@ -6,7 +6,7 @@
 //! what the open watches are told. So nothing has to be matched or timed, and
 //! two ways to the same state give the same list.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use occipital_chat_list::{Above, Answer, Entry, Growth, Kind, State, Stretch, View};
 use serde_json::{Map, Value};
@@ -31,9 +31,8 @@ pub const MOST_WORDS: usize = 128 * 1024;
 /// anybody opens.
 const MOST_INSTRUCTIONS: usize = 2 * 1024;
 /// How many bytes the waiting messages may have together, since every page
-/// brings them all. With more, each is cut to so many bytes of words.
-const MOST_WAITING: usize = 512 * 1024;
-const WAITING_WORDS: usize = 16 * 1024;
+/// brings them all beside its entries. With more, each is cut to its share.
+const MOST_WAITING: usize = 128 * 1024;
 
 /// How many stored messages are held, and to how many they are cut back.
 const HELD: usize = 1_500;
@@ -72,6 +71,11 @@ pub struct ChatList {
     /// needn't be worked out again, which a long chat would do several times a
     /// second.
     only_words: bool,
+    /// The stored messages whose entries stand in [`Self::told`] as working
+    /// them out anew would give them, by number.
+    settled: HashMap<u64, Settled>,
+    /// The stored messages with a call whose end isn't stored.
+    open: BTreeSet<u64>,
     /// The live entries as they were last told, by name.
     live_names: HashSet<String>,
     /// The last call that runs in a stored message.
@@ -90,6 +94,17 @@ pub struct ChatList {
     withdrawn: VecDeque<(u64, String, bool)>,
     /// What didn't stay as it should have, since somebody last asked.
     unsteady: Vec<Unsteady>,
+}
+
+/// What a stored message gave when it was worked out last.
+#[derive(Debug)]
+struct Settled {
+    /// What the message was called while it was written.
+    name: String,
+    /// The names of its entries.
+    ids: Vec<String>,
+    /// The keys of its calls.
+    keys: Vec<String>,
 }
 
 /// An entry that broke the list's promise to whoever looks at it: what is on
@@ -127,6 +142,8 @@ impl ChatList {
             from_start: false,
             live: Live::default(),
             only_words: false,
+            settled: HashMap::new(),
+            open: BTreeSet::new(),
             live_names: HashSet::new(),
             stored_running: None,
             calls: HashMap::new(),
@@ -198,13 +215,25 @@ impl ChatList {
     /// The first message that can still change: the oldest with a call whose
     /// end isn't stored, or the newest.
     pub fn open_from(&self) -> Option<u64> {
-        let running = self.messages.iter().find(|(_, message)| {
-            let entries = stored::entries(&message.row, &message.facts);
-            entries.iter().any(|entry| entry.state == State::Running)
-        });
-        running
-            .map(|(ordinal, _)| *ordinal)
-            .or_else(|| self.messages.keys().next_back().copied())
+        let open = self.open.first().copied();
+        open.or_else(|| self.messages.keys().next_back().copied())
+    }
+
+    fn hold(&mut self, ordinal: u64, message: Message) {
+        let entries = stored::entries(&message.row, &message.facts);
+        match entries.iter().any(|entry| entry.state == State::Running) {
+            true => self.open.insert(ordinal),
+            false => self.open.remove(&ordinal),
+        };
+        self.settled.remove(&ordinal);
+        self.messages.insert(ordinal, message);
+    }
+
+    /// Lets go what is known of messages that aren't held any more.
+    fn forget_unheld(&mut self) {
+        let held = &self.messages;
+        self.settled.retain(|ordinal, _| held.contains_key(ordinal));
+        self.open.retain(|ordinal| held.contains_key(ordinal));
     }
 
     /// Whether these messages have other numbers than the ones held here, so
@@ -246,18 +275,14 @@ impl ChatList {
                 self.live.named(&message.row.mid, first);
             }
             self.live.stored(&message.row.mid);
-            self.messages.insert(ordinal, message);
+            self.hold(ordinal, message);
         }
         self.last = last;
         self.live.caught_up(last);
         if self.messages.len() > HELD {
-            while self.messages.len() > CUT_TO {
-                self.messages.pop_first();
-            }
-            self.first = self.messages.keys().next().copied().unwrap_or(from);
-            self.from_start = false;
-            self.prune_calls();
+            self.cut_to(CUT_TO);
         }
+        self.forget_unheld();
         fn mids(messages: &BTreeMap<u64, Message>) -> impl Iterator<Item = &str> {
             let messages = messages.values().rev();
             messages.map(|message| message.row.mid.as_str())
@@ -268,6 +293,27 @@ impl ChatList {
             self.restart_from(self.n);
         }
         !gap
+    }
+
+    /// Nobody has the chat open. The newest messages are kept, so that it opens
+    /// at once, and those further back are read again when somebody asks.
+    pub fn rest(&mut self) {
+        self.cut_to(NEWEST);
+        self.forget_unheld();
+    }
+
+    /// Lets go of the oldest messages until no more than `most` are held.
+    fn cut_to(&mut self, most: usize) {
+        if self.messages.len() <= most {
+            return;
+        }
+        self.only_words = false;
+        while self.messages.len() > most {
+            self.messages.pop_first();
+        }
+        self.first = self.messages.keys().next().copied().unwrap_or(self.first);
+        self.from_start = false;
+        self.prune_calls();
     }
 
     /// Lets go what is kept for calls that aren't held any more.
@@ -322,9 +368,10 @@ impl ChatList {
             .retain(|ordinal, _| !(from..end).contains(ordinal) || there.contains(ordinal));
         for message in messages {
             if let Some(ordinal) = message.row.ordinal {
-                self.messages.insert(ordinal, message);
+                self.hold(ordinal, message);
             }
         }
+        self.forget_unheld();
     }
 
     /// Takes the messages from `from` up to the oldest one held here. No watch
@@ -343,13 +390,20 @@ impl ChatList {
                 entry.rev = self.n;
                 self.told.entry(entry.id.clone()).or_insert(entry);
             }
-            self.messages.entry(ordinal).or_insert(message);
+            if !self.messages.contains_key(&ordinal) {
+                self.hold(ordinal, message);
+            }
         }
     }
 
     /// Takes what is kept beside the chat for the call `key`.
     pub fn call(&mut self, key: String, facts: Map<String, Value>) {
+        if self.calls.get(&key) == Some(&facts) {
+            return;
+        }
         self.only_words = false;
+        self.settled
+            .retain(|_, message| !message.keys.contains(&key));
         self.calls.insert(key, facts);
     }
 
@@ -396,6 +450,20 @@ impl ChatList {
             .collect()
     }
 
+    /// The keys of the calls held here with a notice that rode one's result and
+    /// that `asks` picks.
+    pub fn calls_ridden(&self, asks: impl Fn(&Value) -> bool) -> Vec<String> {
+        let ridden = self.calls.iter().filter(|(_, facts)| {
+            let mut notices = facts
+                .get("notices")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten();
+            notices.any(&asks)
+        });
+        ridden.map(|(key, _)| key.clone()).collect()
+    }
+
     /// The number of the stored message that the agent said with the call `key`.
     /// What is kept about such a call is part of its row.
     pub fn said_with(&self, key: &str) -> Option<u64> {
@@ -417,6 +485,7 @@ impl ChatList {
         self.only_words = false;
         self.restart_from(n);
         self.told.clear();
+        self.settled.clear();
         self.withdrawn.clear();
     }
 
@@ -454,7 +523,8 @@ impl ChatList {
         self.only_words = false;
         // A runner may say late that it delivered a message that can be read
         // already.
-        let is_new = |entry: &Entry| entry.state == State::Waiting && !self.is_stored(&entry.id);
+        let stored = self.stored(&waiting);
+        let is_new = |entry: &Entry| entry.state == State::Waiting && !stored.contains(&entry.id);
         if waiting.iter().any(is_new) {
             self.live.go_on();
         }
@@ -468,19 +538,31 @@ impl ChatList {
         self.delivered.len() > before
     }
 
-    /// Whether the person's message `id` stands among the stored ones held here.
-    fn is_stored(&self, id: &str) -> bool {
-        let mut stored = self.messages.values().rev();
-        stored.any(|message| message.row.display["clientMessageId"] == id)
+    /// Which of these waiting messages stand among the stored ones held here.
+    fn stored(&self, waiting: &[Entry]) -> HashSet<String> {
+        if waiting.is_empty() {
+            return HashSet::new();
+        }
+        let mut waits: HashSet<&str> = waiting.iter().map(|entry| entry.id.as_str()).collect();
+        let mut stored = HashSet::new();
+        for message in self.messages.values().rev() {
+            for name in stored::app_names(&message.row.display) {
+                if waits.remove(name) {
+                    stored.insert(name.to_owned());
+                }
+            }
+        }
+        stored
     }
 
     /// The messages on the waiting list that can be read in the chat already.
     pub fn stored_waiting(&self) -> Vec<String> {
-        self.waiting
-            .iter()
-            .filter(|entry| !entry.content.contains_key("held") && self.is_stored(&entry.id))
-            .map(|entry| entry.id.clone())
-            .collect()
+        let mut stored = self.stored(&self.waiting);
+        let held = self.waiting.iter();
+        for entry in held.filter(|entry| entry.content.contains_key("held")) {
+            stored.remove(&entry.id);
+        }
+        stored.into_iter().collect()
     }
 
     /// The delivered messages that were kept so far, to name in
@@ -492,7 +574,13 @@ impl ChatList {
             .collect()
     }
 
-    /// The stored rows of these delivered messages were read.
+    /// The person's messages that wait, and those delivered but not read yet.
+    pub fn unstored(&self) -> Vec<String> {
+        let all = self.waiting.iter().chain(&self.delivered);
+        all.map(|entry| entry.id.clone()).collect()
+    }
+
+    /// The stored rows of these delivered messages were read, or none will come.
     pub fn arrived(&mut self, ids: &[String]) {
         self.only_words = false;
         self.delivered.retain(|entry| !ids.contains(&entry.id));
@@ -513,30 +601,24 @@ impl ChatList {
         };
     }
 
-    /// The list as it is now, without versions; only what can have changed
-    /// while [`Self::only_words`] holds.
-    fn drawn(&mut self) -> Vec<Entry> {
+    /// The entries that can have changed, as they are now, without versions.
+    /// The names of those that can't go to `named`.
+    fn drawn(&mut self, named: &mut HashSet<String>) -> Vec<Entry> {
         let mut entries = Vec::new();
         let mut waiting = Vec::new();
         if !self.only_words {
-            entries.extend(
-                self.messages
-                    .values()
-                    .flat_map(|message| self.message_entries(message)),
-            );
-            self.stored_running = running(&entries).cloned();
-            let stored: HashSet<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+            entries = self.drawn_stored(named);
+            let still = named.iter().filter_map(|id| self.told.get(id));
+            self.stored_running = running(still.chain(&entries)).cloned();
+            let mut stored: HashSet<&str> = named.iter().map(String::as_str).collect();
+            stored.extend(entries.iter().map(|entry| entry.id.as_str()));
             let waits = self.waiting.iter().chain(&self.delivered);
             waiting.extend(
                 waits
                     .filter(|entry| !stored.contains(entry.id.as_str()))
                     .cloned(),
             );
-            if waiting.iter().map(size).sum::<usize>() > MOST_WAITING {
-                waiting
-                    .iter_mut()
-                    .for_each(|entry| cut_words(entry, WAITING_WORDS));
-            }
+            fit_waiting(&mut waiting);
         }
         let live = self.with_kept(self.live.entries());
         let mut chat = Entry::new("chat", Kind::Chat);
@@ -556,6 +638,40 @@ impl ChatList {
         entries.push(chat);
         entries.iter_mut().for_each(shorten);
         entries
+    }
+
+    /// The entries of the stored messages that aren't settled, which settles
+    /// them. The names of the others' entries go to `named`.
+    fn drawn_stored(&mut self, named: &mut HashSet<String>) -> Vec<Entry> {
+        let changed = self.live.changed();
+        let mut entries = Vec::new();
+        let mut settled = Vec::new();
+        for (ordinal, message) in &self.messages {
+            let first = self.first_name(message);
+            if let Some(before) = self.settled.get(ordinal) {
+                if before.name == first && !changed.contains(first) {
+                    named.extend(before.ids.iter().cloned());
+                    continue;
+                }
+            }
+            let own = self.message_entries(message);
+            let keys = own.iter().filter_map(|entry| entry.content.get("callKey"));
+            let now = Settled {
+                name: first.to_owned(),
+                ids: own.iter().map(|entry| entry.id.clone()).collect(),
+                keys: keys.filter_map(Value::as_str).map(str::to_owned).collect(),
+            };
+            settled.push((*ordinal, now));
+            entries.extend(own);
+        }
+        self.settled.extend(settled);
+        entries
+    }
+
+    /// What a stored message was called while it was written.
+    fn first_name<'a>(&'a self, message: &'a Message) -> &'a str {
+        let name = message.row.display[LIVE_ID].as_str();
+        name.unwrap_or_else(|| self.live.first_name(&message.row.mid))
     }
 
     /// The words of the entry `id` from byte `from` on, at most
@@ -598,8 +714,7 @@ impl ChatList {
     /// message's first name and what its calls did since it was read.
     fn message_entries(&self, message: &Message) -> Vec<Entry> {
         let mid = &message.row.mid;
-        let name = message.row.display[LIVE_ID].as_str();
-        let name = name.unwrap_or_else(|| self.live.first_name(mid));
+        let name = self.first_name(message);
         let mut row = message.row.clone();
         if let Some(parts) = row.display["parts"].as_array_mut() {
             for part in parts.iter_mut().filter(|part| part["type"] == "tool") {
@@ -640,7 +755,7 @@ impl ChatList {
         let mut new = HashSet::new();
         let only_words = self.only_words;
         let live = std::mem::take(&mut self.live_names);
-        for mut entry in self.drawn() {
+        for mut entry in self.drawn(&mut named) {
             named.insert(entry.id.clone());
             self.stand_below(&mut entry, &new);
             self.keep_place(&mut entry);
@@ -763,6 +878,7 @@ impl ChatList {
     #[cfg(test)]
     fn is_whole(&mut self) -> bool {
         self.only_words = false;
+        self.settled.clear();
         self.change().is_none()
     }
 
@@ -1010,13 +1126,15 @@ impl ChatList {
     }
 
     /// The entries an app asks for by name: those held here, and those that
-    /// were withdrawn. The rest is left to the caller.
+    /// were withdrawn, as far as one answer holds them. The app looks for a
+    /// name that the answer leaves out where it stands. Those that aren't known
+    /// here are left to the caller.
     pub fn named(&self, ids: &[String]) -> (Answer, Vec<String>) {
         let mut answer = self.answer(View::Full);
         let mut rest = Vec::new();
         for id in ids {
             if let Some(entry) = self.told.get(id) {
-                answer.entries.push(entry.clone());
+                add_fitting(&mut answer, [entry.clone()]);
             } else if let Some((rev, id, simple)) =
                 self.withdrawn.iter().rev().find(|(_, gone, _)| gone == id)
             {
@@ -1066,11 +1184,23 @@ impl Change {
 
 /// The lowest running call. The chat's own entry carries what it says, for the
 /// line about what an agent is doing where the calls themselves aren't shown.
-fn running(entries: &[Entry]) -> Option<&Entry> {
+fn running<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Option<&'a Entry> {
     entries
-        .iter()
+        .into_iter()
         .filter(|entry| entry.kind == Kind::Call && entry.state == State::Running)
         .max_by(|a, b| a.place.cmp(&b.place))
+}
+
+/// Adds entries as long as they fit into one answer, and always a first one.
+pub fn add_fitting(answer: &mut Answer, entries: impl IntoIterator<Item = Entry>) {
+    let mut bytes: usize = answer.entries.iter().map(size).sum();
+    for entry in entries {
+        let more = size(&entry);
+        if answer.entries.is_empty() || bytes + more <= MOST_BYTES {
+            bytes += more;
+            answer.entries.push(entry);
+        }
+    }
 }
 
 /// How many bytes of `text` come at once: all of it, or at most `most`, up to
@@ -1081,6 +1211,17 @@ fn fits(text: &str, most: usize) -> usize {
         end -= 1;
     }
     end
+}
+
+/// Cuts the words of waiting messages that are too long together, each to the
+/// same length, and says how long they are.
+pub fn fit_waiting(waiting: &mut [Entry]) {
+    // The words stand in an entry twice, and some letters are longer as JSON.
+    let mut words = MOST_WAITING / (2 * waiting.len().max(1));
+    while waiting.iter().map(size).sum::<usize>() > MOST_WAITING && words > 0 {
+        waiting.iter_mut().for_each(|entry| cut_words(entry, words));
+        words /= 2;
+    }
 }
 
 /// Cuts very long words and says how long they are.

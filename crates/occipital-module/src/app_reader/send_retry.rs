@@ -72,11 +72,12 @@ pub(super) fn remove(
     )
 }
 
-/// The session's first kept send, in the order the app sent them.
+/// The session's first kept send, in the order the app sent them: rows are
+/// numbered as they are written, while several sends can have the same time.
 pub(super) fn first(conn: &rusqlite::Connection, session: &str) -> rusqlite::Result<Option<Kept>> {
     conn.query_row(
         "SELECT client_message_id,device,params,kept_at,give_up_at FROM harness_app_send_retry \
-         WHERE session=?1 ORDER BY kept_at, client_message_id LIMIT 1",
+         WHERE session=?1 ORDER BY rowid LIMIT 1",
         params![session],
         |row| {
             let params: String = row.get(2)?;

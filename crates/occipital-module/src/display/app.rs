@@ -81,6 +81,19 @@ struct Verdict {
     page: Option<String>,
 }
 
+/// The views that one read has looked up so far, by writer and pin: most calls
+/// of a chat share a few, and each is a file of its own to read and decode.
+#[derive(Default)]
+struct Views(HashMap<(String, String), Serves>);
+
+#[derive(Clone)]
+enum Serves {
+    No,
+    /// With the view's record schema. A kept view that no longer decodes has
+    /// none to check against, so its records and completions are left out.
+    Yes(Option<Arc<RecordSchema>>),
+}
+
 /// A call's writes from the one writer that may join it.
 #[derive(Debug, Default)]
 struct Joined {
@@ -425,8 +438,10 @@ impl ToolDisplay {
         let (this, runner, session) = (self.clone(), runner.to_owned(), session.to_owned());
         blocking(move || {
             let mut calls = Map::new();
+            let mut views = Views::default();
             for call_key in call_keys {
-                let Some(joined) = this.join(&runner, &session, &call_key, false)? else {
+                let joined = this.join(&runner, &session, &call_key, false, &mut views)?;
+                let Some(joined) = joined else {
                     continue;
                 };
                 let mut call = json!({ "detail": joined.has_detail });
@@ -462,7 +477,7 @@ impl ToolDisplay {
         let after = params["after"].as_u64();
         let (this, runner, session) = (self.clone(), runner.to_owned(), session.to_owned());
         blocking(move || {
-            let joined = this.join(&runner, &session, &call_key, true)?;
+            let joined = this.join(&runner, &session, &call_key, true, &mut Views::default())?;
             Ok(match joined.map(|joined| (joined.detail, joined.live)) {
                 Some((Some(detail), _)) => json!({ "detail": detail }),
                 Some((None, Some(live)))
@@ -490,6 +505,7 @@ impl ToolDisplay {
         session: &str,
         call_key: &str,
         with_detail: bool,
+        views: &mut Views,
     ) -> Result<Option<Joined>, ReadError> {
         let Some((minted_by, pin)) = self
             .store
@@ -523,20 +539,20 @@ impl ToolDisplay {
         }
         let mut authorized = Vec::new();
         for (writer, writes) in by_writer {
-            match self.store.view(&writer, &pin).map_err(unavailable)? {
-                Some(ViewState::View { manifest, .. }) => {
-                    authorized.push((writer, writes, manifest))
-                }
-                // Not fetched yet: ask now, and the next read may join it.
+            let key = (writer, pin.clone());
+            let known = match views.0.get(&key) {
+                Some(known) => known.clone(),
                 None => {
-                    if let Some(views) = &self.views {
-                        views.want(&writer, &pin);
-                    }
+                    let known = self.serves(&key.0, &pin)?;
+                    views.0.insert(key.clone(), known.clone());
+                    known
                 }
-                Some(_) => {}
+            };
+            if let Serves::Yes(schema) = known {
+                authorized.push((key.0, writes, schema));
             }
         }
-        let (writer, writes, manifest) = match authorized.as_slice() {
+        let (writer, writes, schema) = match authorized.as_slice() {
             [entry] => entry,
             [] => return Ok(None),
             _ => {
@@ -553,15 +569,10 @@ impl ToolDisplay {
             has_detail: detail_writers.contains(writer),
             ..Default::default()
         };
-        // A kept view that no longer decodes has no schema to check against,
-        // so its records and completions are left out with it.
-        let schema = serde_json::from_slice::<ViewManifest>(manifest)
-            .ok()
-            .map(|view| view.record_schema);
         for stored in writes {
             let body = serde_json::from_slice::<Value>(&stored.body).ok();
             let checked = |completion: bool| {
-                let schema = schema.as_ref()?;
+                let schema = schema.as_deref()?;
                 match checked_body(body.clone()?, schema, completion) {
                     Ok(body) => Some(body),
                     Err(error) => {
@@ -574,7 +585,7 @@ impl ToolDisplay {
                 DisplayKind::Record => joined.record = checked(false),
                 DisplayKind::Start => {
                     joined.start = schema
-                        .as_ref()
+                        .as_deref()
                         .and_then(|schema| match checked_start(body.clone()?, schema) {
                             Ok(body) => Some(body),
                             Err(error) => {
@@ -598,6 +609,24 @@ impl ToolDisplay {
             || joined.detail.is_some()
             || joined.live.is_some())
         .then_some(joined))
+    }
+
+    /// Whether `writer` serves a view for `pin`. One that wasn't asked yet is
+    /// asked now, and the next read may join it.
+    fn serves(&self, writer: &str, pin: &str) -> Result<Serves, ReadError> {
+        Ok(match self.store.view(writer, pin).map_err(unavailable)? {
+            Some(ViewState::View { manifest, .. }) => {
+                let view = serde_json::from_slice::<ViewManifest>(&manifest).ok();
+                Serves::Yes(view.map(|view| Arc::new(view.record_schema)))
+            }
+            None => {
+                if let Some(views) = &self.views {
+                    views.want(writer, pin);
+                }
+                Serves::No
+            }
+            Some(_) => Serves::No,
+        })
     }
 }
 

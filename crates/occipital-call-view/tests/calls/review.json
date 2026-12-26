@@ -1,0 +1,78 @@
+{
+  "call": {
+    "tool": "review",
+    "input": {
+      "text": "{\"path\":\"weather.md\",\"text\":\"Use the observed time, not the reported one.\"}",
+      "bytes": 75
+    },
+    "output": {
+      "text": "The reply was added to the note.",
+      "bytes": 32
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "file",
+        "title": "Use the observed time, not the reported one.",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Document",
+              "text": "weather.md"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Reply to the note",
+          "facts": [],
+          "copies": "Use the observed time, not the reported one."
+        },
+        {
+          "kind": "words",
+          "text": "Use the observed time, not the reported one."
+        },
+        {
+          "kind": "caption",
+          "label": "Receipt",
+          "facts": [],
+          "copies": "The reply was added to the note."
+        },
+        {
+          "kind": "output",
+          "text": "The reply was added to the note.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

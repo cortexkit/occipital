@@ -27,7 +27,7 @@ use std::{
     collections::{HashMap, VecDeque},
     future::Future,
     io::Cursor,
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 use image::{
@@ -171,8 +171,14 @@ fn thumbnail_within(bytes: &[u8], max_pixels: u64) -> Result<Thumb, ThumbRefusal
         _ => ThumbRefusal::NotImage,
     })?;
     image.apply_orientation(orientation);
-    let transparent =
-        image.color().has_alpha() && image.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
+    let transparent = match &image {
+        // The usual form, without a copy of a picture that can take 200 MB.
+        DynamicImage::ImageRgba8(image) => image.pixels().any(|pixel| pixel.0[3] < u8::MAX),
+        image if image.color().has_alpha() => {
+            image.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX)
+        }
+        _ => false,
+    };
     encode(image, transparent)
 }
 
@@ -436,6 +442,10 @@ fn image_parts(display: &Value) -> impl Iterator<Item = &Value> {
     file_parts(display).filter(|part| is_unsized_image(part))
 }
 
+/// The files that wait for a decode hold at most this much together: two of the
+/// largest, or many usual photos.
+const WAITING_MIB: usize = 2 * (MAX_SOURCE_BYTES >> 20) as usize;
+
 /// Thumbnail replies made so far, and the decodes allowed at a time: an image
 /// decode can take [`MAX_PIXELS`] times four bytes, so they run one by one; a
 /// video's key frame is decoded in a process of its own, [`video::HELPERS`]
@@ -443,7 +453,9 @@ fn image_parts(display: &Value) -> impl Iterator<Item = &Value> {
 pub struct Thumbs {
     made: Mutex<Bounded<Value>>,
     making: crate::key_locks::KeyLocks,
-    decoding: tokio::sync::Semaphore,
+    decoding: Arc<tokio::sync::Semaphore>,
+    /// How many mebibytes of files may wait here for their decode.
+    waiting: Arc<tokio::sync::Semaphore>,
     frames: Frames,
     helpers: tokio::sync::Semaphore,
 }
@@ -460,7 +472,8 @@ impl Thumbs {
         Self {
             made: Mutex::new(Bounded::new(THUMB_BYTES)),
             making: Default::default(),
-            decoding: tokio::sync::Semaphore::new(1),
+            decoding: Arc::new(tokio::sync::Semaphore::new(1)),
+            waiting: Arc::new(tokio::sync::Semaphore::new(WAITING_MIB)),
             frames,
             helpers: tokio::sync::Semaphore::new(video::HELPERS),
         }
@@ -759,13 +772,23 @@ where
             format!("the image is above {MAX_SOURCE_BYTES} bytes"),
         ));
     }
-    let bytes = bytes().await?;
-    let _permit = thumbs
-        .decoding
-        .acquire()
+    let closed = |_| ReadError::new("provider_unavailable", "thumbnails are shutting down");
+    let mebibytes = (size >> 20) as u32 + 1;
+    let waiting = thumbs.waiting.clone();
+    let waiting = waiting
+        .acquire_many_owned(mebibytes.min(WAITING_MIB as u32))
         .await
-        .map_err(|_| ReadError::new("provider_unavailable", "thumbnails are shutting down"))?;
-    let thumb = tokio::task::spawn_blocking(move || thumbnail(&bytes))
+        .map_err(closed)?;
+    let bytes = bytes().await?;
+    let decoding = thumbs.decoding.clone();
+    let decoding = decoding.acquire_owned().await.map_err(closed)?;
+    // The decode goes on when nobody waits for it any more, and holds its place
+    // until it's done.
+    let made = tokio::task::spawn_blocking(move || {
+        let _held = (waiting, decoding);
+        thumbnail(&bytes)
+    });
+    let thumb = made
         .await
         .map_err(|_| {
             ReadError::new(

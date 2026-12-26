@@ -103,15 +103,15 @@ async fn a_send_whose_answer_was_lost_is_not_delivered_twice() {
 }
 
 /// A send to a chat with kept sends waits behind them, even once the runner
-/// is back, and they go out in the order the app sent them.
+/// is back, and they go out in the order the app sent them, also when all came
+/// within the same millisecond.
 #[tokio::test]
 async fn later_sends_wait_behind_kept_ones_in_order() {
     let f = granted_fixture(Kind::Head);
     f.runner.unreachable.store(true, Ordering::SeqCst);
-    f.sender.send(message("m1", "first")).await.unwrap();
+    f.sender.send(message("z", "first")).await.unwrap();
     f.runner.unreachable.store(false, Ordering::SeqCst);
-    f.now.fetch_add(1, Ordering::SeqCst);
-    let behind = f.sender.send(message("m2", "second")).await.unwrap();
+    let behind = f.sender.send(message("a", "second")).await.unwrap();
     assert_eq!(behind["held"], true);
     assert!(f.runner.written().is_empty());
     assert!(f.sender.resend_kept_now("s").await);
@@ -255,6 +255,24 @@ async fn kept_sends_survive_a_restart_and_resend_themselves() {
     f.runner.unreachable.store(false, Ordering::SeqCst);
     let _background = f.sender.start();
     eventually(|| f.runner.written().len() == 1).await;
+}
+
+/// Nobody could say yet that the chat is a worker's when its message was kept.
+/// The run it was written into may have ended since, so it joins no other one,
+/// and the messages behind it go on.
+#[tokio::test]
+async fn a_kept_message_never_joins_a_workers_later_run() {
+    let f = granted_fixture(Kind::Worker);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.sender.send(message("m1", "hello")).await.unwrap();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    assert!(f.sender.resend_kept_now("s").await);
+    assert!(f.runner.written().is_empty());
+    assert_eq!(
+        listed(&f).await,
+        [(json!("m1"), json!("unsent"), false, json!("not_sent"))]
+    );
+    assert!(!f.sender.resend_kept_now("s").await, "nothing left");
 }
 
 /// A worker's steer is not kept: it may only join the run it was sent into,

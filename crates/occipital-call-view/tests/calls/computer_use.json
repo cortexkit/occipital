@@ -1,0 +1,93 @@
+{
+  "call": {
+    "tool": "computer_use",
+    "input": {
+      "text": "{\"action\":\"screenshot\",\"app\":\"Station Viewer\"}",
+      "bytes": 46
+    },
+    "output": {
+      "text": "The station chart is visible.",
+      "bytes": 29
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "media": [
+      {
+        "mime": "image/png",
+        "bytes": 48210,
+        "sha256": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3a94a8fe5ccb19ba61c4c0873",
+        "width": 1280,
+        "height": 800
+      }
+    ],
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "control",
+        "title": "Take a screenshot",
+        "beside": "Station Viewer",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Did",
+              "text": "Take a picture of the screen"
+            },
+            {
+              "name": "Ended",
+              "text": "Done, after 1.2 s"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Output",
+          "facts": [
+            "1 line"
+          ],
+          "copies": "The station chart is visible."
+        },
+        {
+          "kind": "output",
+          "text": "The station chart is visible.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        },
+        {
+          "kind": "picture",
+          "name": "Picture",
+          "detail": "PNG · 1280 × 800",
+          "mime": "image/png",
+          "sha256": "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3a94a8fe5ccb19ba61c4c0873",
+          "width": 1280,
+          "height": 800
+        }
+      ]
+    }
+  }
+}

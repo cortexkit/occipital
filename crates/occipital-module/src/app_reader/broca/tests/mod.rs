@@ -1048,25 +1048,23 @@ impl BrocaRoutes for Opened {
 /// never taken for no record.
 #[tokio::test]
 async fn an_unrecorded_session_of_another_harness_opens_on_thalamus() {
+    let routes = Arc::new(Opened(Mutex::default(), FakeRoute::new()));
+    let sources = BrocaSources::new(
+        Arc::new(Resolver::new(Arc::new(NoRecords { fails: false }))),
+        routes.clone(),
+    );
+    // Each stays open, and none is taken for another of the same name.
+    let mut open = Vec::new();
     for (harness, runner) in [
         ("opencode2", THALAMUS_RUNNER_MODULE_ID),
         ("claude-code", THALAMUS_RUNNER_MODULE_ID),
         ("pi", THALAMUS_RUNNER_MODULE_ID),
         ("broca", BROCA_RUNNER_MODULE_ID),
     ] {
-        let routes = Arc::new(Opened(Mutex::default(), FakeRoute::new()));
-        let sources = BrocaSources::new(
-            Arc::new(Resolver::new(Arc::new(NoRecords { fails: false }))),
-            routes.clone(),
-        );
-        assert!(
-            SourceResolver::resolve(&sources, "quick-1", Some(harness))
-                .await
-                .is_ok(),
-            "{harness}"
-        );
+        let source = SourceResolver::resolve(&sources, "quick-1", Some(harness)).await;
+        open.push(source.unwrap_or_else(|error| panic!("{harness}: {}", error.message)));
         assert_eq!(
-            *routes.0.lock().unwrap(),
+            std::mem::take(&mut *routes.0.lock().unwrap()),
             vec![(runner.to_owned(), harness.to_owned(), false)],
             "{harness}"
         );
@@ -1916,6 +1914,7 @@ mod antigravity_pictures;
 mod antigravity_samples;
 mod capacity_refusal_1125b;
 mod capacity_wait_1122;
+mod changed_harness_1226;
 mod closing_word_samples;
 mod history_intake_samples;
 mod host_parity_wave1;

@@ -1,0 +1,114 @@
+{
+  "call": {
+    "tool": "hire",
+    "input": {
+      "text": "{\"action\":\"propose\",\"name\":\"Tern\",\"tag\":\"TERN\",\"purpose\":\"Reads the coastal gauges every morning and writes down what changed.\",\"reason\":\"The gauges need somebody **each day**, and WREN has the forecasts.\",\"harness\":\"broca\",\"model\":{\"provider\":\"sample\",\"model\":\"forecast\",\"variant\":\"high\"},\"start_folder\":\"/home/finch/coast\",\"persona\":{\"compose\":{\"name\":\"gauge-keeper\",\"title\":\"Gauge keeper\",\"summary\":\"Reads gauges.\",\"extends\":\"@cortexkit/persona-base\",\"prompt\":\"Read each gauge twice.\\n\\nWrite down a difference above 2 mm.\"}},\"placement\":{\"project_id\":\"proj_coast\",\"hire\":true}}",
+      "bytes": 581
+    },
+    "output": {
+      "text": "Proposed. The person decides in ask_1234567890abcdef.",
+      "bytes": 53
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "work",
+        "title": "Propose to hire Tern",
+        "outcome": {
+          "label": "Done",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Tag",
+              "text": "TERN"
+            },
+            {
+              "name": "Persona",
+              "text": "Gauge keeper"
+            },
+            {
+              "name": "Model",
+              "text": "sample/forecast:high"
+            },
+            {
+              "name": "Harness",
+              "text": "Model Runner"
+            },
+            {
+              "name": "Folder",
+              "text": "/home/finch/coast"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "What it is for",
+          "facts": [],
+          "copies": "Reads the coastal gauges every morning and writes down what changed."
+        },
+        {
+          "kind": "words",
+          "text": "Reads the coastal gauges every morning and writes down what changed."
+        },
+        {
+          "kind": "caption",
+          "label": "Why",
+          "facts": [],
+          "copies": "The gauges need somebody **each day**, and WREN has the forecasts."
+        },
+        {
+          "kind": "words",
+          "text": "The gauges need somebody **each day**, and WREN has the forecasts."
+        },
+        {
+          "kind": "caption",
+          "label": "The new persona",
+          "facts": [],
+          "copies": "Read each gauge twice.\n\nWrite down a difference above 2 mm."
+        },
+        {
+          "kind": "words",
+          "text": "Read each gauge twice.\n\nWrite down a difference above 2 mm."
+        },
+        {
+          "kind": "caption",
+          "label": "Answer",
+          "facts": [],
+          "copies": "Proposed. The person decides in ask_1234567890abcdef."
+        },
+        {
+          "kind": "output",
+          "text": "Proposed. The person decides in ask_1234567890abcdef.",
+          "fold": {
+            "head": 17,
+            "tail": 7
+          },
+          "format": "literal"
+        }
+      ]
+    }
+  }
+}

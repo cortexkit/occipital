@@ -1,0 +1,66 @@
+{
+  "call": {
+    "tool": "ctx_reduce",
+    "input": {
+      "text": "{\"drop\":\"21-22,25\"}",
+      "bytes": 19
+    },
+    "output": {
+      "text": "2 tags stamped. 1 was a ctx_reduce call; it will be cleaned up automatically.",
+      "bytes": 77
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "archive",
+        "title": "Marked 2 items as no longer needed",
+        "outcome": {
+          "label": "2 marked",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "table",
+          "rows": [
+            {
+              "name": "Items",
+              "text": "21-22,25"
+            },
+            {
+              "name": "Then",
+              "text": "They leave the context at the next sweep"
+            },
+            {
+              "name": "Skipped",
+              "text": "1 was a ctx_reduce call; it will be cleaned up automatically."
+            }
+          ]
+        },
+        {
+          "kind": "hint",
+          "text": "Nothing is deleted: a marked item can be read back from the archive.",
+          "style": "info"
+        }
+      ]
+    }
+  }
+}
