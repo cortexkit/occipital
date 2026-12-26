@@ -501,6 +501,32 @@ async fn each_file_reaches_the_runner_in_the_messages_order() {
     }
 }
 
+/// An app repeats a message with a file while its first try still looks the file up,
+/// and the repeat is done with that sooner. Both are answered, and the runner gets
+/// the message once.
+#[tokio::test]
+async fn a_repeat_that_is_faster_with_its_file_blocks_nothing() {
+    let p = Prompt::new();
+    let file = p.upload("image/png", b"tiny png").await;
+    let send = || {
+        p.sender
+            .send_from(Some(PHONE), with_files("m1", "look", &[&file]))
+    };
+    let (mut first, mut repeat) = (Box::pin(send()), Box::pin(send()));
+    assert!(futures_util::poll!(first.as_mut()).is_pending());
+    assert!(futures_util::poll!(repeat.as_mut()).is_pending());
+    // Both files are looked up by now, and the repeat goes on first.
+    std::thread::sleep(Duration::from_millis(300));
+    let both = futures_util::future::join(repeat, first);
+    let (repeat, first) = tokio::time::timeout(Duration::from_secs(10), both)
+        .await
+        .expect("neither waits for the other for good");
+    let (repeat, first) = (repeat.unwrap(), first.unwrap());
+    assert_eq!((&repeat["ok"], &first["ok"]), (&json!(true), &json!(true)));
+    let sends = p.runner.methods();
+    assert_eq!(sends.iter().filter(|m| *m == "session.send").count(), 1);
+}
+
 #[tokio::test]
 async fn a_message_without_files_keeps_its_send_bytes() {
     let p = Prompt::new();

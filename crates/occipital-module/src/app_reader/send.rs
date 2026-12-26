@@ -19,6 +19,7 @@
 use crate::app_reader::Guard as _;
 use std::{
     collections::{HashMap, HashSet},
+    future::Future,
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
@@ -32,6 +33,7 @@ use cortexkit_role_llm_runner::{
     read::HeadMeta,
     send::{states, Delivery, SendReply, SendRequest as RunnerSend},
 };
+use futures_util::FutureExt as _;
 use occipital_app_reader::{
     send::{codes, Mode, SendRefusal, SendRequest},
     source::{Attachments, InputCapability, ReadError, SendGrant},
@@ -330,6 +332,29 @@ pub struct Sender {
     /// Since when nobody can say whether a session's agent sleeps.
     sleep_unknown: Mutex<HashMap<String, tokio::time::Instant>>,
     began: i64,
+}
+
+/// A place in the line for a lock, taken before its holder waits for anything else.
+struct Place {
+    guard: Option<tokio::sync::OwnedMutexGuard<()>>,
+    waiting: std::pin::Pin<Box<dyn Future<Output = tokio::sync::OwnedMutexGuard<()>> + Send>>,
+}
+
+impl Place {
+    /// Never waits: the lock is free, or this one is next in line.
+    fn take(lock: Arc<tokio::sync::Mutex<()>>) -> Self {
+        let mut waiting: std::pin::Pin<Box<dyn Future<Output = _> + Send>> =
+            Box::pin(lock.lock_owned());
+        let guard = waiting.as_mut().now_or_never();
+        Self { guard, waiting }
+    }
+
+    async fn reached(self) -> tokio::sync::OwnedMutexGuard<()> {
+        match self.guard {
+            Some(guard) => guard,
+            None => self.waiting.await,
+        }
+    }
 }
 
 /// How [`Sender::deliver`] ended.
@@ -696,21 +721,17 @@ impl Sender {
         // first may take seconds to hand its files over. The place in the line is
         // taken now, before anything here waits. A runner that takes too long has
         // the message kept, so no one waits here for long.
-        let mut turn = Box::pin(self.lock(&request.session, "").lock_owned());
-        let has_turn = match futures_util::poll!(turn.as_mut()) {
-            std::task::Poll::Ready(guard) => Some(guard),
-            std::task::Poll::Pending => None,
-        };
+        // Concurrent attempts for one message are answered one after the other,
+        // so the second sees the first one's receipt instead of racing it. They
+        // take their places in both lines in the same order, or each could hold
+        // what the other waits for.
+        let id = request.client_message_id.as_deref();
+        let same = id.map(|id| Place::take(self.lock(&request.session, id)));
+        let turn = Place::take(self.lock(&request.session, ""));
         let files = self.files(device, &request).await?;
         let digest = content_digest(&request, &files);
-        // Concurrent attempts for one message are answered one after the other,
-        // so the second sees the first one's receipt instead of racing it.
-        let lock = request
-            .client_message_id
-            .as_deref()
-            .map(|id| self.lock(&request.session, id));
-        let _guard = match &lock {
-            Some(lock) => Some(lock.lock().await),
+        let _guard = match same {
+            Some(same) => Some(same.reached().await),
             None => None,
         };
         if let Some(id) = request.client_message_id.as_deref() {
@@ -803,10 +824,7 @@ impl Sender {
         };
 
         let head_id = runner_send_id(target.reference(), key, Role::Head);
-        let _turn = match has_turn {
-            Some(guard) => guard,
-            None => turn.await,
-        };
+        let _turn = turn.reached().await;
         let written_at = (self.clock)().saturating_sub(request.age_ms.unwrap_or(0));
         // A chat with sends kept for its runner waits behind them, so nothing
         // overtakes a message the person sent before it.
