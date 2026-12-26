@@ -399,7 +399,7 @@ async fn model_runners_withdrawn_list_reads_the_same() {
 /// well as after a wait, and names its code.
 #[tokio::test]
 async fn a_message_whose_model_cant_be_used_says_why() {
-    super::antigravity_samples::keeps_checksums("broca-model-refused-v1", "bd4b9208bb6b3f91", 13);
+    super::antigravity_samples::keeps_checksums("broca-model-refused-v1", "a8a5be6dec7a366d", 13);
     let recorded = |name: String| -> Value {
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/data/broca-model-refused-v1")
