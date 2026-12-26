@@ -859,7 +859,7 @@ fn every_text_of_an_agent_without_say_is_for_the_person() {
         live.take(&json!({"kind": "control", "event": began}), 0);
         let words = json!({"type": "text_delta", "mid": "m1", "part": "0", "delta": "First."});
         live.take(&display(words), 0);
-        let entry = live.entries(0).remove(0);
+        let entry = live.entries().remove(0);
         assert_eq!(entry.simple, expected, "live: {no_say} {method:?}");
     }
 }

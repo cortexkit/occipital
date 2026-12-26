@@ -346,11 +346,14 @@ impl NoticeStore {
     /// Drop the wake and notice records written and the sends seen before
     /// `cutoff_ms`, except the notice records of a module whose records are
     /// kept for good (`super::KEPT_MIGRATIONS`), and voice calls. An earlier version
-    /// brought those in with an agent's move and didn't name their module.
+    /// brought those in with an agent's move and didn't name their module. A wake
+    /// that points at a kept record stays with it: only it leads there.
     pub(super) fn prune_wakes(&self, cutoff_ms: i64) -> Result<usize, StoreError> {
         self.file.with_conn_fenced(|tx| {
             let records = tx.execute(
-                "DELETE FROM wake_records WHERE written_at_ms < ?1",
+                "DELETE FROM wake_records WHERE written_at_ms < ?1
+                 AND NOT EXISTS (SELECT 1 FROM notice_records_kept WHERE sender =
+                 json_extract(CAST(wake_records.body AS TEXT),'$.notice_record.writer'))",
                 [cutoff_ms],
             )? + tx.execute(
                 "DELETE FROM notice_records WHERE written_at_ms < ?1
@@ -1057,8 +1060,27 @@ mod tests {
                 .unwrap()
                 .unwrap();
         }
+        // Agent Coordination hands over a call for the voice module, and a
+        // command's end for the other.
+        for (sender, writer) in [("call", "voice"), ("command", "shells")] {
+            let body = json!({"notice_record": {"writer": writer, "id": "old"}}).to_string();
+            store
+                .write_once(
+                    SendTable::Wakes,
+                    "s",
+                    sender,
+                    "old",
+                    "{}",
+                    body.as_bytes(),
+                    10,
+                )
+                .unwrap()
+                .unwrap();
+        }
         store.prune(20).unwrap();
         let there = |table, sender| store.kept_in(table, "s", sender, "old").unwrap().is_some();
+        assert!(there(SendTable::Wakes, "call"));
+        assert!(!there(SendTable::Wakes, "command"));
         assert!(there(SendTable::Notices, "voice"));
         assert!(!there(SendTable::Notices, "shells"));
         assert!(!there(SendTable::Wakes, "voice"));

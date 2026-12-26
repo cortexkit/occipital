@@ -283,7 +283,11 @@ impl Sender {
         let status = target.call(SESSION_SEND_STATUS, json!({ "send_id": send_id }));
         match status.await {
             Ok(_) => Some(true),
-            Err(RunnerError::Refused { code, .. }) if code == errors::UNKNOWN_SEND => Some(false),
+            Err(RunnerError::Refused { code, .. })
+                if code == cortexkit_role_llm_runner::errors::UNKNOWN_SEND =>
+            {
+                Some(false)
+            }
             Err(_) => None,
         }
     }

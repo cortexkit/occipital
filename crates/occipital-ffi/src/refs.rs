@@ -4,20 +4,24 @@
 
 use std::ffi::c_char;
 
-use occipital_refs::{references, Project, Repository, RULES_VERSION};
+use occipital_refs::{references_naming, Project, Repository, RULES_VERSION};
 use serde::{Deserialize, Serialize};
 
 use crate::boundary::{buffer, json_arg, string_entry, Failure};
 use crate::output::to_json;
 
 /// The project record core serves beside an agent. Only `repository` matters
-/// to the rules; every other member, today's or a later one, is ignored, so
-/// an app can pass the record exactly as it arrived.
+/// to the rules, and `mention_names`, which an app may add; every other member,
+/// today's or a later one, is ignored, so an app can pass the record exactly as
+/// it arrived.
 #[derive(Deserialize)]
 #[serde(remote = "Self")]
 struct ProjectJson {
     #[serde(default)]
     repository: Option<RepositoryJson>,
+    /// The names an `@` in the text may be meant for, which may hold blanks.
+    #[serde(default)]
+    mention_names: Vec<String>,
 }
 
 crate::envelope::object_only!(ProjectJson);
@@ -48,7 +52,9 @@ struct ReferenceJson<'a> {
 
 /// The mentions in `text` (`len` bytes of UTF-8, the Markdown source the app
 /// draws) under `project_json`, the project record core serves beside the
-/// text's agent, or JSON `null` for text with no project. `*out` is
+/// text's agent, or JSON `null` for text with no project. An app can add
+/// `mention_names` to it, the names of the agents the text may address, so that
+/// a mention takes in a name of several words. `*out` is
 /// `{"rules", "references": [{"start", "end", "kind", "target"}]}`, with
 /// `start` and `end` as UTF-8 byte offsets into `text`.
 ///
@@ -80,6 +86,10 @@ pub unsafe extern "C" fn occ_text_references(
         let repository = project
             .as_ref()
             .and_then(|project| project.repository.as_ref());
+        let names = project
+            .as_ref()
+            .map_or(&[][..], |project| &project.mention_names);
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let project = Project {
             repository: repository.map(|repository| Repository {
                 host: &repository.host,
@@ -87,7 +97,7 @@ pub unsafe extern "C" fn occ_text_references(
                 name: &repository.name,
             }),
         };
-        let found = references(text, &project);
+        let found = references_naming(text, &project, &names);
         to_json(&ReferencesJson {
             rules: RULES_VERSION,
             references: found
@@ -167,6 +177,13 @@ mod tests {
         assert_eq!(
             json.unwrap(),
             r#"{"rules":4,"references":[{"start":9,"end":25,"kind":"repository_issue","target":"https://github.com/cortexkit/aft/issues/12"},{"start":27,"end":34,"kind":"mention","target":"CKDESK"}]}"#
+        );
+        let names = r#"{"mention_names": ["CKDESK", "Tax Help"]}"#;
+        let (status, json) = call(b"@Tax help, please", Some(names));
+        assert_eq!(status, OCC_OK);
+        assert_eq!(
+            json.unwrap(),
+            r#"{"rules":4,"references":[{"start":0,"end":9,"kind":"mention","target":"Tax help"}]}"#
         );
         let (status, json) = call(b"PR 4", Some("{}"));
         assert_eq!(

@@ -18,7 +18,9 @@ extension Occipital {
     ///   - text: the Markdown source the app is about to draw.
     ///   - project: the project record the app receives beside the text's agent,
     ///     as the JSON text it arrived as, or `"null"` for text with no
-    ///     project, such as a room post by the person.
+    ///     project, such as a room post by the person. `mention_names` may be
+    ///     added to it, the names the text may address, such as those of a
+    ///     room's agents, so that a mention takes in a name of several words.
     /// - Returns: `{"rules", "references": [{"start", "end", "kind",
     ///   "target"}]}`, in text order. `start` and `end` are UTF-8 byte offsets
     ///   into `text`, so they index `text.utf8`. An `issue` or

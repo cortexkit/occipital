@@ -57,7 +57,7 @@ impl Unanswered {
         self.0.insert((session.into(), id.into()), now);
     }
 
-    fn last(&self, session: &str, id: &str) -> Option<tokio::time::Instant> {
+    pub(super) fn last(&self, session: &str, id: &str) -> Option<tokio::time::Instant> {
         let at = self.0.get(&(session.into(), id.into())).copied();
         at.filter(|at| at.elapsed() < REMEMBERED)
     }
