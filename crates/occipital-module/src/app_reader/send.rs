@@ -2534,7 +2534,9 @@ const NEEDS_OWNER: &str = "needs_owner";
 /// `retry_after_s`, `retry_after_secs`), else the time until `resets_at_ms`, as
 /// the contract orders them; `now_ms` is when the refusal arrived.
 fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Value {
-    use cortexkit_role_llm_runner::errors::{is_retryable, is_wait, RUN_PAUSED};
+    use cortexkit_role_llm_runner::errors::{
+        is_retryable, is_wait, MODEL_UNKNOWN, PROVIDER_NOT_SIGNED_IN, RUN_PAUSED,
+    };
     let (missing, folder) = match code {
         super::broca::SESSION_RESTORING => super::broca::restoring(detail),
         RUN_PAUSED => (super::broca::refusal_reason(detail), None),
@@ -2575,6 +2577,14 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
         let harness = detail.and_then(|detail| detail["subject"]["harness"].as_str());
         if let Some(harness) = harness {
             out["harness"] = json!(harness);
+        }
+    }
+    // Who has no sign-in left, or which model isn't there, as the runner names them.
+    if matches!(code, PROVIDER_NOT_SIGNED_IN | MODEL_UNKNOWN) {
+        for name in ["provider", "model"] {
+            if let Some(value) = detail.and_then(|detail| detail[name].as_str()) {
+                out[name] = json!(value);
+            }
         }
     }
     // A final refusal names no wait, even when its detail carries a hint: only

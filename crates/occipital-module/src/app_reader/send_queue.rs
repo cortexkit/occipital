@@ -193,15 +193,16 @@ impl SendQueue {
         since: Option<i64>,
         now: i64,
     ) -> Result<bool, crate::Error> {
-        if since.is_some() {
-            self.0
-                .with_conn_fenced(|tx| super::send_retry::extend(tx, session, now))?;
-        }
+        let mut changed = match since {
+            Some(_) => {
+                (self.0).with_conn_fenced(|tx| super::send_retry::extend(tx, session, now))?
+            }
+            None => false,
+        };
         let names = (self.0).with_read(|conn| super::send_retry::names(conn, session))?;
         let wait = since.map(
             |since| json!({"party": "person", "reason": super::sleep::ASLEEP, "sinceMs": since}),
         );
-        let mut changed = false;
         for id in names {
             changed |= self.note_wait(session, &id, wait.clone());
         }
