@@ -1064,7 +1064,8 @@ fn rule_9_a_final_refusal_ends_everything() {
         message: "no".into(),
         detail: Some(json!({ "archive": "a1" })),
     };
-    for failure in [refused("chat_not_readable"), archived] {
+    let missing = refused("session_not_backed_up");
+    for failure in [refused("chat_not_readable"), missing, archived] {
         for by_a_read in [false, true] {
             let mut bench = Bench::shown(30, LIMITS);
             bench.app.give(Event::Shows(ONE, sees("e21", "e23")));

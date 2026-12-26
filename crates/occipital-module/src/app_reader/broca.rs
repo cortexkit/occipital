@@ -890,6 +890,7 @@ fn read_code(code: Option<&str>) -> &'static str {
             "session_unknown"
         }
         Some("scope_owner_mismatch") => CHAT_NOT_READABLE,
+        Some(SESSION_NOT_BACKED_UP) => SESSION_NOT_BACKED_UP,
         _ => "provider_unavailable",
     }
 }
@@ -955,8 +956,10 @@ fn is_code(word: &str) -> bool {
 /// back from the backup, or wait for something first.
 pub(super) const SESSION_RESTORING: &str = "session_restoring";
 
-/// The refusal of a chat whose data are missing here and in the backup.
-const SESSION_NOT_BACKED_UP: &str = "session_not_backed_up";
+/// The refusal of a chat whose data are missing here and in the backup. Only the
+/// person can change that, for example by putting back an older backup, so the
+/// app stops asking until the chat is opened again.
+pub(crate) const SESSION_NOT_BACKED_UP: &str = "session_not_backed_up";
 
 /// What a chat waits for that is brought back from the backup: the runner's
 /// reason (`restoring`, `needs_folder`, `still_used`, `failing`), and the folder
@@ -970,13 +973,14 @@ pub(super) fn restoring(detail: Option<&Value>) -> (Option<&str>, Option<&str>) 
 }
 
 /// Why the runner refused a read, as the app's `detail` says it: the runner's
-/// own `detail.cause`, or for a chat that isn't back from the backup the code,
-/// with what it waits for as `reason` and its folder as `path`.
+/// own `detail.cause`, or for a chat that isn't back from the backup
+/// [`SESSION_RESTORING`], with what it waits for as `reason` and its folder as
+/// `path`.
 fn refusal_detail(code: Option<&str>, detail: Option<&Value>) -> Option<Value> {
-    let Some(code @ (SESSION_RESTORING | SESSION_NOT_BACKED_UP)) = code else {
+    if code != Some(SESSION_RESTORING) {
         return refusal_cause(detail).map(|cause| json!({ "cause": cause }));
-    };
-    let mut told = json!({ "cause": code });
+    }
+    let mut told = json!({ "cause": SESSION_RESTORING });
     let (reason, folder) = restoring(detail);
     for (name, value) in [("reason", reason), ("path", folder)] {
         if let Some(value) = value {

@@ -312,6 +312,7 @@ fn is_final(error: &ReadError) -> bool {
     matches!(
         error.code,
         "chat_not_readable"
+            | "session_not_backed_up"
             | "session_unknown"
             | "session_binding_changed"
             | "session_held_elsewhere"

@@ -377,15 +377,16 @@ fn next_id() -> AskId {
     AskId(LAST.fetch_add(1, Ordering::Relaxed) + 1)
 }
 
-/// Whether the service says that no app may read the chat, or that the chat is
-/// archived. Neither changes by asking again.
+/// Whether the service says that no app may read the chat, that its messages are
+/// missing and in no backup, or that the chat is archived. None of it changes by
+/// asking again.
 fn is_final(failure: &Failure) -> bool {
     let Failure::Refused { code, detail, .. } = failure else {
         return false;
     };
     let archive = || detail.as_ref()?.get("archive")?.as_str();
     match code.as_str() {
-        "chat_not_readable" => true,
+        "chat_not_readable" | "session_not_backed_up" => true,
         "session_held_elsewhere" | "session_moved" => archive().is_some_and(|id| !id.is_empty()),
         _ => false,
     }
