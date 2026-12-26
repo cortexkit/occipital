@@ -115,6 +115,21 @@ fn plan(with_say: bool) -> Value {
         "system": {"text": "Be brief."}, "tools": tools, "as_planned": true})
 }
 
+/// From now on the agent's plan has `say`, so what it writes besides are its
+/// working notes. A runner whose plan can't be read at all counts as one without.
+pub(super) fn talks_by_say(route: &FakeRoute) {
+    let mut describe = route.describe.guard();
+    let groups = &describe.as_ref().expect("the runner describes itself")["capabilities"];
+    let mut names: Vec<String> = match groups {
+        Value::Object(groups) => groups.keys().cloned().collect(),
+        groups => serde_json::from_value(groups.clone()).unwrap(),
+    };
+    names.push("plan_view".into());
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    *describe = Some(describe_with(&names));
+    *route.plan_view.guard() = Some(Ok(plan(true)));
+}
+
 /// `entries` as a runner declaring `reply_method` serves them when every
 /// reply was written under a plan whose method is `say`.
 pub(super) fn stamped(mut entries: Vec<Value>) -> Vec<Value> {

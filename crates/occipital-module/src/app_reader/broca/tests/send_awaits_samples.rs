@@ -296,6 +296,7 @@ async fn a_message_that_waits_for_the_credential_vault_says_so() {
     });
     let route = FakeRoute::new();
     *route.run_state.lock().unwrap() = Value::Null;
+    super::say_samples::talks_by_say(&route);
     let (app, sender) = chat_on(
         &route,
         BROCA_RUNNER_MODULE_ID,

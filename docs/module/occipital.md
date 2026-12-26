@@ -60,7 +60,7 @@ Chat Views has no `ck` commands of its own.
 
 `ck doctor` checks that its program is installed and that it runs healthy. For its health report, run `ck --verbose health occipital`.
 
-- **`ck doctor` says that one of its files is damaged:** your chats are safe, since the services that run your Fonsos keep them. `ck doctor` names the file, the steps to start with a new one, and what that loses.
+- **`ck doctor` says that one of its files is damaged:** your chats are safe, since the services that run your Fonsos keep them. `ck doctor` names the file and what a new start loses. Run `ck module stop occipital`, move the file out of the data folder together with the files whose names begin with it, if there are any, then run `ck module start occipital`.
 - **The desktop app says that CortexKit doesn't recognize it:** on Windows and Linux, close it and open it from the menu or with `ck app open alfonso-desktop`. For a development build, run `ck app trust` with its path, then open the app again. `ck doctor` says if something on the computer prevents it.
 - **A chat says it can't be shown in the app:** the chat's settings don't let the apps read it. Nothing retries it.
 - **A message shows as waiting:** the Fonso's runner is restarting, or the Fonso is moving. The message goes out by itself. If it can't go out within 10 minutes, the app shows it as not sent and keeps your words.

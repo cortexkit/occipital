@@ -13,6 +13,9 @@
 //! good or when it has been kept for [`RESEND_LIMIT_MS`]. Then its entry says what
 //! the last try met: the runner's refusal, a move, or nobody there. One that the runner
 //! may have got after all, and can't be asked about, is listed as unknown.
+//!
+//! While the person has the agent asleep, what they sent before stays here, however
+//! long, and goes out once it wakes: a sleeping agent starts no turn.
 
 use super::super::send_queue::{End, EndedRun};
 use super::super::send_retry::{Kept, RESEND_LIMIT_MS, RUNNER_UNAVAILABLE};
@@ -31,6 +34,10 @@ const STOOD_STILL_MS: i64 = 60 * 1000;
 /// How long such a send is still tried. Waking up, the other modules need some
 /// seconds, too.
 const AFTER_SLEEP: Duration = Duration::from_secs(30);
+
+/// How long a kept send waits when nobody can say whether its agent sleeps. It goes
+/// out then, since a message mustn't depend on one more module running.
+const SLEEP_UNKNOWN: Duration = Duration::from_secs(30);
 
 /// What one resend did.
 enum Resent {
@@ -203,6 +210,9 @@ impl Sender {
             _ => return Resent::Later(None),
         };
         let key = (kept.session.clone(), kept.client_message_id.clone());
+        if self.waits_for_waking(&kept).await {
+            return Resent::Later(None);
+        }
         let late = (self.clock)().saturating_sub(kept.give_up_at);
         if late >= 0 && !self.woke_up(&kept, late) {
             let has = self.runner_has(&kept).await;
@@ -252,6 +262,52 @@ impl Sender {
                     .await
             }
         }
+    }
+
+    /// Whether `kept` waits because its agent sleeps, or may. One the person sent
+    /// after they put the agent to sleep is meant to wake it, and one the runner has
+    /// already isn't held back by waiting here.
+    async fn waits_for_waking(&self, kept: &Kept) -> bool {
+        let (Some(receipts), Ok(request)) =
+            (self.receipts.clone(), SendRequest::parse(&kept.params))
+        else {
+            return false;
+        };
+        let harness = request.harness.as_deref();
+        // A chat that can't be found says nothing of its agent; sending meets the same.
+        let Ok(target) = self.targets.open(&kept.session, harness).await else {
+            return false;
+        };
+        let since = match target.sleep().await {
+            Ok(sleep) => {
+                self.sleep_unknown.guard().remove(&kept.session);
+                let asleep = sleep.filter(|sleep| sleep.asleep);
+                let since = asleep.map(|sleep| sleep.since_ms.unwrap_or(kept.kept_at));
+                since.filter(|since| kept.kept_at <= *since)
+            }
+            Err(_) => {
+                let mut unknown = self.sleep_unknown.guard();
+                let first = unknown
+                    .entry(kept.session.clone())
+                    .or_insert_with(tokio::time::Instant::now);
+                return first.elapsed() < SLEEP_UNKNOWN;
+            }
+        };
+        let key = (kept.session.as_str(), kept.client_message_id.as_str());
+        let went_out =
+            kept.kept_at < self.began || self.unanswered.guard().last(key.0, key.1).is_some();
+        let since = match since {
+            Some(_) if went_out && self.runner_has(kept).await == Some(true) => None,
+            since => since,
+        };
+        let session = kept.session.clone();
+        let now = (self.clock)();
+        let noted =
+            tokio::task::spawn_blocking(move || receipts.queue().note_sleep(&session, since, now));
+        if matches!(noted.await, Ok(Ok(true))) {
+            let _ = self.queue_changed.send(kept.session.clone());
+        }
+        since.is_some()
     }
 
     /// Whether the computer slept past the limit of `kept`, which this process

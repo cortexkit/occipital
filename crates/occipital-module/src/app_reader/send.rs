@@ -169,6 +169,14 @@ pub enum RunnerError {
 pub trait SendTarget: Send + Sync {
     fn reference(&self) -> &SessionRef;
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError>;
+
+    /// Whether the person put the session's agent to sleep, or `None` where nobody
+    /// keeps that. `Err` while it can't be asked.
+    async fn sleep(
+        &self,
+    ) -> Result<Option<super::sleep::Sleep>, occipital_app_reader::source::ReadError> {
+        Ok(None)
+    }
 }
 
 /// Resolution of the app's `session` to the runner session that hosts it.
@@ -229,6 +237,12 @@ impl SendTarget for ObservedTarget {
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {
         let runner = self.0.reference().runner.clone();
         super::observe::remote(&runner, method, self.0.call(method, params)).await
+    }
+
+    async fn sleep(
+        &self,
+    ) -> Result<Option<super::sleep::Sleep>, occipital_app_reader::source::ReadError> {
+        self.0.sleep().await
     }
 }
 
@@ -292,6 +306,8 @@ pub struct Sender {
     /// Why each kept send wasn't taken when it was last tried, unless its runner
     /// just wasn't there. It is what the app hears when its time is up.
     held_up: Mutex<HashMap<(String, String), resend::HeldUp>>,
+    /// Since when nobody can say whether a session's agent sleeps.
+    sleep_unknown: Mutex<HashMap<String, tokio::time::Instant>>,
     began: i64,
 }
 
@@ -351,6 +367,7 @@ impl Sender {
             resending: Mutex::default(),
             unanswered: Mutex::default(),
             held_up: Mutex::default(),
+            sleep_unknown: Mutex::default(),
             woken: Mutex::default(),
             began,
         }

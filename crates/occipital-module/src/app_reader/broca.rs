@@ -647,6 +647,22 @@ impl SendTarget for DaemonSender {
         &self.resolved.reference
     }
 
+    async fn sleep(&self) -> Result<Option<super::sleep::Sleep>, ReadError> {
+        let request = super::sleep::request(&self.resolved.reference, &self.resolved.harness);
+        let answer = self
+            .calls
+            .call(
+                RouteTarget::ManagementSurface {
+                    module_id: PREFRONTAL.into(),
+                },
+                subc_protocol::BindIdentity::new(crate::MODULE_ID, "agent sleep"),
+                request.to_string().into_bytes(),
+                CallOptions::default(),
+            )
+            .await;
+        super::sleep::of(answer)
+    }
+
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {
         let bytes = self
             .calls

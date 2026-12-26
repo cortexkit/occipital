@@ -169,12 +169,45 @@ impl SendQueue {
         id: &str,
         awaits: Option<&cortexkit_role_llm_runner::awaits::RunAwaits>,
     ) -> bool {
+        self.note_wait(
+            session,
+            id,
+            awaits.map(occipital_app_reader::source::awaits_value),
+        )
+    }
+
+    /// As [`Self::note_awaits`], with the wait as the apps read it.
+    fn note_wait(&self, session: &str, id: &str, wait: Option<Value>) -> bool {
         let key = (session.to_owned(), id.to_owned());
         let mut held = self.1.guard();
-        match awaits.map(occipital_app_reader::source::awaits_value) {
+        match wait {
             Some(value) => held.insert(key, value.clone()).as_ref() != Some(&value),
             None => held.remove(&key).is_some(),
         }
+    }
+
+    /// Note that the session's kept sends wait for the person to wake its agent,
+    /// asleep since `since`, or with `None` that they no longer do. While they
+    /// wait their time doesn't run out. True when the apps' list changes.
+    pub(super) fn note_sleep(
+        &self,
+        session: &str,
+        since: Option<i64>,
+        now: i64,
+    ) -> Result<bool, crate::Error> {
+        if since.is_some() {
+            self.0
+                .with_conn_fenced(|tx| super::send_retry::extend(tx, session, now))?;
+        }
+        let names = (self.0).with_read(|conn| super::send_retry::names(conn, session))?;
+        let wait = since.map(
+            |since| json!({"party": "person", "reason": super::sleep::ASLEEP, "sinceMs": since}),
+        );
+        let mut changed = false;
+        for id in names {
+            changed |= self.note_wait(session, &id, wait.clone());
+        }
+        Ok(changed)
     }
 
     /// The session's first kept send, in the order the app sent them.

@@ -807,7 +807,9 @@ async fn another_photo_with_the_same_words_is_another_message() {
     };
     send("second", &photos[1]).await.unwrap();
     assert_eq!(unsent(), ["first"]);
-    send("again", &photos[0]).await.unwrap();
+    // An app uploads a photo anew for each message.
+    let again = p.upload("image/png", b"one").await;
+    send("again", &again).await.unwrap();
     assert!(unsent().is_empty());
 }
 

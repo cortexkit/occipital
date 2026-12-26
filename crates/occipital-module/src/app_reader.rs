@@ -12,6 +12,7 @@ pub mod send_queue;
 pub mod send_retry;
 pub mod send_store;
 pub mod send_words;
+pub mod sleep;
 pub mod switches;
 pub mod uploads;
 
