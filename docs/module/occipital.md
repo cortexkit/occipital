@@ -60,9 +60,10 @@ Chat Views has no `ck` commands of its own.
 
 `ck doctor` checks that its program is installed and that it runs healthy. For its health report, run `ck --verbose health occipital`.
 
+- **`ck doctor` says that one of its files is damaged:** your chats are safe, since the services that run your Fonsos keep them. `ck doctor` names the file and what a new start loses. Run `ck module stop occipital`, move the file out of the data folder together with the files whose names begin with it, if there are any, then run `ck module start occipital`.
 - **The desktop app says that CortexKit doesn't recognize it:** on Windows and Linux, close it and open it from the menu or with `ck app open alfonso-desktop`. For a development build, run `ck app trust` with its path, then open the app again. `ck doctor` says if something on the computer prevents it.
 - **A chat says it can't be shown in the app:** the chat's settings don't let the apps read it. Nothing retries it.
-- **A message shows as waiting:** the Fonso's runner is restarting, or the Fonso is moving. The message goes out by itself. If it can't go out within 10 minutes, the app shows it as not sent and keeps your words.
+- **A message shows as waiting:** the Fonso's runner is restarting, or the Fonso is moving. The message goes out by itself. If it can't go out within 10 minutes, the app shows it as not sent and keeps your words. A message waits longer, for as long as it takes, while you have the Fonso asleep, while the chat still comes back from the backup, while the Fonso's last reply is paused, and while the Credential Vault is locked.
 - **A chat says its Fonso lives on another computer, or is archived:** open the Fonso where it lives now, or bring it back from the archive.
 - **A file went into the project folder instead of the prompt:** the model can't take that type of file, or the file is over 32 MiB. The message names the saved file, so the Fonso can still read it.
 - **An upload is refused for space:** free some space on the disk that holds your data or the project, so that 2 GiB stays free after the upload.

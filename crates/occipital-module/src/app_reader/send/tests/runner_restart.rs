@@ -221,9 +221,9 @@ async fn a_kept_send_ends_with_what_held_it_up() {
     let limit = crate::app_reader::send_retry::RESEND_LIMIT_MS;
     let refused = || {
         Err(RunnerError::Refused {
-            code: "session_restoring".into(),
+            code: "catalog_withdrawn".into(),
             message: "For the person.".into(),
-            detail: Some(json!({"retry_after_ms": 900_000, "reason": "needs_folder"})),
+            detail: Some(json!({"retry_after_ms": 900_000, "cause": "model_list_refresh_failed"})),
         })
     };
     for (answer, reason, code, cause) in [
@@ -236,8 +236,8 @@ async fn a_kept_send_ends_with_what_held_it_up() {
         (
             refused(),
             "runner_refused",
-            json!("session_restoring"),
-            json!("needs_folder"),
+            json!("catalog_withdrawn"),
+            json!("model_list_refresh_failed"),
         ),
     ] {
         let f = granted_fixture(Kind::Head);
@@ -310,8 +310,9 @@ async fn a_second_message_doesnt_overtake_the_first() {
     );
     assert!(f.sender.resend_kept_now("s").await);
     assert!(f.sender.resend_kept_now("s").await);
-    let written = f.runner.written();
-    let prompts: Vec<&Value> = written.iter().map(|send| &send["prompt"]).collect();
+    let calls = f.runner.calls();
+    let sends = calls.iter().filter(|(method, _)| method == "session.send");
+    let prompts: Vec<&Value> = sends.map(|(_, send)| &send["prompt"]).collect();
     assert_eq!(prompts, [&json!("first"), &json!("second")]);
 }
 
@@ -495,4 +496,208 @@ async fn a_kept_send_that_may_have_arrived_is_unknown() {
         let (list, _) = f.sender.queued("s").await.unwrap();
         assert_eq!(list[0]["state"], "unknown", "{restarted}: {list}");
     }
+}
+
+/// The person puts the agent to sleep while a message of theirs still waits for the
+/// runner. The message starts no turn then, however long that is, says why it
+/// waits, and goes out when the agent wakes.
+#[tokio::test]
+async fn a_kept_send_waits_until_its_sleeping_agent_wakes() {
+    use crate::app_reader::sleep::Sleep;
+    let f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.sender.send(message("m1", "hello")).await.unwrap();
+    f.sender.send(message("m2", "and this")).await.unwrap();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    *f.runner.sleep.lock().unwrap() = Ok(Some(Sleep {
+        asleep: true,
+        since_ms: Some(START + 1_000),
+    }));
+    for hour in 1..4 {
+        f.now.store(START + hour * 3_600_000, Ordering::SeqCst);
+        assert!(!f.sender.resend_kept_now("s").await);
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        for entry in list.as_array().unwrap() {
+            assert_eq!(entry["state"], "queued", "{entry}");
+            let wait = json!({"party": "person", "reason": "agent_asleep",
+                "sinceMs": START + 1_000});
+            assert_eq!(entry["awaits"], wait);
+        }
+    }
+    assert!(f.runner.written().is_empty());
+    *f.runner.sleep.lock().unwrap() = Ok(Some(Sleep {
+        asleep: false,
+        since_ms: None,
+    }));
+    assert!(f.sender.resend_kept_now("s").await);
+    assert_eq!(f.runner.written().len(), 1);
+    let (list, _) = f.sender.queued("s").await.unwrap();
+    let still_waits = |entry: &Value| entry["awaits"]["reason"] == "agent_asleep";
+    assert!(!list.as_array().unwrap().iter().any(still_waits), "{list}");
+}
+
+/// A message sent to an agent that sleeps already is meant to wake it, so it is
+/// only the runner that this one waits for.
+#[tokio::test]
+async fn a_send_to_a_sleeping_agent_goes_out() {
+    let f = granted_fixture(Kind::Head);
+    *f.runner.sleep.lock().unwrap() = Ok(Some(crate::app_reader::sleep::Sleep {
+        asleep: true,
+        since_ms: Some(START - 1),
+    }));
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.sender.send(message("m1", "hello")).await.unwrap();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    assert!(f.sender.resend_kept_now("s").await);
+    assert_eq!(f.runner.written().len(), 1);
+}
+
+/// While nobody can say whether the agent sleeps, a kept message waits a little and
+/// then goes out all the same.
+#[tokio::test(start_paused = true)]
+async fn a_kept_send_waits_only_shortly_for_an_unknown_sleep() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.sender.send(message("m1", "hello")).await.unwrap();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    *f.runner.sleep.lock().unwrap() = Err(());
+    assert!(!f.sender.resend_kept_now("s").await);
+    tokio::time::advance(Duration::from_secs(29)).await;
+    assert!(!f.sender.resend_kept_now("s").await);
+    assert!(f.runner.written().is_empty());
+    // The resender of its own accord, or this call: whichever comes first.
+    tokio::time::advance(Duration::from_secs(1)).await;
+    f.sender.resend_kept_now("s").await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(f.runner.written().len(), 1);
+}
+
+/// The person's message wakes a sleeping agent: whoever keeps the Sleep hears when it
+/// was written, once, however often the app repeats it. A failed call is repeated with
+/// the same time, and so is one that a restart cut off.
+#[tokio::test(start_paused = true)]
+async fn whoever_keeps_the_sleep_hears_that_the_person_wrote() {
+    let mut f = granted_fixture(Kind::Head);
+    f.runner.deaf.store(3, Ordering::SeqCst);
+    let mut aged = message("m1", "hello");
+    aged["ageMs"] = json!(5_000);
+    f.sender.send(aged.clone()).await.unwrap();
+    aged["ageMs"] = json!(9_000);
+    let again = f.sender.send(aged.clone()).await.unwrap();
+    assert_eq!(again["duplicate"], true);
+    f.now.fetch_add(60_000, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(*f.runner.wrote.lock().unwrap(), [START - 5_000]);
+
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.runner.deaf.store(1, Ordering::SeqCst);
+    f.sender.send(message("m2", "and this")).await.unwrap();
+    tokio::task::yield_now().await;
+    f.runner.wrote.lock().unwrap().clear();
+    f.now.fetch_add(1, Ordering::SeqCst);
+    f.restart();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    f.sender.resend_kept_now("s").await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(*f.runner.wrote.lock().unwrap(), [START + 60_000]);
+
+    aged["ageMs"] = json!(-1);
+    assert_eq!(
+        f.sender.send(aged).await.unwrap_err().code,
+        "invalid_request"
+    );
+}
+
+/// A message out of an app's outbox, written before the person put the agent to
+/// sleep, doesn't wake it: it waits, and goes out when the agent wakes. One written
+/// afterwards goes out at once.
+#[tokio::test]
+async fn a_message_from_before_the_sleep_waits_for_the_agent() {
+    use crate::app_reader::sleep::Sleep;
+    for (age, waits) in [(3_600_000, true), (60_000, false)] {
+        let f = granted_fixture(Kind::Head);
+        *f.runner.sleep.lock().unwrap() = Ok(Some(Sleep {
+            asleep: true,
+            since_ms: Some(START - 1_800_000),
+        }));
+        let mut aged = message("m1", "hello");
+        aged["ageMs"] = json!(age);
+        let receipt = f.sender.send(aged).await.unwrap();
+        assert_eq!(receipt["ok"], true);
+        assert_eq!(receipt["held"] == true, waits, "{age}: {receipt}");
+        assert_eq!(f.runner.written().is_empty(), waits, "{age}");
+        if !waits {
+            continue;
+        }
+        assert!(!f.sender.resend_kept_now("s").await);
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        assert_eq!(list[0]["awaits"]["reason"], "agent_asleep", "{list}");
+        *f.runner.sleep.lock().unwrap() = Ok(Some(Sleep {
+            asleep: false,
+            since_ms: None,
+        }));
+        assert!(f.sender.resend_kept_now("s").await);
+        assert_eq!(f.runner.written().len(), 1);
+    }
+}
+
+/// What a message waited for decides after a restart, however long the computer was
+/// off: one that waited for its sleeping agent goes on waiting. One whose time was up
+/// is over, although the agent sleeps now. It can come from a store that was brought
+/// back from a backup, and the person sent it long ago.
+#[tokio::test]
+async fn after_a_restart_only_a_held_message_goes_on_waiting() {
+    use crate::app_reader::sleep::Sleep;
+    for was_held in [true, false] {
+        let mut f = granted_fixture(Kind::Head);
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        f.sender.send(message("m1", "hello")).await.unwrap();
+        let asleep = Ok(Some(Sleep {
+            asleep: true,
+            since_ms: Some(START + 1_000),
+        }));
+        if was_held {
+            *f.runner.sleep.lock().unwrap() = asleep;
+        }
+        f.now.fetch_add(2_000, Ordering::SeqCst);
+        assert!(!f.sender.resend_kept_now("s").await);
+        *f.runner.sleep.lock().unwrap() = asleep;
+        f.now.fetch_add(3 * 24 * 60 * 60 * 1000, Ordering::SeqCst);
+        f.runner.unreachable.store(false, Ordering::SeqCst);
+        f.restart();
+        assert_eq!(f.sender.resend_kept_now("s").await, !was_held);
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        let state = if was_held { "queued" } else { "unsent" };
+        assert_eq!(list[0]["state"], state, "{list}");
+        assert!(f.runner.written().is_empty());
+        if !was_held {
+            continue;
+        }
+        // The agent wakes while the runner is away: from here on the ten minutes run.
+        *f.runner.sleep.lock().unwrap() = Ok(None);
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        assert!(!f.sender.resend_kept_now("s").await);
+        let limit = crate::app_reader::send_retry::RESEND_LIMIT_MS;
+        f.now.fetch_add(limit - 1, Ordering::SeqCst);
+        assert!(!f.sender.resend_kept_now("s").await);
+        f.now.fetch_add(1, Ordering::SeqCst);
+        assert!(f.sender.resend_kept_now("s").await);
+    }
+}
+
+/// While nobody can be told that the person wrote, each new message doesn't add a call
+/// of its own: the newest one's time is told once somebody hears it.
+#[tokio::test(start_paused = true)]
+async fn a_chats_messages_are_announced_together() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.deaf.store(5, Ordering::SeqCst);
+    for (at, id) in ["m1", "m2", "m3"].into_iter().enumerate() {
+        f.sender.send(message(id, id)).await.unwrap();
+        tokio::task::yield_now().await;
+        if at < 2 {
+            f.now.fetch_add(1_000, Ordering::SeqCst);
+        }
+    }
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    assert_eq!(*f.runner.wrote.lock().unwrap(), [START + 2_000]);
 }

@@ -240,12 +240,11 @@ async fn a_voice_call_needs_no_view_of_its_module() {
     let write = with(write, "/body/view", json!("call:1"));
     stored(&notices, &write).await.unwrap();
     notices.sent(vec![sent("session-example", "m1", "send-finished")]);
-    let asked = json!({"messageIds": ["m1"], "acceptNoticeRecords": true});
     let read = notices
         .wake_records(
             "example-runner",
             "session-example",
-            &asked,
+            mids(),
             Some(serving(false)),
         )
         .await

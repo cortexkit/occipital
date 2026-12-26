@@ -616,10 +616,39 @@ struct DaemonSender {
     resolved: Resolved,
 }
 
+impl DaemonSender {
+    async fn ask_prefrontal(&self, request: &Value) -> Result<Vec<u8>, CallError> {
+        self.calls
+            .call(
+                RouteTarget::ManagementSurface {
+                    module_id: PREFRONTAL.into(),
+                },
+                subc_protocol::BindIdentity::new(crate::MODULE_ID, "agent sleep"),
+                request.to_string().into_bytes(),
+                CallOptions::default(),
+            )
+            .await
+    }
+}
+
 #[async_trait]
 impl SendTarget for DaemonSender {
     fn reference(&self) -> &SessionRef {
         &self.resolved.reference
+    }
+
+    async fn sleep(&self) -> Result<Option<super::sleep::Sleep>, ReadError> {
+        let request = super::sleep::request(&self.resolved.reference, &self.resolved.harness);
+        super::sleep::of(self.ask_prefrontal(&request).await)
+    }
+
+    async fn person_wrote(&self, written_at: i64) -> Result<(), ReadError> {
+        let request = super::sleep::wrote_request(
+            &self.resolved.reference,
+            &self.resolved.harness,
+            written_at,
+        );
+        super::sleep::was_told(self.ask_prefrontal(&request).await)
     }
 
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {
@@ -3005,7 +3034,9 @@ impl TranscriptSource for BrocaSource {
         }
         // Start result pairing at the selected message, as the full-message read
         // does, so an older unanswered call cannot consume an id-less result.
-        let mut rows = self.rows(&window.entries, true, &window.pruned_reasoning)?;
+        let mut rows = crate::app_reader::observe::synchronous("projection", || {
+            self.rows(&window.entries, true, &window.pruned_reasoning)
+        })?;
         self.settle_say(&mut rows, &window.entries).await;
         self.close_turns(&mut rows, &window.entries).await;
         self.mark_hand_offs(&mut rows).await;

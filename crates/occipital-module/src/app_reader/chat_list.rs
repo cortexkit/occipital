@@ -126,6 +126,8 @@ struct Chat {
     runs: Mutex<(bool, Option<Instant>)>,
     /// The sessions this chat went on from, once that was asked.
     before: Mutex<Vec<String>>,
+    /// Held by the task that asks for them.
+    asks_before: tokio::sync::Mutex<()>,
 }
 
 /// By runner, session and harness: a runner hosts several harnesses.
@@ -190,6 +192,7 @@ impl Chats {
                     version: Mutex::new(None),
                     runs: Mutex::new((false, None)),
                     before: Mutex::default(),
+                    asks_before: Default::default(),
                 })
             })
             .clone();
@@ -459,6 +462,10 @@ impl Chat {
 /// when its agent changed its harness. They are asked for only while another
 /// chat has such a message.
 async fn bring_along(app: Arc<AppReader>, chat: Arc<Chat>) {
+    // One from an earlier subscription still asks.
+    let Ok(_only) = chat.asks_before.try_lock() else {
+        return;
+    };
     for pause in [2, 10].into_iter().chain(std::iter::repeat(60)) {
         if *chat.users.borrow() == 0 || !app.sends.others_wait(&chat.session).await {
             return;
@@ -1186,11 +1193,11 @@ async fn messages(
             }
         }
         let handed = rows.iter().flat_map(own_of);
-        for (name, _, _) in handed.filter(|(_, _, own)| own["handOff"] == true) {
+        for (name, _, own) in handed {
             let Some(facts) = records.get_mut(&name) else {
                 continue;
             };
-            let Some((sender, sends)) = passed_on(facts) else {
+            let Some((sender, sends)) = passed_on(own, facts) else {
                 continue;
             };
             let entries = notices
@@ -1282,14 +1289,16 @@ fn of_modules(message: &Message) -> Vec<ModulesOwn<'_>> {
     .collect()
 }
 
-/// Who wrote the record of a finished voice call among a message's `facts`,
-/// and the sends it names as passed on to the agent.
-fn passed_on(facts: &Map<String, Value>) -> Option<(String, Vec<String>)> {
+/// Who wrote the record of the finished voice call that the message `display`
+/// tells of, by its `facts`, and the sends it names as passed on to the agent.
+fn passed_on(display: &Value, facts: &Map<String, Value>) -> Option<(String, Vec<String>)> {
     let facts = Facts {
         record: facts.clone(),
         ..Facts::default()
     };
-    let record = facts.voice_call()?;
+    let record = facts
+        .voice_call()
+        .filter(|_| facts.tells_of_call(display))?;
     let sends = record["data"]["passed_on"].as_array()?;
     let sends = sends.iter().filter_map(|send| send.as_str());
     Some((

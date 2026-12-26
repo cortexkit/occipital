@@ -282,7 +282,7 @@ async fn the_send_awaits_v2_samples_are_what_the_reader_serves() {
 /// A message that waits while the credential vault restarts says so on the
 /// chat's list, with the time at which its runner gives up. After that it's
 /// listed unsent with the reason, and its chat's last run says the same. The
-/// two answers are the sample set `chat-list-vault-wait-v1`.
+/// two answers are the sample set `chat-list-vault-wait-v2`.
 #[tokio::test]
 async fn a_message_that_waits_for_the_credential_vault_says_so() {
     let dir = tempfile::tempdir().unwrap();
@@ -296,6 +296,7 @@ async fn a_message_that_waits_for_the_credential_vault_says_so() {
     });
     let route = FakeRoute::new();
     *route.run_state.lock().unwrap() = Value::Null;
+    super::say_samples::talks_by_say(&route);
     let (app, sender) = chat_on(
         &route,
         BROCA_RUNNER_MODULE_ID,
@@ -351,7 +352,7 @@ async fn a_message_that_waits_for_the_credential_vault_says_so() {
     let code = &run["error"]["providerCode"];
     assert_eq!(code, "credential_vault_unavailable", "{run}");
     super::chat_list_samples::keep_in(
-        "chat-list-vault-wait-v1",
+        "chat-list-vault-wait-v2",
         "vault-wait",
         &json!({"waiting": waiting, "refused": refused}),
     );

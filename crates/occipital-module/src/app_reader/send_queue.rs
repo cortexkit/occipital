@@ -121,6 +121,17 @@ pub struct EndedRun {
     pub cause: Option<String>,
 }
 
+/// What a session's kept sends wait for, for as long as it takes: the person, or
+/// something that the person or an account ends.
+pub(super) struct Hold {
+    pub party: &'static str,
+    pub reason: &'static str,
+    pub cause: Option<String>,
+    pub path: Option<String>,
+    /// Since when, or `None` for since it was noted first.
+    pub since: Option<i64>,
+}
+
 /// How a followed send ended, for its entry on the apps' list.
 pub(super) enum End {
     /// Its message is in a step or a turn: the entry leaves the list.
@@ -167,12 +178,88 @@ impl SendQueue {
         id: &str,
         awaits: Option<&cortexkit_role_llm_runner::awaits::RunAwaits>,
     ) -> bool {
+        self.note_wait(
+            session,
+            id,
+            awaits.map(occipital_app_reader::source::awaits_value),
+        )
+    }
+
+    /// As [`Self::note_awaits`], with the wait as the apps read it.
+    fn note_wait(&self, session: &str, id: &str, wait: Option<Value>) -> bool {
         let key = (session.to_owned(), id.to_owned());
         let mut held = self.1.guard();
-        match awaits.map(occipital_app_reader::source::awaits_value) {
+        match wait {
             Some(value) => held.insert(key, value.clone()).as_ref() != Some(&value),
             None => held.remove(&key).is_some(),
         }
+    }
+
+    /// Note that the session's kept sends wait for what `hold` says. While they do,
+    /// their time doesn't run out. True when the apps' list changes.
+    pub(super) fn note_hold(
+        &self,
+        session: &str,
+        hold: &Hold,
+        now: i64,
+    ) -> Result<bool, crate::Error> {
+        let mut changed =
+            (self.0).with_conn_fenced(|tx| super::send_retry::extend(tx, session, now))?;
+        let names = (self.0).with_read(|conn| super::send_retry::names(conn, session))?;
+        let since = |id: &str| {
+            let held = self.1.guard();
+            let noted = held.get(&(session.to_owned(), id.to_owned()));
+            let same = noted.filter(|wait| wait["reason"] == hold.reason);
+            same.and_then(|wait| wait["sinceMs"].as_i64())
+        };
+        for id in names {
+            let since = hold.since.or_else(|| since(&id)).unwrap_or(now);
+            let mut wait = json!({"party": hold.party, "reason": hold.reason, "sinceMs": since});
+            for (name, value) in [("cause", &hold.cause), ("path", &hold.path)] {
+                if let Some(value) = value {
+                    wait[name] = json!(value);
+                }
+            }
+            changed |= self.note_wait(session, &id, Some(wait));
+        }
+        Ok(changed)
+    }
+
+    /// The session's kept sends wait only for their runner now, so their time runs
+    /// again. True when the apps' list changes.
+    pub(super) fn limit_again(&self, session: &str, now: i64) -> Result<bool, crate::Error> {
+        Ok((self.0).with_conn_fenced(|tx| super::send_retry::shorten(tx, session, now))?)
+    }
+
+    /// The files that the session's kept sends name, by their upload ids.
+    pub(super) fn kept_files(&self, session: &str) -> Result<Vec<String>, crate::Error> {
+        let asked = (self.0).with_read(|conn| super::send_retry::asked(conn, session))?;
+        let parsed = asked
+            .iter()
+            .filter_map(|asked| occipital_app_reader::send::SendRequest::parse(asked).ok());
+        Ok(parsed
+            .flat_map(|request| request.attachments().to_vec())
+            .collect())
+    }
+
+    /// The session's kept sends no longer wait for what [`Self::note_hold`] noted,
+    /// where `over` says so of its reason. True when the apps' list changes.
+    pub(super) fn end_hold(
+        &self,
+        session: &str,
+        over: impl Fn(&str) -> bool,
+    ) -> Result<bool, crate::Error> {
+        let names = (self.0).with_read(|conn| super::send_retry::names(conn, session))?;
+        let mut held = self.1.guard();
+        let mut changed = false;
+        for id in names {
+            let key = (session.to_owned(), id);
+            let reason = held.get(&key).and_then(|wait| wait["reason"].as_str());
+            if reason.is_some_and(&over) {
+                changed |= held.remove(&key).is_some();
+            }
+        }
+        Ok(changed)
     }
 
     /// The session's first kept send, in the order the app sent them.

@@ -180,6 +180,8 @@ fn a_damaged_move_record_is_named() {
 #[test]
 fn the_full_check_names_a_damaged_store() {
     for (file, id) in [
+        (STORE_FILE, "store.corrupt"),
+        (crate::notices::FILE, "store.corrupt"),
         (crate::display::store::FILE, "store.corrupt"),
         (crate::display::store::DETAILS_FILE, "details.corrupt"),
     ] {

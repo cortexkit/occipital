@@ -207,8 +207,7 @@ fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckE
         findings.push(finding(
             "store.corrupt",
             Severity::Error,
-            "A Chat Views store failed its integrity check. Restore Chat Views from Backup & \
-             Restore in Alfonso Desktop.",
+            &starts_anew(file),
             vec![
                 path_evidence("file", &folder.join(file))?,
                 evidence("problem", EvidenceValue::Code(problem.into()))?,
@@ -219,12 +218,29 @@ fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckE
         findings.push(finding(
             "details.corrupt",
             Severity::Error,
-            "Chat Views' store of tool output failed its integrity check. It isn't backed up, \
-             so send a doctor report.",
-            vec![evidence("problem", EvidenceValue::Code(problem.into()))?],
+            &starts_anew(crate::display::store::DETAILS_FILE),
+            vec![
+                path_evidence("file", &folder.join(crate::display::store::DETAILS_FILE))?,
+                evidence("problem", EvidenceValue::Code(problem.into()))?,
+            ],
         )?);
     }
     Ok(findings)
+}
+
+/// What a person can do about the damaged `file`, and what it costs. Nothing can
+/// put a file of a running service back from a backup yet, so none is promised.
+/// The module's page says it step by step: a finding holds 200 letters.
+fn starts_anew(file: &str) -> String {
+    let lost = match file {
+        STORE_FILE => "messages that wait",
+        crate::notices::FILE => "older notices and calls",
+        _ => "older cards of tool calls",
+    };
+    format!(
+        "{file} is damaged; your chats are safe. Run `ck module stop occipital`, move it away \
+         with the files named after it, then `ck module start occipital`. You lose {lost}."
+    )
 }
 
 /// The version `file` was written at and the newest this build knows, when the

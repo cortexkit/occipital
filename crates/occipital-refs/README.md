@@ -125,6 +125,12 @@ over the whole id.
   exist. An app draws a chip when the name matches, without regard to case,
   an agent it knows, the person's own name, or `all` (`@all` addresses every
   member of a room); any other name stays plain text.
+- **A name of several words** needs the caller to say which names may be meant,
+  such as those of a room's agents (`references_naming`). At an `@` the longest
+  of them that stands there whole is taken, without regard to case and with
+  blanks as in the name: with "X" and "X Y" known, `@X Y,` names X Y, and
+  `@X Yesterday` names X. Whoever draws a mention and whoever delivers it must
+  pass the same names.
 
 ### What is never searched
 

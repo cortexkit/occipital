@@ -59,6 +59,12 @@ struct FakeRunner {
     /// Whether a steer joins the running turn at once, instead of waiting.
     lands: AtomicBool,
     unreachable: AtomicBool,
+    /// What is known of the agent's Sleep; `Err` while nobody can be asked.
+    sleep: Mutex<Result<Option<crate::app_reader::sleep::Sleep>, ()>>,
+    /// When the person wrote, as the runner's owner was told, and how many of the
+    /// next calls that say so get no answer.
+    wrote: Mutex<Vec<i64>>,
+    deaf: std::sync::atomic::AtomicUsize,
     lose_next_send_reply: AtomicBool,
     /// How many more calls of each method never answer.
     stalls: Mutex<HashMap<&'static str, usize>>,
@@ -82,6 +88,9 @@ impl FakeRunner {
             retract_race: Mutex::default(),
             lands: AtomicBool::new(false),
             unreachable: AtomicBool::new(false),
+            sleep: Mutex::new(Ok(None)),
+            wrote: Mutex::default(),
+            deaf: Default::default(),
             lose_next_send_reply: AtomicBool::new(false),
             stalls: Mutex::default(),
             calls: Mutex::default(),
@@ -232,6 +241,31 @@ struct Target(Arc<FakeRunner>, SessionRef);
 impl SendTarget for Target {
     fn reference(&self) -> &SessionRef {
         &self.1
+    }
+    async fn sleep(
+        &self,
+    ) -> Result<Option<crate::app_reader::sleep::Sleep>, occipital_app_reader::source::ReadError>
+    {
+        let sleep = *self.0.sleep.lock().unwrap();
+        sleep.map_err(|()| {
+            occipital_app_reader::source::ReadError::new("provider_unavailable", "no answer")
+        })
+    }
+    async fn person_wrote(
+        &self,
+        written_at: i64,
+    ) -> Result<(), occipital_app_reader::source::ReadError> {
+        let left = |left: usize| left.checked_sub(1);
+        let deaf = &self.0.deaf;
+        if deaf
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, left)
+            .is_ok()
+        {
+            let code = "provider_unavailable";
+            return Err(occipital_app_reader::source::ReadError::new(code, "away"));
+        }
+        self.0.wrote.lock().unwrap().push(written_at);
+        Ok(())
     }
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {
         self.0
@@ -1682,6 +1716,42 @@ async fn a_send_the_runner_never_delivers_is_listed_unsent_with_its_reason() {
             .map(|(_, params)| params)
             .collect();
         assert_eq!(asked, [json!({"run_id": "run-nd"})], "{reason}");
+    }
+}
+
+/// A refusal before the first step leaves the words unsent whether the receipt
+/// says `finished` with an error or `not_delivered`.
+/// Only the run's explicit reset time counts, not a time inside routing detail.
+#[tokio::test(start_paused = true)]
+async fn refused_before_start_is_unsent_with_either_receipt() {
+    for (version, reason) in [("old", "error"), ("new", "routing_refused")] {
+        for case in ["busy", "cooldown", "empty", "held"] {
+            let f = fixture(Kind::Head);
+            f.now.store(1_000_000, Ordering::SeqCst);
+            for method in ["session.send_status", "run.status"] {
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+                    "tests/data/broca-refused-start-v1/{version}/{case}.{method}.json"
+                ));
+                let answer = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                f.runner.captured.lock().unwrap().insert(method, answer);
+            }
+            f.sender.send(message("m1", "hello")).await.unwrap();
+            let list = || f.receipts.queue().list("s").unwrap();
+            eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+            let (rows, _) = list().unwrap();
+            let row = &rows[0];
+            let code = match case {
+                "busy" | "cooldown" => "account_selection_refused",
+                _ => "account_limit_exhausted",
+            };
+            assert_eq!(row["reason"], reason, "{version}/{case}: {row}");
+            assert_eq!(row["runnerCode"], code, "{version}/{case}: {row}");
+            assert_eq!(
+                row["retryAfterMs"].as_i64(),
+                (case == "busy").then_some(5000),
+                "{version}/{case}: {row}"
+            );
+        }
     }
 }
 

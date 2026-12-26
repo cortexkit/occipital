@@ -2,8 +2,8 @@
 //! Third-Party Harnesses' reads (`thalamus-reply-method-v1`: OpenCode 2, Pi and
 //! Claude Code) attribute every message to a run and record each reply's
 //! method. Model Runner's (`broca-run-references-v1.1`, copied byte for byte)
-//! attribute runs and record no method, so there the last reply of a turn
-//! without a `say` message speaks to the person.
+//! attribute runs and record no method. Where the agent has `say`, the last reply
+//! of a turn without a `say` message speaks to the person there.
 
 use super::host_chat::{host_chat, store};
 use super::say_samples::{chat_of, SESSION};
@@ -81,7 +81,7 @@ async fn each_host_says_which_replies_speak_to_the_person() {
     let mut open = ended.clone();
     open[3]["run"]["final"] = json!(false);
     for (messages, speaks) in [(open, false), (ended, true)] {
-        let (app, route) = chat_of(messages.clone(), false);
+        let (app, route) = chat_of(messages.clone(), true);
         store(&route, &recorded);
         *route.entries.lock().unwrap() = messages;
         let passages = passages(&app, "broca").await;

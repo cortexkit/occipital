@@ -605,3 +605,32 @@ fn the_vectors_are_current() {
         );
     }
 }
+
+/// A name of several words is taken whole when the caller says it may be meant,
+/// the longest that fits first, and never a part of a word.
+#[test]
+fn a_name_of_several_words_is_taken_when_known() {
+    let names = ["Tax", "Tax Help", "Tax Help Two", "Zoë Ø", "CKDESK"];
+    for (text, expected) in [
+        ("@Tax Help, please", "Tax Help"),
+        ("Ask @tax help two.", "tax help two"),
+        ("@Tax Helpers know", "Tax"),
+        ("@Tax Help-Two", "Tax"),
+        ("@Tax  Help", "Tax"),
+        ("*@ZOË ø* knows", "ZOË ø"),
+        ("@CKDESK-dev", "CKDESK-dev"),
+        ("@Nobody Known", "Nobody"),
+    ] {
+        let found = references_naming(text, &Project::default(), &names);
+        let [found] = &found[..] else {
+            panic!("{text}: {found:?}");
+        };
+        assert_eq!(found.kind, MENTION);
+        assert_eq!(found.target, expected, "{text}");
+        assert_eq!(&text[found.start..found.end], format!("@{expected}"));
+    }
+    let one = references("@Tax Help", &Project::default());
+    assert_eq!(one[0].target, "Tax");
+    let quoted = references_naming("`@Tax Help`", &Project::default(), &names);
+    assert!(quoted.is_empty(), "{quoted:?}");
+}

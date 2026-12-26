@@ -115,6 +115,14 @@ pub struct Reference {
 /// `text` is the Markdown source of what the app draws, before it is
 /// rendered, so the rules can leave code and existing links alone.
 pub fn references(text: &str, project: &Project<'_>) -> Vec<Reference> {
+    references_naming(text, project, &[])
+}
+
+/// [`references`] where `names` may be meant, such as the names of the agents in
+/// the room the text was posted to. A name may hold blanks, so `@X Y` names "X Y"
+/// when that is one of `names`, and X otherwise. The longest of them that stands
+/// there whole is taken, whatever its case; the target is still as typed.
+pub fn references_naming(text: &str, project: &Project<'_>, names: &[&str]) -> Vec<Reference> {
     let home = project.repository.filter(Repository::is_supported);
     // Where `owner/repo#N` points: the project's own host when it has a
     // repository, else GitHub. A project on a host the rules don't know yet
@@ -127,7 +135,7 @@ pub fn references(text: &str, project: &Project<'_>) -> Vec<Reference> {
     let stretches: Vec<_> = prose(text)
         .into_iter()
         .map(|(start, end)| {
-            let mut stretch = Stretch::new(text, start, end);
+            let mut stretch = Stretch::new(text, start, end, names);
             stretch.collect_definitions(start, &mut defined);
             (start, stretch)
         })
@@ -227,6 +235,8 @@ fn fence(trimmed: &str) -> Option<(u8, usize)> {
 struct Stretch<'t> {
     text: &'t str,
     end: usize,
+    /// The names an `@` may be meant for besides one word.
+    names: &'t [&'t str],
     /// Where each backtick opener ends (past the closer, or the run alone).
     ticks: HashMap<usize, usize>,
     /// Where each `[` and `(` that a `]` or `)` closes in the same paragraph
@@ -239,7 +249,7 @@ struct Stretch<'t> {
 }
 
 impl<'t> Stretch<'t> {
-    fn new(text: &'t str, start: usize, end: usize) -> Self {
+    fn new(text: &'t str, start: usize, end: usize, names: &'t [&'t str]) -> Self {
         let bytes = text.as_bytes();
         let mut breaks = Vec::new();
         let mut line_start = start;
@@ -263,6 +273,7 @@ impl<'t> Stretch<'t> {
         Self {
             text,
             end,
+            names,
             ticks,
             closers,
             next_angle: None,
@@ -337,7 +348,8 @@ impl<'t> Stretch<'t> {
                 continue;
             }
             if byte == b'@' && starts_word(text, at) {
-                if let Some(name_end) = agent_name(text, at + 1, end) {
+                let word = agent_name(text, at + 1, end);
+                if let Some(name_end) = word.max(known_name(text, at + 1, end, self.names)) {
                     found.push(Reference {
                         start: at,
                         end: name_end,
@@ -694,6 +706,33 @@ fn agent_name(text: &str, at: usize, end: usize) -> Option<usize> {
         .map(char::len_utf8)
         .sum();
     (length > 0).then_some(at + length)
+}
+
+/// Where the longest of `names` that `text` holds at `at` ends. A longer word
+/// that only begins like a name isn't it.
+fn known_name(text: &str, at: usize, end: usize, names: &[&str]) -> Option<usize> {
+    let ends = names.iter().filter_map(|name| {
+        let past = at + name_length(&text[at..end], name)?;
+        let next = text[past..end].chars().next();
+        let goes_on = next.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-');
+        (past > at && !goes_on).then_some(past)
+    });
+    ends.max()
+}
+
+/// The length of `name` as `text` begins with it, comparing without regard to
+/// case, in which its length can differ.
+fn name_length(text: &str, name: &str) -> Option<usize> {
+    let mut wanted = name.chars().flat_map(char::to_lowercase).peekable();
+    for (at, c) in text.char_indices() {
+        if wanted.peek().is_none() {
+            return Some(at);
+        }
+        if !c.to_lowercase().all(|lower| wanted.next() == Some(lower)) {
+            return None;
+        }
+    }
+    wanted.peek().is_none().then_some(text.len())
 }
 
 /// Whether a mention may start at `at`: at the start of the text, or after a

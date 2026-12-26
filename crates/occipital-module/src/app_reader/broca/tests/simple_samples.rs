@@ -15,7 +15,7 @@ use subc_protocol::Principal;
 const SESSION: &str = "alfonso:head";
 /// The agent's own prose between the messages the view shows: more than one
 /// read back goes through.
-const FILLER: u64 = 1_700;
+const FILLER: u64 = 3_500;
 /// Entorhinal's record of the one chat.
 struct OneChat;
 

@@ -1,0 +1,1 @@
+{"method":"commands.run","params":{"module":"magic-context","id":"flush","subject":{"kind":"session","session":{"runner":"thalamus-harness","harness":"opencode2","session":"ses_opencode000000000000000001"}},"args":{},"preview_version":"stale-version","request_id":"sample-stale-1"}}

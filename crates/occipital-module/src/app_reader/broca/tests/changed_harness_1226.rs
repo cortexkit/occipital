@@ -150,7 +150,12 @@ async fn calls_from_before_the_change_keep_their_cards() {
     for restarted in [false, true] {
         let pins = if restarted { slot() } else { pins.clone() };
         let after = calls("opencode2", "ses_changed", &pins).await;
-        assert_eq!(after, first, "{restarted}");
+        // The second call is a `say`, which the new chat shows as a message.
+        assert_eq!(after[0], first[0], "{restarted}");
+        let keys = |calls: &[(String, String, Option<String>)]| -> Vec<String> {
+            calls.iter().map(|(_, key, _)| key.clone()).collect()
+        };
+        assert_eq!(keys(&after), keys(&first), "{restarted}");
         pins.get().unwrap().kept().await;
         // The app asks for a call's card with its chat and its key.
         let (_, key, pin) = &first[0];

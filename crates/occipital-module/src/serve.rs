@@ -980,7 +980,8 @@ impl OccipitalHandler {
     }
 
     /// What the health says when a file beside the store couldn't be opened at
-    /// the start. Nothing tries again, so the person has to know.
+    /// the start. Chats work without it, so it isn't a failure, which would take an
+    /// update back. Nothing tries again, so the person has to know.
     fn unopened_file(&self) -> Option<HealthReport> {
         self.store.get()?;
         let (file, missing) = if !matches!(self.display.get(), Some(crate::display::State::Open(_)))
@@ -992,11 +993,11 @@ impl OccipitalHandler {
             return None;
         };
         Some(HealthReport {
-            status: HealthStatus::Failing,
+            status: HealthStatus::Degraded,
             detail: Some(format!("the {file} file isn't open")),
             metrics: None,
             summary: Some(format!(
-                "Can't open its file for {missing}, so chats show without them until it is restarted."
+                "Can't open its file for {missing}, so chats show without them. Run `ck doctor`, which says what helps."
             )),
         })
     }
@@ -2139,6 +2140,30 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    /// Chats work without the cards or the notices, so a damaged file beside the
+    /// store is no failure: an update that finds one isn't taken back.
+    #[tokio::test]
+    async fn a_damaged_file_beside_the_store_degrades_the_health() {
+        for (file, lost) in [
+            (crate::display::store::FILE, "cards"),
+            (crate::notices::FILE, "notices"),
+        ] {
+            let dir = cortexkit_test_support::ScratchDir::new("occipital-serve-damaged");
+            let descriptor = crate::store::tests::descriptor(&dir);
+            drop(crate::store::open(&descriptor).map(|store| {
+                std::fs::write(store.data_root().join(file), b"this is not a database").unwrap();
+            }));
+            let (handler, _) = recording();
+            handler
+                .on_hello_ack(&ack(Some(serde_json::to_value(&descriptor).unwrap())))
+                .await;
+            assert!(handler.app.get().is_some());
+            let report = handler.health().await;
+            assert_eq!(report.status, HealthStatus::Degraded, "{file}");
+            assert!(report.summary.unwrap().contains(lost), "{file}");
+        }
     }
 
     #[tokio::test]

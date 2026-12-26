@@ -19,6 +19,7 @@
 use crate::app_reader::Guard as _;
 use std::{
     collections::{HashMap, HashSet},
+    future::Future,
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
@@ -32,6 +33,7 @@ use cortexkit_role_llm_runner::{
     read::HeadMeta,
     send::{states, Delivery, SendReply, SendRequest as RunnerSend},
 };
+use futures_util::FutureExt as _;
 use occipital_app_reader::{
     send::{codes, Mode, SendRefusal, SendRequest},
     source::{Attachments, InputCapability, ReadError, SendGrant},
@@ -82,6 +84,10 @@ pub const SETTLE_GRACE: Duration = Duration::from_secs(5);
 
 /// How often stored worker steers that no task follows are picked up again.
 pub const RECOVERY_INTERVAL: Duration = Duration::from_secs(30);
+
+/// How long [`Sender::tell_person_wrote`] waits before it repeats, at first and at most.
+const TELL_FIRST_WAIT: Duration = Duration::from_secs(1);
+const TELL_LAST_WAIT: Duration = Duration::from_secs(60);
 
 /// The longest a head send is followed. The runner's own hold on a queued prompt is
 /// 7 days; a day more covers a restart near its end. A send the runner still reports
@@ -169,6 +175,24 @@ pub enum RunnerError {
 pub trait SendTarget: Send + Sync {
     fn reference(&self) -> &SessionRef;
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError>;
+
+    /// Whether the person put the session's agent to sleep, or `None` where nobody
+    /// keeps that. `Err` while it can't be asked.
+    async fn sleep(
+        &self,
+    ) -> Result<Option<super::sleep::Sleep>, occipital_app_reader::source::ReadError> {
+        Ok(None)
+    }
+
+    /// Tell who keeps the agents' Sleep that the person wrote to this chat at
+    /// `written_at`, which ends a Sleep that began before. `Err` while nobody could
+    /// be told.
+    async fn person_wrote(
+        &self,
+        _written_at: i64,
+    ) -> Result<(), occipital_app_reader::source::ReadError> {
+        Ok(())
+    }
 }
 
 /// Resolution of the app's `session` to the runner session that hosts it.
@@ -230,6 +254,19 @@ impl SendTarget for ObservedTarget {
         let runner = self.0.reference().runner.clone();
         super::observe::remote(&runner, method, self.0.call(method, params)).await
     }
+
+    async fn sleep(
+        &self,
+    ) -> Result<Option<super::sleep::Sleep>, occipital_app_reader::source::ReadError> {
+        self.0.sleep().await
+    }
+
+    async fn person_wrote(
+        &self,
+        written_at: i64,
+    ) -> Result<(), occipital_app_reader::source::ReadError> {
+        self.0.person_wrote(written_at).await
+    }
 }
 
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -283,7 +320,35 @@ pub struct Sender {
     /// Why each kept send wasn't taken when it was last tried, unless its runner
     /// just wasn't there. It is what the app hears when its time is up.
     held_up: Mutex<HashMap<(String, String), resend::HeldUp>>,
+    /// Since when nobody can say whether a session's agent sleeps.
+    sleep_unknown: Mutex<HashMap<String, tokio::time::Instant>>,
+    /// The chats whose newest message prefrontal is being told of, with when the
+    /// person wrote it.
+    announcing: Arc<Mutex<HashMap<String, i64>>>,
     began: i64,
+}
+
+/// A place in the line for a lock, taken before its holder waits for anything else.
+struct Place {
+    guard: Option<tokio::sync::OwnedMutexGuard<()>>,
+    waiting: std::pin::Pin<Box<dyn Future<Output = tokio::sync::OwnedMutexGuard<()>> + Send>>,
+}
+
+impl Place {
+    /// Never waits: the lock is free, or this one is next in line.
+    fn take(lock: Arc<tokio::sync::Mutex<()>>) -> Self {
+        let mut waiting: std::pin::Pin<Box<dyn Future<Output = _> + Send>> =
+            Box::pin(lock.lock_owned());
+        let guard = waiting.as_mut().now_or_never();
+        Self { guard, waiting }
+    }
+
+    async fn reached(self) -> tokio::sync::OwnedMutexGuard<()> {
+        match self.guard {
+            Some(guard) => guard,
+            None => self.waiting.await,
+        }
+    }
 }
 
 /// How [`Sender::deliver`] ended.
@@ -341,6 +406,8 @@ impl Sender {
             resending: Mutex::default(),
             unanswered: Mutex::default(),
             held_up: Mutex::default(),
+            sleep_unknown: Mutex::default(),
+            announcing: Arc::default(),
             woken: Mutex::default(),
             began,
         }
@@ -616,21 +683,17 @@ impl Sender {
         // first may take seconds to hand its files over. The place in the line is
         // taken now, before anything here waits. A runner that takes too long has
         // the message kept, so no one waits here for long.
-        let mut turn = Box::pin(self.lock(&request.session, "").lock_owned());
-        let has_turn = match futures_util::poll!(turn.as_mut()) {
-            std::task::Poll::Ready(guard) => Some(guard),
-            std::task::Poll::Pending => None,
-        };
+        // Concurrent attempts for one message are answered one after the other,
+        // so the second sees the first one's receipt instead of racing it. They
+        // take their places in both lines in the same order, or each could hold
+        // what the other waits for.
+        let id = request.client_message_id.as_deref();
+        let same = id.map(|id| Place::take(self.lock(&request.session, id)));
+        let turn = Place::take(self.lock(&request.session, ""));
         let files = self.files(device, &request).await?;
         let digest = content_digest(&request, &files);
-        // Concurrent attempts for one message are answered one after the other,
-        // so the second sees the first one's receipt instead of racing it.
-        let lock = request
-            .client_message_id
-            .as_deref()
-            .map(|id| self.lock(&request.session, id));
-        let _guard = match &lock {
-            Some(lock) => Some(lock.lock().await),
+        let _guard = match same {
+            Some(same) => Some(same.reached().await),
             None => None,
         };
         if let Some(id) = request.client_message_id.as_deref() {
@@ -723,48 +786,121 @@ impl Sender {
         };
 
         let head_id = runner_send_id(target.reference(), key, Role::Head);
-        let _turn = match has_turn {
-            Some(guard) => guard,
-            None => turn.await,
-        };
+        let _turn = turn.reached().await;
+        let written_at = (self.clock)().saturating_sub(request.age_ms.unwrap_or(0));
         // A chat with sends kept for its runner waits behind them, so nothing
         // overtakes a message the person sent before it.
-        if self.keeps(&request.session).await {
-            return self
-                .keep(
+        let kept_for = if self.keeps(&request.session).await {
+            Some("kept behind earlier sends")
+        } else if self
+            .was_put_to_sleep_since(target.as_ref(), &request, written_at)
+            .await
+        {
+            Some("the agent was put to sleep after this was written")
+        } else {
+            None
+        };
+        let receipt = match kept_for {
+            Some(why) => {
+                self.keep(&request, device, &params, &digest, &head_id, admitted, why)
+                    .await?
+            }
+            None => match self
+                .deliver(
+                    target.clone(),
                     &request,
                     device,
-                    &params,
                     &digest,
-                    &head_id,
+                    requested,
+                    head_id.clone(),
                     admitted,
-                    "kept behind earlier sends",
+                    false,
                 )
-                .await;
+                .await?
+            {
+                Delivered::Answered(receipt) => receipt,
+                Delivered::Unreachable {
+                    message, admitted, ..
+                } => {
+                    self.keep(
+                        &request, device, &params, &digest, &head_id, admitted, &message,
+                    )
+                    .await?
+                }
+            },
+        };
+        if receipt["ok"] == true {
+            self.tell_person_wrote(target, request.session.clone(), written_at);
         }
-        match self
-            .deliver(
-                target,
-                &request,
-                device,
-                &digest,
-                requested,
-                head_id.clone(),
-                admitted,
-                false,
-            )
-            .await?
-        {
-            Delivered::Answered(receipt) => Ok(receipt),
-            Delivered::Unreachable {
-                message, admitted, ..
-            } => {
-                self.keep(
-                    &request, device, &params, &digest, &head_id, admitted, &message,
-                )
-                .await
+        Ok(receipt)
+    }
+
+    /// Whether the person put the chat's agent to sleep after they wrote `request`,
+    /// which an app sent only now, as from its outbox. Such a message waits until the
+    /// agent wakes, as one that this module kept does. While nobody can say, it is
+    /// kept too, and the resender asks again.
+    async fn was_put_to_sleep_since(
+        &self,
+        target: &dyn SendTarget,
+        request: &SendRequest,
+        written_at: i64,
+    ) -> bool {
+        // Only a message with an id can be kept.
+        if request.age_ms.unwrap_or(0) == 0 || request.client_message_id.is_none() {
+            return false;
+        }
+        match tokio::time::timeout(SEND_ANSWER_WAIT, target.sleep()).await {
+            Ok(Ok(sleep)) => sleep.is_some_and(|sleep| {
+                sleep.asleep && sleep.since_ms.is_none_or(|since| since >= written_at)
+            }),
+            Ok(Err(_)) | Err(_) => true,
+        }
+    }
+
+    /// Tell prefrontal in the background that the person wrote to `session` at
+    /// `written_at`, again and again until it answers: a sleeping agent wakes from
+    /// it. Repeating is harmless, because only a Sleep from before that time ends.
+    /// The newest message of a chat says all that earlier ones would.
+    fn tell_person_wrote(&self, target: Arc<dyn SendTarget>, session: String, written_at: i64) {
+        use std::collections::hash_map::Entry;
+        match self.announcing.guard().entry(session.clone()) {
+            Entry::Occupied(mut going) => {
+                let newest = (*going.get()).max(written_at);
+                going.insert(newest);
+                return;
             }
-        }
+            Entry::Vacant(free) => free.insert(written_at),
+        };
+        let announcing = self.announcing.clone();
+        let mut tasks = self.tasks.guard();
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(async move {
+            let began = tokio::time::Instant::now();
+            let mut wait = TELL_FIRST_WAIT;
+            let mut newest = written_at;
+            loop {
+                let told = target.person_wrote(newest).await;
+                {
+                    let mut going = announcing.guard();
+                    let now = going.get(&session).copied().unwrap_or(newest);
+                    let is_told = told.is_ok() && now == newest;
+                    if is_told || began.elapsed() > HEAD_HOLD {
+                        going.remove(&session);
+                        return;
+                    }
+                    newest = now;
+                }
+                let Err(error) = told else {
+                    continue;
+                };
+                if wait == TELL_FIRST_WAIT {
+                    tracing::warn!(target: "app_send", session = %session,
+                        reason = %error.message, "a message couldn't be announced yet");
+                }
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(TELL_LAST_WAIT);
+            }
+        });
     }
 
     /// The digest and size of each file the send names, in order: the files are
@@ -1858,6 +1994,8 @@ impl Sender {
             else {
                 continue;
             };
+            // An earlier process may have stopped before anybody heard of it.
+            self.tell_person_wrote(target.clone(), row.session.clone(), row.accepted_at);
             self.follow(
                 target,
                 row.session,
@@ -2517,7 +2655,9 @@ const NEEDS_OWNER: &str = "needs_owner";
 /// `retry_after_s`, `retry_after_secs`), else the time until `resets_at_ms`, as
 /// the contract orders them; `now_ms` is when the refusal arrived.
 fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Value {
-    use cortexkit_role_llm_runner::errors::{is_retryable, is_wait, RUN_PAUSED};
+    use cortexkit_role_llm_runner::errors::{
+        is_retryable, is_wait, MODEL_UNKNOWN, PROVIDER_NOT_SIGNED_IN, RUN_PAUSED,
+    };
     let (missing, folder) = match code {
         super::broca::SESSION_RESTORING => super::broca::restoring(detail),
         RUN_PAUSED => (super::broca::refusal_reason(detail), None),
@@ -2529,6 +2669,9 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     // the call, but the pause ends: the person signs in, or the account is free.
     let passes = match code {
         super::broca::SESSION_RESTORING => missing != Some(NEEDS_OWNER),
+        // No provider was asked yet. The app can repeat Stop everything with
+        // the same request id, unless a newer turn has superseded it.
+        "stop_all_turn_not_ended" => true,
         RUN_PAUSED => true,
         _ => is_retryable(code) || is_wait(code),
     };
@@ -2558,6 +2701,14 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
         let harness = detail.and_then(|detail| detail["subject"]["harness"].as_str());
         if let Some(harness) = harness {
             out["harness"] = json!(harness);
+        }
+    }
+    // Who has no sign-in left, or which model isn't there, as the runner names them.
+    if matches!(code, PROVIDER_NOT_SIGNED_IN | MODEL_UNKNOWN) {
+        for name in ["provider", "model"] {
+            if let Some(value) = detail.and_then(|detail| detail[name].as_str()) {
+                out[name] = json!(value);
+            }
         }
     }
     // A final refusal names no wait, even when its detail carries a hint: only

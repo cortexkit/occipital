@@ -35,7 +35,7 @@ use std::sync::Arc;
 use cortexkit_role_tool_display::{
     NoticeBody, NoticeRecord, NoticeRecordRef, NoticeWrite, WriteReply,
 };
-use occipital_app_reader::chat_list::stored::is_voice_call;
+use occipital_app_reader::chat_list::stored::{is_voice_call, wakes_with_call};
 use occipital_lang::Schema;
 use serde_json::Value;
 use subc_client_rs::HandlerOutcome;
@@ -128,7 +128,14 @@ impl NoticeStore {
         else {
             return Ok(None);
         };
-        Ok(served(&pointer.writer, &body, serves, true))
+        // A voice module's record of a finished call: the apps draw it themselves,
+        // and it stays when the module is gone, as one its own message names.
+        let call = wakes_with_call(wake)
+            && self
+                .kept
+                .lock()
+                .is_ok_and(|kept| kept.contains(&pointer.writer));
+        Ok(served(&pointer.writer, &body, serves, !call))
     }
 }
 

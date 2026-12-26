@@ -182,6 +182,7 @@ fn heard(arrived: &[(u64, FrameType, Value)], corr: u64) -> Vec<Value> {
 /// halfway. Its app has taken everything up to the end of the run.
 async fn stopped_halfway(app: &mut App) -> (Screen, Heard) {
     let route = app.places.here.route.clone();
+    super::say_samples::talks_by_say(&route);
     let mut screen = Screen::open(app, json!({})).await;
     let arrived = app.settle().await;
     screen.take(&arrived);
@@ -447,9 +448,9 @@ async fn a_step_sent_again_keeps_nothing_of_the_first_try() {
     assert_eq!(screen.words(), with(&["All is"]));
 }
 
-/// A file of the sample set `chat-list-stopped-v2`.
+/// A file of the sample set `chat-list-stopped-v3`.
 fn keep_stopped(name: &str, told: Heard) {
-    keep_told("chat-list-stopped-v2", name, told);
+    keep_told("chat-list-stopped-v3", name, told);
 }
 
 /// A file of a sample set. Its versions are counted from one, in their order,
@@ -490,10 +491,10 @@ fn keep_told(set: &str, name: &str, told: Heard) {
     super::chat_list_samples::keep_in(set, name, &told);
 }
 
-/// When no app has had the chat open for a minute, nobody knows whether it
-/// went on, and the next app doesn't get the unfinished part any more.
+/// The unfinished part also stays while no app has the chat open: the next one gets
+/// it, as long as the chat didn't go on.
 #[tokio::test(start_paused = true)]
-async fn a_stopped_part_goes_when_nobody_has_the_chat_open() {
+async fn a_stopped_part_stays_when_nobody_has_the_chat_open() {
     let mut app = App::new("chat-list");
     promise_stopped_reply(&app.places.here.route);
     let (screen, _) = stopped_halfway(&mut app).await;
@@ -501,7 +502,8 @@ async fn a_stopped_part_goes_when_nobody_has_the_chat_open() {
     app.quiet(Duration::from_secs(70)).await;
     let mut later = Screen::open(&mut app, json!({})).await;
     later.take(&app.settle().await);
-    assert_eq!(later.words(), with(&["The first part."]));
+    let stands = with(&["The first part.", "The second part is"]);
+    assert_eq!(later.words(), stands);
 }
 
 fn promise_stopped_reply(route: &super::FakeRoute) {
@@ -1245,6 +1247,7 @@ async fn an_old_message_that_was_rewritten() {
 async fn a_long_chat_with_little_to_show() {
     let mut app = App::new("chat-list");
     let route = app.places.here.route.clone();
+    super::say_samples::talks_by_say(&route);
     *route.entries.lock().unwrap() = lines(1, 3_000);
     let extra = json!({"view": "simple", "count": 50});
     let mut screen = Screen::open(&mut app, extra).await;

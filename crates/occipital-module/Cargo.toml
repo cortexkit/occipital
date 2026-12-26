@@ -53,10 +53,10 @@ cortexkit-doctor = "0.7.4"
 cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
 cortexkit-role-agent-data = "=0.5.3"
-cortexkit-role-budget = "=0.1.11"
-cortexkit-role-llm-runner = "=0.10.82"
+cortexkit-role-budget = "=0.1.13"
+cortexkit-role-llm-runner = "=0.10.83"
 cortexkit-role-tool-display = "=0.1.19"
-cortexkit-role-tool-provider = "=0.15.43"
+cortexkit-role-tool-provider = "=0.15.45"
 # The person's commands: their declarations, previews, runs and facts.
 cortexkit-role-user-commands = "=0.1.8"
 cortexkit-store = "=0.5.8"
@@ -106,9 +106,9 @@ subc-transport = "0.20.2"
 # The contract's own wake vectors, for the wake record tests.
 cortexkit-role-tool-display = { version = "=0.1.19", features = ["test-vectors"] }
 # The tool-provider contract's own vectors, for the paired-row view tests.
-cortexkit-role-tool-provider = { version = "=0.15.43", features = ["test-vectors"] }
+cortexkit-role-tool-provider = { version = "=0.15.45", features = ["test-vectors"] }
 # The runner contract's own vectors, for the host-written part tests.
-cortexkit-role-llm-runner = { version = "=0.10.82", features = ["test-vectors"] }
+cortexkit-role-llm-runner = { version = "=0.10.83", features = ["test-vectors"] }
 tempfile = "3"
 # The doctor/v1 rules every adopter passes, and the log-template manifest check.
 cortexkit-doctor-conformance = "0.7.1"

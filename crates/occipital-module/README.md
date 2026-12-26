@@ -245,6 +245,15 @@ offered: the session's runner serves it and the grant includes `interrupt`. The
 member is missing while the runner's description can't be read.
 `phone-chat-take-back-v2` and `chat-list-stop-all-v1` show every answer.
 
+`session.enqueue_user_message` takes `ageMs` beside the message: how many
+milliseconds ago the person wrote it, for one that waited in the app before it
+went out. A message wakes its agent if the person had put it to sleep before they
+wrote; one written before that Sleep waits until the agent wakes
+(`awaits.reason` `agent_asleep`). Occipital tells prefrontal of every accepted
+message (`agent.person_wrote`), so an app needn't wake the agent itself where
+Occipital provides `wakes-sleeping/v1` and prefrontal `person-wrote/v1`. A repeat
+under the same `clientMessageId` may name another age.
+
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its
 `clientMessageId`, and Occipital asks the runner's `session.promote` about the
