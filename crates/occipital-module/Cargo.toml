@@ -53,7 +53,7 @@ cortexkit-project-identity = "=0.1.4"
 # Moving an agent to another computer: the participant's ops and refusals.
 cortexkit-role-agent-data = "=0.5.3"
 cortexkit-role-budget = "=0.1.11"
-cortexkit-role-llm-runner = "=0.10.78"
+cortexkit-role-llm-runner = "=0.10.79"
 cortexkit-role-tool-display = "=0.1.19"
 cortexkit-role-tool-provider = "=0.15.43"
 # The person's commands: their declarations, previews, runs and facts.
@@ -80,9 +80,9 @@ serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
 # RFC 8785 canonical JSON, the form display writes are keyed and compared in.
 serde_jcs = "0.2"
 sha2 = "0.10"
-subc-client-rs = ">=0.52.23, <0.53"
+subc-client-rs = ">=0.52.32, <0.53"
 subc-os = { version = "0.1.61", features = ["tokio"] }
-subc-protocol = "=0.40.12"
+subc-protocol = "=0.40.14"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "fs", "io-util", "process"] }
 # The SDK hands each request's cancellation as a tokio-util token.
 tokio-util = "0.7"
@@ -99,7 +99,7 @@ rustix = { version = "1", features = ["fs"] }
 cortexkit-test-support = "0.1.6"
 # The in-memory daemon stand-in that drives the real handler. Enabled only
 # here, so the harness never reaches a production build.
-subc-client-rs = { version = ">=0.52.23, <0.53", features = ["test-support"] }
+subc-client-rs = { version = ">=0.52.32, <0.53", features = ["test-support"] }
 # The daemon's end of the connection a real start registers over.
 subc-transport = "0.20.2"
 # The contract's own wake vectors, for the wake record tests.
@@ -107,7 +107,7 @@ cortexkit-role-tool-display = { version = "=0.1.19", features = ["test-vectors"]
 # The tool-provider contract's own vectors, for the paired-row view tests.
 cortexkit-role-tool-provider = { version = "=0.15.43", features = ["test-vectors"] }
 # The runner contract's own vectors, for the host-written part tests.
-cortexkit-role-llm-runner = { version = "=0.10.78", features = ["test-vectors"] }
+cortexkit-role-llm-runner = { version = "=0.10.79", features = ["test-vectors"] }
 tempfile = "3"
 # The doctor/v1 rules every adopter passes, and the log-template manifest check.
 cortexkit-doctor-conformance = "0.7.1"
