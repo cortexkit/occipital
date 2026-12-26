@@ -1218,6 +1218,58 @@ async fn a_head_send_the_runner_cant_confirm_is_listed_unknown() {
     assert!(f.receipts.queue().list("s").unwrap().is_some());
 }
 
+/// Damage at the end of the chat log left delivery uncertain. Neither the
+/// repeated send nor its status is permission to send those words again.
+#[tokio::test(start_paused = true)]
+async fn repaired_chat_keeps_delivery_unknown() {
+    let read = |method: &str| -> Value {
+        let path = format!("tests/data/broca-unknown-delivery-v1/{method}.reply.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    };
+    for repeated in [false, true] {
+        let f = fixture(Kind::Head);
+        if repeated {
+            f.runner
+                .scripted
+                .lock()
+                .unwrap()
+                .push_back(Ok(read("session.send")["result"].clone()));
+        }
+        {
+            let mut replies = f.runner.captured.lock().unwrap();
+            for method in ["session.send_status", "run.status"] {
+                replies.insert(method, read(method));
+            }
+        }
+        let request = message("u3", "words");
+        let mut receipt = f.sender.send(request.clone()).await.unwrap();
+        assert_eq!(receipt["duplicate"], false);
+        f.now.store(START + 5_000, Ordering::SeqCst);
+        let unknown = || {
+            f.receipts
+                .queue()
+                .list("s")
+                .unwrap()
+                .is_some_and(|(rows, _)| rows[0]["state"] == "unknown")
+        };
+        eventually(unknown).await;
+        receipt["duplicate"] = json!(true);
+        assert_eq!(f.sender.send(request).await.unwrap(), receipt);
+        tokio::time::sleep(FOLLOW_INTERVAL * 3).await;
+        assert!(unknown());
+        assert!(f.receipts.followed(10).unwrap().is_empty());
+        let calls = f.runner.calls();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|(method, _)| method == "session.send")
+                .count(),
+            1
+        );
+        assert!(!calls.iter().any(|(method, _)| method == "run.status"));
+    }
+}
+
 /// A send whose first answer already says the runner can't confirm it is listed
 /// `unknown` at once, and not followed.
 #[tokio::test(start_paused = true)]
