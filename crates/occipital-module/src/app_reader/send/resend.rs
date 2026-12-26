@@ -283,9 +283,7 @@ impl Sender {
     /// after they put the agent to sleep is meant to wake it, and one the runner has
     /// already isn't held back by waiting here.
     async fn waits_for_waking(&self, kept: &Kept) -> bool {
-        let (Some(receipts), Ok(request)) =
-            (self.receipts.clone(), SendRequest::parse(&kept.params))
-        else {
+        let Ok(request) = SendRequest::parse(&kept.params) else {
             return false;
         };
         let harness = request.harness.as_deref();
