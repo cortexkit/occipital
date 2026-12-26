@@ -109,12 +109,14 @@ pub(super) struct Listed {
 }
 
 /// The run that would have carried a queued send ended in an error the runner
-/// contract names, such as an account wait. The apps show it on the unsent entry
+/// contract names, such as an account wait, or the runner refused for good a
+/// send this module had kept for it. The apps show it on the unsent entry
 /// as `runnerCode`, and for an account wait `retryAfterMs`: how long after the
 /// entry's `endedAtMs` the same words may go again, as a new send under a new
 /// `clientMessageId` (the runner answers the old send id with its record forever).
-/// When the host refused the send for good (`host_refused`), `cause` names why,
-/// so the apps can say what to change before sending the words again.
+/// `cause` names why, when the host refused the send for good (`host_refused`)
+/// or the refusal named one, so the apps can say what to change before sending
+/// the words again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EndedRun {
     pub runner_code: String,

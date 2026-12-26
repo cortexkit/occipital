@@ -12,6 +12,7 @@
 //! The resender gives a send up, listed unsent, when the runner refuses it for
 //! good or when it has been kept for [`RESEND_LIMIT_MS`].
 
+use super::super::send_queue::EndedRun;
 use super::super::send_retry::{Kept, RESEND_LIMIT_MS, RUNNER_UNAVAILABLE};
 use super::*;
 
@@ -160,7 +161,7 @@ impl Sender {
             _ => return Resent::Later,
         };
         if (self.clock)() >= kept.give_up_at {
-            return self.give_up(&kept, RUNNER_UNAVAILABLE).await;
+            return self.give_up(&kept, RUNNER_UNAVAILABLE, None).await;
         }
         match self.send_kept(&kept).await {
             Ok(true) => Resent::Settled,
@@ -179,7 +180,10 @@ impl Sender {
             {
                 Resent::Later
             }
-            Err(refusal) => self.give_up(&kept, refusal.code).await,
+            Err(refusal) => {
+                let ended = refused_run(refusal.detail.as_ref());
+                self.give_up(&kept, refusal.code, ended).await
+            }
         }
     }
 
@@ -242,8 +246,9 @@ impl Sender {
         matches!(self.resend_first(session).await, Resent::Settled)
     }
 
-    /// List `kept` unsent with `reason`, and stop keeping it.
-    async fn give_up(&self, kept: &Kept, reason: &str) -> Resent {
+    /// List `kept` unsent with `reason`, and with the runner's code and cause
+    /// when a refusal ended it, and stop keeping it.
+    async fn give_up(&self, kept: &Kept, reason: &str, ended: Option<EndedRun>) -> Resent {
         let Some(receipts) = self.receipts.clone() else {
             return Resent::Nothing;
         };
@@ -253,8 +258,10 @@ impl Sender {
             reason.to_owned(),
             (self.clock)(),
         );
-        let written =
-            tokio::task::spawn_blocking(move || receipts.give_up(&session, &id, &why, now)).await;
+        let written = tokio::task::spawn_blocking(move || {
+            receipts.give_up(&session, &id, &why, ended.as_ref(), now)
+        })
+        .await;
         if !matches!(written, Ok(Ok(()))) {
             return Resent::Later;
         }
@@ -264,6 +271,18 @@ impl Sender {
         let _ = self.queue_changed.send(kept.session.clone());
         Resent::Settled
     }
+}
+
+/// The runner's code and cause of a refusal passed on as `runner_refused`, for
+/// the entry of a kept send that it ended. The app says the same then as for a
+/// send that was refused at once.
+fn refused_run(detail: Option<&Value>) -> Option<EndedRun> {
+    let detail = detail?;
+    Some(EndedRun {
+        runner_code: detail["runnerCode"].as_str()?.to_owned(),
+        retry_after_ms: None,
+        cause: detail["cause"].as_str().map(str::to_owned),
+    })
 }
 
 /// One session's resender: each kept send in turn, waiting between tries

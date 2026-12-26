@@ -192,6 +192,42 @@ async fn a_final_refusal_on_resend_ends_the_send() {
     );
 }
 
+/// The chat's folder is gone: the app gets the cause and the folder, and a kept
+/// send that ends on it is listed with the same code and cause.
+#[tokio::test]
+async fn a_missing_folder_is_named() {
+    let gone = || {
+        let detail = json!({"field": "scope", "problem": "workdir_missing",
+            "path": "/work/meadow"});
+        Err(RunnerError::Refused {
+            code: "invalid_params".into(),
+            message: "the chat's folder is gone".into(),
+            detail: Some(detail),
+        })
+    };
+    let f = granted_fixture(Kind::Head);
+    f.runner.scripted.lock().unwrap().push_back(gone());
+    let refusal = f.sender.send(message("m1", "hello")).await.unwrap_err();
+    assert_eq!(refusal.code, "runner_refused");
+    assert_eq!(
+        refusal.detail,
+        Some(json!({"class": "final", "runnerCode": "invalid_params",
+            "cause": "workdir_missing", "path": "/work/meadow"}))
+    );
+
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    f.sender.send(message("m2", "hello")).await.unwrap();
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    f.runner.scripted.lock().unwrap().push_back(gone());
+    assert!(f.sender.resend_kept_now("s").await);
+    let (entries, _) = f.sender.queued("s").await.unwrap();
+    assert_eq!(entries[0]["clientMessageId"], "m2");
+    assert_eq!(entries[0]["state"], "unsent");
+    assert_eq!(entries[0]["reason"], "runner_refused");
+    assert_eq!(entries[0]["runnerCode"], "invalid_params");
+    assert_eq!(entries[0]["cause"], "workdir_missing");
+}
+
 /// "Send now" on a kept send is answered `not_queued`, without the runner.
 #[tokio::test]
 async fn send_now_on_a_kept_send_is_not_queued() {

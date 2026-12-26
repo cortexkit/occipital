@@ -195,6 +195,18 @@ impl Recording {
         recording
     }
 
+    /// The person writes while a command runs, and the next step takes the
+    /// message in (`tests/data/broca-joined-message-v1`, copied unchanged from
+    /// Model Runner). The runner tells of the message before the first word of
+    /// the reply to it.
+    fn joined_message() -> Self {
+        Self::broca_reads(
+            "broca-joined-message-v1",
+            "ordered.session.subscribe.frames.jsonl",
+            "session.read.turn-ended.reply.json",
+        )
+    }
+
     /// A turn with three calls at once: one ended, and the person stopped the
     /// other two.
     fn stopped_calls() -> Self {
@@ -344,6 +356,7 @@ fn every_recording_gives_every_app_the_same_list() {
     let more = [
         Recording::antigravity_in_order(),
         Recording::numbered_replies(),
+        Recording::joined_message(),
     ];
     for recording in all.chain(more) {
         let (_, screens) = play(&recording, 0);
@@ -988,6 +1001,30 @@ fn a_delivered_message_stays_until_it_is_stored() {
     list.arrived(&delivered);
     list.change();
     assert_eq!(ids(&list), ["m1#k0", "m2#k0"]);
+}
+
+/// A message that joins the running turn stands above the reply to it from that
+/// reply's first word on. In the runner's order of names it comes after it.
+#[test]
+fn a_joined_message_stands_above_its_reply() {
+    let (_, screens) = play(&Recording::joined_message(), 0);
+    let said = |screen: &Vec<Entry>| -> Vec<(Kind, String)> {
+        let words = screen.iter().filter(|entry| entry.kind != Kind::Call);
+        words
+            .filter_map(|entry| Some((entry.kind, entry.text()?.to_owned())))
+            .collect()
+    };
+    let replies: Vec<_> = screens
+        .iter()
+        .map(said)
+        .filter(|said| said.last().is_some_and(|(_, text)| text.starts_with("The")))
+        .collect();
+    assert!(replies.len() > 1);
+    for said in replies {
+        assert_eq!(said.len(), 4, "{said:?}");
+        assert_eq!(said[2].0, Kind::Person, "{said:?}");
+        assert_eq!(said[3].0, Kind::Passage, "{said:?}");
+    }
 }
 
 /// A reply that was only a copied message number is stored without words. It

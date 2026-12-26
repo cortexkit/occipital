@@ -2333,6 +2333,9 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
     }
 }
 
+/// The `cause` of a send refused because the chat's folder is gone.
+const WORKDIR_MISSING: &str = "workdir_missing";
+
 /// What the app needs to decide whether to resend a `runner_refused` send under the
 /// same `clientMessageId`: `class`, `runnerCode` (the runner's own code),
 /// `retryAfterMs`, the wait before resending, when the runner named one, and
@@ -2341,8 +2344,10 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
 /// for another file, so the app can say why the send waits. A refusal because
 /// the chat's harness has no program that runs on this computer
 /// (`harness_not_installed`, `harness_broken`) names it as `harness`, so the
-/// app can offer to install it. The app may send again under the same
-/// `clientMessageId` once a program is there, since the runner recorded nothing.
+/// app can offer to install it. One because the chat's folder is gone has the
+/// `cause` `workdir_missing` and names the folder as `path`. The app may send
+/// again under the same `clientMessageId` once the program or the folder is
+/// there, since the runner recorded nothing.
 ///
 /// `class` is `transient` when the runner contract says the same request may
 /// succeed later, and `final` otherwise. Two kinds are transient. A plain retry
@@ -2366,6 +2371,17 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     let mut out = json!({"class": class, "runnerCode": code});
     if let Some(cause) = super::broca::refusal_cause(detail) {
         out["cause"] = json!(cause);
+    }
+    // The contract names this one by a field and a problem instead of a cause.
+    if let Some(detail) = detail.filter(|detail| {
+        code == "invalid_params"
+            && detail["field"] == "scope"
+            && detail["problem"] == WORKDIR_MISSING
+    }) {
+        out["cause"] = json!(WORKDIR_MISSING);
+        if let Some(path) = detail["path"].as_str() {
+            out["path"] = json!(path);
+        }
     }
     if matches!(code, "harness_not_installed" | "harness_broken") {
         let harness = detail.and_then(|detail| detail["subject"]["harness"].as_str());
