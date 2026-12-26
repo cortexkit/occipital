@@ -238,9 +238,10 @@ on waiting; try again), `unsupported`, or `unknown` (the runner's answer got
 lost; the chat list says how it went once Chat Views found out). A send that
 comes after it was taken back is refused `taken_back`. The chat entry's `sender`
 carries `takeBack: true` when a waiting message can be taken back, and
-`stopAll: true` when "Stop everything" (`session.stop_all`) can be offered: the
-session's runner serves it and the grant includes `interrupt`.
-`phone-chat-take-back-v1` shows every answer.
+`stopAll`, which says whether "Stop everything" (`session.stop_all`) can be
+offered: the session's runner serves it and the grant includes `interrupt`. The
+member is missing while the runner's description can't be read.
+`phone-chat-take-back-v2` and `chat-list-stop-all-v1` show every answer.
 
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its

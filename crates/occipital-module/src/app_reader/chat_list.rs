@@ -987,14 +987,12 @@ impl<'a> Reader<'a> {
         if state["sender"].is_object() && self.source.takes_back().await {
             state["sender"]["takeBack"] = json!(true);
         }
-        // Asked for by the same sender as Stop, so it needs the same grant.
-        if state["sender"]["interrupt"] == true
-            && self
-                .source
-                .declares(cortexkit_role_llm_runner::capabilities::STOP_ALL)
-                .await
-        {
-            state["sender"]["stopAll"] = json!(true);
+        // "Stop everything" needs the sender's `interrupt` permission, as Stop
+        // does. A no is said, too: without the member the app can't know.
+        if let Some(interrupts) = state["sender"]["interrupt"].as_bool() {
+            if let Some(serves) = self.source.stops_all().await {
+                state["sender"]["stopAll"] = json!(interrupts && serves);
+            }
         }
         let limits = super::attachment_limits(self.app.model_names.get(), head).await;
         state["attachments"] = limits.to_json();

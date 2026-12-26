@@ -83,6 +83,13 @@ impl BrocaSource {
         *self.activity.guard()
     }
 
+    /// Whether the session's runner serves "Stop everything", or `None` while its
+    /// description can't be read.
+    pub(crate) async fn stops_all(&self) -> Option<bool> {
+        let describe = self.describe().await?;
+        Some(describe.declares(cortexkit_role_llm_runner::capabilities::STOP_ALL))
+    }
+
     pub(crate) fn run_now(&self) -> RunNow {
         self.running.guard().clone()
     }
