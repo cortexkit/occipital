@@ -22,6 +22,7 @@ use cortexkit_role_llm_runner::{
     history::{HistoryForm, HistoryRequest},
     plan_view::{PlanView, PlanViewRequest},
     read::{MediaMode, ReadRequest, SenderGrant, ToolMedia},
+    turn_end_stamp::{PlanReply, TurnEndStamp},
 };
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use occipital_app_reader::{
@@ -1706,6 +1707,8 @@ pub struct BrocaSource {
     /// Whether the plan gives the agent prefrontal's `say`, kept for the
     /// session: rows draw its calls as messages only then.
     message_tool: Mutex<super::message_tool::MessageToolSlot>,
+    /// What the last head said of the plan in force, once one was read.
+    plan_reply: Mutex<Option<Option<PlanReply>>>,
     /// When the plan last didn't answer in time, and what was said of it.
     plan_missed: Mutex<Option<(tokio::time::Instant, String)>>,
     /// What the model takes, from the last head read, so an upload can choose
@@ -1930,14 +1933,35 @@ impl BrocaSource {
         }
     }
 
-    /// Leave out each reply's closing line for the word the session's plan
-    /// names (`occipital_app_reader::turn_end`). The plan is read only when a
-    /// row could have one. A plan that can't be read now, with no answer kept,
-    /// leaves the rows as they are: a closing line only hides a word, so a
-    /// page is never refused for it.
-    async fn close_turns(&self, rows: &mut [Row]) {
+    /// Leave out each reply's closing line (`occipital_app_reader::turn_end`)
+    /// for the word that `entries` name as that of the plan it was written
+    /// under. A reply whose word isn't known, since its runner doesn't record it
+    /// or didn't yet, goes by the word of the plan in force, as a guess. That
+    /// plan is asked for only when such a row could have a closing line. While
+    /// it can't be read, with no answer kept, those rows stay as they are: a
+    /// closing line only hides a word, so a page is never refused for it.
+    async fn close_turns(&self, rows: &mut [Row], entries: &[Value]) {
         use occipital_app_reader::turn_end;
-        if !rows.iter().any(|row| turn_end::could_close(&row.display)) {
+        let stamps: HashMap<&str, TurnEndStamp> = entries
+            .iter()
+            .filter_map(|entry| {
+                let stamp = entry.get("turn_end_word")?;
+                let stamp = TurnEndStamp::deserialize(stamp).ok()?;
+                Some((entry["mid"].as_str()?, stamp))
+            })
+            .collect();
+        let mut unknown = Vec::new();
+        for row in rows
+            .iter_mut()
+            .filter(|row| turn_end::could_close(&row.display))
+        {
+            match stamps.get(row.mid.as_str()) {
+                Some(TurnEndStamp::Word(word)) => turn_end::remove(&mut row.display, word),
+                Some(TurnEndStamp::NoWord) => {}
+                None => unknown.push(row),
+            }
+        }
+        if unknown.is_empty() {
             return;
         }
         let Ok(facts) = self.read_plan_facts(Some(PLAN_WAIT)).await else {
@@ -1946,7 +1970,7 @@ impl BrocaSource {
         let Some(word) = facts.turn_end_word else {
             return;
         };
-        for row in rows {
+        for row in unknown {
             turn_end::remove(&mut row.display, &word);
         }
     }
@@ -1968,10 +1992,24 @@ impl BrocaSource {
     /// gives the answer last kept, however old, and isn't kept, so the next
     /// read asks again; with none kept, it's `Err`. A plan that doesn't answer
     /// within `wait` counts as one that can't be read now.
+    ///
+    /// A runner declaring `turn_end_stamp` says both on the session's head, and
+    /// its plan isn't read here at all.
     async fn read_plan_facts(
         &self,
         wait: Option<Duration>,
     ) -> Result<super::message_tool::PlanFacts, ReadError> {
+        if self.declares(capabilities::TURN_END_STAMP).await {
+            let held = self.plan_reply.guard().clone();
+            let reply = match held {
+                Some(reply) => reply,
+                None => {
+                    self.read_head().await?;
+                    self.plan_reply.guard().clone().unwrap_or_default()
+                }
+            };
+            return Ok(super::message_tool::from_head(reply.as_ref()));
+        }
         let slot = self.message_tool.guard().clone();
         let kept = slot.guard().clone();
         if let Some((at, facts)) = &kept {
@@ -2279,6 +2317,7 @@ impl BrocaSource {
             notices: Mutex::new(NoticeSlot::default()),
             sizes: Mutex::default(),
             message_tool: Mutex::new(kept.tool),
+            plan_reply: Mutex::default(),
             plan_missed: Mutex::default(),
             held_input: Mutex::default(),
             turns_said: kept.turns,
@@ -2370,6 +2409,7 @@ impl BrocaSource {
             )
             .with_detail(json!({"runner": null})));
         }
+        *self.plan_reply.guard() = Some(meta.plan_reply.clone());
         // Only a written session has a durable transcript update time.
         let at = meta.updated_at.and_then(|at| i64::try_from(at).ok());
         *self.activity.guard() = at.and_then(|at| {
@@ -2967,7 +3007,7 @@ impl TranscriptSource for BrocaSource {
         // does, so an older unanswered call cannot consume an id-less result.
         let mut rows = self.rows(&window.entries, true, &window.pruned_reasoning)?;
         self.settle_say(&mut rows, &window.entries).await;
-        self.close_turns(&mut rows).await;
+        self.close_turns(&mut rows, &window.entries).await;
         self.mark_hand_offs(&mut rows).await;
         let mut row = rows.remove(0);
         if let Some(reason) = row

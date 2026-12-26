@@ -908,6 +908,37 @@ fn every_text_of_an_agent_without_say_is_for_the_person() {
     }
 }
 
+/// A run says under which word its replies end, and a plan that changes in the
+/// middle of it changes that for the words after it.
+#[test]
+fn live_words_end_by_the_word_of_their_run() {
+    let mut live = Live::default();
+    live.closing_word = Some("sent".into());
+    let control = |event: Value| json!({"kind": "control", "event": event});
+    let mut shown = |live: &mut Live, mid: &str| {
+        let words = json!({"type": "text_delta", "mid": mid, "part": "0", "delta": "sent"});
+        live.take(&display(words), 0);
+        let entries = live.entries();
+        let mut own = entries
+            .iter()
+            .filter(|entry| entry.message.as_deref() == Some(mid));
+        own.next()
+            .and_then(Entry::text)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    live.take(
+        &control(json!({"type": "run_started", "run_id": "r1", "turn_end_word": null})),
+        0,
+    );
+    assert_eq!(shown(&mut live, "m1"), "sent");
+    live.take(
+        &control(json!({"type": "turn_end_word_changed", "turn_end_word": "sent"})),
+        0,
+    );
+    assert_eq!(shown(&mut live, "m2"), "");
+}
+
 fn display(event: Value) -> Value {
     json!({"kind": "display", "event": event})
 }

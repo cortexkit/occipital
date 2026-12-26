@@ -12,8 +12,10 @@
 //! (runner contract §9.27), which marks the reply that only says it
 //! (`occipital_app_reader::turn_end`), so both are kept together.
 //!
-//! A plan view carries the whole system text, so it isn't read on every page
-//! or details read: each session's answer is kept for [`FRESH`]. A persona
+//! A runner that declares `turn_end_stamp` (§9.32) says both on the session's
+//! head, which every read of the chat begins with. For another runner the plan
+//! view has to be read. It carries the whole system text, so it isn't read on
+//! every page or details read: each session's answer is kept for [`FRESH`]. A persona
 //! change, which is what gives or takes the tool, is rare, and the first read
 //! after that sees it.
 
@@ -21,6 +23,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use cortexkit_role_llm_runner::plan_view::PlanView;
+use cortexkit_role_llm_runner::reply_method::ReplyMethod;
+use cortexkit_role_llm_runner::turn_end_stamp::PlanReply;
 
 /// The tool's name, which `session.details` names as the chat's message tool.
 pub const SAY: &str = occipital_app_reader::say::TOOL;
@@ -58,6 +62,22 @@ pub(crate) fn from_plan(view: &PlanView) -> PlanFacts {
     PlanFacts {
         tool,
         turn_end_word: view.turn_end_word.as_deref().map(Arc::from),
+    }
+}
+
+/// What a head says of the plan in force, or `None` before one is. A plan that
+/// names a word tells its agent to end a turn with it after saying everything
+/// through the tool, so it gives the tool, also where it names no method.
+pub(crate) fn from_head(reply: Option<&PlanReply>) -> PlanFacts {
+    let method = reply.and_then(|reply| reply.reply_method);
+    let word = reply.and_then(|reply| reply.turn_end_word.as_ref()?.word());
+    let has_tool = match method {
+        Some(method) => method == ReplyMethod::Say,
+        None => word.is_some(),
+    };
+    PlanFacts {
+        tool: has_tool.then_some(SAY),
+        turn_end_word: word.map(Arc::from),
     }
 }
 

@@ -350,7 +350,10 @@ impl Live {
                 self.stamp(event);
                 Next::Head
             }
-            (Some("control"), Some("rich_ui_changed" | "reply_method_changed")) => {
+            (
+                Some("control"),
+                Some("rich_ui_changed" | "reply_method_changed" | "turn_end_word_changed"),
+            ) => {
                 self.stamp(event);
                 Next::Nothing
             }
@@ -403,6 +406,10 @@ impl Live {
             if let Some(method) = crate::reply_method::method(method) {
                 self.stamps.insert("replyMethod".into(), json!(method));
             }
+        }
+        // `null` says that the run's plan has no word.
+        if let Some(word) = event.get("turn_end_word") {
+            self.closing_word = word.as_str().map(str::to_owned);
         }
     }
 

@@ -4,7 +4,8 @@ use super::*;
 /// The read of `limit` messages from ordinal `next`, asking for every member
 /// the runner declares. A runner declaring `rich_ui_stamp` adds each stamped
 /// assistant entry's stamp when asked, one declaring `reply_method` the reply
-/// method recorded with it, and one declaring `read_display_facts` each
+/// method recorded with it, one declaring `turn_end_stamp` what its plan said
+/// about the word that ends a turn, and one declaring `read_display_facts` each
 /// entry's client message id and its calls' times. Any other runner refuses
 /// those fields, so each is asked for only where declared. One declaring
 /// `media_refs` serves each stored photo or file as a reference instead of a
@@ -18,6 +19,7 @@ pub(super) fn range_request(describe: Option<&RoleDescribe>, next: u64, limit: u
         .with_max_bytes(2_097_152)
         .with_include_rich_ui(declares("rich_ui_stamp"))
         .with_include_reply_method(declares(capabilities::REPLY_METHOD))
+        .with_include_turn_end_word(declares(capabilities::TURN_END_STAMP))
         .with_include_display_facts(declares("read_display_facts"))
         .with_include_sealed(declares(capabilities::SEALED_HISTORY));
     let (media, tool_media) = stored_media(describe);
@@ -100,7 +102,7 @@ impl BrocaSource {
             .is_some_and(|ordinal| ordinal <= FIRST_ORDINAL);
         self.mark_turns(&head, &mut rows, &entries, ahead, at_start)
             .await;
-        self.close_turns(&mut rows).await;
+        self.close_turns(&mut rows, &entries).await;
         self.size_say_videos(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         // The apps draw every system row as a prompt card that opens on tap, so
