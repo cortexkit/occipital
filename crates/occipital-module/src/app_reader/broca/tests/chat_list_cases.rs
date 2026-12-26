@@ -836,6 +836,11 @@ async fn an_undelivered_message_stays_after_a_harness_switch() {
     assert_eq!(refused(&screen), [two.clone(), one]);
     assert_eq!(queue.list(HERE, now).unwrap(), None);
 
+    // Why it wasn't delivered comes along.
+    let entries = screen.entries();
+    let ended = entries.iter().find(|entry| entry.id == "c-ends-later");
+    assert_eq!(ended.unwrap().content["reason"], "runner_unavailable");
+
     let ids = json!({ "ids": ["c-refused"] });
     let take = app.request(crate::app_reader::TAKE_BACK, ids);
     let (_, reply) = app.ask(take).await;

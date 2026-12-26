@@ -121,8 +121,13 @@ impl Recording {
 
     /// Model Runner's recording of one turn, with the history it `read` after.
     fn broca_turn(name: &str, folder: &str, read: &str) -> Self {
+        Self::broca_heard(name, folder, "session.subscribe.frames.jsonl", read)
+    }
+
+    /// The same, of the subscription `events`.
+    fn broca_heard(name: &str, folder: &str, events: &str, read: &str) -> Self {
         let page: Value = serde_json::from_str(&recorded(&format!("{folder}/{read}"))).unwrap();
-        let events = recorded(&format!("{folder}/session.subscribe.frames.jsonl"));
+        let events = recorded(&format!("{folder}/{events}"));
         let events = events
             .lines()
             .map(|line| serde_json::from_str(line).unwrap());
@@ -138,6 +143,27 @@ impl Recording {
     fn changed_by_modules() -> Self {
         let read = "session.read.reply.json";
         Self::broca_turn("changed by modules", "broca-changed-by-v1", read)
+    }
+
+    /// The model copied message numbers into its first reply, and its second one
+    /// is nothing else (`tests/data/broca-numbered-reply-v1`, copied unchanged
+    /// from Model Runner).
+    ///
+    /// The third reply is left out: it answers a message that the runner tells of
+    /// only after that reply, though it stands above it.
+    fn numbered_replies() -> Self {
+        let mut recording = Self::broca_heard(
+            "numbered replies",
+            "broca-numbered-reply-v1",
+            "ordered.session.subscribe.frames.jsonl",
+            "session.read.turn-ended.reply.json",
+        );
+        let third = json!("g0000000000000001.23");
+        let mut events = recording.events.iter();
+        let ends = events.position(|event| event["event"]["mid"] == third);
+        recording.events.truncate(ends.unwrap());
+        recording.history.truncate(4);
+        recording
     }
 
     /// A turn with three calls at once: one ended, and the person stopped the
@@ -274,6 +300,7 @@ fn every_recording_gives_every_app_the_same_list() {
     let more = [
         Recording::antigravity_in_order(),
         Recording::changed_by_modules(),
+        Recording::numbered_replies(),
     ];
     for recording in Recording::all().into_iter().chain(more) {
         let (_, screens) = play(&recording, 0);
@@ -917,6 +944,22 @@ fn a_delivered_message_stays_until_it_is_stored() {
     list.arrived(&delivered);
     list.change();
     assert_eq!(ids(&list), ["m1#k0", "m2#k0"]);
+}
+
+/// A reply that was only a copied message number is stored without words. It
+/// leaves nothing on the screen, and no number ever stands there.
+#[test]
+fn a_reply_that_was_only_a_number_shows_nothing() {
+    let (_, screens) = play(&Recording::numbered_replies(), 0);
+    for entry in screens.iter().flatten() {
+        let text = entry.text().unwrap_or("-");
+        assert!(!text.contains('§') && !text.trim().is_empty(), "{entry:?}");
+    }
+    let said = screens.last().unwrap().iter();
+    let said = said.filter(|entry| entry.kind == Kind::Passage);
+    let said: Vec<_> = said.filter_map(Entry::text).collect();
+    let first = "The entry doesn't exist yet, see  and section 12.5.";
+    assert_eq!(said, [first]);
 }
 
 /// A model may begin its words with the number of the message it writes, as it
