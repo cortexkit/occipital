@@ -915,7 +915,7 @@ fn live_words_end_by_the_word_of_their_run() {
     let mut live = Live::default();
     live.closing_word = Some("sent".into());
     let control = |event: Value| json!({"kind": "control", "event": event});
-    let mut shown = |live: &mut Live, mid: &str| {
+    let shown = |live: &mut Live, mid: &str| {
         let words = json!({"type": "text_delta", "mid": mid, "part": "0", "delta": "sent"});
         live.take(&display(words), 0);
         let entries = live.entries();
