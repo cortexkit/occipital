@@ -641,16 +641,9 @@ struct DaemonSender {
     resolved: Resolved,
 }
 
-#[async_trait]
-impl SendTarget for DaemonSender {
-    fn reference(&self) -> &SessionRef {
-        &self.resolved.reference
-    }
-
-    async fn sleep(&self) -> Result<Option<super::sleep::Sleep>, ReadError> {
-        let request = super::sleep::request(&self.resolved.reference, &self.resolved.harness);
-        let answer = self
-            .calls
+impl DaemonSender {
+    async fn ask_prefrontal(&self, request: &Value) -> Result<Vec<u8>, CallError> {
+        self.calls
             .call(
                 RouteTarget::ManagementSurface {
                     module_id: PREFRONTAL.into(),
@@ -659,8 +652,28 @@ impl SendTarget for DaemonSender {
                 request.to_string().into_bytes(),
                 CallOptions::default(),
             )
-            .await;
-        super::sleep::of(answer)
+            .await
+    }
+}
+
+#[async_trait]
+impl SendTarget for DaemonSender {
+    fn reference(&self) -> &SessionRef {
+        &self.resolved.reference
+    }
+
+    async fn sleep(&self) -> Result<Option<super::sleep::Sleep>, ReadError> {
+        let request = super::sleep::request(&self.resolved.reference, &self.resolved.harness);
+        super::sleep::of(self.ask_prefrontal(&request).await)
+    }
+
+    async fn person_wrote(&self, written_at: i64) -> Result<(), ReadError> {
+        let request = super::sleep::wrote_request(
+            &self.resolved.reference,
+            &self.resolved.harness,
+            written_at,
+        );
+        super::sleep::was_told(self.ask_prefrontal(&request).await)
     }
 
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {

@@ -1,6 +1,7 @@
 //! Whether the person put a chat's agent to sleep. A sleeping agent gets nothing
 //! until it wakes, so a message this module still keeps waits as well
-//! (`send::resend`). Prefrontal keeps the Sleep and is asked for it.
+//! (`send::resend`). Prefrontal keeps the Sleep and is asked for it. It is also told
+//! when the person writes to a chat, which ends a Sleep that began before.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -10,6 +11,7 @@ use super::resolve::SessionRef;
 use super::ReadError;
 
 const SLEEP: &str = "agent.sleep";
+const PERSON_WROTE: &str = "agent.person_wrote";
 
 /// Why a kept message waits, in the apps' list.
 pub(super) const ASLEEP: &str = "agent_asleep";
@@ -43,6 +45,24 @@ pub(super) fn of(answer: Result<Vec<u8>, CallError>) -> Result<Option<Sleep>, Re
         .map_err(|error| unclear(error.to_string()))
 }
 
+pub(super) fn wrote_request(chat: &SessionRef, harness: &str, written_at: i64) -> Value {
+    json!({"method": PERSON_WROTE, "params": {"runner": chat.runner, "harness": harness,
+        "session": chat.session, "written_at_ms": written_at}})
+}
+
+/// Whether prefrontal heard that the person wrote. An older one without this call
+/// never will, and the app wakes the agent itself then.
+pub(super) fn was_told(answer: Result<Vec<u8>, CallError>) -> Result<(), ReadError> {
+    match answer {
+        Ok(_) => Ok(()),
+        Err(CallError::Module(body)) if body.code == "unknown_method" => Ok(()),
+        Err(error) => Err(ReadError::new(
+            "provider_unavailable",
+            format!("prefrontal {PERSON_WROTE}: {error}"),
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +85,18 @@ mod tests {
             ))))
         };
         assert_eq!(refused("unknown_method").unwrap(), None);
+        assert!(refused("unavailable").is_err());
+    }
+
+    #[test]
+    fn a_failed_call_is_repeated_and_an_older_prefrontal_is_not_asked_again() {
+        let refused = |code: &str| {
+            was_told(Err(CallError::Module(subc_protocol::ErrorBody::new(
+                code, "no",
+            ))))
+        };
+        assert!(was_told(Ok(Vec::new())).is_ok());
+        assert!(refused("unknown_method").is_ok());
         assert!(refused("unavailable").is_err());
     }
 }

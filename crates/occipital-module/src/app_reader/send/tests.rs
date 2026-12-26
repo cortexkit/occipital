@@ -61,6 +61,10 @@ struct FakeRunner {
     unreachable: AtomicBool,
     /// What is known of the agent's Sleep; `Err` while nobody can be asked.
     sleep: Mutex<Result<Option<crate::app_reader::sleep::Sleep>, ()>>,
+    /// When the person wrote, as the runner's owner was told, and how many of the
+    /// next calls that say so get no answer.
+    wrote: Mutex<Vec<i64>>,
+    deaf: std::sync::atomic::AtomicUsize,
     lose_next_send_reply: AtomicBool,
     /// How many more calls of each method never answer.
     stalls: Mutex<HashMap<&'static str, usize>>,
@@ -85,6 +89,8 @@ impl FakeRunner {
             lands: AtomicBool::new(false),
             unreachable: AtomicBool::new(false),
             sleep: Mutex::new(Ok(None)),
+            wrote: Mutex::default(),
+            deaf: Default::default(),
             lose_next_send_reply: AtomicBool::new(false),
             stalls: Mutex::default(),
             calls: Mutex::default(),
@@ -244,6 +250,22 @@ impl SendTarget for Target {
         sleep.map_err(|()| {
             occipital_app_reader::source::ReadError::new("provider_unavailable", "no answer")
         })
+    }
+    async fn person_wrote(
+        &self,
+        written_at: i64,
+    ) -> Result<(), occipital_app_reader::source::ReadError> {
+        let left = |left: usize| left.checked_sub(1);
+        let deaf = &self.0.deaf;
+        if deaf
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, left)
+            .is_ok()
+        {
+            let code = "provider_unavailable";
+            return Err(occipital_app_reader::source::ReadError::new(code, "away"));
+        }
+        self.0.wrote.lock().unwrap().push(written_at);
+        Ok(())
     }
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError> {
         self.0

@@ -291,12 +291,13 @@ impl Sender {
         let Ok(target) = self.targets.open(&kept.session, harness).await else {
             return false;
         };
+        let written_at = written_at(kept, &request);
         let since = match target.sleep().await {
             Ok(sleep) => {
                 self.sleep_unknown.guard().remove(&kept.session);
                 let asleep = sleep.filter(|sleep| sleep.asleep);
-                let since = asleep.map(|sleep| sleep.since_ms.unwrap_or(kept.kept_at));
-                since.filter(|since| kept.kept_at <= *since)
+                let since = asleep.map(|sleep| sleep.since_ms.unwrap_or(written_at));
+                since.filter(|since| written_at <= *since)
             }
             Err(_) => {
                 let mut unknown = self.sleep_unknown.guard();
@@ -449,6 +450,11 @@ impl Sender {
             Err(_) => return Ok(Tried::Away),
         };
         let head_id = runner_send_id(target.reference(), key, Role::Head);
+        // An earlier process may have stopped before anybody heard of this one.
+        if kept.kept_at < self.began {
+            let written_at = written_at(kept, &request);
+            self.tell_person_wrote(target.clone(), request.session.clone(), written_at);
+        }
         let delivered = self
             .deliver(
                 target,
@@ -516,6 +522,11 @@ fn may_pass(refusal: &SendRefusal) -> bool {
     refusal.code == "provider_unavailable"
         || refusal.code == UPLOAD_GONE
         || class.is_some_and(|class| class == "transient")
+}
+
+/// When the person wrote `kept`: an app can have had it a while already.
+fn written_at(kept: &Kept, request: &SendRequest) -> i64 {
+    kept.kept_at.saturating_sub(request.age_ms.unwrap_or(0))
 }
 
 /// What a kept send refused this way waits for without an end, because the person,

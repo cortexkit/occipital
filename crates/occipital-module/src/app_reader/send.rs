@@ -83,6 +83,10 @@ pub const SETTLE_GRACE: Duration = Duration::from_secs(5);
 /// How often stored worker steers that no task follows are picked up again.
 pub const RECOVERY_INTERVAL: Duration = Duration::from_secs(30);
 
+/// How long [`Sender::tell_person_wrote`] waits before it repeats, at first and at most.
+const TELL_FIRST_WAIT: Duration = Duration::from_secs(1);
+const TELL_LAST_WAIT: Duration = Duration::from_secs(60);
+
 /// The longest a head send is followed. The runner's own hold on a queued prompt is
 /// 7 days; a day more covers a restart near its end. A send the runner still reports
 /// as waiting after this is listed as unsent with [`HOLD_EXPIRED`]; one the runner
@@ -177,6 +181,16 @@ pub trait SendTarget: Send + Sync {
     ) -> Result<Option<super::sleep::Sleep>, occipital_app_reader::source::ReadError> {
         Ok(None)
     }
+
+    /// Tell who keeps the agents' Sleep that the person wrote to this chat at
+    /// `written_at`, which ends a Sleep that began before. `Err` while nobody could
+    /// be told.
+    async fn person_wrote(
+        &self,
+        _written_at: i64,
+    ) -> Result<(), occipital_app_reader::source::ReadError> {
+        Ok(())
+    }
 }
 
 /// Resolution of the app's `session` to the runner session that hosts it.
@@ -243,6 +257,13 @@ impl SendTarget for ObservedTarget {
         &self,
     ) -> Result<Option<super::sleep::Sleep>, occipital_app_reader::source::ReadError> {
         self.0.sleep().await
+    }
+
+    async fn person_wrote(
+        &self,
+        written_at: i64,
+    ) -> Result<(), occipital_app_reader::source::ReadError> {
+        self.0.person_wrote(written_at).await
     }
 }
 
@@ -786,44 +807,97 @@ impl Sender {
             Some(guard) => guard,
             None => turn.await,
         };
+        let written_at = (self.clock)().saturating_sub(request.age_ms.unwrap_or(0));
         // A chat with sends kept for its runner waits behind them, so nothing
         // overtakes a message the person sent before it.
-        if self.keeps(&request.session).await {
-            return self
-                .keep(
+        let kept_for = if self.keeps(&request.session).await {
+            Some("kept behind earlier sends")
+        } else if self
+            .was_put_to_sleep_since(target.as_ref(), &request, written_at)
+            .await
+        {
+            Some("the agent was put to sleep after this was written")
+        } else {
+            None
+        };
+        let receipt = match kept_for {
+            Some(why) => {
+                self.keep(&request, device, &params, &digest, &head_id, admitted, why)
+                    .await?
+            }
+            None => match self
+                .deliver(
+                    target.clone(),
                     &request,
                     device,
-                    &params,
                     &digest,
-                    &head_id,
+                    requested,
+                    head_id.clone(),
                     admitted,
-                    "kept behind earlier sends",
+                    false,
                 )
-                .await;
+                .await?
+            {
+                Delivered::Answered(receipt) => receipt,
+                Delivered::Unreachable {
+                    message, admitted, ..
+                } => {
+                    self.keep(
+                        &request, device, &params, &digest, &head_id, admitted, &message,
+                    )
+                    .await?
+                }
+            },
+        };
+        if receipt["ok"] == true {
+            self.tell_person_wrote(target, request.session.clone(), written_at);
         }
-        match self
-            .deliver(
-                target,
-                &request,
-                device,
-                &digest,
-                requested,
-                head_id.clone(),
-                admitted,
-                false,
-            )
-            .await?
-        {
-            Delivered::Answered(receipt) => Ok(receipt),
-            Delivered::Unreachable {
-                message, admitted, ..
-            } => {
-                self.keep(
-                    &request, device, &params, &digest, &head_id, admitted, &message,
-                )
-                .await
+        Ok(receipt)
+    }
+
+    /// Whether the person put the chat's agent to sleep after they wrote `request`,
+    /// which an app sent only now, as from its outbox. Such a message waits until the
+    /// agent wakes, as one that this module kept does. While nobody can say, it is
+    /// kept too, and the resender asks again.
+    async fn was_put_to_sleep_since(
+        &self,
+        target: &dyn SendTarget,
+        request: &SendRequest,
+        written_at: i64,
+    ) -> bool {
+        // Only a message with an id can be kept.
+        if request.age_ms.unwrap_or(0) == 0 || request.client_message_id.is_none() {
+            return false;
+        }
+        match tokio::time::timeout(SEND_ANSWER_WAIT, target.sleep()).await {
+            Ok(Ok(sleep)) => sleep.is_some_and(|sleep| {
+                sleep.asleep && sleep.since_ms.is_none_or(|since| since >= written_at)
+            }),
+            Ok(Err(_)) | Err(_) => true,
+        }
+    }
+
+    /// Tell prefrontal in the background that the person wrote to `session` at
+    /// `written_at`, again and again until it answers: a sleeping agent wakes from
+    /// it. Repeating is harmless, because only a Sleep from before that time ends.
+    fn tell_person_wrote(&self, target: Arc<dyn SendTarget>, session: String, written_at: i64) {
+        let mut tasks = self.tasks.guard();
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(async move {
+            let began = tokio::time::Instant::now();
+            let mut wait = TELL_FIRST_WAIT;
+            while let Err(error) = target.person_wrote(written_at).await {
+                if wait == TELL_FIRST_WAIT {
+                    tracing::warn!(target: "app_send", session = %session,
+                        reason = %error.message, "a message couldn't be announced yet");
+                }
+                if began.elapsed() > HEAD_HOLD {
+                    return;
+                }
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(TELL_LAST_WAIT);
             }
-        }
+        });
     }
 
     /// The digest and size of each file the send names, in order: the files are
@@ -1925,6 +1999,8 @@ impl Sender {
             else {
                 continue;
             };
+            // An earlier process may have stopped before anybody heard of it.
+            self.tell_person_wrote(target.clone(), row.session.clone(), row.accepted_at);
             self.follow(
                 target,
                 row.session,
