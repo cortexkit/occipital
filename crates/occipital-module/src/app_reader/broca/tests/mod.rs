@@ -88,6 +88,9 @@ fn describe_with(groups: &[&str]) -> Value {
     if groups.contains(&"retract") {
         served.push(ops::SESSION_RETRACT.into());
     }
+    if groups.contains(&"stop_all") {
+        served.push(ops::SESSION_STOP_ALL.into());
+    }
     // Both groups add members to `session.read`, so a runner declaring either
     // must serve it.
     if (groups.contains(&"rich_ui_stamp") || groups.contains(&"read_display_facts"))

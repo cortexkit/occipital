@@ -78,6 +78,13 @@ impl BrocaSource {
             .is_some_and(|d| d.declares(RETRACT) && d.declares(RETRACT_OWN_SEND))
     }
 
+    /// Whether the session's runner serves "Stop everything", or `None` while its
+    /// description can't be read.
+    pub(crate) async fn stops_all(&self) -> Option<bool> {
+        let describe = self.describe().await?;
+        Some(describe.declares(cortexkit_role_llm_runner::capabilities::STOP_ALL))
+    }
+
     pub(crate) fn run_of(&self, mid: &str) -> Option<String> {
         self.turn_ends.guard().run_of(mid)
     }
