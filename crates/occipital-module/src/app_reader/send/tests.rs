@@ -1722,6 +1722,42 @@ async fn a_send_the_runner_never_delivers_is_listed_unsent_with_its_reason() {
     }
 }
 
+/// A refusal before the first step leaves the words unsent whether the receipt
+/// says `finished` with an error or `not_delivered`.
+/// Only the run's explicit reset time counts, not a time inside routing detail.
+#[tokio::test(start_paused = true)]
+async fn refused_before_start_is_unsent_with_either_receipt() {
+    for (version, reason) in [("old", "error"), ("new", "routing_refused")] {
+        for case in ["busy", "cooldown", "empty", "held"] {
+            let f = fixture(Kind::Head);
+            f.now.store(1_000_000, Ordering::SeqCst);
+            for method in ["session.send_status", "run.status"] {
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+                    "tests/data/broca-refused-start-v1/{version}/{case}.{method}.json"
+                ));
+                let answer = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                f.runner.captured.lock().unwrap().insert(method, answer);
+            }
+            f.sender.send(message("m1", "hello")).await.unwrap();
+            let list = || f.receipts.queue().list("s").unwrap();
+            eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+            let (rows, _) = list().unwrap();
+            let row = &rows[0];
+            let code = match case {
+                "busy" | "cooldown" => "account_selection_refused",
+                _ => "account_limit_exhausted",
+            };
+            assert_eq!(row["reason"], reason, "{version}/{case}: {row}");
+            assert_eq!(row["runnerCode"], code, "{version}/{case}: {row}");
+            assert_eq!(
+                row["retryAfterMs"].as_i64(),
+                (case == "busy").then_some(5000),
+                "{version}/{case}: {row}"
+            );
+        }
+    }
+}
+
 /// A held worker steer that ends `not_delivered` is unsent, never taken for
 /// delivered just because it no longer reads `pending`.
 #[tokio::test(start_paused = true)]
