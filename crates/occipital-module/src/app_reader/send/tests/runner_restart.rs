@@ -508,13 +508,10 @@ async fn a_kept_send_waits_until_its_sleeping_agent_wakes() {
     f.sender.send(message("m1", "hello")).await.unwrap();
     f.sender.send(message("m2", "and this")).await.unwrap();
     f.runner.unreachable.store(false, Ordering::SeqCst);
-    let asleep = |since_ms| {
-        Ok(Some(Sleep {
-            asleep: true,
-            since_ms,
-        }))
-    };
-    *f.runner.sleep.lock().unwrap() = asleep(Some(START + 1_000));
+    *f.runner.sleep.lock().unwrap() = Ok(Some(Sleep {
+        asleep: true,
+        since_ms: Some(START + 1_000),
+    }));
     for hour in 1..4 {
         f.now.store(START + hour * 3_600_000, Ordering::SeqCst);
         assert!(!f.sender.resend_kept_now("s").await);
