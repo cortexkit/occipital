@@ -1270,6 +1270,41 @@ async fn repaired_chat_keeps_delivery_unknown() {
     }
 }
 
+#[test]
+fn thalamus_spending_placement_recordings() {
+    for case in ["first-question", "after-a-pause"] {
+        let read = |file: &str| -> Value {
+            let path = format!("tests/data/thalamus-spending-placement-v1/{case}.{file}.json");
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        };
+        // The message arrived. The turn failed, so it is the head, not an
+        // undelivered message or the live end frame, that explains why.
+        let send: SendReply = serde_json::from_value(read("session-send_status.reply")).unwrap();
+        assert!(matches!(head_reply_fate(&send), Fate::Delivered));
+        let head: cortexkit_role_llm_runner::read::HeadMeta =
+            serde_json::from_value(read("session-head.reply")).unwrap();
+        assert!(head.snapshot_consistent());
+        let details =
+            occipital_app_reader::details::described(&occipital_app_reader::source::Head {
+                last_run: head.last_run_state,
+                last_run_error: head.last_run_error,
+                ..Default::default()
+            });
+        let run = &details["lastRun"];
+        assert_eq!(run["state"], "error");
+        assert_eq!(run["runId"], read("run-finished.frame")["event"]["run_id"]);
+        assert_eq!(run["error"]["providerCode"], "account_selection_final");
+        assert_eq!(run["error"]["cause"], "spending_placement_changed");
+        for file in ["run-status.reply", "run-result.reply"] {
+            let body = read(file);
+            assert_eq!(
+                refusal_cause(&body["error"]).as_deref(),
+                run["error"]["cause"].as_str()
+            );
+        }
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn broca_spending_placement_recordings() {
     use crate::app_reader::{
