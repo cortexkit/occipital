@@ -74,7 +74,7 @@
           "kind": "state",
           "state": "ended",
           "mark": "check",
-          "words": "Waited 5432ms (limit 12000ms); task exited (completed, exit 0).",
+          "words": "The command ended while the Fonso waited.",
           "beside": "bash-0123456789abcdef"
         },
         {

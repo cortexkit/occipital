@@ -68,11 +68,6 @@
           "state": "running",
           "words": "Running · remote job 01234567-5678-9876-1234-012345678901 · queued on the runner (6 s, position 2)",
           "beside": "bash-0123456789abcdef"
-        },
-        {
-          "kind": "hint",
-          "text": "A completion reminder will be delivered automatically; don't poll.",
-          "style": "quiet"
         }
       ]
     }

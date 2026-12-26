@@ -114,14 +114,13 @@ pub(crate) fn peer_inbox(call: &Call<'_>) -> Option<View> {
     );
     match (action, held.known_reply()) {
         ("list", Some(text)) => {
-            if let Some((header, rows, footer)) = inbox_rows(&held, text) {
+            if let Some((header, rows)) = inbox_rows(&held, text) {
                 view.parts.push(caption(header, Vec::new(), None));
                 if rows.is_empty() {
                     view.parts.push(state(StateKind::Info, "Inbox empty."));
                 } else {
                     view.parts.push(Part::Rows(rows));
                 }
-                view.parts.push(Part::words(held.shared(footer)));
             } else {
                 held.unparsed(&mut view.parts);
             }
@@ -155,8 +154,9 @@ pub(crate) fn peer_inbox(call: &Call<'_>) -> Option<View> {
     Some(view)
 }
 
-fn inbox_rows<'a>(held: &Held<'_>, text: &'a str) -> Option<(&'a str, Vec<Row>, &'a str)> {
-    // An inbox list puts its exact column headings before the tab-separated rows.
+fn inbox_rows<'a>(held: &Held<'_>, text: &'a str) -> Option<(&'a str, Vec<Row>)> {
+    // An inbox list puts its exact column headings before the tab-separated
+    // rows, and ends in a line that tells the Fonso what isn't listed.
     let (header, rest) = text.split_once('\n')?;
     if !matches!(header.split(" · ").next()?, "Inbox unread" | "Inbox read") {
         return None;
@@ -164,7 +164,7 @@ fn inbox_rows<'a>(held: &Held<'_>, text: &'a str) -> Option<(&'a str, Vec<Row>, 
     let (body, footer) = rest.rsplit_once('\n')?;
     footer.strip_prefix("Authoritative for peer messages accepted after ")?;
     if body == "Inbox empty." {
-        return Some((header, Vec::new(), footer));
+        return Some((header, Vec::new()));
     }
     let body = body.strip_prefix("PMID\tFROM\tURGENCY\tAGE\tSTATE\tMSG\n")?;
     let rows = body
@@ -199,7 +199,7 @@ fn inbox_rows<'a>(held: &Held<'_>, text: &'a str) -> Option<(&'a str, Vec<Row>, 
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    Some((header, rows, footer))
+    Some((header, rows))
 }
 
 struct InboxMessage<'a> {

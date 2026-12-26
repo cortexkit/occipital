@@ -112,8 +112,7 @@ fn search(call: &Call<'_>, kind: Search) -> Option<View> {
         );
         view.parts.push(caption("Found", vec![summary], None));
         view.parts.push(Part::Matches(files));
-        view.parts
-            .extend(found.notes.into_iter().map(|note| hint(req.shared(note))));
+        view.parts.extend(found.notes.into_iter().map(hint));
     } else {
         req.written(&mut view);
     }
@@ -134,24 +133,22 @@ fn compiled(pattern: &str) -> Option<Regex> {
         .ok()
 }
 
-struct Found<'a> {
+struct Found {
     files: Vec<FileMatches>,
     matches: u64,
     total_files: u64,
-    notes: Vec<&'a str>,
+    notes: Vec<String>,
 }
 
-fn grep_shape<'a>(req: &Request<'_>, text: &'a str) -> Option<Found<'a>> {
+fn grep_shape(req: &Request<'_>, text: &str) -> Option<Found> {
     // The compact form ends in a blank line and `Found 2 matches across 2
     // files`. A fallback index can explain the read in brackets at the end.
     let (body, summary) = text.trim_end_matches('\n').rsplit_once("\n\n")?;
     let (summary, index) = summary
         .split_once(" [index: fallback; searched all ")
         .map_or((summary, None), |(summary, tail)| (summary, Some(tail)));
-    let mut notes = Vec::new();
     if let Some(index) = index {
         number(index.strip_suffix(" files directly]")?)?;
-        notes.push(text.lines().last()?);
     }
     let rest = summary.strip_prefix("Found ")?;
     let (matches, files) = rest
@@ -168,11 +165,11 @@ fn grep_shape<'a>(req: &Request<'_>, text: &'a str) -> Option<Found<'a>> {
         files,
         matches,
         total_files,
-        notes,
+        notes: Vec::new(),
     })
 }
 
-fn ranked_shape<'a>(req: &Request<'_>, text: &'a str) -> Option<Found<'a>> {
+fn ranked_shape(req: &Request<'_>, text: &str) -> Option<Found> {
     // The ranked regular-expression form reports all counts even if its
     // page is shorter, and names the interpretation and index states.
     let (body, summary) = text.match_indices("\n\n").find_map(|(index, _)| {
@@ -201,11 +198,14 @@ fn ranked_shape<'a>(req: &Request<'_>, text: &'a str) -> Option<Found<'a>> {
         files,
         matches,
         total_files,
-        notes: vec![summary],
+        notes: (shown < total_files)
+            .then(|| format!("Shows {shown} of {}.", file_count(total_files)))
+            .into_iter()
+            .collect(),
     })
 }
 
-fn grep_page<'a>(req: &Request<'_>, text: &'a str) -> Option<Found<'a>> {
+fn grep_page(req: &Request<'_>, text: &str) -> Option<Found> {
     // Grep describes the paged form as a per-file count and a first page.
     // Both framing counts must agree with its footer before lifting any rows.
     let (prefix, body) = text.split_once("\n\n")?;
@@ -270,7 +270,10 @@ fn grep_page<'a>(req: &Request<'_>, text: &'a str) -> Option<Found<'a>> {
         files,
         matches,
         total_files,
-        notes: vec![prefix, more],
+        notes: vec![
+            format!("Shows the first {shown} of {matches} lines."),
+            format!("Lines per file:\n{counts}"),
+        ],
     })
 }
 

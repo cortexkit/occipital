@@ -134,9 +134,6 @@ fn task_view(call: &Call<'_>, watching: bool) -> Option<View> {
     };
     view.parts
         .push(Part::state(kind, seen.state, Some(id.into())));
-    if let Some(note) = seen.note {
-        view.parts.push(hint(note));
-    }
     let printed = seen.printed.map(|text| req.shared(text));
     if let Some(text) = printed.or_else(|| stored.text("output").map(Text::from)) {
         let label = if seen.exit.is_some() {
@@ -163,7 +160,6 @@ fn task_view(call: &Call<'_>, watching: bool) -> Option<View> {
 
 struct TaskAnswer<'a> {
     state: String,
-    note: Option<&'a str>,
     printed: Option<&'a str>,
     wait_ms: Option<u64>,
     exit: Option<i64>,
@@ -192,7 +188,6 @@ fn status_answer<'a>(text: &'a str, id: &str) -> Option<TaskAnswer<'a>> {
     }
     Some(TaskAnswer {
         state: format!("Running · remote job {job} · {detail}"),
-        note: Some(note),
         printed: None,
         wait_ms: None,
         exit: None,
@@ -209,11 +204,17 @@ fn watch_answer<'a>(text: &'a str, id: &str) -> Option<TaskAnswer<'a>> {
     let wait_ms = Some(number(ms)?);
     number(limit)?;
     // A wait can end before the task does. Its timeout is not the command's.
-    let (note, printed, exit, elapsed) = if status == "running"
+    let (state, printed, exit, elapsed) = if status == "running"
         && reason
             == "timeout reached without match. The command is still running; this is not a failure. Watch again, do other work, or end your turn: the completion reminder wakes you."
     {
-        ((!tail.is_empty()).then_some(tail), None, None, None)
+        // Below that sentence stands only when the shell would end the command.
+        (
+            "The wait ended first. The command goes on.",
+            None,
+            None,
+            None,
+        )
     } else {
         let (exit, elapsed) = status.strip_prefix("completed (exit ")?.split_once(") ")?;
         let exit: i64 = exit.parse().ok()?;
@@ -222,15 +223,14 @@ fn watch_answer<'a>(text: &'a str, id: &str) -> Option<TaskAnswer<'a>> {
         }
         number(elapsed.strip_suffix('s')?)?;
         (
-            None,
+            "The command ended while the Fonso waited.",
             (!tail.is_empty()).then_some(tail),
             Some(exit),
             Some(elapsed),
         )
     };
     Some(TaskAnswer {
-        state: waited.into(),
-        note,
+        state: state.into(),
         printed,
         wait_ms,
         exit,

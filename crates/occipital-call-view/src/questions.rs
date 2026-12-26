@@ -152,8 +152,12 @@ pub(crate) fn ask(call: &Call<'_>) -> Option<View> {
                         held.shared(question),
                     );
                 }
-            } else {
-                words(&mut view.parts, "Receipt", Vec::new(), held.shared(text));
+            } else if let Some((_, rest)) = text.split_once('\n')
+                && !rest.trim().is_empty()
+            {
+                // The first line tells the Fonso how to go on, and the head
+                // already says what became of the ask.
+                words(&mut view.parts, "Answer", Vec::new(), held.shared(rest));
             }
         }
     } else {
@@ -257,9 +261,16 @@ fn ask_confirmation<'a>(
     }
     // The first line begins with the ask id and a verb-specific receipt or state.
     let label = match action {
+        // Each says how the Fonso goes on: it waits, it goes on at once, or
+        // it goes on when nobody answers in time.
         "create"
-            if rest
-                .starts_with("this one blocks; do NOT act on this thread until they answer. ") =>
+            if [
+                "this one blocks; do NOT act on this thread until they answer. ",
+                "parked as an FYI: ",
+                "parked for the user; ",
+            ]
+            .iter()
+            .any(|start| rest.starts_with(start)) =>
         {
             "Filed"
         }

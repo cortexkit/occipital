@@ -317,6 +317,26 @@ fn board_update_words_every_kind_of_change() {
     );
 }
 
+/// What Prefrontal answers a filed ask with is for the Fonso.
+#[test]
+fn a_filed_ask_shows_none_of_the_words_for_its_fonso() {
+    let input = json!({"action":"create", "question":"Is it raining?"});
+    for receipt in [
+        "this one blocks; do NOT act on this thread until they answer. Keep working other threads.",
+        "parked as an FYI: proceed now with your default (Yes); the user is only being notified.",
+        "parked for the user; if they don't respond in ~90 min you'll be told to proceed with your default (Yes). Keep working other threads meanwhile.",
+    ] {
+        let text = format!("ask_1234567890abcdef · {receipt}");
+        let view = built(&call("ask", input.clone(), Some(&text), false), None);
+        assert_eq!(&*answer(&view).label, "Filed");
+        assert!(!view.copy_text().unwrap().contains("thread"), "{receipt}");
+        // Whatever stands below it can matter to the person.
+        let text = format!("{text}\nOne file was too large to attach.");
+        let view = built(&call("ask", input.clone(), Some(&text), false), None);
+        assert_copy(&view, &["One file was too large to attach."]);
+    }
+}
+
 #[test]
 fn a_hire_names_the_fonso_and_shows_a_persona_written_for_it() {
     let input = json!({"action":"propose", "name":"Tern", "purpose":"Read the gauges",
@@ -533,17 +553,10 @@ fn ask_account_and_clarification_views_keep_the_named_ask() {
             view.action.as_ref().unwrap().opens,
             Opens::Ask("ask_1234567890abcdef".into())
         );
-        assert_copy(
-            &view,
-            &[
-                "Bring the cover",
-                if action == "read" {
-                    "Is it raining?"
-                } else {
-                    text
-                },
-            ],
-        );
+        assert_copy(&view, &["Bring the cover"]);
+        if action == "read" {
+            assert_copy(&view, &["Is it raining?"]);
+        }
     }
     let view = built(
         &call(
@@ -653,7 +666,8 @@ fn message_inbox_distinguishes_list_empty_and_read() {
             .iter()
             .any(|p| matches!(p, Part::Rows(rows) if rows[0].label == "FINCH"))
     );
-    assert_copy(&view, &["The river is up", foot]);
+    assert_copy(&view, &["The river is up"]);
+    assert!(!view.copy_text().unwrap().contains("Authoritative"));
     let text = format!("Inbox unread\nInbox empty.\n{foot}");
     let view = built(
         &call("peer_inbox", json!({"action":"list"}), Some(&text), false),

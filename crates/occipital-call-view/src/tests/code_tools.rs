@@ -339,7 +339,8 @@ fn grep_marks_case_sensitive_regex_matches_on_utf8_boundaries() {
             "completed",
         ));
         assert!(matches(&view)[0].lines[0].spans.is_empty(), "{pattern}");
-        assert!(view.copy_text().unwrap().contains("searched all 7 files"));
+        // How the tool found them is for the Fonso.
+        assert!(!view.copy_text().unwrap().contains("index"));
     }
 }
 
@@ -369,7 +370,9 @@ fn grep_accepts_a_summary_first_page_without_inventing_missing_rows() {
         "completed",
     ));
     assert_eq!(matches(&view)[0].lines.len(), 2);
-    assert!(view.copy_text().unwrap().contains("offset=2"));
+    let words = view.copy_text().unwrap();
+    assert!(words.contains("Shows the first 2 of 3 lines.") && words.contains("station.rs 3"));
+    assert!(!words.contains("offset"), "{words}");
 }
 
 #[test]
@@ -395,7 +398,12 @@ fn ranked_search_keeps_total_and_shown_separate_and_does_not_mark_query() {
         "completed",
     ));
     assert_eq!(matches(&view)[0].lines[0].spans, vec![7..11]);
-    assert!(view.copy_text().unwrap().contains("shown 1 of 2 results"));
+    let words = view.copy_text().unwrap();
+    assert!(words.contains("Shows 1 of 2 files."));
+    assert!(
+        !words.contains("trigram") && !words.contains("narrow"),
+        "{words}"
+    );
 }
 
 #[test]
@@ -616,7 +624,8 @@ fn status_shows_queue_state_without_inventing_a_command_or_output() {
             matches!(view.parts.first(), Some(Part::State { beside: Some(id), words, .. }) if id == TASK && words.contains(detail))
         );
         assert_eq!(output(&view), None);
-        assert!(view.copy_text().unwrap().contains(TASK));
+        let words = view.copy_text().unwrap();
+        assert!(words.contains(TASK) && !words.contains("poll"), "{words}");
     }
 }
 
@@ -642,7 +651,12 @@ fn wait_ended_and_command_ended_are_distinct() {
             .running
     );
     assert_eq!(output(&view), None);
-    assert!(view.copy_text().unwrap().contains("about 1 minute remain"));
+    let words = view.copy_text().unwrap();
+    assert!(words.contains("The wait ended first. The command goes on."));
+    assert!(
+        !words.contains("end your turn") && !words.contains("AFT"),
+        "{words}"
+    );
     let done = format!(
         "Task {TASK}: completed (exit 0) 15s\nWaited 5432ms (limit 12000ms); task exited (completed, exit 0).\nWeather read finished.\n"
     );
@@ -797,7 +811,7 @@ fn shell_tables_distinguish_the_task_id_from_the_command_and_spell_keys() {
 }
 
 #[test]
-fn a_returned_wait_uses_the_ended_mark_and_preserves_the_tool_sentence() {
+fn a_returned_wait_uses_the_ended_mark_and_words_for_a_person() {
     let input = json!({"taskId":TASK,"timeoutMs":12000});
     let sentence = "Waited 5432ms (limit 12000ms); task exited (completed, exit 0).";
     let reply =
@@ -810,7 +824,10 @@ fn a_returned_wait_uses_the_ended_mark_and_preserves_the_tool_sentence() {
                 Part::State { kind, words, .. } => Some((*kind, words.as_str())),
                 _ => None,
             })
-            .eq([(StateKind::Ended(CompletionMark::Check), sentence)])
+            .eq([(
+                StateKind::Ended(CompletionMark::Check),
+                "The command ended while the Fonso waited."
+            )])
     );
 
     let sentence = "Waited 12000ms (limit 12000ms); timeout reached without match. The command is still running; this is not a failure. Watch again, do other work, or end your turn: the completion reminder wakes you.";
@@ -826,6 +843,6 @@ fn a_returned_wait_uses_the_ended_mark_and_preserves_the_tool_sentence() {
             .running
     );
     assert!(view.parts.iter().any(
-        |part| matches!(part, Part::State { kind: StateKind::Ended(CompletionMark::Check), words, .. } if words == sentence)
+        |part| matches!(part, Part::State { kind: StateKind::Ended(CompletionMark::Check), words, .. } if &**words == "The wait ended first. The command goes on.")
     ));
 }

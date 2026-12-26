@@ -97,16 +97,6 @@
         {
           "kind": "words",
           "text": "coast.png: Where the gauges stand"
-        },
-        {
-          "kind": "caption",
-          "label": "Receipt",
-          "facts": [],
-          "copies": "ask_1234567890abcdef · this one blocks; do NOT act on this thread until they answer. Filed."
-        },
-        {
-          "kind": "words",
-          "text": "ask_1234567890abcdef · this one blocks; do NOT act on this thread until they answer. Filed."
         }
       ]
     }
