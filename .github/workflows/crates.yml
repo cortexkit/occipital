@@ -1,0 +1,58 @@
+name: Publish Rust library
+
+on:
+  push:
+    tags: ['cortexkit-occipital-lang-v*', 'cortexkit-occipital-refs-v*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: crates-${{ github.ref }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Match the tag to the package and verify all five test targets on main
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          revision=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$revision" origin/main
+          crate=${GITHUB_REF_NAME%-v*}
+          case "$crate" in
+            cortexkit-occipital-lang|cortexkit-occipital-refs) ;;
+            *) exit 1 ;;
+          esac
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er --arg name "$crate" '.packages[] | select(.name == $name) | .version')
+          [[ "$GITHUB_REF_NAME" == "$crate-v$version" ]]
+          run=$(gh run list --workflow ci.yml --branch main --event push --commit "$revision" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run view "$run" --json jobs | jq -e '
+            [.jobs[] | select(any(.steps[]?; .name == "Test the workspace" and .conclusion == "success")) | .name] | sort ==
+            ["Test on darwin-arm64", "Test on linux-arm64", "Test on linux-x64", "Test on windows-arm64", "Test on windows-x64"]'
+          echo "crate=$crate" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish unless this version is already indexed
+        shell: bash
+        env:
+          CRATE: ${{ steps.source.outputs.crate }}
+          VERSION: ${{ steps.source.outputs.version }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          curl -fsS "https://index.crates.io/co/rt/$CRATE" -o "$RUNNER_TEMP/versions"
+          published=$(jq -s --arg v "$VERSION" 'any(.[]; .vers == $v)' "$RUNNER_TEMP/versions")
+          if [[ "$published" == false ]]; then
+            cargo publish --locked --registry crates-io -p "$CRATE"
+          fi
