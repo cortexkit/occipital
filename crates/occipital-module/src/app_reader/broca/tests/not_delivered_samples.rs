@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-send-not-delivered-v1`: what the apps receive
+//! The sample set `phone-reader-send-not-delivered-v2`: what the apps receive
 //! for a message the runner proved never reached the agent's host
 //! (`not_delivered`, runner contract 0.8.54).
 //!
@@ -19,7 +19,7 @@ use super::*;
 use crate::app_reader::send::{SendTarget, SendTargets, Sender};
 use crate::app_reader::send_store::Receipts;
 
-const SET: &str = "phone-reader-send-not-delivered-v1";
+const SET: &str = "phone-reader-send-not-delivered-v2";
 /// When both sends are made and the page is read.
 const NOW: i64 = 1_794_810_000_000;
 

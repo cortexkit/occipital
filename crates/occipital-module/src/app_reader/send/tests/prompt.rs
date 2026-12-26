@@ -763,7 +763,8 @@ async fn a_failed_receipt_write_leaves_the_prompt_upload_replayable() {
     let msg = with_files("one", "look", &[&id]);
     let db = rusqlite::Connection::open(p._dir.path().join("store.db")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_receipt BEFORE INSERT ON harness_app_send BEGIN SELECT RAISE(ABORT,'receipt unavailable'); END").unwrap();
-    assert!(p.sender.send_from(Some(PHONE), msg.clone()).await.is_err());
+    let answered = p.sender.send_from(Some(PHONE), msg.clone()).await;
+    assert_eq!(answered.unwrap()["ok"], true);
     let first = p.runner.last_send();
     db.execute_batch("DROP TRIGGER fail_receipt").unwrap();
     assert_eq!(

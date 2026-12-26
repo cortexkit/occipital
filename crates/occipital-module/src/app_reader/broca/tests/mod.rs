@@ -88,6 +88,9 @@ fn describe_with(groups: &[&str]) -> Value {
     if groups.contains(&"retract") {
         served.push(ops::SESSION_RETRACT.into());
     }
+    if groups.contains(&"run_cancel") && !served.iter().any(|op| op == ops::RUN_CANCEL) {
+        served.push(ops::RUN_CANCEL.into());
+    }
     if groups.contains(&"stop_all") {
         served.push(ops::SESSION_STOP_ALL.into());
     }
@@ -132,6 +135,9 @@ fn describe_with(groups: &[&str]) -> Value {
     // A runner declaring `transcript_reads` states its read size limits.
     if groups.contains(&"transcript_reads") {
         describe["max_bytes"] = json!({"default": 1_048_576, "maximum": 4_194_304});
+    }
+    if groups.contains(&"run_cancel") {
+        describe["run_cancel"] = json!({"at": ["now"]});
     }
     describe
 }
@@ -1256,7 +1262,7 @@ struct Lookup;
 impl Entorhinal for Lookup {
     async fn request(&self, method: &str, params: Value) -> Result<Value, ReadError> {
         // A session named under another harness: Entorhinal knows none here.
-        if method == "agent.session_for_harness" {
+        if ["agent.session_for_harness", "agent.for_session"].contains(&method) {
             return Ok(json!({"code":"not_found", "detail":null, "message":"no agent session"}));
         }
         assert_eq!(method, "agent.session_for_runner");
@@ -2615,6 +2621,7 @@ mod host_parts;
 mod host_text_1123;
 mod host_unknown_samples;
 mod in_place_rows;
+mod kept_ends_samples;
 mod model_names_samples;
 mod notice_keep_1122;
 mod notices_samples;

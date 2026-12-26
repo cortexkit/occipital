@@ -461,7 +461,7 @@ pub trait BrocaRoute: Send + Sync {
 
 /// The module that owns the agents' chats and quick sessions. It stores what an
 /// agent sends with `say`, and serves its files' bytes.
-const PREFRONTAL: &str = "prefrontal";
+pub(crate) const PREFRONTAL: &str = "prefrontal";
 
 /// The apps' code for prefrontal's refusal of an artifact read: a file that
 /// is gone or has no bytes (a link) is `unknown_media`, as a runner refuses a

@@ -124,7 +124,11 @@ pub fn manifest() -> Result<ModuleManifest, String> {
         .protocol_ver(PROTOCOL_VERSION)
         .provides(vec![
             ProviderRole::ManagementSurface {
-                operations: crate::app_reader::operations(),
+                operations: {
+                    let mut operations = crate::app_reader::operations();
+                    operations.extend(crate::app_reader::module_operations());
+                    operations
+                },
                 config_schema: serde_json::json!({"type": "object", "additionalProperties": false}),
                 observability: vec![],
                 // Admission reads only the route's attested principal and the
@@ -431,6 +435,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                ("chats.forget", "mutate"),
                 ("chats.removal_preview", "query"),
                 ("chats.removal_status", "query"),
                 ("commands.list", "query"),

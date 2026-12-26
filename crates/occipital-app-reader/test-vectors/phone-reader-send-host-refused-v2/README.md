@@ -1,4 +1,4 @@
-# phone-reader-send-host-refused-v1
+# phone-reader-send-host-refused-v2
 
 What the apps receive for a message the agent's host refused for good (runner
 contract 0.8.58, `not_delivered` with reason `host_refused`). The host can't take
@@ -19,8 +19,12 @@ reply.
 straight away, as it does for a repeat of a send that already ended so:
 
 ```json
-{"result":{"code":"not_delivered","effectId":"app-…","ok":false,"reason":"host_refused","terminal":true}}
+{"result":{"code":"not_delivered","effectId":"app-…","ok":false,"reason":"host_refused","runnerCode":"provider_error","terminal":true,
+ "cause":"attachment_unreadable"}}
 ```
+
+New in v2: `runnerCode` and `cause` come with this answer, too, and mean what they
+mean in 02. v1 named them only for a message that had waited.
 
 `terminal: true` means retrying under the same `clientMessageId` can't succeed.
 
@@ -35,7 +39,7 @@ can't read the attached file. The chat's newest page lists it in `queuedSends`:
  "runnerCode":"provider_error","state":"unsent"}
 ```
 
-- `cause` is new. It appears only with reason `host_refused`, and only with one
+- `cause` appears only with reason `host_refused`, and only with one
   of the runner contract's four named values:
   - `attachment_unreadable`: the host can't read a file the message carries.
   - `host_configuration_invalid`: the agent's host is set up wrongly.

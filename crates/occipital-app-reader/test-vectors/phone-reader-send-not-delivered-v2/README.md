@@ -1,4 +1,4 @@
-# phone-reader-send-not-delivered-v1
+# phone-reader-send-not-delivered-v2
 
 What the apps receive for a message the runner proved never reached the agent's
 host: no part of it ran, and it never will (runner contract 0.8.54,
@@ -18,8 +18,11 @@ reply.
 straight away, as it does for a repeat of a send that already ended so:
 
 ```json
-{"result":{"code":"not_delivered","effectId":"app-…","ok":false,"reason":"handover_failed","terminal":true}}
+{"result":{"code":"not_delivered","effectId":"app-…","ok":false,"reason":"handover_failed","runnerCode":"provider_error","terminal":true}}
 ```
+
+New in v2: `runnerCode`, and where the run names them `cause` and `retryAfterMs`,
+come with this answer, too. v1 named them only for a message that had waited.
 
 `terminal: true` means retrying under the same `clientMessageId` can't succeed.
 Try again sends the words as a new message.

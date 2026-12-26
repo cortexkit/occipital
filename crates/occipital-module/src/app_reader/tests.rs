@@ -908,6 +908,34 @@ fn verified_desktop_refuses_unknown_operations() {
     assert_desktop_refuses("session.future_read");
 }
 
+/// Only Agent Coordination may have a chat forgotten, on a route of its own: no
+/// app, not even the person's, and no other module.
+#[test]
+fn only_agent_coordination_may_forget_a_chat() {
+    let forget = crate::removal::FORGET;
+    let reserved = |module: &str| {
+        let mut binding = desktop_binding();
+        binding.0 = Some(Principal::Reserved {
+            module_id: module.into(),
+        });
+        binding.4 = None;
+        binding
+    };
+    assert!(admit(Some(&reserved("prefrontal")), forget).is_ok());
+    assert_desktop_refuses(forget);
+    let mut phone = reserved("callosum");
+    phone.3 = Some(subc_protocol::BindIdentity::new(
+        "",
+        "fed-phone:00112233445566778899aabbccddeeff",
+    ));
+    assert!(admit(Some(&phone), TRANSCRIPT_PAGE).is_ok());
+    for binding in [phone, reserved("callosum"), reserved("magic-context")] {
+        let refused = admit(Some(&binding), forget).unwrap_err();
+        assert_eq!(refused.code, "carrier_op_not_permitted", "{binding:?}");
+    }
+    assert!(admit(None, forget).is_err());
+}
+
 /// Another app's stamp, or none, admits nothing, a plain local caller included: the
 /// daemon can't tell such a caller from any other program on this computer. A plain
 /// local caller is told it needs the trusted desktop's stamp, by prefrontal's code
@@ -1794,7 +1822,7 @@ async fn a_watch_on_a_refused_session_ends_at_once_and_is_logged() {
 /// parsed, never refused as unknown.
 #[test]
 fn every_declared_operation_is_served() {
-    for operation in operations() {
+    for operation in operations().into_iter().chain(module_operations()) {
         let body = json!({"method": operation.name, "params": {}});
         let taken = request(serde_json::to_vec(&body).unwrap(), false);
         assert!(taken.is_ok(), "{} is declared, not served", operation.name);

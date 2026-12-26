@@ -160,6 +160,11 @@ impl Chats {
         );
     }
 
+    /// How long reading the chats takes the next time.
+    pub(super) fn reads_for(&self, takes: Duration) {
+        *self.histories.takes.lock().unwrap() = takes;
+    }
+
     /// What the person wrote in a message to `session`, kept at `at`.
     pub(super) fn words(&self, session: &str, id: &str, at: i64) {
         self.write(
@@ -262,7 +267,7 @@ async fn a_chat_no_app_read_loses_its_cards_too() {
 #[tokio::test(start_paused = true)]
 async fn a_preview_waits_until_its_chats_are_read() {
     let chats = chats();
-    *chats.histories.takes.lock().unwrap() = Duration::from_secs(40);
+    *chats.histories.takes.lock().unwrap() = Duration::from_secs(70);
     let ask = json!({"projectId": PROJECT, "chats": [chat("ses-a")]});
     let refused = chats.removal.serve(PREVIEW, ask.clone()).await.unwrap_err();
     assert_eq!(refused.code, "provider_unavailable");
@@ -669,4 +674,97 @@ async fn agent_coordination_s_recorded_answers_drive_the_removal() {
         assert_eq!(group["state"], "none_removed", "{group}");
     }
     assert_eq!(pins(&c, "quick-kept"), 1);
+}
+
+/// Agent Coordination deletes a quick session. Everything kept for it goes, also
+/// what no app read and a message that still waits for its runner. Another chat
+/// keeps all, and asked again, there is nothing more.
+#[tokio::test(start_paused = true)]
+async fn a_forgotten_chat_leaves_nothing_behind() {
+    let c = chats();
+    c.held("ses-a", "waits");
+    c.words("ses-a", "waits", 6);
+    c.receipt_row("ses-a", "sent", 6);
+    let files = c.opened.files();
+    // A call that only the chat itself says is its own.
+    seed(&files, "elsewhere", "broca", "call-unread");
+    files
+        .records
+        .with_conn(|conn| {
+            conn.execute(
+                "DELETE FROM display_call_pins WHERE call_key = 'call-unread'",
+                [],
+            )
+        })
+        .unwrap();
+    let unread = (
+        "broca".into(),
+        "call-unread".into(),
+        "tp1:bash:0123:1".into(),
+    );
+    let mut calls = c.histories.calls.lock().unwrap();
+    calls.insert("ses-a".into(), vec![unread]);
+    drop(calls);
+
+    let ask = json!({"chats": [{"runner": "broca", "harness": "broca", "session": "ses-a"}]});
+    // Its messages are long to read. The caller asks again.
+    *c.histories.takes.lock().unwrap() = Duration::from_secs(30);
+    let refused = c.removal.serve(FORGET, ask.clone()).await.unwrap_err();
+    assert_eq!(refused.code, "provider_unavailable");
+    let told = |outcome: &str| {
+        json!({"forgotten": [{"runner": "broca", "harness": "broca", "session": "ses-a",
+            "outcome": outcome}]})
+    };
+    let forgot = c.removal.serve(FORGET, ask.clone()).await.unwrap();
+    assert_eq!(forgot, told("deleted"));
+
+    let left = |file: &SqliteStore, table: &str, rows: &str| {
+        c.count(file, &format!("SELECT count(*) FROM {table} WHERE {rows}"))
+    };
+    let its_calls = "call_key IN ('call-a', 'call-unread')";
+    for (file, table) in [
+        (files.records, "display_call_pins"),
+        (files.records, "display_writes"),
+        (files.details, "display_writes"),
+    ] {
+        assert_eq!(left(file, table, its_calls), 0, "{table}");
+        assert!(left(file, table, "call_key = 'call-b'") > 0, "{table}");
+    }
+    for (file, table) in [
+        (files.notices, "notices"),
+        (files.notices, "wake_records"),
+        (files.notices, "notice_records"),
+        (files.notices, "sends"),
+        (files.store, "harness_app_send"),
+        (files.store, "harness_app_send_queue"),
+        (files.store, "harness_app_send_retry"),
+        (files.store, "harness_app_send_words"),
+    ] {
+        assert_eq!(left(file, table, "session = 'ses-a'"), 0, "{table}");
+    }
+    assert!(left(files.notices, "wake_records", "session = 'ses-b'") > 0);
+    c.histories.calls.lock().unwrap().clear();
+    let again = c.removal.serve(FORGET, ask).await.unwrap();
+    assert_eq!(again, told("already_gone"));
+}
+
+#[tokio::test]
+async fn forgetting_refuses_a_bad_list() {
+    let c = chats();
+    let chat = json!({"runner": "broca", "harness": "broca", "session": "ses-a"});
+    let many: Vec<Value> = (0..51)
+        .map(|n| json!({"runner": "broca", "harness": "broca", "session": format!("s-{n}")}))
+        .collect();
+    for params in [
+        json!({}),
+        json!({"chats": []}),
+        json!({"chats": [chat, chat]}),
+        json!({"chats": [chat], "all": true}),
+        json!({"chats": [{"runner": "broca", "harness": "broca", "sessionId": "ses-a"}]}),
+        json!({"chats": [{"runner": "", "harness": "broca", "session": "ses-a"}]}),
+        json!({ "chats": many }),
+    ] {
+        let error = c.removal.serve(FORGET, params.clone()).await.unwrap_err();
+        assert_eq!(error.code, "invalid_params", "{params}");
+    }
 }

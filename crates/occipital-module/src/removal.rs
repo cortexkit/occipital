@@ -17,7 +17,11 @@
 //! keeps everything. Only rows that existed when the preview was taken are
 //! removed: each table's rows carry the time they were first kept, and the
 //! review is the moment it counted, so rows written later stay.
+//!
+//! A single chat that Agent Coordination deletes takes the shorter way of
+//! `chats.forget` (`forget`).
 
+mod forget;
 mod remote;
 mod rows;
 #[cfg(test)]
@@ -48,6 +52,9 @@ pub const PREVIEW: &str = "chats.removal_preview";
 /// How a removal stands for Chat Views' groups, read-only.
 pub const STATUS: &str = "chats.removal_status";
 pub const METHODS: [&str; 2] = [PREVIEW, STATUS];
+/// Agent Coordination deletes a chat and what is kept here for it (`forget`). No
+/// app may ask for it.
+pub const FORGET: &str = "chats.forget";
 
 /// The group ids the receipt's `selected` names, in the order replies list them.
 pub const DISPLAY: &str = "display";
@@ -214,10 +221,11 @@ impl Removal {
         })
     }
 
-    /// Serve one of [`METHODS`].
+    /// Serve one of [`METHODS`], or [`FORGET`].
     pub async fn serve(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, ReadError> {
         match method {
             PREVIEW => self.preview(params).await,
+            FORGET => self.forget(params).await,
             _ => self.status(params).await,
         }
     }

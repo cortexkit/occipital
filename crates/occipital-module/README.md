@@ -106,6 +106,7 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | `commands.list`, `commands.preview` | read |
 | `commands.run` | send |
 | `chats.removal_preview`, `chats.removal_status` | read (desktop only) |
+| `chats.forget` | write (Agent Coordination only) |
 
 `session.transcript_page` and `session.transcript_watch` take `view: "simple"`
 for the apps' Simple view: only the person's messages, the agent's `say`
@@ -549,6 +550,13 @@ line whose state moved after the review stays with its message.
 `selected`, its `state` (`waiting`, `done` or `none_removed`) and `deleted`,
 `alreadyGone`, `changed` and `kept`. It reads only. Callosum offers both
 operations to a paired desktop, never to the phone.
+
+`chats.forget {chats: [{runner, harness, session}]}` (1 to 50 chats) is for Agent
+Coordination alone, which calls it before it deletes a chat such as a quick
+session. It deletes everything kept here for those chats and answers `{forgotten:
+[{runner, harness, session, outcome}]}`, `outcome` being `deleted` or
+`already_gone`. While the chats are still being read it is refused
+`provider_unavailable`, and the caller asks again.
 
 ## Store
 

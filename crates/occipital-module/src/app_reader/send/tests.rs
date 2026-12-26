@@ -295,6 +295,8 @@ impl SendTarget for Target {
             }
             "session.send_status" => self.0.status(&params),
             "session.retract" => self.0.retract(&params),
+            // A run that nobody recorded.
+            "run.status" => FakeRunner::refuse("run_unknown", None).map(Value::from),
             other => panic!("the sender called {other}"),
         }
     }
@@ -3145,13 +3147,15 @@ fn runner_refusals_are_mapped_as_written_down() {
     }
 }
 
+/// The runner has the message, and only the note of it here failed. The app hears
+/// what the runner answered, and a repeat reaches the same send.
 #[tokio::test]
 async fn receipt_and_queue_insert_roll_back_together() {
     let f = granted_fixture(Kind::Head);
     let db = rusqlite::Connection::open(f._dir.path().join("store.db")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_queue BEFORE INSERT ON harness_app_send_queue BEGIN SELECT RAISE(ABORT,'queue unavailable'); END").unwrap();
     let msg = message("one", "later");
-    assert!(f.sender.send(msg.clone()).await.is_err());
+    assert_eq!(f.sender.send(msg.clone()).await.unwrap()["ok"], true);
     assert!(f.receipts.get("s", "one", START).unwrap().is_none());
     db.execute_batch("DROP TRIGGER fail_queue").unwrap();
     assert_eq!(f.sender.send(msg).await.unwrap()["ok"], true);
