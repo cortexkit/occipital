@@ -99,6 +99,7 @@ fn broca_stop_all_local_replies() {
         "refused.2-unknown-member",
         "refused.3-another-caller",
         "refused.4-turn-not-ended",
+        "refused.5-later-turn",
     ] {
         let reply = read(name);
         let answer = refused(reply["code"].as_str().unwrap(), "", reply.get("detail"));
@@ -217,10 +218,11 @@ async fn the_stop_all_samples_are_what_the_reader_serves() {
 
     served.check();
 
-    let mut served = Served::new("phone-stop-all-count-v1", app);
+    let mut served = Served::new("phone-stop-all-count-v2", app);
     for (corr, name, source) in [
         (6, "01-count", "turn.1-stopped"),
         (7, "02-retry", "refused.4-turn-not-ended"),
+        (8, "03-superseded", "refused.5-later-turn"),
     ] {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
             "tests/data/broca-stop-all-v1/{source}.session.stop_all.reply.json"
@@ -229,12 +231,20 @@ async fn the_stop_all_samples_are_what_the_reader_serves() {
             "session.stop_all",
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap(),
         );
-        let reply = serve(&mut served, corr, name, &request(name, None)).await;
+        // The retry after a later turn began still names the original request.
+        let id = if corr == 6 { name } else { "02-retry" };
+        let reply = serve(&mut served, corr, name, &request(id, None)).await;
         if corr == 6 {
             assert_eq!(reply["result"]["providers"][0]["more"], 2);
         } else {
             assert_eq!(reply["code"], "runner_refused");
-            assert_eq!(reply["detail"]["class"], "transient");
+            let (code, class) = if corr == 7 {
+                ("stop_all_turn_not_ended", "transient")
+            } else {
+                ("stop_all_superseded", "final")
+            };
+            assert_eq!(reply["detail"]["runnerCode"], code);
+            assert_eq!(reply["detail"]["class"], class);
         }
     }
     served.check();
