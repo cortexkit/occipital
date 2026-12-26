@@ -1225,6 +1225,44 @@ fn an_ambiguous_session_name_is_refused_as_unknown() {
     assert_eq!(send.code, "not_found");
 }
 
+/// A chat that isn't back from the backup says what it waits for, however its
+/// runner's refusal arrives, and the app tries again by itself.
+#[test]
+fn a_chat_that_comes_back_from_the_backup_says_what_it_waits_for() {
+    let refusal = |code: &str, detail: Value| {
+        let body = json!({"code": code, "message": "For the person.", "detail": detail});
+        let error = super::result(body).unwrap_err();
+        assert_eq!(error.code, "provider_unavailable");
+        error.detail
+    };
+    assert_eq!(
+        refusal(
+            "session_restoring",
+            json!({"retry_after_ms": 5_000, "reason": "needs_folder", "folder": "/home/mara/notes"}),
+        ),
+        Some(
+            json!({"cause": "session_restoring", "reason": "needs_folder",
+            "path": "/home/mara/notes"})
+        )
+    );
+    // Third-Party Harnesses up to 0.1.0 gives no `reason`.
+    assert_eq!(
+        refusal("session_restoring", json!({"retry_after_ms": 5_000})),
+        Some(json!({"cause": "session_restoring"}))
+    );
+    assert_eq!(
+        refusal("session_not_backed_up", Value::Null),
+        Some(json!({"cause": "session_not_backed_up"}))
+    );
+    let mut body = subc_protocol::ErrorBody::new("session_restoring", "For the person.");
+    body.detail = Some(json!({"reason": "still_used"}));
+    let error = super::call_error("thalamus-harness", CallError::Module(body));
+    assert_eq!(
+        error.detail,
+        Some(json!({"cause": "session_restoring", "reason": "still_used"}))
+    );
+}
+
 struct Routes(Arc<FakeRoute>);
 #[async_trait]
 impl BrocaRoutes for Routes {

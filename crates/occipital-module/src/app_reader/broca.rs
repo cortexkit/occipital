@@ -874,7 +874,6 @@ fn call_error(runner: &str, error: CallError) -> ReadError {
         CallError::Module(body) => body.detail.as_ref(),
         _ => None,
     };
-    let cause = refusal_cause(detail);
     // A runner can refuse the route to a session as it binds, before any
     // request: its code is on the refusal, not the call.
     let code = error
@@ -884,7 +883,7 @@ fn call_error(runner: &str, error: CallError) -> ReadError {
     if error.route_open_refusal().is_some_and(is_away) {
         return away(runner, refused.message);
     }
-    with_cause(refused, cause)
+    with_cause(refused, refusal_detail(code, detail))
 }
 
 /// A read refused because the runner itself isn't there: it is stopped, or it
@@ -914,24 +913,62 @@ fn is_away(refusal: &subc_protocol::ErrorBody) -> bool {
 /// isn't a code an app can key on, so it is left out.
 pub(super) fn refusal_cause(detail: Option<&Value>) -> Option<String> {
     let cause = detail?.get("cause")?.as_str()?;
-    let code = !cause.is_empty()
-        && cause.len() <= 64
-        && cause.starts_with(|c: char| c.is_ascii_lowercase())
-        && cause
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-    code.then(|| cause.to_owned())
+    is_code(cause).then(|| cause.to_owned())
 }
 
-/// A read the app retries because the runner is unavailable keeps the runner's
-/// reason as `detail.cause`, so the app can say why it waits (chats unlocking
+fn is_code(word: &str) -> bool {
+    !word.is_empty()
+        && word.len() <= 64
+        && word.starts_with(|c: char| c.is_ascii_lowercase())
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// The refusal of a chat whose data are missing on this computer and are brought
+/// back from the backup, or wait for something first.
+pub(super) const SESSION_RESTORING: &str = "session_restoring";
+
+/// The refusal of a chat whose data are missing here and in the backup.
+const SESSION_NOT_BACKED_UP: &str = "session_not_backed_up";
+
+/// What a chat waits for that is brought back from the backup: the runner's
+/// reason (`restoring`, `needs_folder`, `still_used`, `failing`), and the folder
+/// it had, which the person has to choose anew for `needs_folder`.
+pub(super) fn restoring(detail: Option<&Value>) -> (Option<&str>, Option<&str>) {
+    let word = |name: &str| detail.and_then(|detail| detail[name].as_str());
+    (
+        word("reason").filter(|reason| is_code(reason)),
+        word("folder"),
+    )
+}
+
+/// Why the runner refused a read, as the app's `detail` says it: the runner's
+/// own `detail.cause`, or for a chat that isn't back from the backup the code,
+/// with what it waits for as `reason` and its folder as `path`.
+fn refusal_detail(code: Option<&str>, detail: Option<&Value>) -> Option<Value> {
+    let Some(code @ (SESSION_RESTORING | SESSION_NOT_BACKED_UP)) = code else {
+        return refusal_cause(detail).map(|cause| json!({ "cause": cause }));
+    };
+    let mut told = json!({ "cause": code });
+    let (reason, folder) = restoring(detail);
+    for (name, value) in [("reason", reason), ("path", folder)] {
+        if let Some(value) = value {
+            told[name] = json!(value);
+        }
+    }
+    Some(told)
+}
+
+/// A read the app retries because the runner is unavailable says the runner's
+/// reason in its `detail`, so the app can say why it waits (chats unlocking
 /// after a restart) rather than that the computer can't be reached. The app
 /// keys on the codes it knows and treats any other as the runner being away.
 /// Other refusals keep their own detail, or none.
-fn with_cause(error: ReadError, cause: Option<String>) -> ReadError {
-    match cause {
-        Some(cause) if error.code == "provider_unavailable" && error.detail.is_none() => {
-            error.with_detail(json!({ "cause": cause }))
+fn with_cause(error: ReadError, detail: Option<Value>) -> ReadError {
+    match detail {
+        Some(detail) if error.code == "provider_unavailable" && error.detail.is_none() => {
+            error.with_detail(detail)
         }
         _ => error,
     }
@@ -1041,7 +1078,7 @@ fn result(value: Value) -> Result<Value, ReadError> {
                 read_code(Some(code)),
                 format!("{code}: {}", value["message"]),
             ),
-            refusal_cause(value.get("detail")),
+            refusal_detail(Some(code), value.get("detail")),
         ));
     }
     Ok(value.get("result").cloned().unwrap_or(value))

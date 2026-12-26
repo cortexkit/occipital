@@ -2420,6 +2420,10 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
 /// The `cause` of a send refused because the chat's folder is gone.
 const WORKDIR_MISSING: &str = "workdir_missing";
 
+/// The `cause` of a send refused because a chat that came back from the backup
+/// belongs to no module on this computer, so its turn would get no account.
+const NEEDS_OWNER: &str = "needs_owner";
+
 /// What the app needs to decide whether to resend a `runner_refused` send under the
 /// same `clientMessageId`: `class`, `runnerCode` (the runner's own code),
 /// `retryAfterMs`, the wait before resending, when the runner named one, and
@@ -2429,9 +2433,11 @@ const WORKDIR_MISSING: &str = "workdir_missing";
 /// the chat's harness has no program that runs on this computer
 /// (`harness_not_installed`, `harness_broken`) names it as `harness`, so the
 /// app can offer to install it. One because the chat's folder is gone has the
-/// `cause` `workdir_missing` and names the folder as `path`. The app may send
-/// again under the same `clientMessageId` once the program or the folder is
-/// there, since the runner recorded nothing.
+/// `cause` `workdir_missing` and names the folder as `path`. One because the
+/// chat isn't back from the backup (`session_restoring`) has what it waits for
+/// as `cause`, and with `needs_folder` the folder it had as `path`. The app may
+/// send again under the same `clientMessageId` once the program, the folder or
+/// the chat is there, since the runner recorded nothing.
 ///
 /// `class` is `transient` when the runner contract says the same request may
 /// succeed later, and `final` otherwise. Two kinds are transient. A plain retry
@@ -2447,7 +2453,15 @@ const WORKDIR_MISSING: &str = "workdir_missing";
 /// the contract orders them; `now_ms` is when the refusal arrived.
 fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Value {
     use cortexkit_role_llm_runner::errors::{is_retryable, is_wait};
-    let class = if is_retryable(code) || is_wait(code) {
+    let (missing, folder) = match code {
+        super::broca::SESSION_RESTORING => super::broca::restoring(detail),
+        _ => (None, None),
+    };
+    // The runner contract doesn't name `session_restoring` yet, so its own list of
+    // retryable codes can't say it. With `needs_owner` the chat is back, but nobody
+    // on this computer answers for its account.
+    let restoring = code == super::broca::SESSION_RESTORING && missing != Some(NEEDS_OWNER);
+    let class = if restoring || is_retryable(code) || is_wait(code) {
         "transient"
     } else {
         "final"
@@ -2455,6 +2469,12 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     let mut out = json!({"class": class, "runnerCode": code});
     if let Some(cause) = super::broca::refusal_cause(detail) {
         out["cause"] = json!(cause);
+    }
+    if let Some(missing) = missing {
+        out["cause"] = json!(missing);
+    }
+    if let Some(folder) = folder {
+        out["path"] = json!(folder);
     }
     // The contract names this one by a field and a problem instead of a cause.
     if let Some(detail) = detail.filter(|detail| {
