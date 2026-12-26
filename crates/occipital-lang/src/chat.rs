@@ -30,7 +30,7 @@ pub mod who;
 mod words;
 
 pub use fold::{Change, Entry, Fold, How, MessageItems, Rekey, Renamed, Stretch, Update};
-pub use items::{items, CallItem, Item, ItemKind, RowFacts};
+pub use items::{items, speaks_by_method, CallItem, Item, ItemKind, RowFacts};
 pub use levels::{levels, Kind, KindSettings, Level, Settings, Stretches, Table, LEVELS_JSON};
 pub use moving::{moving_line, MovingLine};
 pub use quotes::{hidden_quotes, Quoting};

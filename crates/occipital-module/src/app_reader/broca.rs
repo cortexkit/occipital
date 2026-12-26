@@ -1677,7 +1677,6 @@ pub struct BrocaSource {
     /// [`BrocaSource::held_prompt_answer`]).
     held_input: Mutex<Option<InputCapability>>,
     /// Which run each message read here belongs to.
-    runs: Mutex<runs::Runs>,
     /// Whether each turn read whole sent a `say` message (`turns`), kept for
     /// the chat.
     turns_said: Arc<Mutex<turns::TurnsSaid>>,
@@ -1685,7 +1684,6 @@ pub struct BrocaSource {
 
 mod calls;
 pub(crate) mod list;
-mod runs;
 pub use calls::NamedCalls;
 mod turns;
 mod windows;
@@ -1736,7 +1734,13 @@ impl BrocaSource {
         // recorded as seen, or included in the reply or its cursors.
         rows.truncate(served);
         let entries = &entries[..served];
-        self.runs.guard().note(entries);
+        let runs: HashMap<&str, &str> = entries
+            .iter()
+            .filter_map(|entry| Some((entry["mid"].as_str()?, entry["run"]["run_id"].as_str()?)))
+            .collect();
+        for row in &mut rows {
+            row.run = runs.get(row.mid.as_str()).map(|run| (*run).to_owned());
+        }
         let call_pins = self.call_pins.guard().clone();
         if let Some(call_pins) = call_pins.get() {
             let calls: Vec<_> = rows
@@ -1829,7 +1833,7 @@ impl BrocaSource {
     /// voice call hands the agent. The apps draw such a row as a line from the
     /// call in either view, never as the person's words or as an ordinary
     /// module message, and the Simple view shows it
-    /// (`occipital_app_reader::simple::admit`). The catalog is read only for
+    /// (`occipital_lang::chat::who`). The catalog is read only for
     /// rows some module sent.
     async fn mark_hand_offs(&self, rows: &mut [Row]) {
         let sent_by = |row: &Row| row.display["sentBy"]["module"].as_str().map(str::to_owned);
@@ -2207,7 +2211,6 @@ impl BrocaSource {
             sizes: Mutex::default(),
             message_tool: Mutex::new(kept.tool),
             held_input: Mutex::default(),
-            runs: Mutex::default(),
             turns_said: kept.turns,
         })
     }
@@ -2343,11 +2346,6 @@ impl BrocaSource {
             max_image_dimension: value["input"]["max_image_dimension"].as_u64(),
         };
         *self.held_input.guard() = Some(input.clone());
-        // A rewrite can give an ordinal another message or none at all, so what
-        // was noted under another history is dropped before this one's reads.
-        self.runs
-            .guard()
-            .history(meta.history_version, &meta.incarnation);
         Ok(Head {
             // Every entry stays readable from ordinal 1. The head's own
             // `first_ordinal` is where the newest compaction marker starts what the
@@ -2535,18 +2533,7 @@ impl BrocaSource {
         if !page.agrees_with(head) {
             return Err(unstable());
         }
-        let older = page.older.is_some();
-        let snapshot = self
-            .project_window(
-                head.clone(),
-                page.messages.len(),
-                page.messages,
-                page.pruned_reasoning,
-                older,
-            )
-            .await?;
-        snapshot
-            .entries
+        page.messages
             .into_iter()
             .next()
             .filter(|entry| entry["mid"] == mid)
@@ -2562,8 +2549,6 @@ struct RawPage {
     pruned_reasoning: Vec<PrunedReasoning>,
     #[serde(default, alias = "nextFromOrdinal")]
     next_from_ordinal: Option<u64>,
-    #[serde(default)]
-    older: Option<String>,
     history_version: u64,
     incarnation: String,
     /// The shape of the page's messages when it isn't the runner's own
@@ -2891,12 +2876,12 @@ impl TranscriptSource for BrocaSource {
         let end = ordinal
             .saturating_add(u64::from(SOURCE_PAGE_LIMIT))
             .min(head.last_ordinal.unwrap_or(ordinal).saturating_add(1));
-        let snapshot = self
-            .numbered_window(head, ordinal, end, Start::Exact)
-            .await?;
+        let mut window = self.raw_window(&head, ordinal, end, Start::Exact).await?;
+        let head = self.unchanged(&head).await?;
+        window.entries.truncate(window.served);
         // A number no message has, or whose message the runner doesn't list,
         // names none; the window then starts at a later one.
-        if snapshot
+        if window
             .entries
             .first()
             .is_none_or(|entry| entry["ordinal"].as_u64() != Some(ordinal))
@@ -2905,15 +2890,10 @@ impl TranscriptSource for BrocaSource {
         }
         // Start result pairing at the selected message, as the full-message read
         // does, so an older unanswered call cannot consume an id-less result.
-        let mut rows = self.rows(&snapshot.entries, true, &snapshot.pruned_reasoning)?;
+        let mut rows = self.rows(&window.entries, true, &window.pruned_reasoning)?;
         self.settle_say(&mut rows).await;
-        self.mark_turns(
-            &snapshot.head,
-            &mut rows,
-            &snapshot.entries,
-            ordinal <= FIRST_ORDINAL,
-        )
-        .await;
+        self.mark_turns(&head, &mut rows, &window.entries, ordinal <= FIRST_ORDINAL)
+            .await;
         self.close_turns(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         let mut row = rows.remove(0);

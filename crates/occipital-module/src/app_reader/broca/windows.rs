@@ -54,7 +54,29 @@ impl Start {
     }
 }
 
+/// Stored messages as the runner answered them, none of them drawn yet.
+pub(super) struct RawWindow {
+    pub(super) entries: Vec<Value>,
+    pub(super) pruned_reasoning: Vec<PrunedReasoning>,
+    /// How many of the entries were asked for. Those after them can hold the
+    /// results of their calls.
+    pub(super) served: usize,
+    /// The number the window begins at, a later one than asked after a sealed
+    /// part that can't be read.
+    from: u64,
+}
+
 impl BrocaSource {
+    /// The head again, after entries were read from the history `head` names:
+    /// an error when it changed meanwhile.
+    pub(super) async fn unchanged(&self, head: &Head) -> Result<Head, ReadError> {
+        let after = self.read_head().await?;
+        if after.history_version != head.history_version || after.incarnation != head.incarnation {
+            return Err(unstable());
+        }
+        Ok(after)
+    }
+
     /// Project entries read from the history `head` names, which the caller has
     /// checked page by page, once a second head read shows that history unchanged.
     pub(super) async fn project_window(
@@ -65,10 +87,7 @@ impl BrocaSource {
         pruned_reasoning: Vec<PrunedReasoning>,
         older: bool,
     ) -> Result<Snapshot, ReadError> {
-        let after = self.read_head().await?;
-        if after.history_version != head.history_version || after.incarnation != head.incarnation {
-            return Err(unstable());
-        }
+        let after = self.unchanged(&head).await?;
         let mut rows = crate::app_reader::observe::synchronous("projection", || {
             self.rows_in_window(&entries, served, false, &pruned_reasoning)
         })?;
@@ -131,10 +150,27 @@ impl BrocaSource {
     pub(super) async fn numbered_window(
         &self,
         head: Head,
-        mut from: u64,
+        from: u64,
         end: u64,
         start: Start,
     ) -> Result<Snapshot, ReadError> {
+        let raw = self.raw_window(&head, from, end, start).await?;
+        let RawWindow { served, from, .. } = raw;
+        let older = from > FIRST_ORDINAL;
+        let mut window = self
+            .project_window(head, served, raw.entries, raw.pruned_reasoning, older)
+            .await?;
+        window.begins = Some(from);
+        Ok(window)
+    }
+
+    pub(super) async fn raw_window(
+        &self,
+        head: &Head,
+        mut from: u64,
+        end: u64,
+        start: Start,
+    ) -> Result<RawWindow, ReadError> {
         let mut next = from;
         let mut entries = Vec::new();
         let mut pruned_reasoning = Vec::new();
@@ -170,7 +206,7 @@ impl BrocaSource {
                 Ok(value) => value,
             };
             let mut page = RawPage::read(value)?;
-            if !page.agrees_with(&head) {
+            if !page.agrees_with(head) {
                 return Err(unstable());
             }
             // The requested ordinal window, not total transcript length, bounds the work.
@@ -199,13 +235,13 @@ impl BrocaSource {
             };
             next = cursor;
         }
-        let older = from > FIRST_ORDINAL;
         let served =
             entries.partition_point(|entry| entry["ordinal"].as_u64().is_some_and(|at| at < end));
-        let mut window = self
-            .project_window(head, served, entries, pruned_reasoning, older)
-            .await?;
-        window.begins = Some(from);
-        Ok(window)
+        Ok(RawWindow {
+            entries,
+            pruned_reasoning,
+            served,
+            from,
+        })
     }
 }

@@ -793,6 +793,7 @@ fn what_no_chat_draws_is_still_told() {
             written_at: None,
             display,
             results: Vec::new(),
+            run: None,
         },
         facts: Facts::default(),
     };

@@ -429,10 +429,8 @@ fn blank(text: &str) -> bool {
 /// Whether a reply's plain text speaks to the person: by its recorded method,
 /// or, with none recorded, when it ends a turn that sent no `say` message.
 fn speaks_in_text(display: &Value) -> bool {
-    match display.get("replyMethod").and_then(Value::as_str) {
-        Some(method) => method == "text",
-        None => display[crate::turns::TURN_FINAL] == true && display[crate::turns::SAID] == false,
-    }
+    let ends = display[crate::turns::TURN_FINAL] == true && display[crate::turns::SAID] == false;
+    occipital_lang::chat::speaks_by_method(display, ends)
 }
 
 /// How far a call is, by what its part says. One that got no answer, for

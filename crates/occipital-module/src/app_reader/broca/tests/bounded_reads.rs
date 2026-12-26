@@ -366,11 +366,11 @@ async fn reader_log_counts_every_remote_call_and_the_reply_encoding() {
         "{text}"
     );
     for count in [
-        "\"broca.session.head\": 3",
+        "\"broca.session.head\": 4",
         "\"broca.session.read\": 1",
         "\"broca.session.history\": 1",
         "\"broca.role.describe\": 1",
-        "\"entorhinal.agent.session_for_runner\": 3",
+        "\"entorhinal.agent.session_for_runner\": 4",
     ] {
         assert!(text.contains(count), "missing {count}: {text}");
     }

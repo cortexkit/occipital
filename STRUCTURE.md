@@ -37,7 +37,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `serve.rs`: the module handler on `subc-client-rs`: opening the stores at HELLO_ACK, routing requests, watch pools, health, and the tool-provider route.
 - `manifest.rs`: the module manifest, capabilities and catalog.
 - `app_reader.rs`: the app operations' names, admission and dispatch.
-- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, windows of messages, live events, display facts). Despite the name it serves every runner. `broca/turns.rs` reads a turn back to decide whether it sent a message, `broca/runs.rs` notes which run each message belongs to, and `broca/calls.rs` files every call of a chat under it for a move.
+- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, windows of messages, live events, display facts). Despite the name it serves every runner. `broca/turns.rs` reads a turn back to decide whether it sent a message and `broca/calls.rs` files every call of a chat under it for a move.
 - `app_reader/resolve.rs`: Entorhinal lookups and which harnesses each runner hosts.
 - `app_reader/switches.rs`: the sessions a chat went on from when its agent changed its harness.
 - `app_reader/route.rs`: each app request's path back to the app (the `Exchange`), and reads and watches run over it.
@@ -67,7 +67,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `broca_entries.rs`: stored messages to app rows, for every harness. `tool_input.rs` and `tool_times.rs` shape tool parts.
 - `say.rs`, `say_text.rs`, `reply_method.rs`, `turns.rs`, `turn_end.rs`: `say` calls as messages, their text while it streams, each reply's recorded reply method, where turns end and whether they sent a `say` message, and replies' closing lines.
 - `chat_list.rs`, `chat_list/`: a chat as one list: stored messages (`stored.rs`) and live events (`live.rs`) as entries, and what changed between two states.
-- `simple.rs`: the Simple view's rule.
+- `simple.rs`: marks on a row by which the chat list tells what the Simple view shows.
 - `page.rs`, `source.rs`, `details.rs`: one whole message, what a session is read from, and its facts.
 - `watches.rs`: how many watches each route and the whole module may hold.
 - `send.rs`: the send request and its codes, which the module's send path uses.

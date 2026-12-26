@@ -163,9 +163,16 @@ fn arrives(row: &Value) -> bool {
 /// sent no `say` message (`facts.turn_said`), the one row whose way of
 /// answering is known. The chat's method today never decides an old row.
 pub fn speaks_in_text(row: &Value, facts: RowFacts) -> bool {
+    let ends_silent_turn = row["turnFinal"] == true && facts.turn_said == Some(false);
+    speaks_by_method(row, ends_silent_turn)
+}
+
+/// As [`speaks_in_text`], for a row whose turn is told apart from it:
+/// `ends_silent_turn` says that the row ends a turn that sent no `say` message.
+pub fn speaks_by_method(row: &Value, ends_silent_turn: bool) -> bool {
     match row.get("replyMethod").and_then(Value::as_str) {
         Some(method) => method == "text",
-        None => row["turnFinal"] == true && facts.turn_said == Some(false),
+        None => ends_silent_turn,
     }
 }
 

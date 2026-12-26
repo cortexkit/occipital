@@ -669,19 +669,15 @@ async fn a_message_that_can_be_read_waits_no_more() {
         f.runner.scripted.lock().unwrap().push_back(scripted);
         f.sender.send(message(id, id)).await.unwrap();
     }
-    let listed = |reply: &Value| -> Vec<Value> {
+    let listed = async || -> Vec<Value> {
+        let mut reply = json!({});
+        f.sender.attach_queued(&mut reply, "s").await;
         let sends = reply["queuedSends"].as_array().into_iter().flatten();
         sends.map(|send| send["clientMessageId"].clone()).collect()
     };
-    let mut before = json!({"messages": [{"role": "user", "clientMessageId": "c-0"}]});
-    f.sender.attach_queued(&mut before, "s").await;
-    assert_eq!(listed(&before), ["c-1", "c-2"]);
-    let mut page = json!({"messages": [{"role": "user", "clientMessageId": "c-1"}]});
-    f.sender.attach_queued(&mut page, "s").await;
-    assert_eq!(listed(&page), ["c-2"]);
-    let mut later = json!({"messages": []});
-    f.sender.attach_queued(&mut later, "s").await;
-    assert_eq!(listed(&later), ["c-2"]);
+    assert_eq!(listed().await, ["c-1", "c-2"]);
+    f.sender.can_be_read("s", vec!["c-1".into()]).await;
+    assert_eq!(listed().await, ["c-2"]);
 
     let asked = || -> Vec<Value> {
         let calls = f.runner.calls().into_iter();

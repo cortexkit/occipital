@@ -1393,6 +1393,7 @@ fn unreadable(raw: &Value, runner: &str) -> Result<Row, ReadError> {
         display: json!({"role":"unknown", "text":"[Unreadable transcript entry]", "unreadable":true,
             "blockSummaries":[], "parts":[{"type":"text", "text":"[Unreadable transcript entry]"}]}),
         results: Vec::new(),
+        run: None,
     })
 }
 
@@ -1974,6 +1975,7 @@ fn project(
         written_at: started,
         display,
         results,
+        run: None,
     }
 }
 

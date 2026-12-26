@@ -61,7 +61,16 @@ pub async fn read(
             json!({"messages": rows, "fullContentUnavailable": reason})
         }
     };
-    describe(&mut reply, &head);
+    let after = source.head().await?;
+    if (after.history_version, &after.incarnation) != (head.history_version, &head.incarnation) {
+        // The message may be of the history after the change, and the reply would
+        // name the one before.
+        return Err(ReadError::new(
+            "observation_unstable",
+            "the history changed during the read",
+        ));
+    }
+    describe(&mut reply, &after);
     if let Some((activity, at)) = source.activity() {
         reply["activity"] = json!(activity);
         reply["activityAtMs"] = json!(at);

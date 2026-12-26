@@ -78,10 +78,6 @@ impl BrocaSource {
             .is_some_and(|d| d.declares(RETRACT) && d.declares(RETRACT_OWN_SEND))
     }
 
-    pub(crate) fn run_of(&self, mid: &str) -> Option<String> {
-        self.runs.guard().run_of(mid)
-    }
-
     /// Whether the agent works, and since when, as the last head read says.
     pub(crate) fn activity_now(&self) -> Option<(&'static str, i64)> {
         *self.activity.guard()

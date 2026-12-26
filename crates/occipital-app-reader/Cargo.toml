@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 license.workspace = true
 publish = false
-description = "Transport-independent transcript claims, app page reads and live display for the phone and desktop apps"
+description = "Turns a runner's stored messages and live events into the one list the apps draw a chat from"
 
 # Moved whole from Thalamus's crates/thalamus-app-reader when Occipital took over
 # the apps' chat reader. The copy is of Thalamus commit 75d564ea3, the reader the

@@ -1112,7 +1112,7 @@ async fn messages(
             let items = record.get("wake").and_then(|wake| wake["items"].as_array());
             Message {
                 facts: Facts {
-                    turn: source.run_of(&row.mid),
+                    turn: row.run.clone(),
                     answers_ask: items
                         .is_some_and(|items| items.iter().any(|item| item["kind"] == "ask_answer")),
                     record,

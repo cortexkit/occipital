@@ -349,6 +349,9 @@ pub struct Row {
     /// The stored message that holds a call's result, where it is another one
     /// than this: `(callId, mid)`. Only the chat list serves it.
     pub results: Vec<(String, String)>,
+    /// The run the runner attributes the message to. Only the chat list serves
+    /// it, as the entry's turn.
+    pub run: Option<String>,
 }
 
 impl Row {

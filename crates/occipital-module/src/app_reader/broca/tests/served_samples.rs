@@ -199,8 +199,11 @@ impl Served {
     /// Compare every kept file and the checksums with the committed set, or
     /// write the set when `OCCIPITAL_WRITE_SAMPLES` names a folder.
     pub(crate) fn check(mut self) {
-        // Its requests were for pages alone.
         if self.files.is_empty() {
+            // The case only asks what no app asks for. What it asserts itself
+            // counts, and there is no set of it for the apps.
+            let stale = sample_sets().join(self.set).exists();
+            assert!(!stale, "{}: no test compares this set", self.set);
             return;
         }
         self.files.sort();

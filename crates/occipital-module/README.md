@@ -213,7 +213,6 @@ is cut the same way. Live, a trailing line that could still become one is held
 back from every display feed until the next words, a call or a later block
 rule it out. A line holding the word among other words, a `say` message, and
 every reply while the plan names no word are left as they are.
-`phone-reader-closing-word-v4` shows each case.
 
 An image a chat references is read with `session.media`: a thumbnail Occipital
 makes from the runner's bytes (at most 1024 pixels on its longest side, upright),

@@ -406,35 +406,9 @@ impl Sender {
     }
 
     /// Put the session's queued and unsent sends on an app reply
-    /// (`queuedSends`), without those whose message the reply holds.
+    /// (`queuedSends`).
     pub async fn attach_queued(&self, reply: &mut Value, session: &str) {
-        let mut list = self.queued(session).await;
-        if let Some((Value::Array(sends), _)) = &mut list {
-            let rows = reply["messages"].as_array();
-            let rows = rows.into_iter().flatten();
-            let read: HashSet<&str> = rows
-                .filter_map(|row| row["clientMessageId"].as_str())
-                .collect();
-            // One listed as unknown stays, as the apps know it: they show the
-            // row in its place.
-            let is_read = |send: &Value| {
-                let id = send["clientMessageId"].as_str();
-                send.get("held").is_none()
-                    && send["state"] != "unknown"
-                    && id.is_some_and(|id| read.contains(id))
-            };
-            let stored: Vec<String> = sends
-                .iter()
-                .filter(|send| is_read(send))
-                .filter_map(|send| send["clientMessageId"].as_str().map(str::to_owned))
-                .collect();
-            sends.retain(|send| !is_read(send));
-            if sends.is_empty() {
-                list = None;
-            }
-            self.can_be_read(session, stored).await;
-        }
-        super::send_queue::attach(reply, list);
+        super::send_queue::attach(reply, self.queued(session).await);
     }
 
     /// Whether any other chat has a message that `session` could inherit, when
