@@ -84,6 +84,16 @@ pub(crate) fn cases() -> Vec<(&'static str, Value, &'static str)> {
             "Close the gauge lid",
         ),
         (
+            "say",
+            json!({"text":"The gauge is clean.", "level":"info"}),
+            "The gauge is clean.",
+        ),
+        (
+            "hire",
+            json!({"action":"propose", "name":"Tern", "purpose":"Read the gauges each morning"}),
+            "Read the gauges each morning",
+        ),
+        (
             "athena",
             json!({"title":"Winds", "question":"What do the winds say?"}),
             "What do the winds say?",
@@ -305,6 +315,38 @@ fn board_update_words_every_kind_of_change() {
             field("Reason", "Not mine")
         ]
     );
+}
+
+#[test]
+fn a_hire_names_the_fonso_and_shows_a_persona_written_for_it() {
+    let input = json!({"action":"propose", "name":"Tern", "purpose":"Read the gauges",
+        "model":{"provider":"sample","model":"forecast"},
+        "persona":{"compose":{"title":"Gauge keeper", "prompt":"Read each gauge twice."}}});
+    let view = built(&call("hire", input, Some("Proposed."), false), None);
+    assert_eq!(view.head.as_ref().unwrap().title, "Propose to hire Tern");
+    assert!(matches!(&view.parts[0], Part::Table { rows, .. }
+        if *rows == [field("Persona", "Gauge keeper"), field("Model", "sample/forecast")]));
+    assert_copy(
+        &view,
+        &["Read the gauges", "Read each gauge twice.", "Proposed."],
+    );
+    let retire = json!({"action":"retire", "agent_id":"agent_a1a1a1a1a1a1a1a1", "reason":"The season is over"});
+    let view = built(&call("hire", retire, None, false), None);
+    assert!(view.head.unwrap().title.starts_with("Propose to retire "));
+}
+
+#[test]
+fn a_message_to_the_person_shows_its_files_and_no_receipt() {
+    let input = json!({"text":"The gauge is clean.", "level":"attention", "media":[
+        {"path":"/coast/gauge.png"}, {"url":"https://coast.example", "title":"Readings"}]});
+    let view = built(&call("say", input.clone(), Some("sent"), false), None);
+    assert_eq!(&*answer(&view).label, "Sent");
+    assert!(
+        matches!(view.parts.last(), Some(Part::Rows(rows)) if &*rows[0].label == "gauge.png" && &*rows[1].label == "Readings")
+    );
+    // Any other reply says something the person can need.
+    let view = built(&call("say", input, Some("sent as chat"), false), None);
+    assert!(output_is(&view, "sent as chat"));
 }
 
 #[test]

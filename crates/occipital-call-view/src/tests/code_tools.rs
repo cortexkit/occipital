@@ -38,14 +38,15 @@ fn shows_request(view: &View, tool: &str, asked: &str) -> bool {
         || (tool == "aft_zoom" && view.head.as_ref().is_some_and(|head| head.title == asked))
 }
 
+/// The call's result, which stands below any code the call itself had.
 fn output(view: &View) -> Option<&str> {
-    view.parts.iter().find_map(|part| match part {
+    view.parts.iter().rev().find_map(|part| match part {
         Part::Output { text, .. } => Some(text.as_str()),
         _ => None,
     })
 }
 
-pub(crate) fn cases() -> [(&'static str, Value, &'static str); 18] {
+pub(crate) fn cases() -> [(&'static str, Value, &'static str); 19] {
     [
         ("bash_status", json!({"taskId":TASK}), TASK),
         ("bash_watch", json!({"taskId":TASK,"timeoutMs":4000}), TASK),
@@ -62,6 +63,11 @@ pub(crate) fn cases() -> [(&'static str, Value, &'static str); 18] {
             "ast_grep_search",
             json!({"pattern":"struct $STATION { $$$ }","lang":"rust"}),
             "struct $STATION { $$$ }",
+        ),
+        (
+            "ast_grep_replace",
+            json!({"pattern":"read($A)","rewrite":"observe($A)","lang":"rust","paths":["src"]}),
+            "observe($A)",
         ),
         ("glob", json!({"pattern":"station-*.csv"}), "station-*.csv"),
         (

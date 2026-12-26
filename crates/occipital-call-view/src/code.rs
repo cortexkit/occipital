@@ -5,8 +5,9 @@ use serde_json::Value;
 
 use crate::{
     Call,
+    fields::{field, output},
     request::{Request, fact, filename},
-    view::{Icon, Part, View},
+    view::{Fold, Format, Icon, Part, View},
     words::word,
 };
 
@@ -117,6 +118,41 @@ pub(crate) fn import(call: &Call<'_>) -> Option<View> {
             ("validate", "Validation"),
         ],
     ))
+}
+
+pub(crate) fn replace(call: &Call<'_>) -> Option<View> {
+    let req = Request::of(call)?;
+    let pattern = req.word("pattern")?;
+    // An empty text takes the matches out.
+    let rewrite = req.input.get("rewrite")?.as_str()?;
+    let preview = req.input.get("dryRun").and_then(Value::as_bool) == Some(true);
+    let title = if preview {
+        "Preview a replacement in code"
+    } else {
+        "Replace a pattern in code"
+    };
+    let mut view = req.view(Icon::Change, title, None);
+    req.extra(
+        &mut view,
+        &[("lang", "Language"), ("paths", "Paths"), ("globs", "Files")],
+        &[],
+    );
+    for (label, code) in [("Pattern", pattern), ("Replaced by", rewrite)] {
+        if code.is_empty() {
+            view.table(vec![field(label, "Nothing, the matches are removed")]);
+        } else {
+            output(
+                &mut view.parts,
+                label.into(),
+                code.into(),
+                Format::Literal,
+                Fold::OUTPUT,
+                Vec::new(),
+            );
+        }
+    }
+    req.written(&mut view);
+    Some(view)
 }
 
 pub(crate) fn safety(call: &Call<'_>) -> Option<View> {

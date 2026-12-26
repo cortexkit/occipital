@@ -39,6 +39,7 @@ mod fields;
 mod files;
 mod given;
 mod held;
+mod hiring;
 mod letters;
 mod memory;
 mod object;

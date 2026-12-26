@@ -7,8 +7,9 @@ use crate::{
     fields::field,
     held::{Held, caption, fact, row, state, words},
     outcome::Tone,
+    request::filename,
     view::{Icon, Part, Party, Row, StateKind, View},
-    words::{count, is_id},
+    words::{count, is_id, word},
 };
 
 pub(crate) fn peer_send(call: &Call<'_>) -> Option<View> {
@@ -478,6 +479,69 @@ pub(crate) fn notify(call: &Call<'_>) -> Option<View> {
         held.unparsed(&mut view.parts);
     }
     Some(view)
+}
+
+/// A message of a Fonso to the person. The chat draws it as words, so this
+/// page is for how it was sent.
+pub(crate) fn say(call: &Call<'_>) -> Option<View> {
+    let held = Held::new(call)?;
+    let text = held.word("text")?;
+    let sent = held.known_reply() == Some("sent");
+    let mut view = held.begin(
+        Icon::Message,
+        held.title("Write to you"),
+        None,
+        sent.then(|| "Sent".into()),
+    );
+    let reach = match held.word("level") {
+        Some("info") => Some("Listed in your notices"),
+        Some("attention") => Some("Attention: reaches your devices"),
+        Some("urgent") => Some("Urgent"),
+        _ => None,
+    };
+    let done = held.input.get("done").and_then(Value::as_bool) == Some(true);
+    let facts: Vec<_> = reach
+        .into_iter()
+        .chain(done.then_some("It has cleared"))
+        .map(|text| fact(None, None, text))
+        .collect();
+    if !facts.is_empty() {
+        view.parts.push(Part::Facts(facts));
+    }
+    if let Some(quote) = held.word("quote") {
+        words(&mut view.parts, "Answers", Vec::new(), quote);
+    }
+    words(&mut view.parts, "The message", Vec::new(), text);
+    let files: Vec<Row> = held
+        .input
+        .get("media")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(attached)
+        .collect();
+    if !files.is_empty() {
+        let number = count(files.len() as u64, "file", "files");
+        view.parts.push(caption("Attached", vec![number], None));
+        view.parts.push(Part::Rows(files));
+    }
+    if !sent {
+        held.unparsed(&mut view.parts);
+    }
+    Some(view)
+}
+
+fn attached(file: &Value) -> Option<Row> {
+    let text = |key| file.get(key).and_then(word);
+    let place = ["path", "url", "artifact_id", "repo"]
+        .into_iter()
+        .find_map(text)?;
+    let name = text("name").or_else(|| text("title"));
+    Some(row(
+        name.unwrap_or_else(|| filename(place)),
+        Some(place.into()),
+        None,
+    ))
 }
 
 fn notice_sent(text: &str, severity: Option<&str>) -> bool {

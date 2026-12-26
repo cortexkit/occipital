@@ -1,0 +1,92 @@
+{
+  "call": {
+    "tool": "say",
+    "input": {
+      "text": "{\"text\":\"The **west gauge** is clean again. Its readings start at noon.\",\"level\":\"info\",\"reply_to\":31,\"quote\":\"Is the west gauge done?\",\"media\":[{\"path\":\"/home/finch/coast/west-gauge.png\",\"name\":\"West gauge\"},{\"url\":\"https://coast.example/readings\",\"title\":\"Readings\"}]}",
+      "bytes": 270
+    },
+    "output": {
+      "text": "sent",
+      "bytes": 4
+    },
+    "status": "completed",
+    "startedAtMs": 1796401560000,
+    "finishedAtMs": 1796401561200,
+    "author": "FINCH",
+    "authorId": "agent_f1f1f1f1f1f1f1f1",
+    "now": 1796401800000,
+    "zone": {
+      "now": 60,
+      "at": 60
+    },
+    "names": {
+      "agent_f1f1f1f1f1f1f1f1": "FINCH",
+      "agent_a1a1a1a1a1a1a1a1": "WREN"
+    },
+    "page": "none"
+  },
+  "shown": {
+    "show": "view",
+    "view": {
+      "head": {
+        "icon": "message",
+        "title": "Write to you",
+        "outcome": {
+          "label": "Sent",
+          "tone": "muted",
+          "running": false
+        }
+      },
+      "parts": [
+        {
+          "kind": "facts",
+          "facts": [
+            {
+              "text": "Listed in your notices"
+            }
+          ]
+        },
+        {
+          "kind": "caption",
+          "label": "Answers",
+          "facts": [],
+          "copies": "Is the west gauge done?"
+        },
+        {
+          "kind": "words",
+          "text": "Is the west gauge done?"
+        },
+        {
+          "kind": "caption",
+          "label": "The message",
+          "facts": [],
+          "copies": "The **west gauge** is clean again. Its readings start at noon."
+        },
+        {
+          "kind": "words",
+          "text": "The **west gauge** is clean again. Its readings start at noon."
+        },
+        {
+          "kind": "caption",
+          "label": "Attached",
+          "facts": [
+            "2 files"
+          ]
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "label": "West gauge",
+              "detail": "/home/finch/coast/west-gauge.png"
+            },
+            {
+              "label": "Readings",
+              "detail": "https://coast.example/readings"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
