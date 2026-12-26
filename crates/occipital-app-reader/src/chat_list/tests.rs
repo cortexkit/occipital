@@ -175,6 +175,26 @@ impl Recording {
         others
     }
 
+    /// The model copied message numbers into its first reply, and its second one
+    /// is nothing else (`tests/data/broca-numbered-reply-v1`, copied unchanged
+    /// from Model Runner).
+    ///
+    /// The third reply is left out: it answers a message that the runner tells of
+    /// only after that reply, though it stands above it.
+    fn numbered_replies() -> Self {
+        let mut recording = Self::broca_reads(
+            "broca-numbered-reply-v1",
+            "ordered.session.subscribe.frames.jsonl",
+            "session.read.turn-ended.reply.json",
+        );
+        let third = json!("g0000000000000001.23");
+        let mut events = recording.events.iter();
+        let ends = events.position(|event| event["event"]["mid"] == third);
+        recording.events.truncate(ends.unwrap());
+        recording.history.truncate(4);
+        recording
+    }
+
     /// A turn with three calls at once: one ended, and the person stopped the
     /// other two.
     fn stopped_calls() -> Self {
@@ -321,7 +341,11 @@ fn play(recording: &Recording, joined: usize) -> (ChatList, Vec<Vec<Entry>>) {
 #[test]
 fn every_recording_gives_every_app_the_same_list() {
     let all = Recording::all().into_iter().chain(Recording::others());
-    for recording in all.chain([Recording::antigravity_in_order()]) {
+    let more = [
+        Recording::antigravity_in_order(),
+        Recording::numbered_replies(),
+    ];
+    for recording in all.chain(more) {
         let (_, screens) = play(&recording, 0);
         let last = screens.last().unwrap();
         let mut places: HashMap<&str, &str> = HashMap::new();
@@ -964,6 +988,22 @@ fn a_delivered_message_stays_until_it_is_stored() {
     list.arrived(&delivered);
     list.change();
     assert_eq!(ids(&list), ["m1#k0", "m2#k0"]);
+}
+
+/// A reply that was only a copied message number is stored without words. It
+/// leaves nothing on the screen, and no number ever stands there.
+#[test]
+fn a_reply_that_was_only_a_number_shows_nothing() {
+    let (_, screens) = play(&Recording::numbered_replies(), 0);
+    for entry in screens.iter().flatten() {
+        let text = entry.text().unwrap_or("-");
+        assert!(!text.contains('§') && !text.trim().is_empty(), "{entry:?}");
+    }
+    let said = screens.last().unwrap().iter();
+    let said = said.filter(|entry| entry.kind == Kind::Passage);
+    let said: Vec<_> = said.filter_map(Entry::text).collect();
+    let first = "The entry doesn't exist yet, see  and section 12.5.";
+    assert_eq!(said, [first]);
 }
 
 /// A model may begin its words with the number of the message it writes, as it
