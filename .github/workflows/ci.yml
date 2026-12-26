@@ -53,6 +53,14 @@ jobs:
       # under 5,000 lines, and that git tracks nothing private under .cortexkit/.
       - name: Repository check
         run: scripts/check.sh
+      # These two verified sample sets live only at their original tags. Pin
+      # the whole commit, including the files and their checksum list, without
+      # copying the retired identifiers into a checkout or package.
+      - name: Check archived text reference sets
+        run: |
+          tags=$(git ls-remote --tags https://github.com/cortexkit/occipital.git refs/tags/text-references-v4 refs/tags/text-references-v4.1)
+          grep -Fxq $'39b1c5835bc888a6fdc88cbb4494fe5cc9d84ba5\trefs/tags/text-references-v4' <<< "$tags"
+          grep -Fxq $'ea224cbcf1dad94af8770ea9455588951a678e04\trefs/tags/text-references-v4.1' <<< "$tags"
       - name: Release asset tests
         run: python3 -m unittest scripts.tests.release_assets -v
 

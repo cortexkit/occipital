@@ -1,7 +1,7 @@
 //! Finds mentions of issues, pull requests, agents, asks, artifacts and work
 //! items in text, so an app can draw them as links or chips: "PR #499" in an
 //! agent's reply becomes a link to pull request 499 of the repository the agent
-//! works in, `@CKDESK` names the agent CKDESK, and `ask_1c9bc2164e7a3b05` names
+//! works in, `@CKDESK` names the agent CKDESK, and `ask_1234abcd4e7a3b05` names
 //! that ask.
 //!
 //! The text itself is never changed. An app passes the text it is about to

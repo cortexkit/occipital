@@ -8,7 +8,7 @@
 Finds mentions of issues, pull requests, agents, asks, artifacts and work
 items in text, so the CortexKit apps can draw them as links and chips. "PR
 #499" in a reply becomes a link to pull request 499 of the repository the
-agent works in, `@CKDESK` names the agent CKDESK, and `ask_1c9bc2164e7a3b05`
+agent works in, `@CKDESK` names the agent CKDESK, and `ask_1234abcd4e7a3b05`
 names that ask.
 
 The text is never changed. An app passes the Markdown source it is about to
@@ -36,7 +36,7 @@ of an app's other crates.
 ## Rules, version 4
 
 `RULES_VERSION` is 4. Test vectors pinning these rules are in
-`vectors/text-references-v4.1/`. Version 4 adds the ids of asks, artifacts and
+`vectors/text-references-v4.2/`. Version 4 adds the ids of asks, artifacts and
 work items. Version 3 counted link labels in characters, not bytes, ignored
 brackets in code spans when pairing a label, and ignored link definitions
 inside code spans. The version 1, 2 and 3 sets remain under
@@ -112,8 +112,8 @@ over the whole id.
   `/`, `@` or `#`, so a file path or handle holding one is no mention.
   `ask:ask_…` and `work:wi_…` are mentions. **It ends** where the next
   character is not a letter, digit or `_` (any script), and not a `.`, `:`,
-  `-` or `/` followed by a letter or digit: so `wi_43c49510.md` and
-  `wi_43c49510:3` are not mentions, while `ask_….`, `ask_…:` and `(ask_…)`
+  `-` or `/` followed by a letter or digit: so `wi_1234abcd.md` and
+  `wi_1234abcd:3` are not mentions, while `ask_….`, `ask_…:` and `(ask_…)`
   are.
 - **A code span holding only an id** is a mention too: `` `ask_…` `` and
   ``` ``wi_…`` ```. The range covers the id inside the backticks, so the app
