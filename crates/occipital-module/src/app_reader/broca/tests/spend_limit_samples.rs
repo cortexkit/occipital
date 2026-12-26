@@ -55,6 +55,23 @@ async fn last_run(head: &Value) -> Value {
     super::session_facts::details(&app).await["lastRun"].clone()
 }
 
+#[tokio::test]
+async fn recorded_reservation_preserves_the_pause_and_total() {
+    let input: Value = serde_json::from_str(include_str!(
+        "../../../../tests/data/broca-held-amount-v1/reserved.head.json"
+    ))
+    .unwrap();
+    assert!(super::super::head_meta(&input)
+        .unwrap()
+        .last_run_spend_limit
+        .is_some());
+    let run = last_run(&input).await;
+    assert_eq!(run["state"], "paused");
+    let limit = &run["spendLimit"];
+    assert_eq!(limit["spentNanos"], 3_160_344_000_u64);
+    assert_eq!(limit["heldNanos"], 2_993_944_000_u64);
+}
+
 #[test]
 fn the_spend_limit_recording_keeps_its_checksums() {
     let sums = std::fs::read(data().join("SHA256SUMS")).unwrap();
