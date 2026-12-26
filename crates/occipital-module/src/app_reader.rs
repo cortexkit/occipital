@@ -107,6 +107,16 @@ pub fn operations() -> Vec<ManagementOperation> {
         .collect()
 }
 
+/// The operations other modules call, which no app may: each names its caller in
+/// [`admit`].
+pub fn module_operations() -> Vec<ManagementOperation> {
+    vec![ManagementOperation {
+        name: crate::removal::FORGET.into(),
+        kind: ManagementOperationKind::Mutate,
+        description: described(crate::removal::FORGET),
+    }]
+}
+
 /// What the operation does for the person, from [`crate::operation_words`].
 fn described(name: &str) -> Option<String> {
     crate::operation_words::GROUPS
@@ -174,6 +184,19 @@ pub enum Caller {
 pub(crate) const DESKTOP_FINGERPRINT: &str = "de5c0000000000000000000000000001";
 
 pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, ReadError> {
+    if method == crate::removal::FORGET {
+        return match binding {
+            Some((
+                Some(Principal::Reserved { module_id: caller }),
+                RouteTarget::ManagementSurface { module_id },
+                None,
+                ..,
+            )) if caller == broca::PREFRONTAL && module_id == crate::MODULE_ID => {
+                Ok(Caller::Operator)
+            }
+            _ => Err(admission_refusal(binding, method)),
+        };
+    }
     if let Some(caller) = admit_principal(binding) {
         return Ok(caller);
     }
@@ -830,7 +853,7 @@ impl AppReader {
         if DISPLAY_METHODS.contains(&method) {
             return self.tool_display_read(method, params).await;
         }
-        if crate::removal::METHODS.contains(&method) {
+        if crate::removal::METHODS.contains(&method) || method == crate::removal::FORGET {
             let removal = self.removal.get().ok_or_else(|| {
                 ReadError::new(
                     "provider_unavailable",
@@ -990,6 +1013,7 @@ fn served(method: &str) -> bool {
         || uploads::METHODS.contains(&method)
         || crate::commands::METHODS.contains(&method)
         || crate::removal::METHODS.contains(&method)
+        || method == crate::removal::FORGET
 }
 
 /// The route facts admission reads, captured from the daemon's `route.bind`.

@@ -185,6 +185,11 @@ pub const GROUPS: &[Group] = &[
                 "See what a removal deleted",
                 "Shows how far the deletion is and what was kept.",
             ),
+            (
+                "chats.forget",
+                "Forget a deleted chat",
+                "Deletes the tool cards and message lists of a chat that is deleted.",
+            ),
         ],
     },
 ];

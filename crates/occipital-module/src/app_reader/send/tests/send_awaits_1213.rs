@@ -69,14 +69,14 @@ async fn a_send_stored_during_a_restart_drain_waits_until_its_run_starts() {
     let receipt = f.sender.send(message("p1", "words")).await.unwrap();
     assert_eq!(receipt["ok"], true, "{receipt}");
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    let (entries, _) = f.receipts.queue().list("s").unwrap().unwrap();
     assert_eq!(entries[0]["state"], "queued", "{entries:?}");
     f.runner.captured.lock().unwrap().insert(
         "session.send_status",
         recorded("after/started-send-status.json"),
     );
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    let (entries, _) = f.receipts.queue().list("s").unwrap().unwrap();
     assert_eq!(entries[0]["state"], "queued", "{entries:?}");
 }
 
@@ -105,19 +105,19 @@ async fn a_waiting_message_carries_what_it_waits_on_until_the_runner_stops_namin
         "sinceMs": wait["since_ms"],
         "deadlineMs": wait["deadline_ms"],
     });
-    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    let (entries, _) = f.receipts.queue().list("s").unwrap().unwrap();
     assert_eq!(entries[0]["state"], "queued", "{entries:?}");
     assert_eq!(entries[0]["awaits"], expected, "{entries:?}");
     while changed.try_recv().is_ok() {}
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    let (entries, _) = f.receipts.queue().list("s").unwrap().unwrap();
     assert_eq!(entries[0]["awaits"], expected, "{entries:?}");
     f.runner.captured.lock().unwrap().insert(
         "session.send_status",
         recorded("after/started-send-status.json"),
     );
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    let (entries, _) = f.receipts.queue().list("s").unwrap().unwrap();
     assert_eq!(entries[0]["state"], "queued", "{entries:?}");
     assert!(entries[0].get("awaits").is_none(), "{entries:?}");
     // The chat's watches were told the list changed.

@@ -75,3 +75,40 @@ async fn the_not_permitted_samples_are_what_the_reader_serves() {
 
     r.served.check();
 }
+
+/// The sample set `phone-uploads-folder-gone-v1`: the project's folder was moved or
+/// renamed. A file headed for it is refused as it begins, with the folder's name.
+/// One for the model's prompt needs no folder.
+#[tokio::test]
+async fn the_folder_gone_samples_are_what_the_reader_serves() {
+    let p = Prompt::new();
+    *p.resolver.2.lock().unwrap() = Some(Arc::new(HeadSource(
+        p.runner.clone(),
+        tokio::sync::watch::channel(0).0,
+    )));
+    let app = Arc::new(
+        AppReader::with_sender(p.resolver.clone(), p.sender.clone())
+            .with_uploads(Some(p.uploads.clone())),
+    );
+    let project = p.resolver.0.clone();
+    let mut r = Recorder {
+        served: Served::new("phone-uploads-folder-gone-v1", app).on_route(phone_route()),
+        root: project.to_string_lossy().into_owned(),
+        corr: 0,
+    };
+    std::fs::rename(&project, project.with_extension("renamed")).unwrap();
+    let photo = begin_params("photo.png", "image/png", b"a photo\n");
+    let for_the_prompt = r.keep("01-for-the-prompt", uploads::BEGIN, photo).await;
+    assert_eq!(for_the_prompt["destination"], "prompt", "{for_the_prompt}");
+
+    // The model takes no video, so the recording is headed for the folder.
+    p.resolver.4.store(false, Ordering::SeqCst);
+    let recording = begin_params("recording.mov", "video/quicktime", RECORDING);
+    let refused = r.keep("02-for-the-folder", uploads::BEGIN, recording).await;
+    assert_eq!(refused["code"], "destination_unsafe", "{refused}");
+    let detail = json!({"cause": "project_folder_missing", "path": project.to_string_lossy()});
+    assert_eq!(refused["detail"], detail, "{refused}");
+    std::fs::rename(project.with_extension("renamed"), &project).unwrap();
+
+    r.served.check();
+}

@@ -44,7 +44,7 @@ impl Sample {
         self.served.send(self.corr, &request).await;
         let (ty, reply) = self
             .served
-            .next(self.corr, Duration::from_secs(5))
+            .next(self.corr, Duration::from_secs(60))
             .await
             .unwrap();
         assert!(matches!(ty, FrameType::Response | FrameType::Error));
@@ -267,5 +267,34 @@ async fn the_project_removal_samples_are_what_the_desktop_is_served() {
         )
         .await;
     assert_eq!(refused["code"], "computer_unknown", "{refused}");
+    sample.served.check();
+}
+
+/// The set `chats-forget-v1`: what Agent Coordination hears when it deletes a chat.
+#[tokio::test(start_paused = true)]
+async fn the_forget_samples_are_what_agent_coordination_is_served() {
+    let c: Chats = chats();
+    let app = Arc::new(crate::app_reader::AppReader::default());
+    app.set_removal(c.removal.clone());
+    let mut route = desktop();
+    route.0 = Some(Principal::Reserved {
+        module_id: "prefrontal".into(),
+    });
+    route.4 = None;
+    let mut sample = Sample {
+        served: Served::new("chats-forget-v1", app).on_route(route),
+        corr: 0,
+    };
+    let ask = json!({"chats": [{"runner": "broca", "harness": "broca", "session": "ses-a"}]});
+    c.reads_for(Duration::from_secs(22));
+    let reply = sample.keep("still-reading", FORGET, ask.clone()).await;
+    assert_eq!(reply["code"], "provider_unavailable", "{reply}");
+    let reply = sample.keep("deleted", FORGET, ask.clone()).await;
+    let outcome = |reply: &Value| reply["result"]["forgotten"][0]["outcome"].clone();
+    assert_eq!(outcome(&reply), "deleted", "{reply}");
+    let reply = sample.keep("asked-again", FORGET, ask).await;
+    assert_eq!(outcome(&reply), "already_gone", "{reply}");
+    let reply = sample.keep("no-chats", FORGET, json!({"chats": []})).await;
+    assert_eq!(reply["code"], "invalid_params", "{reply}");
     sample.served.check();
 }

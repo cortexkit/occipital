@@ -228,6 +228,7 @@ impl BrocaSource {
                 self.echo_client_message_ids(&mut page.messages[..served])
                     .await;
             }
+            self.name_old_calls(&mut page.messages).await;
             entries.extend(page.messages);
             pruned_reasoning.extend(page.pruned_reasoning);
             let Some(cursor) = page.next_from_ordinal else {

@@ -387,3 +387,25 @@ pub(crate) fn delete_send_records(
         })
         .map_err(|error| error.to_string())
 }
+
+/// Delete everything kept for `sessions`, whenever it was written, and the messages
+/// still being resent, too. Returns how many rows went.
+pub(crate) fn forget(files: &Files<'_>, sessions: &BTreeSet<String>) -> Result<u64, String> {
+    let json = sessions_json(sessions)?;
+    let resent = files
+        .store
+        .with_conn_fenced(|tx| {
+            tx.execute(
+                &format!("DELETE FROM harness_app_send_retry WHERE {IN_SESSIONS}"),
+                [&json],
+            )
+        })
+        .map_err(|error| error.to_string())? as u64;
+    let shown = delete_display(files, sessions, i64::MAX)?;
+    let queued = files
+        .store
+        .with_conn(|conn| queued(conn, &json, i64::MAX, &BTreeSet::new()))
+        .map_err(|error| error.to_string())?;
+    let (sent, _) = delete_send_records(files, sessions, i64::MAX, &queued)?;
+    Ok(resent + shown + sent)
+}

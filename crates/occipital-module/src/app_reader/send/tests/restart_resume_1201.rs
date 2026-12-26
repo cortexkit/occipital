@@ -28,7 +28,7 @@ async fn a_send_answered_paused_for_a_restart_waits_in_the_list() {
     let receipt = f.sender.send(message("p1", "words")).await.unwrap();
     assert_eq!(receipt["ok"], true, "{receipt}");
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+    let (entries, _) = f.receipts.queue().list("s").unwrap().unwrap();
     assert_eq!(entries[0]["state"], "queued", "{entries:?}");
 }
 

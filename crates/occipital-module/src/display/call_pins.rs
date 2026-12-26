@@ -121,6 +121,25 @@ impl CallPins {
         }
     }
 
+    /// The one call of `sessions` whose key ends with each of `ids`, the id its
+    /// model gave it. An id that several calls have is left out.
+    pub async fn calls_by_id(
+        &self,
+        sessions: Vec<String>,
+        ids: HashSet<String>,
+    ) -> HashMap<String, CallIdentity> {
+        let store = self.store.clone();
+        let read = tokio::task::spawn_blocking(move || store.calls_by_id(&sessions, &ids));
+        match read.await {
+            Ok(Ok(calls)) => calls,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "cannot read the calls of earlier chats");
+                HashMap::new()
+            }
+            Err(_) => HashMap::new(),
+        }
+    }
+
     /// Prefrontal's message record for the `say` call `call_key` that `runner`
     /// minted, as the store kept it after checking it, or `None` when there is
     /// none yet or it can't be read. The call still draws as a message from its

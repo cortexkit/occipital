@@ -7,7 +7,7 @@ use super::*;
 use crate::app_reader::send::{SendTarget, SendTargets, Sender};
 use crate::app_reader::send_store::Receipts;
 use crate::app_reader::switches::{self as chats, Switch};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use subc_protocol::FrameType;
 
 pub(super) const NOW: i64 = 1_797_940_800_000;
@@ -57,7 +57,7 @@ pub(super) struct Place {
     /// Whether this module has a way to send here.
     pub(super) sends_here: AtomicBool,
     /// The refusal every send gets now, as during a switch.
-    refuses: Mutex<Option<&'static str>>,
+    pub(super) refuses: Mutex<Option<RunnerError>>,
     sends: Mutex<Vec<Value>>,
     /// What the runner says of any send, and what it answers when one is to be
     /// withdrawn.
@@ -137,12 +137,8 @@ impl SendTarget for Place {
                 "sender": {"modes": ["steer", "idle_start"], "interrupt": true}})),
             "role.describe" => Ok(json!({"capabilities": ["send_status"]})),
             "session.send" => {
-                if let Some(code) = *self.refuses.lock().unwrap() {
-                    return Err(RunnerError::Refused {
-                        code: code.into(),
-                        message: "the session is moving".into(),
-                        detail: None,
-                    });
+                if let Some(refusal) = self.refuses.lock().unwrap().clone() {
+                    return Err(refusal);
                 }
                 self.sends.lock().unwrap().push(params);
                 Ok(json!({"state": "pending", "submission_id": "sub-1"}))
@@ -262,7 +258,10 @@ pub(super) struct App {
     pub(super) places: Arc<Places>,
     pub(super) receipts: Arc<Receipts>,
     pub(super) reader: Arc<super::super::super::AppReader>,
+    pub(super) sender: Arc<Sender>,
     pub(super) served: Served,
+    /// The clock of the sends, which stands still by itself.
+    pub(super) now: Arc<AtomicI64>,
     /// The last request id; each request gets a new one.
     corr: u64,
     session: &'static str,
@@ -280,23 +279,29 @@ impl App {
             there: Place::new(THALAMUS_RUNNER_MODULE_ID, THERE),
             tells_the_switch: AtomicBool::new(true),
         });
+        let now = Arc::new(AtomicI64::new(NOW));
         let sender = Arc::new(Sender::with_clock(
             places.clone(),
             Some(receipts.clone()),
-            Arc::new(|| NOW),
+            Arc::new({
+                let now = now.clone();
+                move || now.load(Ordering::SeqCst)
+            }),
         ));
         let app = Arc::new(super::super::super::AppReader::with_sender(
             Arc::new(BrocaSources::new(
                 Arc::new(Resolver::new(Arc::new(Records))),
                 places.clone(),
             )),
-            sender,
+            sender.clone(),
         ));
         Self {
             places,
+            sender,
             receipts,
             served: Served::new(case, app.clone()),
             reader: app,
+            now,
             corr: 0,
             session: HERE,
             harness: "broca",

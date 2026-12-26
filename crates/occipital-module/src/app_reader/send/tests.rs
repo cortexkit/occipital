@@ -295,6 +295,8 @@ impl SendTarget for Target {
             }
             "session.send_status" => self.0.status(&params),
             "session.retract" => self.0.retract(&params),
+            // A run that nobody recorded.
+            "run.status" => FakeRunner::refuse("run_unknown", None),
             other => panic!("the sender called {other}"),
         }
     }
@@ -644,7 +646,7 @@ async fn a_message_the_runner_took_and_forgot_is_unknown() {
     assert_eq!(sent["ok"], true, "{sent}");
     assert!(f.sender.nudge(sent["effectId"].as_str().unwrap()));
     let state = || {
-        let (list, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+        let (list, _) = f.receipts.queue().list("s").unwrap().unwrap();
         list[0]["state"].clone()
     };
     eventually(|| state() != "queued").await;
@@ -935,7 +937,7 @@ async fn a_worker_without_a_running_turn_is_refused_at_once_and_nothing_is_writt
 
 /// The messages listed as never delivered because no run took them in time.
 fn expired(f: &Fixture) -> Vec<String> {
-    let listed = f.receipts.queue().list("s", START).unwrap();
+    let listed = f.receipts.queue().list("s").unwrap();
     let rows = listed.map_or(json!([]), |(rows, _)| rows);
     let rows = rows.as_array().unwrap().iter();
     rows.filter(|row| row["reason"] == "steer_expired")
@@ -997,7 +999,7 @@ async fn a_head_send_is_listed_until_delivered_or_listed_unsent() {
     let _guard = crate::test_tracing::enter(log.clone());
     let f = fixture(Kind::Head);
     let mut changes = f.sender.queue_changes();
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     let first = f.sender.send(message("h1", "first")).await.unwrap();
     assert_eq!(first["ok"], true);
     let (queued, truncated) = list().expect("the accepted send is listed");
@@ -1131,7 +1133,7 @@ async fn with_state_notices_live_the_timed_check_is_a_backstop() {
 #[tokio::test(start_paused = true)]
 async fn a_withdrawn_head_send_is_listed_unsent() {
     let f = fixture(Kind::Head);
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     let receipt = f.sender.send(message("r1", "words")).await.unwrap();
     assert_eq!(receipt["ok"], true);
     f.now.store(START + 5_000, Ordering::SeqCst);
@@ -1152,7 +1154,7 @@ async fn a_withdrawn_head_send_is_listed_unsent() {
 async fn a_head_send_the_runner_cant_confirm_is_listed_unknown() {
     let f = fixture(Kind::Head);
     let mut changes = f.sender.queue_changes();
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     let receipt = f.sender.send(message("u1", "words")).await.unwrap();
     assert_eq!(receipt["ok"], true);
     assert_eq!(changes.recv().await.unwrap(), "s");
@@ -1178,10 +1180,8 @@ async fn a_head_send_the_runner_cant_confirm_is_listed_unknown() {
         1,
         "{calls:?}"
     );
-    // Still listed, with the unsent ones, until 48 hours after it ended.
-    let later = START + 5_000 + super::super::send_queue::UNSENT_RETENTION_MS;
-    assert!(f.receipts.queue().list("s", later).unwrap().is_some());
-    assert!(f.receipts.queue().list("s", later + 1).unwrap().is_none());
+    // Still listed, with the unsent ones.
+    assert!(f.receipts.queue().list("s").unwrap().is_some());
 }
 
 /// A send whose first answer already says the runner can't confirm it is listed
@@ -1195,7 +1195,7 @@ async fn a_send_first_answered_unconfirmed_is_listed_unknown_at_once() {
         ));
         let receipt = f.sender.send(message("u2", "words")).await.unwrap();
         assert_eq!(receipt["ok"], true, "{kind:?}");
-        let (entries, _) = f.receipts.queue().list("s", START).unwrap().unwrap();
+        let (entries, _) = f.receipts.queue().list("s").unwrap().unwrap();
         assert_eq!(entries[0]["state"], "unknown", "{kind:?}");
         assert_eq!(entries[0]["endedAtMs"], START, "{kind:?}");
         tokio::time::sleep(FOLLOW_INTERVAL * 2).await;
@@ -1224,7 +1224,7 @@ async fn a_send_the_runner_already_delivered_has_arrived() {
         let receipt = f.sender.send(message("u2", "words")).await.unwrap();
         assert_eq!(receipt["ok"], true, "{run}: {receipt}");
         assert!(receipt.get("held").is_none(), "{run}: {receipt}");
-        assert!(f.receipts.queue().list("s", START).unwrap().is_none());
+        assert!(f.receipts.queue().list("s").unwrap().is_none());
         assert!(f.receipts.followed(10).unwrap().is_empty(), "{run}");
     }
 }
@@ -1319,7 +1319,7 @@ async fn send_outcomes_are_listed_by_delivery(set: &str) {
         let state = || {
             f.receipts
                 .queue()
-                .list("s", START)
+                .list("s")
                 .unwrap()
                 .map(|(entries, _)| entries[0]["state"].as_str().unwrap().to_owned())
         };
@@ -1393,7 +1393,7 @@ async fn early_answers_are_only_accepted(set: &str, bodies: &[&str], names_run: 
         let receipt = f.sender.send(message("t1", "words")).await.unwrap();
         assert_eq!(receipt["ok"], true, "{name}: {receipt}");
         assert!(receipt.get("code").is_none(), "{name}: {receipt}");
-        let entries = f.receipts.queue().list("s", START).unwrap().unwrap().0;
+        let entries = f.receipts.queue().list("s").unwrap().unwrap().0;
         assert_eq!(entries[0]["state"], "queued", "{name}: {entries:?}");
         assert_eq!(
             f.receipts.queue().queued_heads(10).unwrap().len(),
@@ -1481,7 +1481,7 @@ async fn undelivered_sends_are_listed_unsent(set: &str) {
         let entry = || {
             f.receipts
                 .queue()
-                .list("s", START)
+                .list("s")
                 .unwrap()
                 .map(|(entries, _)| entries[0].clone())
         };
@@ -1509,7 +1509,7 @@ async fn a_held_steer_the_runner_cant_confirm_is_listed_unknown() {
     assert_eq!(receipt["ok"], true);
     assert_eq!(f.receipts.followed(1).unwrap().len(), 1);
     f.runner.set_state(&receipt["effectId"], "unconfirmed");
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unknown")).await;
     assert!(list().unwrap().0[0].get("reason").is_none());
     assert!(f.receipts.followed(1).unwrap().is_empty());
@@ -1553,7 +1553,7 @@ async fn a_queued_send_refused_for_its_account_lists_the_runs_code() {
         // Its turn comes five seconds later, so `endedAtMs` reads apart from
         // `acceptedAtMs`.
         f.now.store(START + 5_000, Ordering::SeqCst);
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let (entries, _) = list().unwrap();
         let entry = &entries[0];
@@ -1623,7 +1623,7 @@ async fn a_send_whose_turn_the_provider_refused_as_too_long_names_context_overfl
         captured.insert("run.status", json!({"result": status}));
     }
     f.sender.send(message("long", "words")).await.unwrap();
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
     let (entries, _) = list().unwrap();
     let entry = &entries[0];
@@ -1667,7 +1667,7 @@ async fn a_send_the_runner_never_delivers_is_listed_unsent_with_its_reason() {
         }
         f.sender.send(message("nd", "words")).await.unwrap();
         f.now.store(START + 5_000, Ordering::SeqCst);
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let (entries, _) = list().unwrap();
         let entry = &entries[0];
@@ -1701,7 +1701,7 @@ async fn a_steer_the_runner_never_delivers_is_listed_unsent() {
         "session.send_status",
         json!({"result": {"state": "not_delivered", "reason": "handover_failed"}}),
     );
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
     assert_eq!(list().unwrap().0[0]["reason"], "handover_failed");
     assert!(f.receipts.followed(1).unwrap().is_empty());
@@ -1723,7 +1723,7 @@ async fn a_send_first_answered_not_delivered_is_final_for_its_id() {
     assert_eq!(receipt["code"], "not_delivered");
     assert_eq!(receipt["reason"], "routing_refused");
     assert_eq!(receipt["terminal"], true);
-    assert!(f.receipts.queue().list("s", START).unwrap().is_none());
+    assert!(f.receipts.queue().list("s").unwrap().is_none());
 }
 
 /// Thalamus's not-delivered step 2, every ending's recorded send replies
@@ -1757,7 +1757,7 @@ async fn the_step2_endings_list_each_send_as_the_runner_ends_it() {
         }
         let receipt = f.sender.send(message("held", "words")).await.unwrap();
         assert_eq!(receipt["ok"], true, "{ending}: {receipt}");
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         let repeat = file("send-repeat");
         if file("send-first")["state"] == "pending" {
             never_forwarded += 1;
@@ -1835,7 +1835,7 @@ async fn a_run_error_with_account_continue_lists_as_before() {
             captured.insert("run.status", json!({"result": body}));
         }
         f.sender.send(message("q1", "queued words")).await.unwrap();
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["runnerCode"], "account_limit_exhausted", "{side}");
@@ -1886,7 +1886,7 @@ async fn a_run_error_with_a_chatgpt_limit_window_lists_as_before() {
             captured.insert("run.status", json!({"result": body}));
         }
         f.sender.send(message("q1", "queued words")).await.unwrap();
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["runnerCode"], "account_limit_exhausted", "{side}");
@@ -1935,7 +1935,7 @@ async fn a_run_error_with_a_signed_reasoning_cause_lists_as_before() {
             captured.insert("run.status", body);
         }
         f.sender.send(message("q1", "queued words")).await.unwrap();
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let entry = list().unwrap().0[0].clone();
         assert_eq!(entry["reason"], "error", "{side}: {entry}");
@@ -2260,7 +2260,7 @@ async fn a_worker_steer_survives_sixty_seconds_in_the_same_run_then_lands() {
     let (queued, _) = f.sender.queued("s").await.unwrap();
     assert_eq!(queued[0]["state"], "queued");
     f.runner.set_state(&receipt["effectId"], "delivered");
-    eventually(|| f.receipts.queue().list("s", START).unwrap().is_none()).await;
+    eventually(|| f.receipts.queue().list("s").unwrap().is_none()).await;
     assert!(f.receipts.followed(1).unwrap().is_empty());
     let repeat = f
         .sender
@@ -2284,7 +2284,7 @@ async fn a_pending_steer_is_retracted_when_its_run_ends_or_is_replaced() {
         eventually(|| {
             f.receipts
                 .queue()
-                .list("s", START)
+                .list("s")
                 .unwrap()
                 .is_some_and(|(rows, _)| rows[0]["reason"] == "run_ended")
         })
@@ -2327,7 +2327,7 @@ async fn a_restart_retracts_a_steer_whose_run_ended_while_the_module_was_down() 
     eventually(|| {
         f.receipts
             .queue()
-            .list("s", START)
+            .list("s")
             .unwrap()
             .is_some_and(|(rows, _)| rows[0]["reason"] == "run_ended")
     })
@@ -2360,7 +2360,7 @@ async fn a_retract_that_loses_to_delivery_uses_the_durable_send_status() {
             Ok(json!(reply))
         };
         *f.runner.retract_race.lock().unwrap() = Some((answer, "delivered".into()));
-        eventually(|| f.receipts.queue().list("s", START).unwrap().is_none()).await;
+        eventually(|| f.receipts.queue().list("s").unwrap().is_none()).await;
         assert!(
             statuses(&f.runner) >= 2,
             "retract alone does not prove delivery"
@@ -2382,7 +2382,7 @@ async fn a_not_pending_retract_is_not_delivery_when_status_says_expired() {
     eventually(|| {
         f.receipts
             .queue()
-            .list("s", START)
+            .list("s")
             .unwrap()
             .is_some_and(|(rows, _)| rows[0]["reason"] == "steer_expired")
     })
@@ -2399,7 +2399,7 @@ async fn a_not_pending_retract_preserves_an_undelivered_terminal_status() {
     eventually(|| {
         f.receipts
             .queue()
-            .list("s", START)
+            .list("s")
             .unwrap()
             .is_some_and(|(rows, _)| rows[0]["reason"] == "superseded")
     })
@@ -3104,17 +3104,19 @@ fn runner_refusals_are_mapped_as_written_down() {
     }
 }
 
+/// The runner has the message, and only the note of it here failed. The app hears
+/// what the runner answered, and a repeat reaches the same send.
 #[tokio::test]
 async fn receipt_and_queue_insert_roll_back_together() {
     let f = granted_fixture(Kind::Head);
     let db = rusqlite::Connection::open(f._dir.path().join("store.db")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_queue BEFORE INSERT ON harness_app_send_queue BEGIN SELECT RAISE(ABORT,'queue unavailable'); END").unwrap();
     let msg = message("one", "later");
-    assert!(f.sender.send(msg.clone()).await.is_err());
+    assert_eq!(f.sender.send(msg.clone()).await.unwrap()["ok"], true);
     assert!(f.receipts.get("s", "one", START).unwrap().is_none());
     db.execute_batch("DROP TRIGGER fail_queue").unwrap();
     assert_eq!(f.sender.send(msg).await.unwrap()["ok"], true);
-    assert!(f.receipts.queue().list("s", START).unwrap().is_some());
+    assert!(f.receipts.queue().list("s").unwrap().is_some());
     assert_eq!(f.runner.written().len(), 1);
 }
 
@@ -3144,7 +3146,7 @@ async fn worker_settlement_rolls_back_when_dequeue_fails() {
     db.execute_batch("DROP TRIGGER fail_dequeue").unwrap();
     f.sender.recover().await;
     assert!(f.sender.nudge(id));
-    eventually(|| f.receipts.queue().list("s", START).unwrap().is_none()).await;
+    eventually(|| f.receipts.queue().list("s").unwrap().is_none()).await;
 }
 
 #[tokio::test]
@@ -3219,7 +3221,7 @@ async fn a_moved_worker_without_a_receipt_resumes_from_its_queue_row() {
     f.sender.recover().await;
     assert!(f.sender.nudge("worker-send"));
     eventually(|| {
-        f.receipts.queue().list("s", START).unwrap().unwrap().0[0]["reason"] == codes::STEER_EXPIRED
+        f.receipts.queue().list("s").unwrap().unwrap().0[0]["reason"] == codes::STEER_EXPIRED
     })
     .await;
     assert!(f.runner.written().is_empty());

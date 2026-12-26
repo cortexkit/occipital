@@ -11,9 +11,10 @@
 //! send to the same session is kept behind them rather than sent past them.
 //! The resender gives a send up, listed unsent, when the runner refuses it for
 //! good or when it has been kept for [`RESEND_LIMIT_MS`]. Then its entry says what
-//! the last try met: the runner's refusal, a move, or nobody there.
+//! the last try met: the runner's refusal, a move, or nobody there. One that the runner
+//! may have got after all, and can't be asked about, is listed as unknown.
 
-use super::super::send_queue::EndedRun;
+use super::super::send_queue::{End, EndedRun};
 use super::super::send_retry::{Kept, RESEND_LIMIT_MS, RUNNER_UNAVAILABLE};
 use super::*;
 
@@ -203,13 +204,25 @@ impl Sender {
         };
         let key = (kept.session.clone(), kept.client_message_id.clone());
         let late = (self.clock)().saturating_sub(kept.give_up_at);
-        if late >= 0 && !self.woke_up(&kept, late) && !self.runner_has(&kept).await {
+        if late >= 0 && !self.woke_up(&kept, late) {
+            let has = self.runner_has(&kept).await;
             let held_up = self.held_up.guard().remove(&key);
-            let (reason, ended) = match held_up {
-                Some(held_up) => held_up.told((self.clock)()),
-                None => (RUNNER_UNAVAILABLE, None),
+            // It may have reached the runner once, and nobody can be asked. What an
+            // earlier process did with it isn't known.
+            let went_out =
+                kept.kept_at < self.began || self.unanswered.guard().last(&key.0, &key.1).is_some();
+            let (end, ended) = match held_up {
+                _ if has == Some(true) => (None, None),
+                None if has.is_none() && went_out => (Some(End::Unconfirmed), None),
+                Some(held_up) => {
+                    let (reason, ended) = held_up.told((self.clock)());
+                    (Some(End::Unsent(reason.into())), ended)
+                }
+                None => (Some(End::Unsent(RUNNER_UNAVAILABLE.into())), None),
             };
-            return self.give_up(&kept, reason, ended).await;
+            if let Some(end) = end {
+                return self.give_up(&kept, end, ended).await;
+            }
         }
         let tried = self.send_kept(&kept).await;
         // Only what the last try met counts.
@@ -235,7 +248,8 @@ impl Sender {
             }
             Err(refusal) => {
                 let ended = refused_run(refusal.detail.as_ref());
-                self.give_up(&kept, refusal.code, ended).await
+                self.give_up(&kept, End::Unsent(refusal.code.into()), ended)
+                    .await
             }
         }
     }
@@ -255,24 +269,27 @@ impl Sender {
     }
 
     /// Whether the runner knows `kept` after all: it took the send, and its
-    /// answer was lost. Sent again, it is answered with what became of it.
-    async fn runner_has(&self, kept: &Kept) -> bool {
-        let Ok(request) = SendRequest::parse(&kept.params) else {
-            return false;
-        };
-        let Ok(key) = send_key(&request) else {
-            return false;
-        };
+    /// answer was lost. Sent again, it is answered with what became of it. `None`
+    /// while nobody can say.
+    async fn runner_has(&self, kept: &Kept) -> Option<bool> {
+        let request = SendRequest::parse(&kept.params).ok()?;
+        let key = send_key(&request).ok()?;
         let target = self
             .targets
             .open(&request.session, request.harness.as_deref())
-            .await;
-        let Ok(target) = target else {
-            return false;
-        };
+            .await
+            .ok()?;
         let send_id = runner_send_id(target.reference(), key, Role::Head);
         let status = target.call(SESSION_SEND_STATUS, json!({ "send_id": send_id }));
-        status.await.is_ok()
+        match status.await {
+            Ok(_) => Some(true),
+            Err(RunnerError::Refused { code, .. })
+                if code == cortexkit_role_llm_runner::errors::UNKNOWN_SEND =>
+            {
+                Some(false)
+            }
+            Err(_) => None,
+        }
     }
 
     /// Send `kept` again as the app first sent it.
@@ -348,20 +365,23 @@ impl Sender {
         matches!(self.resend_first(session).await, Resent::Settled)
     }
 
-    /// List `kept` unsent with `reason`, and with the runner's code and cause
-    /// when a refusal ended it, and stop keeping it.
-    async fn give_up(&self, kept: &Kept, reason: &str, ended: Option<EndedRun>) -> Resent {
+    /// List `kept` as ended by `end`, with the runner's code and cause when a refusal
+    /// ended it, and stop keeping it.
+    async fn give_up(&self, kept: &Kept, end: End, ended: Option<EndedRun>) -> Resent {
         let Some(receipts) = self.receipts.clone() else {
             return Resent::Nothing;
         };
-        let (session, id, why, now) = (
+        let (session, id, now) = (
             kept.session.clone(),
             kept.client_message_id.clone(),
-            reason.to_owned(),
             (self.clock)(),
         );
+        let reason = match &end {
+            End::Unsent(reason) => reason.clone(),
+            _ => "unknown".to_owned(),
+        };
         let written = tokio::task::spawn_blocking(move || {
-            receipts.give_up(&session, &id, &why, ended.as_ref(), now)
+            receipts.give_up(&session, &id, &end, ended.as_ref(), now)
         })
         .await;
         if !matches!(written, Ok(Ok(()))) {
@@ -387,9 +407,8 @@ fn may_pass(refusal: &SendRefusal) -> bool {
 }
 
 /// The runner's code and cause of a refusal passed on as `runner_refused`, and the
-/// wait it named, for
-/// the entry of a kept send that it ended. The app says the same then as for a
-/// send that was refused at once.
+/// wait it named, for the entry of a kept send that it ended. The app says the same
+/// then as for a send that was refused at once.
 fn refused_run(detail: Option<&Value>) -> Option<EndedRun> {
     let detail = detail?;
     Some(EndedRun {

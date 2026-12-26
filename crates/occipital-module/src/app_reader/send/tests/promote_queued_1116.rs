@@ -65,7 +65,7 @@ async fn a_held_queued_send_is_listed_promoted_and_landed_on_every_host() {
         assert_eq!(recorded["delivery"], "queue", "{name}");
         let sent = sends(&f.runner).pop().unwrap();
         assert_eq!(sent["delivery"], json!(["idle_start"]), "{name}: {sent}");
-        let listed = || f.receipts.queue().list("s", START).unwrap();
+        let listed = || f.receipts.queue().list("s").unwrap();
         assert_eq!(listed().unwrap().0[0]["state"], "queued", "{name}");
         f.runner
             .captured

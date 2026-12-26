@@ -31,8 +31,10 @@ pub const MOST_WORDS: usize = 128 * 1024;
 /// anybody opens.
 const MOST_INSTRUCTIONS: usize = 2 * 1024;
 /// How many bytes the waiting messages may have together, since every page
-/// brings them all beside its entries. With more, each is cut to its share.
-const MOST_WAITING: usize = 128 * 1024;
+/// brings them all beside its entries. With more, each is cut to its share. That
+/// should hardly ever happen: an app may offer to send such a message again with
+/// the words it was given.
+const MOST_WAITING: usize = 512 * 1024;
 
 /// How many stored messages are held, and to how many they are cut back.
 const HELD: usize = 1_500;
@@ -1227,7 +1229,12 @@ fn fits(text: &str, most: usize) -> usize {
 /// same length, and says how long they are.
 pub fn fit_waiting(waiting: &mut [Entry]) {
     // The words stand in an entry twice, and some letters are longer as JSON.
-    let mut words = MOST_WAITING / (2 * waiting.len().max(1));
+    let length = |entry: &Entry| 2 * entry.text().map_or(0, str::len);
+    let others: usize = waiting
+        .iter()
+        .map(|entry| size(entry).saturating_sub(length(entry)))
+        .sum();
+    let mut words = MOST_WAITING.saturating_sub(others) / (2 * waiting.len().max(1));
     while waiting.iter().map(size).sum::<usize>() > MOST_WAITING && words > 0 {
         waiting.iter_mut().for_each(|entry| cut_words(entry, words));
         words /= 2;

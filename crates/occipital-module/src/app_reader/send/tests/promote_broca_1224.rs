@@ -108,7 +108,7 @@ async fn a_promoted_message_waits_until_a_step_or_a_turn_has_it() {
         answers(&f, "session.send_status", status(pending));
         let sent = f.sender.send(message("held", "words")).await.unwrap();
         assert_eq!(sent["ok"], true, "{scenario}: {sent}");
-        let listed = || f.receipts.queue().list("s", START).unwrap();
+        let listed = || f.receipts.queue().list("s").unwrap();
         let nudge = || assert!(f.sender.nudge(sent["effectId"].as_str().unwrap()));
         let asked = || {
             let calls = f.runner.calls();

@@ -979,9 +979,6 @@ impl OccipitalHandler {
         )
     }
 
-    /// The names of background tasks that have finished. The list is written
-    /// once at startup, so `try_lock` only fails then; a health check never
-    /// waits for it.
     /// What the health says when a file beside the store couldn't be opened at
     /// the start. Nothing tries again, so the person has to know.
     fn unopened_file(&self) -> Option<HealthReport> {
@@ -1004,6 +1001,9 @@ impl OccipitalHandler {
         })
     }
 
+    /// The names of background tasks that have finished. The list is written
+    /// once at startup, so `try_lock` only fails then; a health check never
+    /// waits for it.
     fn stopped_background(&self) -> Vec<&'static str> {
         match self.background.try_lock() {
             Ok(tasks) => tasks

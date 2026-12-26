@@ -1,4 +1,4 @@
-//! The sample set `phone-reader-send-host-refused-v1`: what the apps receive for
+//! The sample set `phone-reader-send-host-refused-v2`: what the apps receive for
 //! a message the agent's host refused for good (runner contract 0.8.58,
 //! `not_delivered` with reason `host_refused`). Resending the same words can't
 //! succeed, so the entry names why (`cause`) and the app offers the words back
@@ -17,7 +17,7 @@ use super::*;
 use crate::app_reader::send::{SendTarget, SendTargets, Sender};
 use crate::app_reader::send_store::Receipts;
 
-const SET: &str = "phone-reader-send-host-refused-v1";
+const SET: &str = "phone-reader-send-host-refused-v2";
 /// When both sends are made and the page is read.
 const NOW: i64 = 1_794_850_000_000;
 
@@ -141,7 +141,7 @@ async fn the_send_host_refused_samples_are_what_the_reader_serves() {
     let listed = || {
         receipts
             .queue()
-            .list("ses_head", NOW)
+            .list("ses_head")
             .unwrap()
             .is_some_and(|(entries, _)| entries[0]["state"] == "unsent")
     };

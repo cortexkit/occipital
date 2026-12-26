@@ -476,20 +476,19 @@ impl Receipts {
         Ok(())
     }
 
-    /// Stop resending a kept send: it is listed unsent with `reason`, and with
-    /// what the runner's refusal said.
+    /// Stop resending a kept send: it is listed as ended by `end`, with what the
+    /// runner's refusal said.
     pub(super) fn give_up(
         &self,
         session: &str,
         id: &str,
-        reason: &str,
+        end: &End,
         refused: Option<&EndedRun>,
         now: i64,
     ) -> Result<(), crate::Error> {
         self.0.with_conn(|conn| {
             let tx = conn.unchecked_transaction()?;
-            let end = End::Unsent(reason.into());
-            SendQueue::update(&tx, session, id, &end, refused, now)?;
+            SendQueue::update(&tx, session, id, end, refused, now)?;
             super::send_retry::remove(&tx, session, id)?;
             tx.commit()
         })?;

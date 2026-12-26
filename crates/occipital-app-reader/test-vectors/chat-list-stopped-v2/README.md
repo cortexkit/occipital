@@ -28,7 +28,7 @@ Against `chat-list-stopped-v1` only `say.json` is new.
 
 - `stopped` is a state of a passage, a thought or a `say` that was still being written, or stood finished in the same unstored message. No model ever gets it, and nothing stores it.
 - It stands below everything stored, and above a message that will not be delivered.
-- It goes with the next message or run, a minute after the last app closed the chat, or when Chat Views restarts. An app keeps no copy: like any entry it goes when an answer says so.
+- It goes with the next message or run, or when Chat Views restarts. An app keeps no copy: like any entry it goes when an answer says so.
 - An opening that goes on from an app's number (`after`) always tells it again, whatever its `rev`, since an app keeps none on its disk.
 - A tool call in that message never ran and isn't shown.
 - It's only told where the runner promises that no model gets it (`stopped_reply`). For another runner the entry is `gone` when the run ends, as before.

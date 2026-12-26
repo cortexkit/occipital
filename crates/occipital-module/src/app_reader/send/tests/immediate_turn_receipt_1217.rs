@@ -78,7 +78,7 @@ async fn an_immediate_send_is_answered_and_never_listed() {
         assert!(
             f.receipts
                 .queue()
-                .list("s", START)
+                .list("s")
                 .unwrap()
                 .is_none_or(|(entries, _)| entries.as_array().is_none_or(Vec::is_empty)),
             "{form}"

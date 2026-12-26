@@ -9,6 +9,7 @@
 
 use super::moved_chat_samples::Nothing;
 use super::*;
+use crate::display::store::DisplayStore;
 
 fn recorded(harness: &str, op: &str) -> Value {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -86,6 +87,79 @@ struct Route(&'static str);
 impl BrocaRoutes for Route {
     async fn open(&self, _: &Resolved) -> Result<Arc<dyn BrocaRoute>, ReadError> {
         Ok(Arc::new(Recorded(self.0)))
+    }
+
+    async fn switches(
+        &self,
+        _: &str,
+    ) -> Result<Vec<crate::app_reader::switches::Switch>, ReadError> {
+        let place = |harness: &str, session: &str| json!({"harness": harness, "session": session});
+        let switch = json!({"from": place("claude-code", "ses_first"),
+            "to": place("opencode2", "ses_changed")});
+        Ok(vec![serde_json::from_value(switch).unwrap()])
+    }
+}
+
+/// The calls of the chat `session`, as its rows name them to the apps.
+async fn calls(
+    harness: &'static str,
+    session: &str,
+    pins: &CallPinSlot,
+) -> Vec<(String, String, Option<String>)> {
+    let app = Arc::new(crate::app_reader::AppReader::new(Arc::new(
+        BrocaSources::new(
+            Arc::new(Resolver::new(Arc::new(Hosted(harness)))),
+            Arc::new(Route(harness)),
+        )
+        .with_call_pins(pins.clone()),
+    )));
+    let ask = json!({"session": session, "harness": harness, "count": 100});
+    let answer = crate::app_reader::chat_list::read(&app, &ask)
+        .await
+        .unwrap();
+    let mut entries = answer["entries"].as_array().unwrap().clone();
+    entries.sort_by_key(|entry| entry["place"].to_string());
+    let calls = entries.iter().filter_map(|entry| {
+        let content = &entry["content"];
+        let key = content["callKey"].as_str()?.to_owned();
+        let pin = content["schemaPin"].as_str().map(str::to_owned);
+        Some((content["callId"].as_str()?.to_owned(), key, pin))
+    });
+    calls.collect()
+}
+
+/// After the change this version of the runner gives each older call a new key,
+/// under which no tool ever wrote anything. Chat Views serves it as it saw it in
+/// the chat before, so its card is found. It does so again after a restart.
+#[tokio::test]
+async fn calls_from_before_the_change_keep_their_cards() {
+    let dir = cortexkit_test_support::ScratchDir::new("occipital-old-calls");
+    let descriptor = crate::store::tests::descriptor(&dir);
+    let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
+    let slot = || {
+        let slot = CallPinSlot::default();
+        let _ = slot.set(crate::display::call_pins::start(store.clone(), None).0);
+        slot
+    };
+    let pins = slot();
+    let first = calls("claude-code", "ses_first", &pins).await;
+    assert_eq!(first.len(), 2, "{first:?}");
+    assert!(first.iter().all(|(_, _, pin)| pin.is_some()), "{first:?}");
+    pins.get().unwrap().kept().await;
+
+    for restarted in [false, true] {
+        let pins = if restarted { slot() } else { pins.clone() };
+        let after = calls("opencode2", "ses_changed", &pins).await;
+        assert_eq!(after, first, "{restarted}");
+        pins.get().unwrap().kept().await;
+        // The app asks for a call's card with its chat and its key.
+        let (_, key, pin) = &first[0];
+        let filed = store.session_call_pin(THALAMUS_RUNNER_MODULE_ID, "ses_changed", key);
+        let (runner, filed) = filed.unwrap().unwrap();
+        assert_eq!(
+            (runner.as_str(), &Some(filed)),
+            (THALAMUS_RUNNER_MODULE_ID, pin)
+        );
     }
 }
 

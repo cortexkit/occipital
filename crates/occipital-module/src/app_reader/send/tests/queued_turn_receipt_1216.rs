@@ -64,7 +64,7 @@ async fn the_follower_drops_a_send_its_turn_delivered() {
         json!({"result": sample("after", "session.send_status.json")}),
     );
     f.sender.send(message("queued", "words")).await.unwrap();
-    let list = || f.receipts.queue().list("s", START).unwrap();
+    let list = || f.receipts.queue().list("s").unwrap();
     let count = |entries: &Value| entries.as_array().map_or(0, Vec::len);
     assert!(list().is_some_and(|(entries, _)| count(&entries) == 1));
     f.now.store(START + 5_000, Ordering::SeqCst);
@@ -90,7 +90,7 @@ async fn the_words_go_when_the_message_is_delivered_or_refused() {
         json!({"result": sample("after", "session.send_status.json")}),
     );
     f.now.store(START + 5_000, Ordering::SeqCst);
-    eventually(|| f.receipts.queue().list("s", START).unwrap().is_none()).await;
+    eventually(|| f.receipts.queue().list("s").unwrap().is_none()).await;
     assert!(kept().is_empty());
 
     // Its turn began at once: it was never on a list.

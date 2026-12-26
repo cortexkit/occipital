@@ -435,7 +435,7 @@ pub trait BrocaRoute: Send + Sync {
 
 /// The module that owns the agents' chats and quick sessions. It stores what an
 /// agent sends with `say`, and serves its files' bytes.
-const PREFRONTAL: &str = "prefrontal";
+pub(crate) const PREFRONTAL: &str = "prefrontal";
 
 /// The apps' code for prefrontal's refusal of an artifact read: a file that
 /// is gone or has no bytes (a link) is `unknown_media`, as a runner refuses a
@@ -1464,6 +1464,7 @@ impl BrocaSources {
         source.recorded.store(recorded, Ordering::Release);
         *source.resolver.guard() = Some(self.resolver.clone());
         *source.call_pins.guard() = self.call_pins.clone();
+        source.earlier.ask(self.routes.clone());
         *source.notices.guard() = self.notices.clone();
         *source.sizes.guard() = self.sizes.clone();
         *slot = Arc::downgrade(&source);
@@ -1578,15 +1579,7 @@ impl SourceResolver for BrocaSources {
         harness: Option<&str>,
     ) -> Result<Vec<String>, ReadError> {
         let harness = harness.unwrap_or("broca");
-        let Some(agent) = self.resolver.agent(harness, session).await? else {
-            return Ok(Vec::new());
-        };
-        let switches = self.routes.switches(&agent).await?;
-        let now = super::switches::Place {
-            harness: harness.into(),
-            session: session.into(),
-        };
-        Ok(super::switches::before(&switches, &now))
+        old_calls::chats_before(&self.resolver, self.routes.as_ref(), harness, session).await
     }
 
     async fn prompt_answer(
@@ -1705,6 +1698,7 @@ pub struct BrocaSource {
     metadata: std::sync::OnceLock<metadata::Lease>,
     /// Where the pins of the calls this source's pages carry are kept.
     call_pins: Mutex<CallPinSlot>,
+    earlier: old_calls::Earlier,
     /// Where the notices that rode this session's calls are reported.
     notices: Mutex<NoticeSlot>,
     /// The sizes of images this source's pages show.
@@ -1725,6 +1719,7 @@ pub struct BrocaSource {
 
 mod calls;
 pub(crate) mod list;
+mod old_calls;
 pub use calls::NamedCalls;
 mod turns;
 mod windows;
@@ -2280,6 +2275,7 @@ impl BrocaSource {
             describe: kept.describe,
             metadata: Default::default(),
             call_pins: Mutex::new(CallPinSlot::default()),
+            earlier: Default::default(),
             notices: Mutex::new(NoticeSlot::default()),
             sizes: Mutex::default(),
             message_tool: Mutex::new(kept.tool),

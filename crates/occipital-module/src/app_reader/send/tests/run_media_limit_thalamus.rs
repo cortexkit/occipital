@@ -77,7 +77,7 @@ async fn a_message_queued_behind_a_media_limited_run_names_its_code() {
         }
         f.sender.send(message("q1", "queued words")).await.unwrap();
         f.now.store(START + 5_000, Ordering::SeqCst);
-        let list = || f.receipts.queue().list("s", START).unwrap();
+        let list = || f.receipts.queue().list("s").unwrap();
         eventually(|| list().is_some_and(|(entries, _)| entries[0]["state"] == "unsent")).await;
         let (entries, _) = list().unwrap();
         let entry = &entries[0];

@@ -89,7 +89,8 @@ impl BrocaSource {
         while next < end {
             let request = windows::range_request(Some(describe), next, end - next);
             let value = self.remote_read(ReadOp::Read, json_of(&request)?).await?;
-            let page = RawPage::read(value)?;
+            let mut page = RawPage::read(value)?;
+            self.name_old_calls(&mut page.messages).await;
             let (mut pinned, mut followed) = (Vec::new(), Vec::new());
             for entry in &page.messages {
                 if entry["ordinal"].as_u64().is_none_or(|at| at >= end) {

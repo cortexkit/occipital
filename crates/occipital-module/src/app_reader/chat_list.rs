@@ -401,12 +401,10 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
     runs.0 = false;
     drop(runs);
     if !refused {
-        // Nobody follows the chat now, so whether its agent is working, or
-        // whether it went on, is unknown.
-        chat.publish(|list| {
-            list.live_mut().go_on();
-            list.chat(Map::new());
-        });
+        // Nobody follows the chat now, so whether its agent is working is unknown.
+        // A stopped answer's unfinished part stays; the next reader sees whether the
+        // chat went on.
+        chat.publish(|list| list.chat(Map::new()));
         // Dozens of chats are remembered, and a long one takes tens of
         // megabytes.
         chat.publish(ChatList::rest);
@@ -461,8 +459,8 @@ impl Chat {
 /// when its agent changed its harness. They are asked for only while another
 /// chat has such a message.
 async fn bring_along(app: Arc<AppReader>, chat: Arc<Chat>) {
-    for pause in [2, 10, 60] {
-        if !app.sends.others_wait(&chat.session).await {
+    for pause in [2, 10].into_iter().chain(std::iter::repeat(60)) {
+        if *chat.users.borrow() == 0 || !app.sends.others_wait(&chat.session).await {
             return;
         }
         let harness = chat.harness.as_deref();
@@ -857,6 +855,7 @@ impl<'a> Reader<'a> {
                 list.live_mut()
                     .join(run.turn, run.rich_ui, run.reply_method);
             }
+            list.live_mut().speaks_in_text = manner.tool.is_none();
             list.live_mut().message_tool = manner.tool.map(str::to_owned);
             list.live_mut().shows_stopped = shows_stopped;
             list.live_mut().closing_word = manner.closing_word.as_deref().map(str::to_owned);
@@ -1200,6 +1199,9 @@ async fn messages(
             facts.insert(PASSED_ON.into(), json!(entries));
         }
     }
+    let is_unstamped =
+        |row: &Row| row.display["role"] == "assistant" && row.display["replyMethod"].is_null();
+    let speaks_in_text = rows.iter().any(is_unstamped) && source.manner().await.tool.is_none();
     let mut calls = Vec::new();
     for part in rows
         .iter()
@@ -1234,6 +1236,7 @@ async fn messages(
                 facts: Facts {
                     turn: row.run.clone(),
                     joined,
+                    speaks_in_text,
                     ..facts_of(&row.mid)
                 },
                 row,
