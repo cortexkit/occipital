@@ -2,7 +2,7 @@ name: Publish Rust library
 
 on:
   push:
-    tags: ['cortexkit-occipital-lang-v*', 'cortexkit-occipital-refs-v*']
+    tags: ['cortexkit-occipital-lang-v*', 'cortexkit-occipital-refs-v*', 'cortexkit-occipital-registry-v*']
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
           git merge-base --is-ancestor "$revision" origin/main
           crate=${GITHUB_REF_NAME%-v*}
           case "$crate" in
-            cortexkit-occipital-lang|cortexkit-occipital-refs) ;;
+            cortexkit-occipital-lang|cortexkit-occipital-refs|cortexkit-occipital-registry) ;;
             *) exit 1 ;;
           esac
           version=$(cargo metadata --locked --no-deps --format-version 1 |
