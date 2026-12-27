@@ -486,7 +486,8 @@ fn speaks_in_text(display: &Value, no_say: bool) -> bool {
         true => *said != true,
         false => display[crate::turns::TURN_FINAL] == true && *said == false,
     };
-    occipital_lang::chat::speaks_by_method(display, unknown)
+    display[crate::turns::PLAIN_ANSWER] == true
+        || occipital_lang::chat::speaks_by_method(display, unknown)
 }
 
 /// How far a call is, by what its part says. One that got no answer, for

@@ -48,6 +48,7 @@ struct FakeRoute {
     rewriting: AtomicBool,
     updated_at: AtomicU64,
     run_state: Mutex<Value>,
+    prior_runs: Mutex<HashMap<String, Value>>,
     /// Members merged into every `session.head` answer, such as `model` or `incarnation`.
     head_extra: Mutex<serde_json::Map<String, Value>>,
     /// The `role.describe` answer, or `None` to refuse the call.
@@ -309,6 +310,7 @@ impl FakeRoute {
             rewriting: AtomicBool::new(false),
             updated_at: AtomicU64::new(730),
             run_state: Mutex::new(json!({"run_id":"r1", "state":"active"})),
+            prior_runs: Mutex::default(),
             head_extra: Mutex::new(serde_json::Map::new()),
             describe: Mutex::new(Some(describe_with(&[]))),
             history_replies: Mutex::new(HashMap::new()),
@@ -448,7 +450,12 @@ impl BrocaRoute for FakeRoute {
                 }
                 Ok(head)
             }
-            "run.status" => Ok(json!({"state":"active"})),
+            "run.status" => Ok(self
+                .prior_runs
+                .guard()
+                .get(params["run_id"].as_str().unwrap())
+                .cloned()
+                .unwrap_or_else(|| json!({"state":"active"}))),
             "role.describe" => self
                 .describe
                 .lock()

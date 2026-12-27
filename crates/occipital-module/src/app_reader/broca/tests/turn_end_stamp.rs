@@ -16,6 +16,62 @@ const GROUPS: [&str; 9] = [
     "read_display_facts",
 ];
 
+#[tokio::test]
+async fn plain_answer_only_after_success_without_a_message_or_question() {
+    for (state, earlier, expected) in [
+        ("completed", "read", true),
+        ("completed", "ask", false),
+        ("completed", "say", false),
+        ("cancelled", "read", false),
+        ("error", "read", false),
+        ("interrupted", "read", false),
+        ("active", "read", false),
+    ] {
+        let route = FakeRoute::new();
+        *route.describe.guard() = Some(describe_with(&GROUPS));
+        *route.run_state.guard() = json!({"run_id":"old","state":state});
+        let mut start = reply(1, "A note.", Some(json!("sent")));
+        start["message"]["content"].as_array_mut().unwrap().push(json!({"type":"tool_call","tool_call_id":"a","tool_name":earlier,"input":{"text":"Already sent.","action":"create"}}));
+        let mut end = reply(2, "The answer.\nsent", Some(json!("sent")));
+        for (row, last) in [(&mut start, false), (&mut end, true)] {
+            row["run"] = json!({"run_id":"old","episode":"old","final":last && state!="active"});
+            row["reply_method"] = json!("say");
+        }
+        *route.entries.guard() = vec![start, end];
+        for saved in [false, true] {
+            if saved {
+                *route.run_state.guard() = json!({"run_id":"other","state":"completed"});
+                route
+                    .prior_runs
+                    .guard()
+                    .insert("old".into(), json!({"state":state}));
+            }
+            let source = BrocaSource::new(resolved(), route.clone());
+            for _ in 0..2 {
+                let page = source.after(1, 1).await.unwrap().page;
+                let row = page.rows.iter().find(|r| r.mid == "m2").unwrap();
+                assert_eq!(row.display["parts"][0]["text"], "The answer.");
+                let entries =
+                    occipital_app_reader::chat_list::stored::entries(row, &Default::default());
+                assert_eq!(entries.len(), 1);
+                let entry = &entries[0];
+                assert_eq!(entry.simple, expected, "{state} {earlier} {saved}");
+                assert_eq!(entry.content.get("final") == Some(&json!(true)), expected);
+                assert_eq!(entry.text(), Some("The answer."));
+            }
+            assert_eq!(
+                route
+                    .calls
+                    .guard()
+                    .iter()
+                    .filter(|c| c["method"] == "run.status")
+                    .count(),
+                usize::from(saved && state != "active" && earlier == "read")
+            );
+        }
+    }
+}
+
 fn reply(ordinal: u64, text: &str, word: Option<Value>) -> Value {
     let mut reply = json!({"mid": format!("m{ordinal}"), "ordinal": ordinal,
         "written_at": 1_000 * ordinal,

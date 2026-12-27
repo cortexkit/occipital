@@ -30,6 +30,27 @@ use serde_json::Value;
 /// ([`crate::simple::clear_ask_marks`] removes them).
 pub(crate) const TURN_FINAL: &str = "_turnFinal";
 pub(crate) const SAID: &str = "_turnSaid";
+pub(crate) const PLAIN_ANSWER: &str = "_plainAnswer";
+
+/// A final reply written under a message-tool plan may itself be the answer.
+/// Check only after removing the closing line. A step that called a tool is
+/// not a plain answer, even when it also contains progress notes.
+pub fn plain_candidate(display: &Value) -> bool {
+    display["replyMethod"] == "say"
+        && display["parts"].as_array().is_some_and(|parts| {
+            parts
+                .iter()
+                .all(|p| matches!(p["type"].as_str(), Some("reasoning" | "text")))
+                && parts.iter().any(|p| {
+                    p["type"] == "text" && p["text"].as_str().is_some_and(|s| !s.trim().is_empty())
+                })
+        })
+}
+
+/// The caller verified that the run completed without sending a message or question.
+pub fn mark_plain_answer(display: &mut Value) {
+    display[PLAIN_ANSWER] = Value::Bool(true);
+}
 
 /// The most messages read back from a stretch's start to find where a turn
 /// started. A longer turn stays undecided.
@@ -49,6 +70,8 @@ pub struct Message {
     pub reply: bool,
     /// Whether its row holds a `say` message.
     pub said: bool,
+    /// Whether this step filed a question for the person.
+    pub asked: bool,
     /// Whether it is a reply that called a tool, so its turn went on.
     pub calls: bool,
     /// Whether a module sent it.
@@ -69,6 +92,7 @@ impl Message {
             person: who::speaker(display, false) == Speaker::Person,
             reply: display["role"] == "assistant",
             said: parts.is_some_and(|parts| parts.iter().any(|part| part["type"] == "message")),
+            asked: parts.is_some_and(|parts| parts.iter().any(crate::simple::files_ask)),
             calls: parts.is_some_and(|parts| {
                 let mut kinds = parts.iter().map(|part| part["type"].as_str());
                 kinds.any(|kind| matches!(kind, Some("message" | "tool")))
