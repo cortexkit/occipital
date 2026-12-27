@@ -135,7 +135,7 @@ fn other_flow_actions_show_input_table_and_literal_output() {
     includes(
         &view,
         &[
-            "Action: List reminders and flows",
+            "Action: List reminders and automations",
             "There are three reminders.",
         ],
     );
@@ -229,7 +229,7 @@ fn rest_adapters_handle_running_failed_cut_and_unrecognised_calls() {
         (
             "flow",
             json!({"action":"list"}),
-            "List reminders and flows",
+            "List reminders and automations",
             false,
         ),
         (
