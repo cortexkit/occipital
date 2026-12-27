@@ -2056,6 +2056,15 @@ async fn refused_before_start_is_unsent_with_either_receipt() {
     }
 }
 
+#[test]
+fn spend_check_unavailable_is_retryable() {
+    let code = "spend_check_unavailable";
+    assert_eq!(
+        runner_refused_detail(code, None, 0),
+        json!({"class":"transient","runnerCode":code})
+    );
+}
+
 /// A held worker steer that ends `not_delivered` is unsent, never taken for
 /// delivered just because it no longer reads `pending`.
 #[tokio::test(start_paused = true)]

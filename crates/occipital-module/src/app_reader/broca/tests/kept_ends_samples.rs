@@ -126,6 +126,83 @@ async fn spend_check_wait_entries() {
     kept.served.check();
 }
 
+/// A timeout ends the run either way. Only the receipt tells whether the
+/// person's words still need sending. The final `session.head` replies are assembled
+/// from the recorded run status; the stored message is invented.
+#[tokio::test]
+async fn spend_check_end_entries() {
+    let set = "chat-list-spend-check-end-v1";
+    let read = |file: &str| -> Value {
+        let path = format!("tests/data/broca-spend-check-v1/{file}.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let mut kept = App::new(set);
+    for case in ["started", "unstarted"] {
+        let mut app = App::new(set);
+        let here = app.places.here.clone();
+        here.sends_here.store(true, Ordering::SeqCst);
+        let end = read(&format!("{case}.session.send_status"));
+        let run = read(&format!("{case}.run.status"));
+        *here.accepted.lock().unwrap() = Some(read("queued.session.send"));
+        *here.status.lock().unwrap() = read("queued.session.send_status");
+        *here.run_status.lock().unwrap() = Some(run.clone());
+        let words = "Please check the logs.";
+        let (_, receipt) = app.write("c-1", words).await;
+        assert_eq!(receipt["result"]["ok"], true);
+        if case == "started" {
+            let mut row = super::phone_app::message(4, "user", words);
+            row["client_message_id"] = json!("c-1");
+            here.route.entries.lock().unwrap().push(row);
+        }
+        *here.route.run_state.lock().unwrap() = json!({"run_id":end["run_id"],"state":run["state"],"reason":"error","awaits":run["awaits"]});
+        super::session_facts::set_head(&here.route, "last_run_error", run["error"].clone());
+        *here.status.lock().unwrap() = end;
+        assert!(app
+            .sender
+            .nudge(receipt["result"]["effectId"].as_str().unwrap()));
+        let shown = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let (_, reply) = app.ask(app.request(chat_list::READ, json!({}))).await;
+                let shown = super::chat_list_samples::steady(reply["result"].clone());
+                if shown["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|e| e["id"] == "c-1" && e["state"] != "waiting")
+                {
+                    break shown;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let entries = shown["entries"].as_array().unwrap();
+        let chat = entries.iter().find(|e| e["id"] == "chat").unwrap();
+        let code = "spend_check_unavailable";
+        assert_eq!(
+            chat["content"]["lastRun"]["error"]["providerCode"], code,
+            "{chat}"
+        );
+        let mut person = entries.iter().filter(|e| e["id"] == "c-1");
+        let entry = person.next().unwrap();
+        assert!(person.next().is_none());
+        if case == "started" {
+            assert_eq!(entry["ordinal"], 4);
+            assert_ne!(entry["state"], "refused");
+        } else {
+            assert_eq!(entry["state"], "refused");
+            assert_eq!(entry["content"]["runnerCode"], code);
+            assert_eq!(entry["content"]["reason"], code);
+        }
+        kept.served.keep_file(
+            &format!("{case}.json"),
+            serde_json::to_vec_pretty(&shown).unwrap(),
+        );
+    }
+    kept.served.check();
+}
+
 fn refusal(code: &str, detail: Option<Value>) -> Option<RunnerError> {
     Some(RunnerError::Refused {
         code: code.into(),

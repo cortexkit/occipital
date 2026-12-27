@@ -65,6 +65,7 @@ pub(super) struct Place {
     /// withdrawn.
     pub(super) status: Mutex<Value>,
     pub(super) accepted: Mutex<Option<Value>>,
+    pub(super) run_status: Mutex<Option<Value>>,
     pub(super) withdraws: Mutex<Result<Value, RunnerError>>,
     /// Holds back the answer of the next read from the chat's first message.
     slow_first_page: Mutex<Option<Arc<tokio::sync::Notify>>>,
@@ -94,6 +95,7 @@ impl Place {
             sleep: Mutex::default(),
             status: Mutex::new(json!({"state": "pending", "submission_id": "sub-1"})),
             accepted: Mutex::default(),
+            run_status: Mutex::default(),
             withdraws: Mutex::new(Ok(json!("retracted"))),
             slow_first_page: Mutex::default(),
         })
@@ -161,6 +163,12 @@ impl SendTarget for Place {
                 Ok(json!({"state": "pending", "submission_id": "sub-1"}))
             }
             "session.send_status" => Ok(self.status.lock().unwrap().clone()),
+            "run.status" => Ok(self
+                .run_status
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("recorded run")),
             "session.retract" => self.withdraws.lock().unwrap().clone(),
             other => panic!("not in these cases: {other}"),
         }
