@@ -1,7 +1,7 @@
 //! The name on a tool call, without what a harness or a rename did to it.
 
-/// Saved calls keep the names that Code Tools and GitHub search had before
-/// they were renamed. Reuse their builders for the renamed tools, without
+/// Saved calls keep the old names of Agent Foundational Toolkit and GitHub
+/// search tools. Reuse their builders for the renamed tools, without
 /// changing the name used to request the provider's page or identify the
 /// recorded call.
 pub fn view_key(tool: &str) -> &str {
