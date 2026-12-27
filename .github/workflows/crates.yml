@@ -2,7 +2,12 @@ name: Publish Rust library
 
 on:
   push:
-    tags: ['cortexkit-occipital-lang-v*', 'cortexkit-occipital-refs-v*', 'cortexkit-occipital-registry-v*']
+    tags:
+      - 'cortexkit-occipital-lang-v*'
+      - 'cortexkit-occipital-refs-v*'
+      - 'cortexkit-occipital-registry-v*'
+      - 'cortexkit-occipital-chat-list-v*'
+      - 'cortexkit-occipital-call-view-v*'
 
 permissions:
   contents: read
@@ -31,6 +36,7 @@ jobs:
           crate=${GITHUB_REF_NAME%-v*}
           case "$crate" in
             cortexkit-occipital-lang|cortexkit-occipital-refs|cortexkit-occipital-registry) ;;
+            cortexkit-occipital-chat-list|cortexkit-occipital-call-view) ;;
             *) exit 1 ;;
           esac
           version=$(cargo metadata --locked --no-deps --format-version 1 |
@@ -51,8 +57,13 @@ jobs:
           VERSION: ${{ steps.source.outputs.version }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          curl -fsS "https://index.crates.io/co/rt/$CRATE" -o "$RUNNER_TEMP/versions"
-          published=$(jq -s --arg v "$VERSION" 'any(.[]; .vers == $v)' "$RUNNER_TEMP/versions")
+          status=$(curl -sS -w '%{http_code}' "https://index.crates.io/co/rt/$CRATE" -o "$RUNNER_TEMP/versions")
+          case "$status" in
+            200) published=$(jq -s --arg v "$VERSION" 'any(.[]; .vers == $v)' "$RUNNER_TEMP/versions") ;;
+            # A package has no index entry until its first publication.
+            404) published=false ;;
+            *) echo "Cannot check the package index (HTTP $status)" >&2; exit 1 ;;
+          esac
           if [[ "$published" == false ]]; then
             cargo publish --locked --registry crates-io -p "$CRATE"
           fi
