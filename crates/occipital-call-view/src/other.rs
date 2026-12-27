@@ -164,7 +164,9 @@ pub(crate) fn flow(call: &Call<'_>) -> Option<View> {
     let mut parts = Vec::new();
     let mut rows = Vec::new();
     let mut beside = None;
-    let mut title = input.word("title").unwrap_or("Manage a reminder or automation");
+    let mut title = input
+        .word("title")
+        .unwrap_or("Manage a reminder or automation");
     if (action, input.word("template")) == ("instantiate", Some("remind-at")) {
         title = input.word("title").unwrap_or("Set a reminder");
         let params = input.get("params").and_then(Value::as_object);
