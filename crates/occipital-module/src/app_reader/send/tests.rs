@@ -239,6 +239,19 @@ struct Target(Arc<FakeRunner>, SessionRef);
 
 #[async_trait]
 impl SendTarget for Target {
+    async fn account_wait(&self) -> bool {
+        self.0
+            .captured
+            .lock()
+            .unwrap()
+            .get("role.describe")
+            .is_some_and(|reply| {
+                reply["result"]["capabilities"]
+                    .as_array()
+                    .is_some_and(|groups| groups.iter().any(|g| g == "wait_for_account"))
+            })
+    }
+
     fn reference(&self) -> &SessionRef {
         &self.1
     }
@@ -869,6 +882,64 @@ async fn unknown_and_unserved_sessions_are_refused_and_an_unreachable_lookup_is_
     assert!(f.runner.calls().is_empty());
     // Nothing was recorded, so the same id may be sent again once the lookup works.
     assert!(f.receipts.get("offline", "m3", START).unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn account_wait_is_opted_in_only_for_declared_head_sends() {
+    for granted in [false, true] {
+        for declared in [false, true] {
+            let f = if granted {
+                granted_fixture(Kind::Head)
+            } else {
+                fixture(Kind::Head)
+            };
+            if declared {
+                let description =
+                    RoleDescribe::default().with_capabilities(vec!["wait_for_account".into()]);
+                f.runner
+                    .captured
+                    .lock()
+                    .unwrap()
+                    .insert("role.describe", json!({"result":description}));
+            }
+            for mode in ["queue", "steer", "interrupt"] {
+                let mut params = message(mode, "hello");
+                params["mode"] = json!(mode);
+                let reply = f.sender.send(params).await.unwrap();
+                let body = sends(&f.runner).pop().unwrap();
+                assert_eq!(body["send_id"], reply["effectId"]);
+                assert_eq!(
+                    body.get("wait_for_account"),
+                    declared.then_some(&Value::Bool(true))
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn account_wait_reaches_a_retry_and_the_queue_shows_the_reset() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    let receipt = f.sender.send(message("q1", "hello")).await.unwrap();
+    assert_eq!(receipt["held"], true);
+    let pending = json!({"result":{"state":"pending","submission_id":"sub-1","send_awaits":{
+        "party":"runner","reason":"account_limit","since_ms":START,"next_ms":START+3600000}}});
+    let description = RoleDescribe::default().with_capabilities(vec!["wait_for_account".into()]);
+    f.runner.captured.lock().unwrap().extend([
+        ("role.describe", json!({"result":description})),
+        ("session.send", pending.clone()),
+        ("session.send_status", pending),
+    ]);
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    assert!(f.sender.resend_kept_now("s").await);
+    let body = sends(&f.runner).pop().unwrap();
+    assert_eq!(body["wait_for_account"], true);
+    assert_eq!(body["send_id"], receipt["effectId"]);
+    let (rows, _) = f.receipts.queue().list("s").unwrap().unwrap();
+    assert_eq!(rows[0]["state"], "queued");
+    assert_eq!(rows[0]["awaits"]["nextMs"], START + 3600000, "{rows}");
+    assert!(rows[0].get("held").is_none());
 }
 
 #[tokio::test]

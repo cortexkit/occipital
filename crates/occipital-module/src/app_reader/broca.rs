@@ -548,6 +548,7 @@ fn quick_folder_request(reference: &SessionRef, harness: &str) -> Value {
 /// names an identity of its own, and a claim-bound connection would refuse
 /// one that did.
 struct DaemonRoutes {
+    metadata: Arc<Mutex<metadata::Metadata>>,
     calls: Arc<SubcConsumer>,
     streams: Arc<SubcConsumer>,
     builds: Arc<RunnerBuilds>,
@@ -566,6 +567,8 @@ impl BrocaRoutes for DaemonRoutes {
 
     fn sender(&self, resolved: &Resolved) -> Option<Arc<dyn SendTarget>> {
         Some(Arc::new(DaemonSender {
+            metadata: self.metadata.clone(),
+            builds: self.builds.clone(),
             calls: self.calls.clone(),
             resolved: resolved.clone(),
         }))
@@ -612,6 +615,8 @@ impl BrocaRoutes for DaemonRoutes {
 /// checks that attested route principal, never a request field, against the
 /// senders the session's plan allows.
 struct DaemonSender {
+    metadata: Arc<Mutex<metadata::Metadata>>,
+    builds: Arc<RunnerBuilds>,
     calls: Arc<SubcConsumer>,
     resolved: Resolved,
 }
@@ -633,6 +638,44 @@ impl DaemonSender {
 
 #[async_trait]
 impl SendTarget for DaemonSender {
+    async fn account_wait(&self) -> bool {
+        let address = Address {
+            reference: self.resolved.reference.clone(),
+            harness: self.resolved.harness.clone(),
+        };
+        let (_lease, kept) = metadata::Metadata::acquire(&self.metadata, &address);
+        let build = self.builds.of(&self.calls, &address.reference.runner).await;
+        let group = cortexkit_role_llm_runner::capabilities::WAIT_FOR_ACCOUNT;
+        if let Some(saved) = kept
+            .describe
+            .guard()
+            .clone()
+            .filter(|d| build.is_some() && d.build == build)
+        {
+            return saved.describe.declares(group);
+        }
+        let Ok(value) = super::observe::remote(
+            &address.reference.runner,
+            "role.describe",
+            self.call("role.describe", json!({})),
+        )
+        .await
+        else {
+            return false;
+        };
+        let Ok(describe) = check_describe(&value) else {
+            return false;
+        };
+        let waits = describe.declares(group);
+        if build.is_some() {
+            *kept.describe.guard() = Some(KeptDescribe {
+                build,
+                describe: Arc::new(describe),
+            });
+        }
+        waits
+    }
+
     fn reference(&self) -> &SessionRef {
         &self.resolved.reference
     }
@@ -1387,14 +1430,18 @@ impl BrocaSources {
                 .await
                 .map_err(|error| ReadError::new("provider_unavailable", error.to_string()))?,
         );
-        Ok(Self::new(
+        let metadata = Arc::default();
+        let mut sources = Self::new(
             resolver,
             Arc::new(DaemonRoutes {
+                metadata: Arc::clone(&metadata),
                 builds: Arc::new(RunnerBuilds::following(calls.clone())),
                 calls,
                 streams,
             }),
-        ))
+        );
+        sources.metadata = metadata;
+        Ok(sources)
     }
 
     /// Resolve the app's session the way a read does, then open its send path.
@@ -3191,6 +3238,11 @@ fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta,
 /// indicator, so a malformed one costs only itself, never the whole head: the
 /// chat still reads and still takes sends.
 pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Value> {
+    // The oldest waiting send is advisory. Each message's own status still
+    // names its wait even when the head cannot describe the oldest one.
+    let oldest = &head["waiting_send"];
+    let oldest_reads = oldest.is_null()
+        || cortexkit_role_llm_runner::wait_for_account::WaitingSend::deserialize(oldest).is_ok();
     let wait = &head["last_run_state"]["awaits"];
     let wait_reads = wait.is_null()
         || serde_json::from_value::<cortexkit_role_llm_runner::awaits::RunAwaits>(wait.clone())
@@ -3211,10 +3263,15 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
             fallback.clone(),
         )
         .is_ok_and(|round| round.check().is_ok());
-    if wait_reads && limit_reads && fallback_reads {
+    if oldest_reads && wait_reads && limit_reads && fallback_reads {
         return std::borrow::Cow::Borrowed(head);
     }
     let mut head = head.clone();
+    if !oldest_reads {
+        if let Some(fields) = head.as_object_mut() {
+            fields.remove("waiting_send");
+        }
+    }
     if !wait_reads {
         tracing::debug!("a runner's last-run wait didn't decode; it is left out");
         if let Some(run) = head

@@ -232,6 +232,11 @@ item, and its still comes from `session.media` naming the `artifact` and the
 picture sent with `say` (`phone-reader-say-picture-v1`); the original is read from
 prefrontal by its artifact id.
 
+When the runner supports `wait_for_account`, it can accept a person's message
+while the account is at its limit. The message waits on the computer, even if
+the app closes. Its `content.awaits` names the reason and, when known, the next
+check as `nextMs`. The app does not send the message again at that time.
+
 `session.chat_take_back {session, harness?, ids}` takes back messages the person
 sent, named by their `clientMessageId`s: one that waits is withdrawn at its
 runner, one that ended undelivered is taken off the list. It answers

@@ -174,6 +174,11 @@ pub enum RunnerError {
 #[async_trait]
 pub trait SendTarget: Send + Sync {
     fn reference(&self) -> &SessionRef;
+    /// When the head grants permission to send text, only account waits need
+    /// the runner's description. Reuse the open chat's answer when possible.
+    async fn account_wait(&self) -> bool {
+        false
+    }
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError>;
 
     /// Whether the person put the session's agent to sleep, or `None` where nobody
@@ -246,6 +251,10 @@ struct ObservedTarget(Arc<dyn SendTarget>);
 
 #[async_trait]
 impl SendTarget for ObservedTarget {
+    async fn account_wait(&self) -> bool {
+        self.0.account_wait().await
+    }
+
     fn reference(&self) -> &SessionRef {
         self.0.reference()
     }
@@ -1101,7 +1110,19 @@ impl Sender {
                 }
                 Mode::Interrupt => Planned::String(Delivery::Interrupt),
             };
-            let body = runner_body(request, &head_id, &delivery, &content)?;
+            let wait = if let Some(description) = &describe {
+                description.declares(cortexkit_role_llm_runner::capabilities::WAIT_FOR_ACCOUNT)
+            } else if meta.sender.is_some() && request.attachments().is_empty() {
+                match deadline {
+                    Some(end) => tokio::time::timeout_at(end, target.account_wait())
+                        .await
+                        .unwrap_or(false),
+                    None => target.account_wait().await,
+                }
+            } else {
+                false
+            };
+            let body = runner_body(request, &head_id, &delivery, &content, wait)?;
             let outcome = within(deadline, target.call("session.send", body)).await;
             let worker = trial
                 && matches!(&outcome, Err(RunnerError::Refused { code, detail, .. })
@@ -1707,7 +1728,7 @@ impl Sender {
         let steer = Planned::Order(
             DeliveryOrder::new(vec![Order::Steer]).with_expires_at_ms(expires.max(0) as u64),
         );
-        let body = runner_body(request, &send_id, &steer, content)?;
+        let body = runner_body(request, &send_id, &steer, content, false)?;
         match target.call("session.send", body).await {
             Ok(reply) => Ok(Ok((send_id, reply, Some((expires, run_id))))),
             Err(RunnerError::Unreachable(message)) => {
@@ -2405,8 +2426,12 @@ fn runner_body(
     send_id: &str,
     delivery: &Planned,
     content: &[ContentPart],
+    wait_for_account: bool,
 ) -> Result<Value, SendRefusal> {
     let mut body = RunnerSend::new(request.text.clone(), send_id);
+    if wait_for_account {
+        body = body.with_wait_for_account(true);
+    }
     body = match delivery {
         Planned::String(mode) => body.with_delivery(*mode),
         Planned::Order(order) => body.with_delivery_order(order),

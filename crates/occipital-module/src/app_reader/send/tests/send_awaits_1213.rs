@@ -123,3 +123,40 @@ async fn a_waiting_message_carries_what_it_waits_on_until_the_runner_stops_namin
     // The chat's watches were told the list changed.
     assert_eq!(changed.try_recv().as_deref(), Ok("s"));
 }
+#[test]
+fn account_wait_thalamus_recordings() {
+    let data: Value = serde_json::from_slice(include_bytes!(
+        "../../../../tests/data/thalamus-wait-for-account-v1/cases.json"
+    ))
+    .unwrap();
+    for name in ["limit", "sign_in"] {
+        let head: cortexkit_role_llm_runner::read::HeadMeta =
+            serde_json::from_value(data[name]["head"].clone()).unwrap();
+        assert!(head.snapshot_consistent());
+        let mut malformed = data[name]["head"].clone();
+        malformed["waiting_send"]["since_ms"] = json!("invalid");
+        let cleaned = crate::app_reader::broca::without_malformed_facts(&malformed);
+        assert!(cleaned.get("waiting_send").is_none());
+        assert_eq!(cleaned["sender"], data[name]["head"]["sender"]);
+        let oldest = head.waiting_send.unwrap();
+        assert_eq!(oldest.since_ms, 1_000_000);
+        for field in ["send", "status"] {
+            let reply: SendReply = serde_json::from_value(data[name][field].clone()).unwrap();
+            assert!(matches!(head_reply_fate(&reply), Fate::Waiting));
+            let wait = reply.send_awaits.unwrap();
+            assert_eq!(wait, oldest.awaits);
+            let shown = occipital_app_reader::source::awaits_value(&wait);
+            if name == "limit" {
+                assert_eq!(shown["reason"], "account_limit");
+                assert_eq!(shown["nextMs"], 2_000_000);
+            } else {
+                assert_eq!(shown["person"]["action"], "sign_in");
+                assert!(shown.get("nextMs").is_none());
+            }
+        }
+    }
+    let fate = |name: &str| head_reply_fate(&serde_json::from_value(data[name].clone()).unwrap());
+    assert!(matches!(fate("delivered"), Fate::Delivered));
+    assert!(matches!(fate("expired"),Fate::Unsent(why) if why == "expired"));
+    assert!(matches!(fate("model_removed"),Fate::Unsent(why) if why == "start_refused"));
+}
