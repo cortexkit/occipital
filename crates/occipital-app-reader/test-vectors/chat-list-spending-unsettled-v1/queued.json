@@ -1,0 +1,126 @@
+{
+  "asOf": 5,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Are the logs clean?",
+            "type": "text"
+          }
+        ],
+        "text": "Are the logs clean?"
+      },
+      "id": "m1",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true
+    },
+    {
+      "atMs": 2000,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 2000
+        },
+        "text": "I'll look."
+      },
+      "id": "m2#k0",
+      "kind": "passage",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00001",
+      "rev": 2,
+      "simple": true
+    },
+    {
+      "atMs": 3000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Please check the last hour, too.",
+            "type": "text"
+          }
+        ],
+        "text": "Please check the last hour, too."
+      },
+      "id": "m3",
+      "kind": "person",
+      "message": "m3",
+      "ordinal": 3,
+      "place": "0000000003.00000",
+      "rev": 3,
+      "simple": true
+    },
+    {
+      "atMs": 1797940800000,
+      "content": {
+        "acceptedAtMs": 1797940800000,
+        "awaits": {
+          "deadlineMs": 1900000030000,
+          "party": "runner",
+          "reason": "spending_unsettled",
+          "sinceMs": 1900000000000
+        },
+        "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+        "parts": [],
+        "state": "queued",
+        "text": "Please check the logs."
+      },
+      "id": "c-1",
+      "kind": "person",
+      "place": "~001797940800000",
+      "rev": 4,
+      "simple": true,
+      "state": "waiting"
+    },
+    {
+      "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
+        "activity": {
+          "atMs": 730,
+          "state": "idle"
+        },
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "lastRun": {
+          "runId": "r0",
+          "state": "completed"
+        },
+        "senderUnknown": true
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 5,
+      "simple": true
+    }
+  ],
+  "log": "inc-a:7",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}

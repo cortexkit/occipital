@@ -2096,6 +2096,16 @@ async fn refused_before_start_is_unsent_with_either_receipt() {
 }
 
 #[test]
+fn spending_unsettled_is_retryable_without_routing_details() {
+    let code = "spending_unsettled";
+    let detail = json!({"choice":"private-example"});
+    assert_eq!(
+        runner_refused_detail(code, Some(&detail), 0),
+        json!({"class":"transient","runnerCode":code})
+    );
+}
+
+#[test]
 fn spend_check_unavailable_is_retryable() {
     let code = "spend_check_unavailable";
     assert_eq!(

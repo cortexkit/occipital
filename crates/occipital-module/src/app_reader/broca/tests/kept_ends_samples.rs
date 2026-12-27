@@ -195,6 +195,84 @@ async fn spend_check_wait_entries() {
     kept.served.check();
 }
 
+/// A pending total isn't a spending limit. The runner owns the deadline;
+/// opening the chat must not start another thirty seconds.
+#[tokio::test(start_paused = true)]
+async fn spending_unsettled_entries() {
+    let set = "chat-list-spending-unsettled-v1";
+    let sample: Value = serde_json::from_str(
+        cortexkit_role_llm_runner::vectors::file("spending-unsettled.json").unwrap(),
+    )
+    .unwrap();
+    let code = "spending_unsettled";
+    let mut kept = App::new(set);
+    for case in ["paused", "queued", "unsent", "stored"] {
+        let mut app = App::new(set);
+        let here = app.places.here.clone();
+        let run = &sample["run_result"];
+        if case == "paused" {
+            *here.route.run_state.lock().unwrap() = sample["head"]["last_run_state"].clone();
+        } else {
+            here.sends_here.store(true, Ordering::SeqCst);
+            let pending = &sample["pending_send"];
+            *here.accepted.lock().unwrap() = Some(pending.clone());
+            *here.status.lock().unwrap() = pending.clone();
+            let text = "Please check the logs.";
+            let (_, receipt) = app.write("c-1", text).await;
+            assert_eq!(receipt["result"]["ok"], true);
+            if case != "queued" {
+                *here.route.run_state.lock().unwrap() = json!({"run_id":run["run_id"],"state":"error","reason":"error","awaits":run["awaits"]});
+                super::session_facts::set_head(&here.route, "last_run_error", run["error"].clone());
+                *here.run_status.lock().unwrap() = Some(run.clone());
+                if case == "stored" {
+                    let mut row = super::phone_app::message(4, "user", text);
+                    row["client_message_id"] = json!("c-1");
+                    here.route.entries.lock().unwrap().push(row);
+                    *here.status.lock().unwrap() = json!({"state":"finished","run_id":run["run_id"],"delivered":{"as":"turn","ref":run["run_id"]}});
+                } else {
+                    *here.status.lock().unwrap() = sample["send_status"].clone();
+                }
+                assert!(app
+                    .sender
+                    .nudge(receipt["result"]["effectId"].as_str().unwrap()));
+                app.settle().await;
+            }
+        }
+        let (_, reply) = app.ask(app.request(chat_list::READ, json!({}))).await;
+        let shown = super::chat_list_samples::steady(reply["result"].clone());
+        let entries = shown["entries"].as_array().unwrap();
+        let chat = &entries.iter().find(|e| e["id"] == "chat").unwrap()["content"]["lastRun"];
+        assert!(chat.get("spendLimit").is_none());
+        let person = || entries.iter().find(|e| e["id"] == "c-1").unwrap();
+        if case == "paused" || case == "queued" {
+            let wait = if case == "paused" {
+                assert_eq!(chat["reason"], code);
+                &chat["awaits"]
+            } else {
+                assert_eq!(person()["state"], "waiting");
+                &person()["content"]["awaits"]
+            };
+            assert_eq!(wait["reason"], code);
+            assert_eq!(wait["sinceMs"], 1_900_000_000_000_u64);
+            assert_eq!(wait["deadlineMs"], 1_900_000_030_000_u64);
+        } else {
+            assert_eq!(chat["error"]["providerCode"], code);
+            if case == "stored" {
+                assert_eq!(person()["ordinal"], 4);
+                assert_ne!(person()["state"], "refused");
+            } else {
+                assert_eq!(person()["state"], "refused");
+                assert_eq!(person()["content"]["runnerCode"], code);
+            }
+        }
+        kept.served.keep_file(
+            &format!("{case}.json"),
+            serde_json::to_vec_pretty(&shown).unwrap(),
+        );
+    }
+    kept.served.check();
+}
+
 /// A timeout ends the run either way. Only the receipt tells whether the
 /// person's words still need sending. The final `session.head` replies are assembled
 /// from the recorded run status; the stored message is invented.
