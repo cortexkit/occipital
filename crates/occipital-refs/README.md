@@ -36,7 +36,7 @@ of an app's other crates.
 ## Rules, version 4
 
 `RULES_VERSION` is 4. Test vectors pinning these rules are in
-`vectors/text-references-v4.2/`. Version 4 adds the ids of asks, artifacts and
+`vectors/text-references-v4.3/`. Version 4 adds the ids of asks, artifacts and
 work items. Version 3 counted link labels in characters, not bytes, ignored
 brackets in code spans when pairing a label, and ignored link definitions
 inside code spans. The version 1, 2 and 3 sets remain under
