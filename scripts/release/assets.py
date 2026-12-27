@@ -42,7 +42,9 @@ FLOOR_VARIABLE = "OCCIPITAL_REQUIRES_CORE"
 PAGE = f"module-{MODULE_ID}.md"
 MANIFEST = "release-manifest.json"
 # What a release holds beside the ZIPs and their sidecars.
-BESIDE = {PAGE, f"{PAGE}.sha256", MANIFEST}
+CAUSES = f"causes-{MODULE_ID}.json"
+CAUSE_LIST = STORES.with_name(CAUSES)
+BESIDE = {PAGE, f"{PAGE}.sha256", MANIFEST, CAUSES, f"{CAUSES}.sha256"}
 # The workflow whose runs make the packages.
 WORKFLOW = ".github/workflows/release.yml"
 # The oldest glibc a Linux binary may need: core's floor, so CortexKit runs on
@@ -143,6 +145,8 @@ def verify_target(args):
         revision = manifest.get("provenance", {}).get("build_git_sha")
         if revision != args.revision:
             raise ValueError(f"{path}: --manifest reports {revision!r}, expected {args.revision}")
+        if subprocess.check_output([str(executable), "--causes"], timeout=15) != CAUSE_LIST.read_bytes():
+            raise ValueError(f"{path}: --causes differs from {CAUSES}")
         print(f"{path.name}: {version}")
     path.with_suffix(".zip.sha256").write_bytes(checksum(path))
 
@@ -335,6 +339,8 @@ def assemble(args):
     for path in checked:
         shutil.copyfile(path, args.output / path.name)
     shutil.copyfile(args.page, args.output / PAGE)
+    shutil.copyfile(CAUSE_LIST, args.output / CAUSES)
+    (args.output / f"{CAUSES}.sha256").write_bytes(checksum(CAUSE_LIST))
     (args.output / f"{PAGE}.sha256").write_bytes(checksum(args.page, PAGE))
     (args.output / MANIFEST).write_text(manifest, encoding="utf-8")
     check_inventory(args.output, archive_files() | BESIDE)
@@ -352,6 +358,10 @@ def check_release(args):
     if (args.directory / f"{PAGE}.sha256").read_bytes() != checksum(page):
         raise ValueError(f"{page}.sha256: checksum does not match the page")
     manifest = args.directory / MANIFEST
+    if (args.directory / CAUSES).read_bytes() != CAUSE_LIST.read_bytes():
+        raise ValueError(f"{CAUSES}: differs from the checked list")
+    if (args.directory / f"{CAUSES}.sha256").read_bytes() != checksum(CAUSE_LIST):
+        raise ValueError(f"{CAUSES}: wrong checksum")
     if manifest.read_text(encoding="utf-8") != release_manifest(args.revision):
         raise ValueError(f"{manifest}: isn't the manifest of {args.revision}")
     for path in [manifest, *checked[::2]]:

@@ -1,0 +1,31 @@
+{
+  "schema": "cortexkit.causes/v1",
+  "owner": "occipital",
+  "causes": [
+    {
+      "code": "chat_not_readable",
+      "group": "permission",
+      "about": "The chat plan does not allow Chat Views to read the chat."
+    },
+    {
+      "code": "chat_unavailable",
+      "group": "connection",
+      "about": "The chat could not be read and no more specific reason is known."
+    },
+    {
+      "code": "module_stopping",
+      "group": "wait",
+      "about": "Chat Views stopped accepting new watches while shutting down."
+    },
+    {
+      "code": "session_unknown",
+      "group": "not_found",
+      "about": "The selected chat could not be found unambiguously on this computer."
+    },
+    {
+      "code": "watch_capacity",
+      "group": "limit",
+      "about": "The connection or the computer has reached its limit of open chat watches."
+    }
+  ]
+}

@@ -62,7 +62,11 @@ pub(super) async fn serve_read(
                 Ok(value) => result_outcome(value),
                 Err(error) => {
                     super::observe::refused(error.code, &error.message);
-                    error_outcome(&error)
+                    if method == super::chat_list::READ {
+                        chat_error(&error)
+                    } else {
+                        error_outcome(&error)
+                    }
                 }
             })
         };
@@ -95,6 +99,14 @@ pub(super) fn result_outcome(value: Value) -> HandlerOutcome {
             }
         }
     }
+}
+
+pub(super) fn chat_error(error: &ReadError) -> HandlerOutcome {
+    detailed_error(
+        error.code,
+        &error.message,
+        crate::causes::chat_detail(error),
+    )
 }
 
 pub(super) fn error_outcome(error: &ReadError) -> HandlerOutcome {

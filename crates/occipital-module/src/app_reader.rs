@@ -1274,7 +1274,7 @@ impl AppReader {
                     ),
                     OpenRefusal::Stopping => ("module_stopping", "app watch cannot be opened"),
                 };
-                return refusal(code, message);
+                return route::chat_error(&ReadError::new(code, message));
             }
         };
         Box::pin(chat_list::serve_watch(

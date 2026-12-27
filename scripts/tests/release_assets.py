@@ -68,6 +68,8 @@ if sys.argv[1] == "--version":
     print("ck-occipital {version} {revision}")
 elif sys.argv[1] == "--manifest":
     print({json.dumps(manifest)!r})
+elif sys.argv[1] == "--causes":
+    sys.stdout.buffer.write({assets.CAUSE_LIST.read_bytes()!r})
 else:
     sys.exit(2)
 ''')
@@ -149,6 +151,8 @@ else:
         self.assertEqual(sorted(p.name for p in release.glob("*.zip")),
                          sorted(f"ck-occipital-{target}.zip" for target in TARGETS))
         self.assertEqual(len(list(release.glob("*.zip.sha256"))), 5)
+        self.assertEqual((release / assets.CAUSES).read_bytes(), assets.CAUSE_LIST.read_bytes())
+        self.assertEqual((release / f"{assets.CAUSES}.sha256").read_bytes(), assets.checksum(assets.CAUSE_LIST))
         # The documentation page, under its release name, with a sidecar that
         # names it so.
         page = release / "module-occipital.md"
@@ -175,6 +179,13 @@ else:
         with self.assertRaisesRegex(ValueError, "module-occipital.md: differs"):
             check()
         self.page.write_bytes(text)
+        for name in (assets.CAUSES, f"{assets.CAUSES}.sha256"):
+            path = release / name
+            original = path.read_bytes()
+            path.write_bytes(original + b" ")
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "causes-occipital.json"):
+                check()
+            path.write_bytes(original)
         archive = release / "ck-occipital-linux-x64.zip"
         packed = archive.read_bytes()
         archive.write_bytes(packed + b"more")

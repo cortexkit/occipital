@@ -39,7 +39,7 @@ use tokio::sync::{broadcast, watch};
 use tokio::time::Instant;
 
 use super::broca::{BrocaSource, REATTACH};
-use super::route::{error_outcome, Exchange};
+use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
 
 pub const WATCH: &str = "session.chat_watch";
@@ -1893,7 +1893,7 @@ pub(super) async fn serve_watch(
         notices, view = params["view"].as_str().unwrap_or("full"), end, "app watch ended");
     match result {
         Ok(()) => HandlerOutcome::Streamed,
-        Err(error) => error_outcome(&error),
+        Err(error) => chat_error(&error),
     }
 }
 
