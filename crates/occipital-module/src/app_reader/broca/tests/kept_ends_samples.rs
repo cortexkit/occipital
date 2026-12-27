@@ -13,6 +13,57 @@ use crate::app_reader::send_retry::RESEND_LIMIT_MS;
 
 const SET: &str = "chat-list-kept-ends-v1";
 
+/// Each file is a fresh read of the same example chat. The runner's send
+/// answers are recorded; the chat and its stored message are invented.
+#[tokio::test(start_paused = true)]
+async fn account_wait_entries() {
+    let data: Value = serde_json::from_slice(include_bytes!(
+        "../../../../tests/data/thalamus-wait-for-account-v1/cases.json"
+    ))
+    .unwrap();
+    let set = "chat-list-account-wait-v1";
+    let mut kept = App::new(set);
+    for (name, case) in [
+        ("limit.json", "limit"),
+        ("sign-in.json", "sign_in"),
+        ("delivered.json", "delivered"),
+    ] {
+        let mut app = App::new(set);
+        let here = app.places.here.clone();
+        here.sends_here.store(true, Ordering::SeqCst);
+        let sent = if case == "delivered" { "limit" } else { case };
+        *here.accepted.lock().unwrap() = Some(data[sent]["send"].clone());
+        *here.status.lock().unwrap() = data[sent]["status"].clone();
+        let words = "And the hour before that?";
+        let (_, receipt) = app.write("c-1", words).await;
+        assert_eq!(receipt["result"]["ok"], true, "{receipt}");
+        if case == "delivered" {
+            let mut row = super::phone_app::message(4, "user", words);
+            row["client_message_id"] = json!("c-1");
+            here.route.entries.lock().unwrap().push(row);
+            *here.status.lock().unwrap() = data[case].clone();
+        }
+        let (_, reply) = app.ask(app.request(chat_list::READ, json!({}))).await;
+        let shown = super::chat_list_samples::steady(reply["result"].clone());
+        let entries = shown["entries"].as_array().unwrap();
+        let mut matches = entries.iter().filter(|e| e["id"] == "c-1");
+        let entry = matches.next().unwrap();
+        assert!(matches.next().is_none());
+        let wait = &entry["content"]["awaits"];
+        match case {
+            "limit" => assert_eq!(wait["nextMs"], 2_000_000, "{entry}"),
+            "sign_in" => assert_eq!(wait["person"]["action"], "sign_in", "{entry}"),
+            _ => {
+                assert!(wait.is_null());
+                assert_eq!(entry["ordinal"], 4, "{entry}");
+            }
+        }
+        kept.served
+            .keep_file(name, serde_json::to_vec_pretty(&shown).unwrap());
+    }
+    kept.served.check();
+}
+
 fn refusal(code: &str, detail: Option<Value>) -> Option<RunnerError> {
     Some(RunnerError::Refused {
         code: code.into(),
