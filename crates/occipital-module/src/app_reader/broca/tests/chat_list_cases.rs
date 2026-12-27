@@ -1044,6 +1044,79 @@ async fn many_messages_at_once_leave_no_hole() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn intake_keeps_the_first_page_until_the_end() {
+    for hint in [true, false] {
+        let mut app = App::new("chat-list");
+        let route = app.places.here.route.clone();
+        super::session_facts::set_head(&route, "history_intake", json!("running"));
+        let mut screen = Screen::open(&mut app, json!({})).await;
+        let arrived = app.settle().await;
+        screen.take(&arrived);
+        assert_eq!(
+            screen.held.chat().unwrap().content["historyIntake"],
+            "running"
+        );
+        let mut told: Heard = vec![("opened", heard(&arrived, screen.corr))];
+        let end = if hint { 4 } else { 700 };
+        route.entries.lock().unwrap().extend(lines(4, end));
+        route
+            .emit(control(
+                json!({"type":"message_finished","mid":format!("m{end}")}),
+            ))
+            .await;
+        // A watch sends a heartbeat every 20 seconds, so it is never quiet
+        // for the full interval between two head checks.
+        tokio::time::advance(Duration::from_secs(32)).await;
+        let arrived = app.settle().await;
+        assert!(!ended(&arrived, screen.corr));
+        screen.take(&arrived);
+        assert_eq!(screen.words(), BEFORE);
+        if hint {
+            app.places.here.sends_here.store(true, Ordering::SeqCst);
+            let send = app.request(
+                crate::app_reader::SEND,
+                json!({
+                    "clientMessageId":"waiting-1", "text":"Please go on.", "mode":"queue"
+                }),
+            );
+            app.send(send).await;
+            let arrived = app.settle().await;
+            screen.take(&arrived);
+            assert_eq!(screen.words(), with(&["Please go on."]));
+            assert_eq!(screen.entries().last().unwrap().state, State::Waiting);
+            told.push(("waiting", heard(&arrived, screen.corr)));
+        }
+        route.head_extra.lock().unwrap().remove("history_intake");
+        if hint {
+            route
+                .emit(json!({"kind":"control","runner_event":"history_intake_ended"}))
+                .await;
+            let arrived = app.settle().await;
+            screen.take(&arrived);
+            told.push(("finished", heard(&arrived, screen.corr)));
+            assert_eq!(screen.words().len(), 5);
+            keep_told("chat-list-import-v1", "intake", told);
+        } else {
+            tokio::time::advance(Duration::from_secs(32)).await;
+            let arrived = app.settle().await;
+            assert!(ended(&arrived, screen.corr));
+            screen.reopen(&mut app).await;
+            screen.take(&app.settle().await);
+            assert!(screen
+                .entries()
+                .iter()
+                .any(|entry| entry.ordinal == Some(700)));
+        }
+        assert!(!screen
+            .held
+            .chat()
+            .unwrap()
+            .content
+            .contains_key("historyIntake"));
+    }
+}
+
 /// So many messages that the reader doesn't close the hole itself: the watch
 /// ends, and the app opens it anew and knows that something is missing.
 #[tokio::test(start_paused = true)]
