@@ -109,6 +109,9 @@ fn describe_with(groups: &[&str]) -> Value {
     use cortexkit_role_llm_runner::{describe::Major, ops, PROVIDES, REQUIRED_OPS};
     let mut served: Vec<String> = REQUIRED_OPS.iter().map(|op| op.to_string()).collect();
     served.push(ops::SESSION_HEAD.into());
+    if groups.contains(&"run_status") && !served.iter().any(|op| op == ops::RUN_STATUS) {
+        served.push(ops::RUN_STATUS.into());
+    }
     if groups.contains(&"history_display") || groups.contains(&"host_history") {
         served.push(ops::SESSION_HISTORY.into());
     }

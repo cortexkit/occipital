@@ -268,6 +268,12 @@ impl BrocaSource {
         if let Some(completed) = self.turns_said.guard().completed.get(&key) {
             return *completed;
         }
+        if !self
+            .declares(cortexkit_role_llm_runner::capabilities::RUN_STATUS)
+            .await
+        {
+            return false;
+        }
         let Ok(answer) = self
             .remote_read(ReadOp::Status, json!({"run_id": run}))
             .await

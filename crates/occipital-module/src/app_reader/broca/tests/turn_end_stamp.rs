@@ -4,7 +4,8 @@
 
 use super::*;
 
-const GROUPS: [&str; 9] = [
+const GROUPS: [&str; 10] = [
+    "run_status",
     "attachments",
     "transcript_reads",
     "plans",
