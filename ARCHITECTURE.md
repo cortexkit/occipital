@@ -203,7 +203,8 @@ All stores sit in Occipital's data folder, normally `<data home>/cortexkit/occip
 | `moves/` | each agent move's step, and its stream while the move needs it | no |
 
 - **One writer:** `store.db` is opened with cortexkit-store, which holds a single-writer lease; every write is fenced.
-- **Migrations only move forward.** Each file, and each table group in `store.db` and `notices.db`, has its own version, and a binary refuses to start on one ahead of what it knows. So a build that adds a migration makes rollback a store step, not a plain binary swap: copy the changed files aside before the new build first starts. Copy `store.db` aside as well before going back to a version from before 2027: it deletes undelivered messages that are older than two days, which later versions keep.
+- **Migrations only move forward.** Each file, and each table group in `store.db` and `notices.db`, has its own version. A program refuses to start on a newer version of a group it knows. An update that raises that version needs a copy of the file for undo. A separate new group an earlier program ignores does not: restoring an old copy would lose later messages.
+- **A missing working folder** is reported on a queued message that could not start, as on a direct refusal (`cause: workdir_missing`, `path` when known). The path comes from the failed run, not from a later lookup of the project. Its separate table in `store.db` follows the refusal when the chat changes harness and drops the path when the refusal goes. Only the cause travels to another computer, where the old path would not identify the folder.
 - **Backups:** at every start the module writes `engram-catalog.json`, so Engram backs up the files marked yes, live.
 - **Restores are safe:** an older restored copy never makes Occipital resend: sends are deduplicated by the runner, and uploads resume.
 

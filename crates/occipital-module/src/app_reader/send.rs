@@ -1208,6 +1208,7 @@ impl Sender {
             for (name, value) in [
                 ("retryAfterMs", run.retry_after_ms.map(|wait| json!(wait))),
                 ("cause", run.cause.as_ref().map(|cause| json!(cause))),
+                ("path", run.path.as_ref().map(|path| json!(path))),
             ] {
                 if let Some(value) = value {
                     receipt[name] = value;
@@ -2644,7 +2645,7 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
 }
 
 /// The `cause` of a send refused because the chat's folder is gone.
-const WORKDIR_MISSING: &str = "workdir_missing";
+use cortexkit_role_llm_runner::errors::WorkdirMissingDetail;
 
 /// The `cause` of a send refused because a chat that came back from the backup
 /// belongs to no module on this computer, so its turn would get no account.
@@ -2712,13 +2713,12 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
         out["path"] = json!(folder);
     }
     // The contract names this one by a field and a problem instead of a cause.
-    if let Some(detail) = detail.filter(|detail| {
-        code == "invalid_params"
-            && detail["field"] == "scope"
-            && detail["problem"] == WORKDIR_MISSING
-    }) {
-        out["cause"] = json!(WORKDIR_MISSING);
-        if let Some(path) = detail["path"].as_str() {
+    if let Some(detail) = detail
+        .filter(|_| code == "invalid_params")
+        .and_then(WorkdirMissingDetail::read)
+    {
+        out["cause"] = json!(WorkdirMissingDetail::PROBLEM);
+        if let Some(path) = detail.path {
             out["path"] = json!(path);
         }
     }
@@ -2806,10 +2806,19 @@ async fn ended_run(
     } else {
         None
     };
+    let missing = (code == "invalid_params"
+        && reply.state == states::NOT_DELIVERED
+        && reply.reason.as_deref() == Some("start_refused"))
+    .then(|| WorkdirMissingDetail::read(&error["detail"]))
+    .flatten();
     Some(super::send_queue::EndedRun {
         runner_code: code.to_owned(),
         retry_after_ms,
-        cause: refusal_cause(error),
+        cause: missing
+            .as_ref()
+            .map(|d| d.problem.clone())
+            .or_else(|| refusal_cause(error)),
+        path: missing.and_then(|d| d.path),
     })
 }
 

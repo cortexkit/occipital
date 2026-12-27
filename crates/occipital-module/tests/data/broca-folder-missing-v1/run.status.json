@@ -1,0 +1,1 @@
+{"awaits":{"party":"nobody","since_ms":1000000},"error":{"class":"permanent","detail":{"field":"scope","path":"/example/project-moved","problem":"workdir_missing"},"message":"The project folder could not be opened on this computer.","provider_code":"invalid_params"},"retries_used":0,"state":"error","undelivered_steers":[],"usage":{"by_model":[],"steps":0,"unreported_steps":0}}

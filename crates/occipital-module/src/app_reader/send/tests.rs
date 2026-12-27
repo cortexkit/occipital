@@ -1464,6 +1464,45 @@ fn spending_placement_changed_is_specific_to_a_final_selection_error() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn missing_workdir_matches_direct_and_queued_sends() {
+    let data: Value = serde_json::from_str(
+        cortexkit_role_llm_runner::vectors::file("follows-folder.json").unwrap(),
+    )
+    .unwrap();
+    let direct = runner_refused_detail(
+        "invalid_params",
+        Some(&data["refused_send"]["detail"]),
+        START,
+    );
+    assert_eq!(direct["cause"], "workdir_missing");
+    assert_eq!(direct["path"], "/example/orchard-2027");
+    for (field, expected) in [("scope", true), ("other", false)] {
+        let f = fixture(Kind::Head);
+        let mut run = data["run_result"].clone();
+        run["error"]["detail"]["field"] = json!(field);
+        {
+            let mut replies = f.runner.captured.lock().unwrap();
+            replies.insert("session.send_status", json!({"result":data["send_status"]}));
+            replies.insert("run.status", json!({"result":run}));
+        }
+        f.sender.send(message("q1", "hello")).await.unwrap();
+        f.now.store(START + 5000, Ordering::SeqCst);
+        let list = || f.receipts.queue().list("s").unwrap();
+        eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+        let row = &list().unwrap().0[0];
+        assert_eq!(row["reason"], "start_refused");
+        assert_eq!(row["runnerCode"], "invalid_params");
+        for key in ["cause", "path"] {
+            if expected {
+                assert_eq!(row[key], direct[key]);
+            } else {
+                assert!(row.get(key).is_none());
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn queued_harness_refusals() {
     use crate::app_reader::broca::tests::served_samples::Served;
     use crate::app_reader::{chat_list, AppReader, UnwiredResolver};

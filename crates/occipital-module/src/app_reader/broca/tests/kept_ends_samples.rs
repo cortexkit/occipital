@@ -1,4 +1,4 @@
-//! The sample set `chat-list-kept-ends-v1`: a message that was accepted while its
+//! The sample set `chat-list-kept-ends-v2`: a message that was accepted while its
 //! runner couldn't take it, and that ended undelivered. Its entry in the chat says
 //! what the last try met. Its README says what each file shows.
 
@@ -11,7 +11,76 @@ use crate::app_reader::chat_list;
 use crate::app_reader::send::RunnerError;
 use crate::app_reader::send_retry::RESEND_LIMIT_MS;
 
-const SET: &str = "chat-list-kept-ends-v1";
+const SET: &str = "chat-list-kept-ends-v2";
+
+#[tokio::test(start_paused = true)]
+async fn folder_refusal_entries() {
+    let set = "chat-list-folder-gone-v2";
+    let read = |name: &str| -> Value {
+        let file = format!("tests/data/broca-folder-missing-v1/{name}.json");
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    };
+    let direct = read("session.send");
+    let status = read("session.send_status");
+    let run = read("run.status");
+    let result = read("run.result");
+    assert_eq!(result["run_id"], status["run_id"]);
+    assert_eq!(result["error"], run["error"]);
+    assert_eq!(run["error"]["detail"], direct["detail"]);
+    let mut kept = App::new(set);
+    for name in ["direct", "queued", "without-path"] {
+        let mut app = App::new(set);
+        let here = app.places.here.clone();
+        here.sends_here.store(true, Ordering::SeqCst);
+        let mut run = run.clone();
+        if name == "without-path" {
+            run["error"]["detail"]
+                .as_object_mut()
+                .unwrap()
+                .remove("path");
+        }
+        if name == "direct" {
+            *here.refuses.lock().unwrap() = Some(RunnerError::Refused {
+                code: direct["code"].as_str().unwrap().into(),
+                message: direct["message"].as_str().unwrap().into(),
+                detail: Some(direct["detail"].clone()),
+            });
+        }
+        let (_, reply) = app.write("c-1", "Please check the logs.").await;
+        let shown = if name == "direct" {
+            assert_eq!(reply["code"], "runner_refused", "{reply}");
+            assert_eq!(reply["detail"]["path"], direct["detail"]["path"]);
+            reply
+        } else {
+            *here.run_status.lock().unwrap() = Some(run.clone());
+            *here.status.lock().unwrap() = status.clone();
+            assert!(app
+                .sender
+                .nudge(reply["result"]["effectId"].as_str().unwrap()));
+            app.settle().await;
+            let (_, reply) = app.ask(app.request(chat_list::READ, json!({}))).await;
+            let shown = super::chat_list_samples::steady(reply["result"].clone());
+            let entry = shown["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["id"] == "c-1")
+                .unwrap();
+            assert_eq!(entry["state"], "refused", "{entry}");
+            let content = &entry["content"];
+            assert_eq!(content["reason"], "start_refused");
+            assert_eq!(content["runnerCode"], "invalid_params");
+            assert_eq!(content["cause"], "workdir_missing");
+            assert_eq!(content.get("path"), run["error"]["detail"].get("path"));
+            shown
+        };
+        kept.served.keep_file(
+            &format!("{name}.json"),
+            serde_json::to_vec_pretty(&shown).unwrap(),
+        );
+    }
+    kept.served.check();
+}
 
 /// Each file is a fresh read of the same example chat. The runner's send
 /// answers are recorded; the chat and its stored message are invented.
@@ -234,7 +303,7 @@ async fn the_kept_ends_samples_are_what_the_reader_serves() {
             refusal("invalid_params", Some(gone)),
             true,
             json!({"reason": "runner_refused", "runnerCode": "invalid_params",
-                "cause": "workdir_missing"}),
+                "cause": "workdir_missing", "path":"/home/mara/meadow"}),
         ),
     ] {
         let mut app = App::new(SET);
@@ -260,7 +329,7 @@ async fn the_kept_ends_samples_are_what_the_reader_serves() {
         let entries = reply["result"]["entries"].as_array().unwrap();
         let entry = entries.iter().find(|entry| entry["id"] == "c-1").unwrap();
         assert_eq!(entry["state"], "refused", "{name}: {entry}");
-        for member in ["reason", "runnerCode", "cause", "retryAfterMs"] {
+        for member in ["reason", "runnerCode", "cause", "retryAfterMs", "path"] {
             assert_eq!(entry["content"][member], told[member], "{name}: {entry}");
         }
         let shown = super::chat_list_samples::steady(json!({ "entries": [entry] }));
