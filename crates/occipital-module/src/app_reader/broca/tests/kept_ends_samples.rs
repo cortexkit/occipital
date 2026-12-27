@@ -64,6 +64,68 @@ async fn account_wait_entries() {
     kept.served.check();
 }
 
+/// A new send has a deadline. An ordinary turn that has already started
+/// instead waits for the check without opening a spending approval card.
+#[tokio::test(start_paused = true)]
+async fn spend_check_wait_entries() {
+    let set = "chat-list-spend-check-v1";
+    let mut kept = App::new(set);
+    for (name, send, bounded) in [
+        ("queued.json", true, true),
+        ("paused.json", false, false),
+        ("bounded.json", false, true),
+    ] {
+        let mut app = App::new(set);
+        let here = app.places.here.clone();
+        let since = 1_797_940_800_000_u64;
+        let mut wait = json!({"party":"runner","reason":"spend_check","since_ms":since});
+        if bounded {
+            wait["deadline_ms"] = json!(since + 60_000);
+        }
+        if send {
+            here.sends_here.store(true, Ordering::SeqCst);
+            let pending = json!({"state":"pending","submission_id":"sub-1","send_awaits":wait});
+            *here.accepted.lock().unwrap() = Some(pending.clone());
+            *here.status.lock().unwrap() = pending;
+            let (_, receipt) = app.write("c-1", "Please check the logs.").await;
+            assert_eq!(receipt["result"]["ok"], true, "{receipt}");
+        } else {
+            *here.route.run_state.lock().unwrap() =
+                json!({"run_id":"r0","state":"paused","reason":"spend_check","awaits":wait});
+        }
+        let (_, reply) = app.ask(app.request(chat_list::READ, json!({}))).await;
+        let shown = super::chat_list_samples::steady(reply["result"].clone());
+        let id = if send { "c-1" } else { "chat" };
+        let entry = shown["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap();
+        let content = &entry["content"];
+        let status = if send {
+            assert_eq!(entry["state"], "waiting");
+            content
+        } else {
+            let run = &content["lastRun"];
+            assert_eq!(run["state"], "paused");
+            assert_eq!(run["reason"], "spend_check");
+            assert!(run.get("spendLimit").is_none());
+            run
+        };
+        let wait = &status["awaits"];
+        assert_eq!(wait["reason"], "spend_check");
+        assert_eq!(wait["sinceMs"], since);
+        assert_eq!(
+            wait["deadlineMs"].as_u64(),
+            bounded.then_some(since + 60_000)
+        );
+        kept.served
+            .keep_file(name, serde_json::to_vec_pretty(&shown).unwrap());
+    }
+    kept.served.check();
+}
+
 fn refusal(code: &str, detail: Option<Value>) -> Option<RunnerError> {
     Some(RunnerError::Refused {
         code: code.into(),
