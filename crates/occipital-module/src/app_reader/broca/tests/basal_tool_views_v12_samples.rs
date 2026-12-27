@@ -53,7 +53,7 @@ async fn fetch(store: &Arc<DisplayStore>, data: &str, version: &'static str) {
         .as_object()
         .unwrap()
         .keys()
-        .filter(|pin| pin.starts_with("tp1:"))
+        .filter(|pin| pin.starts_with("tp1:") || pin.starts_with("tp2:"))
         .cloned()
         .collect();
     let basal = Basal(
@@ -79,6 +79,52 @@ async fn fetch(store: &Arc<DisplayStore>, data: &str, version: &'static str) {
             "{pin}"
         );
     }
+}
+
+/// Old pins already in the store and the two new pins get the same wording.
+#[tokio::test]
+async fn basal_v13_automations() {
+    let data = "basal-tool-views-v1.3";
+    super::antigravity_samples::keeps_checksums(data, "9154f26d43ed67cb", 3);
+    let dir = ScratchDir::new("occipital-basal-v13");
+    let descriptor = crate::store::tests::descriptor(&dir);
+    let store = Arc::new(DisplayStore::open(&descriptor, dir.path()).unwrap());
+    fetch(&store, V12, "0.1.0+result-reads").await;
+    fetch(&store, data, "0.1.3+automations").await;
+    let reply = recorded(data, "tool-views.json");
+    let mut count = 0;
+    for pin in reply["views"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|pin| pin.contains(":flow:"))
+    {
+        let kept = view(&store, pin);
+        assert_eq!(kept["template_revision"], 2);
+        for (action, verb) in [
+            ("list", "Checked automations"),
+            ("events", "Checked automations"),
+            ("dry_run", "Previewed"),
+            ("enable", "Changed"),
+        ] {
+            let record = json!({"action":action});
+            let words = call_words("flow", Some(&kept["summary"]), Some(&record), None);
+            assert_eq!(words.verb, verb);
+            if verb != "Checked automations" {
+                assert_eq!(words.one.as_deref(), Some("automation"));
+                assert_eq!(words.many.as_deref(), Some("automations"));
+            }
+        }
+        count += 1;
+    }
+    assert_eq!(count, 5);
+    super::basal_tool_views_samples::serve_samples(
+        data,
+        "phone-reader-basal-tool-views-v4",
+        CODEMODE,
+        true,
+    )
+    .await;
 }
 
 /// The view kept for `pin`, or null.
