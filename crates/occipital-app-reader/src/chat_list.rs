@@ -765,6 +765,7 @@ impl ChatList {
         let mut simple = HashSet::new();
         let mut named = HashSet::new();
         let mut new = HashSet::new();
+        let mut newly_visible = Vec::new();
         let only_words = self.only_words;
         let live = std::mem::take(&mut self.live_names);
         for mut entry in self.drawn(&mut named) {
@@ -786,6 +787,9 @@ impl ChatList {
             if entry == *told {
                 continue;
             }
+            if empty_thinking(told) && !empty_thinking(&entry) {
+                newly_visible.push(entry.id.clone());
+            }
             if entry.simple || told.simple {
                 simple.insert(entry.id.clone());
             }
@@ -806,6 +810,7 @@ impl ChatList {
         };
         gone.sort();
         self.only_words = true;
+        new.extend(newly_visible);
         self.watch_steadiness(&new, &gone, &live);
         let oldest = self.oldest().filter(|_| !self.from_start).map(first_place);
         for id in gone {
@@ -852,7 +857,9 @@ impl ChatList {
         if new.is_empty() {
             return;
         }
-        let stands = |entry: &&Entry| !entry.place.starts_with('~');
+        // Encrypted thinking can be announced without a single word. The
+        // stored entry still has a place, but no app draws a row for it.
+        let stands = |entry: &&Entry| !entry.place.starts_with('~') && !empty_thinking(entry);
         let (came, was): (Vec<&Entry>, Vec<&Entry>) = self
             .told
             .values()
@@ -1425,6 +1432,10 @@ fn cut_around(
         .map(|entry| (*entry).clone())
         .collect();
     answer
+}
+
+fn empty_thinking(entry: &Entry) -> bool {
+    entry.kind == Kind::Thinking && entry.text().is_none_or(|text| text.trim_start().is_empty())
 }
 
 #[cfg(test)]

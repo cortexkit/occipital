@@ -970,6 +970,41 @@ fn what_does_not_stay_is_noted() {
     assert_eq!(noted(&mut list), [renamed]);
 }
 
+#[test]
+fn saved_empty_thinking_does_not_move_a_call_but_late_words_do() {
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(1, 1, vec![passage(1, "m1", "Earlier.")], true);
+    list.change();
+    for event in [
+        json!({"type":"block_started","mid":"m2","order":0,"part":"0","kind":"reasoning"}),
+        json!({"type":"block_started","mid":"m2","order":1,"part":"1","kind":"tool_call","tool_call_id":"a","tool_name":"read"}),
+        json!({"type":"tool_input_delta","mid":"m2","order":1,"part":"1","tool_call_id":"a","tool_name":"read","delta":"{}"}),
+    ] {
+        list.take(&display(event));
+        list.change();
+    }
+    assert!(list.told.contains_key("m2#1"));
+    assert!(!list.told.contains_key("m2#0"));
+    assert!(list.unsteady().is_empty());
+    let mut message = passage(2, "m2", "");
+    message.row.display["parts"] = json!([{"type":"reasoning","text":"","order":0,"partKey":"0"},{"type":"tool","tool":"read","callId":"a","order":1,"partKey":"1"}]);
+    list.read(2, 2, vec![message.clone()], true);
+    list.change();
+    assert!(list.told.contains_key("m2#1"));
+    assert!(list.told.contains_key("m2#0"));
+    assert!(list.unsteady().is_empty());
+    message.row.display["parts"][0]["text"] = json!("Late words");
+    list.rewrite(2, 2, &HashSet::from([2]), vec![message]);
+    list.change();
+    assert_eq!(
+        list.unsteady()
+            .iter()
+            .map(|u| (&*u.id, u.what))
+            .collect::<Vec<_>>(),
+        [("m2#0", "came in above another")]
+    );
+}
+
 /// Events that were on their way while their message was read already say
 /// nothing new, and take nothing away.
 #[test]
