@@ -51,7 +51,9 @@ async fn model_change_matches_in_details_and_chat() {
         }
         let (_, reply) = app.ask(app.request(DETAILS, json!({}))).await;
         let (_, list) = app.ask(app.request(chat_list::READ, json!({}))).await;
-        let shown = steady(list["result"].clone());
+        let mut shown = steady(list["result"].clone());
+        // Date the read after the failed switch in mid-run-model.json.
+        shown["atMs"] = json!(1_798_420_001_000_u64);
         let chat = &shown["entries"]
             .as_array()
             .unwrap()
