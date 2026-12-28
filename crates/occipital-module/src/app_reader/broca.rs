@@ -2578,6 +2578,17 @@ impl BrocaSource {
                 .transpose()?,
             sender,
             last_run_spend_limit: meta.last_run_spend_limit.as_ref().map(spend_limit_value),
+            rejected_effort: meta.last_run_causes.as_ref().and_then(|causes| {
+                let error = meta.last_run_error.as_ref()?;
+                if error.class != "permanent"
+                    || error.provider_code.as_deref() != Some("provider.no-route")
+                    || meta.last_run_state.as_ref()?.state != "error"
+                    || self.runner() != "thalamus-harness"
+                {
+                    return None;
+                }
+                rejected_effort(causes)
+            }),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
         })
@@ -3214,6 +3225,30 @@ fn reply_method_name(
         ReplyMethod::Text => Some(TEXT),
         _ => None,
     }
+}
+
+// A selection may have changed since the failed turn. Only use the IDs
+// the runner confirmed together, never the current picker or error text.
+fn rejected_effort(causes: &Value) -> Option<Value> {
+    let cause = causes.as_array()?.first()?;
+    if cause["module"] != "thalamus-harness" || cause["code"] != "effort_unavailable" {
+        return None;
+    }
+    let values = &cause["values"];
+    let mut detail = json!({});
+    for key in ["program", "provider", "model", "effort"] {
+        let value = if key == "effort" {
+            &values[key]
+        } else {
+            &values[key]["id"]
+        };
+        let id = value.as_str()?;
+        if id.trim().is_empty() || id.chars().count() > 400 || id.chars().any(char::is_control) {
+            return None;
+        }
+        detail[key] = json!(id);
+    }
+    Some(detail)
 }
 
 pub(super) fn head_meta(

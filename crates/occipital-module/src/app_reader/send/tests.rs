@@ -1360,6 +1360,7 @@ fn thalamus_spending_placement_recordings() {
         let details =
             occipital_app_reader::details::described(&occipital_app_reader::source::Head {
                 last_run: head.last_run_state,
+                rejected_effort: None,
                 last_run_error: head.last_run_error,
                 ..Default::default()
             });
@@ -1436,6 +1437,7 @@ async fn broca_spending_placement_recordings() {
     assert!(head.snapshot_consistent());
     let details = occipital_app_reader::details::described(&occipital_app_reader::source::Head {
         last_run: head.last_run_state,
+        rejected_effort: None,
         last_run_error: head.last_run_error,
         ..Default::default()
     });
