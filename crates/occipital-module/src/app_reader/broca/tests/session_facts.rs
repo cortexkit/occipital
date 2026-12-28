@@ -1166,6 +1166,7 @@ async fn recent_and_live_chat_metadata_survive_closed_cache_pressure() {
 mod chatgpt_served_tier_1202;
 mod fallback_round;
 mod host_retry_waits_1201;
+mod model_change;
 mod restart_resume_1201;
 mod resume_reply_thalamus;
 mod run_awaits_v3;

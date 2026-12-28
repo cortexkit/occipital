@@ -141,6 +141,8 @@ pub struct Head {
     /// What a send naming no model would use next, `{provider, model, variant?}`.
     /// `None` means unknown.
     pub model: Option<Value>,
+    /// What the active turn still uses while the selected model waits.
+    pub model_change: Option<Value>,
     /// While another model answers in place of the one `model` names, that
     /// round as the apps read it (`fallback`): `{requested, answered, sinceMs,
     /// until, untilMs?, category?, remainingReplies?}`. The runner computes it
@@ -317,6 +319,9 @@ impl Head {
         }
         if let Some(model) = &self.model {
             reply["model"] = model.clone();
+        }
+        if let Some(change) = &self.model_change {
+            reply["modelChange"] = change.clone();
         }
         if let Some(fallback) = &self.fallback {
             reply["fallback"] = fallback.clone();

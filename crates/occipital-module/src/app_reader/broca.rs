@@ -2542,6 +2542,7 @@ impl BrocaSource {
             incarnation: Some(meta.incarnation.clone()),
             input,
             model: meta.model.as_ref().map(app_model).transpose()?,
+            model_change: meta.model_change.as_ref().map(app_model_change),
             fallback: meta.fallback.as_ref().map(fallback_value),
             // Passed on as the head states it. A runner declaring `head_selection`
             // leaves it out when it is standard; an app that offers the choice
@@ -3378,6 +3379,26 @@ fn json_of(value: &impl Serialize) -> Result<Value, ReadError> {
         ReadError::new("internal", format!("cannot encode a runner value: {error}"))
     })
 }
+/// A failed switch still selects the new model for the next turn. Keep
+/// the reason with the waiting choice, not with the running turn's error.
+fn app_model_change(change: &cortexkit_role_llm_runner::head_selection::ModelChange) -> Value {
+    let running = &change.running;
+    let mut value = json!({
+        "running": {"provider":running.provider,"model":running.model},
+        "from": change.from,"sinceMs":change.since_ms
+    });
+    if let Some(variant) = &running.variant {
+        value["running"]["variant"] = json!(variant);
+    }
+    if let Some(tier) = &running.service_tier {
+        value["running"]["serviceTier"] = json!(tier);
+    }
+    if let Some(failed) = &change.failed {
+        value["failed"] = json!({"atMs":failed.at_ms,"causes":failed.causes});
+    }
+    value
+}
+
 /// The head's next-send model in the apps' spelling: `{provider, model,
 /// variant?, defaultVariant?}`. `defaultVariant` is the reasoning effort the
 /// runner sends when no variant is chosen, for the apps to label ("xhigh
