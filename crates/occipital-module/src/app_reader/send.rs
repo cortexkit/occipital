@@ -824,6 +824,7 @@ impl Sender {
                     head_id.clone(),
                     admitted,
                     false,
+                    None,
                 )
                 .await?
             {
@@ -967,6 +968,7 @@ impl Sender {
         head_id: String,
         admitted: Option<crate::moves::state::Admitted>,
         resend: bool,
+        selected: Option<&retry_unsent::Selected>,
     ) -> Result<Delivered, SendRefusal> {
         let deadline = (!resend).then(|| tokio::time::Instant::now() + SEND_ANSWER_WAIT);
         let head = match within(deadline, target.call("session.head", json!({}))).await {
@@ -1004,7 +1006,7 @@ impl Sender {
         // again, like one that can't answer the head: not knowing whether it takes
         // them is not a refusal.
         let describe: Option<RoleDescribe> =
-            if meta.sender.is_none() || !request.attachments().is_empty() {
+            if selected.is_some() || meta.sender.is_none() || !request.attachments().is_empty() {
                 match within(deadline, target.call("role.describe", json!({}))).await {
                     Ok(value) => serde_json::from_value(value).ok(),
                     Err(RunnerError::Unreachable(message)) if !request.attachments().is_empty() => {
@@ -1026,6 +1028,9 @@ impl Sender {
             ));
         }
         let grant = super::broca::send_grant(&meta, describe.as_ref(), false);
+        if selected.is_some() {
+            retry_unsent::check_grant(describe.as_ref(), &grant)?;
+        }
         let trial = matches!(&grant, SendGrant::Unknown);
         // A worker's grant lacks idle_start. Choose its steer before sending:
         // runners may reject a missing model before checking a forbidden delivery.
@@ -1064,8 +1069,14 @@ impl Sender {
         if resend && worker {
             return Err(too_late());
         }
-        let content =
-            self.prompt_content(target.as_ref(), request, &meta, describe.as_ref(), device);
+        let content = self.prompt_content(
+            target.as_ref(),
+            request,
+            &meta,
+            describe.as_ref(),
+            device,
+            selected.is_some(),
+        );
         // Copying a file counts too; the resender goes on with it.
         let content = match deadline.filter(|_| !worker) {
             None => content.await?,
@@ -1122,7 +1133,10 @@ impl Sender {
             } else {
                 false
             };
-            let body = runner_body(request, &head_id, &delivery, &content, wait)?;
+            let mut body = runner_body(request, &head_id, &delivery, &content, wait)?;
+            if let Some(selected) = selected {
+                selected.apply(&mut body);
+            }
             let outcome = within(deadline, target.call("session.send", body)).await;
             let worker = trial
                 && matches!(&outcome, Err(RunnerError::Refused { code, detail, .. })
@@ -1147,6 +1161,26 @@ impl Sender {
             } else {
                 match outcome {
                     Ok(reply) => (head_id, reply, None),
+                    Err(RunnerError::Refused { code, .. })
+                        if selected.is_some() && code == "selection_changed" =>
+                    {
+                        return Err(SendRefusal::new(
+                            "selection_changed",
+                            "the chosen model changed before the retry",
+                        ));
+                    }
+                    Err(RunnerError::Refused { code, .. })
+                        if selected.is_some()
+                            && matches!(
+                                code.as_str(),
+                                "replaced_send_unproven" | "send_id_reuse"
+                            ) =>
+                    {
+                        return Err(SendRefusal::new(
+                            "retry_unproven",
+                            "delivery of the previous message cannot be ruled out",
+                        ));
+                    }
                     // Never sent, or no answer: the caller keeps it and resends it
                     // under the same send id, which the runner answers with the
                     // send it already has if this one did reach it.
@@ -1424,6 +1458,7 @@ impl Sender {
         meta: &HeadMeta,
         describe: Option<&RoleDescribe>,
         device: Option<&str>,
+        replacing: bool,
     ) -> Result<Result<Vec<ContentPart>, String>, SendRefusal> {
         if request.attachments().is_empty() {
             return Ok(Ok(Vec::new()));
@@ -1554,7 +1589,9 @@ impl Sender {
                 .as_ref()
                 .filter(|kept| kept.runner == runner)
                 .map(|kept| kept.upload_id.clone());
-            if kept.is_none() {
+            // A replacement is a different send. Only its own upload can be
+            // reused, never the one that belonged to the refused send.
+            if kept.is_none() && !replacing {
                 let (uploads, device, session, file, runner) = (
                     uploads.clone(),
                     device.to_owned(),
@@ -1570,6 +1607,12 @@ impl Sender {
                 .map_err(|error| store_error(error.to_string()))?;
             }
             let mut copied = None;
+            // The runner checks the entire replacement, including upload IDs,
+            // before returning its receipt. A lost answer must not cause us to
+            // change those IDs even if the runner has since released the files.
+            if replacing {
+                copied = kept.take();
+            }
             if let Some(kept) = kept {
                 match target
                     .call("session.upload_status", json!({"upload_id": kept}))
@@ -2850,6 +2893,7 @@ fn refusal_cause(error: &Value) -> Option<String> {
 
 pub mod promote;
 mod resend;
+pub(super) mod retry_unsent;
 pub mod stop;
 pub mod stop_all;
 pub mod take_back;

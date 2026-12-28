@@ -1,0 +1,132 @@
+use super::*;
+
+pub(super) fn retry(id: &str) -> Value {
+    json!({"session":"s","harness":"broca","text":"hello","clientMessageId":id,
+        "previousClientMessageId":"first","model":{"provider":"sample","model":"green","variant":"high","serviceTier":"fast"}})
+}
+
+pub(super) async fn refused() -> (Fixture, Value) {
+    let f = granted_fixture(Kind::Head);
+    for method in ["session.send_status", "run.status"] {
+        let path = format!("tests/data/broca-refused-start-v1/old/empty.{method}.json");
+        let reply = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        f.runner.captured.lock().unwrap().insert(method, reply);
+    }
+    let original = f.sender.send(message("first", "hello")).await.unwrap();
+    eventually(|| {
+        f.receipts
+            .queue()
+            .list("s")
+            .unwrap()
+            .is_some_and(|(rows, _)| rows[0]["runnerCode"] == "account_limit_exhausted")
+    })
+    .await;
+    let description =
+        RoleDescribe::default().with_capabilities(vec!["queue".into(), "selected_turn".into()]);
+    let mut captured = f.runner.captured.lock().unwrap();
+    captured.clear();
+    captured.insert("role.describe", json!({"result":description}));
+    captured.insert("session.head",json!({"result":{"incarnation":"example","history_version":0,"sender":{"modes":["idle_start"],"interrupt":false,"owner":false}}}));
+    drop(captured);
+    (f, original)
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_replacement_across_devices_and_a_lost_receipt() {
+    let (f, original) = refused().await;
+    let (a, b) = tokio::join!(
+        f.sender.retry_unsent(Some("desktop"), retry("a")),
+        f.sender.retry_unsent(Some("phone"), retry("b"))
+    );
+    let (id, receipt, other) = if a.is_ok() {
+        ("a", a.unwrap(), b.unwrap_err())
+    } else {
+        ("b", b.unwrap(), a.unwrap_err())
+    };
+    assert_eq!(other.code, "retry_claimed");
+    assert_eq!(receipt["held"], true);
+    assert_eq!(receipt["duplicate"], false);
+    let (rows, _) = f.receipts.queue().list("s").unwrap().unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["clientMessageId"], id);
+    let held = f.receipts.queue().first_kept("s").unwrap().unwrap();
+    assert!(
+        SendRequest::parse(&held.params).is_err(),
+        "an older reader must refuse the envelope"
+    );
+    let readback = f
+        .sender
+        .retry_unsent(Some("phone"), retry(id))
+        .await
+        .unwrap();
+    assert_eq!(readback["duplicate"], true);
+    assert_eq!(readback["effectId"], receipt["effectId"]);
+    let mut changed = retry(id);
+    changed["model"]["variant"] = json!("low");
+    assert_eq!(
+        f.sender.retry_unsent(None, changed).await.unwrap_err().code,
+        "client_message_id_conflict"
+    );
+    f.runner
+        .scripted
+        .lock()
+        .unwrap()
+        .push_back(Err(RunnerError::Unreachable("lost".into())));
+    f.sender.resend_kept_now("s").await;
+    f.runner
+        .scripted
+        .lock()
+        .unwrap()
+        .push_back(Ok(json!({"state":"pending","submission_id":"held"})));
+    f.sender.resend_kept_now("s").await;
+    let writes = sends(&f.runner);
+    assert_eq!(writes.len(), 3);
+    assert_eq!(writes[1], writes[2]);
+    assert_eq!(writes[1]["delivery"], "selected_turn");
+    assert_eq!(writes[1]["replaces"]["send_id"], original["effectId"]);
+    assert_eq!(writes[1]["send_id"], receipt["effectId"]);
+    assert_eq!(writes[1]["client_message_id"], id);
+    assert_eq!(writes[1]["model"]["variant"], "high");
+    assert_eq!(writes[1]["service_tier"], "fast");
+    assert!(writes[1]["model"].get("service_tier").is_none());
+    assert!(writes[1].get("delivery_order").is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_plain_send_after_a_refusal_or_downgrade() {
+    for (code, state) in [
+        ("replaced_send_unproven", "unknown"),
+        ("selection_changed", "unsent"),
+        ("send_id_reuse", "unknown"),
+        ("downgrade", "unsent"),
+    ] {
+        let (f, _) = refused().await;
+        let mut changed = retry("next");
+        changed["text"] = json!("other");
+        assert_eq!(
+            f.sender.retry_unsent(None, changed).await.unwrap_err().code,
+            "client_message_id_conflict"
+        );
+        f.sender.retry_unsent(None, retry("next")).await.unwrap();
+        if code == "downgrade" {
+            f.runner.captured.lock().unwrap().remove("role.describe");
+        } else {
+            f.runner
+                .scripted
+                .lock()
+                .unwrap()
+                .push_back(Err(RunnerError::Refused {
+                    code: code.into(),
+                    message: "no".into(),
+                    detail: None,
+                }));
+        }
+        f.sender.resend_kept_now("s").await;
+        let (rows, _) = f.receipts.queue().list("s").unwrap().unwrap();
+        assert_eq!(rows[0]["state"], state, "{code}: {rows}");
+        assert_eq!(
+            sends(&f.runner).len(),
+            if code == "downgrade" { 1 } else { 2 }
+        );
+    }
+}

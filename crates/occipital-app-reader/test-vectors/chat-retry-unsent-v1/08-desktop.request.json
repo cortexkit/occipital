@@ -1,0 +1,1 @@
+{"method":"session.retry_unsent","params":{"clientMessageId":"replacement","harness":"broca","model":{"model":"green","provider":"sample","serviceTier":"fast","variant":"high"},"previousClientMessageId":"first","session":"s","text":"hello"}}

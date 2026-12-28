@@ -436,6 +436,8 @@ async fn a_worker_retry_with_a_later_deadline_replays_the_first_send() {
     assert_eq!(f.runner.written(), recorded);
 }
 
+mod retry_unsent;
+
 const START: i64 = 1_767_225_600_000;
 
 fn fixture(kind: Kind) -> Fixture {

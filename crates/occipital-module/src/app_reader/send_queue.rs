@@ -259,9 +259,9 @@ impl SendQueue {
     /// The files that the session's kept sends name, by their upload ids.
     pub(super) fn kept_files(&self, session: &str) -> Result<Vec<String>, crate::Error> {
         let asked = (self.0).with_read(|conn| super::send_retry::asked(conn, session))?;
-        let parsed = asked
-            .iter()
-            .filter_map(|asked| occipital_app_reader::send::SendRequest::parse(asked).ok());
+        let parsed = asked.iter().filter_map(|asked| {
+            occipital_app_reader::send::SendRequest::parse(super::send_retry::request(asked)).ok()
+        });
         Ok(parsed
             .flat_map(|request| request.attachments().to_vec())
             .collect())

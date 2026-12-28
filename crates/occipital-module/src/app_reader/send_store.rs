@@ -16,6 +16,9 @@ use cortexkit_store::{Migration, SqliteStore};
 use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 
+mod replacement;
+pub(super) use replacement::{Claim, Replacement};
+
 /// The chain `--migration-chains` reports, so the deploy check sees this table.
 pub(crate) const NAMESPACE: &str = "harness_app_send";
 pub(crate) const MIGRATIONS: &[Migration] = &[Migration {

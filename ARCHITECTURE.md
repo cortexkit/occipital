@@ -91,6 +91,8 @@ Watches run in a long-held pool of handler slots, so open chats never hold up re
 
 ## Sending
 
+After a model change, `session.retry_unsent` replaces one message refused for lack of quota. The chat offers `sender.retryUnsent` only when the runner declares `selected_turn` and permits a new turn. Chat Views matches the receipt and content digest, including ordered uploads. In one transaction it removes the old refusal and saves the replacement for its resender. The apps repeat the same request after a lost answer. The replacement's runner send ID comes from the original runner send ID, not the device's choice of replacement ID. The runner checks the predecessor's non-delivery and the selected model at acceptance, then checks the selection again before starting a turn. Chat Views never turns a guarded send into a plain send. An older app's independent fresh send has no predecessor and cannot participate in this check.
+
 When a runner declares `wait_for_account`, Chat Views asks it to keep a person's message until an account can take it (`session.send` with `wait_for_account: true`, runner contract §9.35). Otherwise it omits `wait_for_account`. The same rule applies on a retry. The runner keeps the first acceptance decision for the send id, so a change of version between tries cannot deliver it twice. A steer that can only join a worker's current turn keeps its own deadline instead.
 
 A text send that already has permission from `session.head` can reuse the open chat's `role.describe` answer for this runner build rather than asking which features it supports again. The app gets each message's own `send_awaits`, not the oldest wait that `session.head` names for the chat.

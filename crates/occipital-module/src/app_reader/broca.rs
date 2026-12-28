@@ -3200,7 +3200,9 @@ fn reply_method_name(
     }
 }
 
-fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
+pub(super) fn head_meta(
+    value: &Value,
+) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
     let meta: cortexkit_role_llm_runner::read::HeadMeta =
         serde_json::from_value(without_malformed_facts(value).into_owned())
             .map_err(|error| invalid(error.to_string()))?;

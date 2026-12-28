@@ -1,0 +1,26 @@
+{
+  "method": "session.send",
+  "params": {
+    "client_message_id": "retry",
+    "content": [
+      {
+        "type": "upload",
+        "upload_id": "ru-3"
+      },
+      {
+        "type": "upload",
+        "upload_id": "ru-4"
+      }
+    ],
+    "delivery": "selected_turn",
+    "model": {
+      "model": "green",
+      "provider": "sample"
+    },
+    "prompt": "",
+    "replaces": {
+      "send_id": "app-ec269bc84526ee1b6aa42e1125d2cdf6578cbb3f6ebc0d7c063c93bdab12afe4"
+    },
+    "send_id": "app-7747e1368194302730f044176b03d785f018ad7d77f536e3288af34987a93e89"
+  }
+}

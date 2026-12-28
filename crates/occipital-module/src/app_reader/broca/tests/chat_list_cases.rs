@@ -99,6 +99,79 @@ impl Screen {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn retry_unsent_watch() {
+    let mut app = App::new("chat-list-retry-unsent-v1");
+    let here = app.places.here.clone();
+    here.sends_here.store(true, Ordering::SeqCst);
+    let route = &here.route;
+    let grant = |mode| json!({"modes":[mode],"interrupt":false,"owner":false});
+    route
+        .head_extra
+        .lock()
+        .unwrap()
+        .insert("sender".into(), grant("idle_start"));
+    *route.describe.lock().unwrap() = Some(super::describe_with(&[
+        "transcript_reads",
+        "read_display_facts",
+        "live_events",
+        "queue",
+        "selected_turn",
+    ]));
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    let mut replay = Held::new();
+    let mut version = 0;
+    for (name, allowed) in [("opening.json", true), ("changed.json", false)] {
+        if !allowed {
+            route
+                .head_extra
+                .lock()
+                .unwrap()
+                .insert("sender".into(), grant("steer"));
+            route.updated_at.fetch_add(10, Ordering::Relaxed);
+            tokio::time::advance(std::time::Duration::from_secs(31)).await;
+        }
+        let arrived = app.settle().await;
+        screen.take(&arrived);
+        let chat = screen.held.chat().unwrap();
+        assert_eq!(
+            chat.content["sender"]["retryUnsent"] == true,
+            allowed,
+            "{chat:?}"
+        );
+        let (_, _, answer) = arrived
+            .iter()
+            .find(|(corr, _, body)| {
+                *corr == screen.corr
+                    && body["entries"]
+                        .as_array()
+                        .is_some_and(|entries| entries.iter().any(|e| e["id"] == "chat"))
+            })
+            .unwrap();
+        let mut shown = super::chat_list_samples::steady(answer.clone());
+        if !allowed {
+            shown["after"] = json!(version);
+            for entry in shown["entries"].as_array_mut().unwrap() {
+                version += 1;
+                entry["rev"] = json!(version);
+            }
+            shown["asOf"] = json!(version);
+        }
+        let decoded: Answer = serde_json::from_value(shown.clone()).unwrap();
+        let taken = if allowed {
+            replay.opened(&decoded)
+        } else {
+            replay.noticed(&decoded)
+        };
+        assert_eq!(taken, Taken::Done, "{shown}");
+        assert_eq!(replay.chat().unwrap().content, chat.content);
+        version = shown["asOf"].as_u64().unwrap();
+        app.served
+            .keep_file(name, serde_json::to_vec_pretty(&shown).unwrap());
+    }
+    app.served.check();
+}
+
 const BEFORE: [&str; 3] = [
     "Are the logs clean?",
     "I'll look.",

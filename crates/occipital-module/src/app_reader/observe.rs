@@ -16,7 +16,7 @@ pub(super) async fn deadline<T>(
 ) -> Result<T, tokio::time::error::Elapsed> {
     // A send can have committed a side effect; timing it out as a retryable read
     // would invite duplicate delivery. Sends retain their existing outcome rules.
-    if method == super::SEND {
+    if matches!(method, super::SEND | super::RETRY_UNSENT) {
         return Ok(work.await);
     }
     tokio::time::timeout(READ_DEADLINE, work).await
@@ -158,8 +158,9 @@ impl Drop for RequestLog {
 /// placed in a project, an upload discarded or a command run. Each one
 /// that succeeds is logged at INFO, so the log can always answer whether an
 /// app did it, where a successful read is logged only when slow.
-const CONSEQUENTIAL: [&str; 9] = [
+const CONSEQUENTIAL: [&str; 10] = [
     super::SEND,
+    super::RETRY_UNSENT,
     super::STOP,
     super::STOP_ALL,
     super::PROMOTE,

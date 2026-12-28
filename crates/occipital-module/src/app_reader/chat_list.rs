@@ -1034,6 +1034,13 @@ impl<'a> Reader<'a> {
         if let Some((activity, at)) = self.source.activity_now() {
             state["activity"] = json!({ "state": activity, "atMs": at });
         }
+        if state
+            .get("sender")
+            .is_some_and(super::send::retry_unsent::permits)
+            && self.source.declares(super::send::retry_unsent::GROUP).await
+        {
+            state["sender"]["retryUnsent"] = json!(true);
+        }
         if state["sender"].is_object() && self.source.takes_back().await {
             state["sender"]["takeBack"] = json!(true);
         }

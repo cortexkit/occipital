@@ -194,7 +194,7 @@ impl Sender {
 
     /// Start `session`'s resender unless one is running. It holds the sender
     /// weakly, so it ends with it.
-    fn resume(&self, session: String) {
+    pub(super) fn resume(&self, session: String) {
         let Some(me) = self.me.get().cloned() else {
             return;
         };
@@ -265,6 +265,9 @@ impl Sender {
         match tried {
             Ok(Tried::Answered) => Resent::Settled,
             Ok(Tried::Away) => Resent::Later(None),
+            Err(refusal) if refusal.code == "retry_unproven" => {
+                self.give_up(&kept, End::Unconfirmed, None).await
+            }
             Ok(Tried::Moving) => {
                 self.held_up.guard().insert(key, HeldUp::Moving);
                 Resent::Later(None)
@@ -293,7 +296,7 @@ impl Sender {
     /// after they put the agent to sleep is meant to wake it, and one the runner has
     /// already isn't held back by waiting here.
     async fn waits_for_waking(&self, kept: &Kept) -> bool {
-        let Ok(request) = SendRequest::parse(&kept.params) else {
+        let Ok(request) = SendRequest::parse(kept.request()) else {
             return false;
         };
         let harness = request.harness.as_deref();
@@ -399,14 +402,17 @@ impl Sender {
     /// answer was lost. Sent again, it is answered with what became of it. `None`
     /// while nobody can say.
     async fn runner_has(&self, kept: &Kept) -> Option<bool> {
-        let request = SendRequest::parse(&kept.params).ok()?;
+        let request = SendRequest::parse(kept.request()).ok()?;
         let key = send_key(&request).ok()?;
         let target = self
             .targets
             .open(&request.session, request.harness.as_deref())
             .await
             .ok()?;
-        let send_id = runner_send_id(target.reference(), key, Role::Head);
+        let send_id = match kept.selection().ok()? {
+            Some(selected) => selected.send_id(),
+            None => runner_send_id(target.reference(), key, Role::Head),
+        };
         let status = target.call(SESSION_SEND_STATUS, json!({ "send_id": send_id }));
         match status.await {
             Ok(_) => Some(true),
@@ -421,7 +427,8 @@ impl Sender {
 
     /// Send `kept` again as the app first sent it.
     async fn send_kept(&self, kept: &Kept) -> Result<Tried, SendRefusal> {
-        let request = SendRequest::parse(&kept.params)?;
+        let selected = kept.selection()?;
+        let request = SendRequest::parse(kept.request())?;
         let key = send_key(&request)?;
         let files = self.files(kept.device.as_deref(), &request).await?;
         let digest = super::content_digest(&request, &files);
@@ -463,7 +470,10 @@ impl Sender {
             }
             Err(_) => return Ok(Tried::Away),
         };
-        let head_id = runner_send_id(target.reference(), key, Role::Head);
+        let head_id = match &selected {
+            Some(selected) => selected.send_id(),
+            None => runner_send_id(target.reference(), key, Role::Head),
+        };
         // An earlier process may have stopped before anybody heard of this one.
         if kept.kept_at < self.began {
             let written_at = written_at(kept, &request);
@@ -479,6 +489,7 @@ impl Sender {
                 head_id,
                 admitted,
                 true,
+                selected.as_ref(),
             )
             .await?;
         Ok(match delivered {

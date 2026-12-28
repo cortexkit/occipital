@@ -100,7 +100,7 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | `session.chat_read` | read |
 | `session.transcript_page`, `session.details`, `session.media`, `session.request_context` | read |
 | `display.views`, `display.template`, `session.tool_detail`, `session.view_read` | read |
-| `session.enqueue_user_message`, `session.stop`, `session.stop_all`, `session.promote_send`, `session.chat_take_back` | send |
+| `session.enqueue_user_message`, `session.retry_unsent`, `session.stop`, `session.stop_all`, `session.promote_send`, `session.chat_take_back` | send |
 | `upload.begin`, `upload.chunk`, `upload.status`, `upload.finish`, `upload.abort`, `upload.place` | upload |
 | `commands.list`, `commands.preview` | read |
 | `commands.run` | send |
@@ -259,6 +259,18 @@ wrote; one written before that Sleep waits until the agent wakes
 message (`agent.person_wrote`), so an app needn't wake the agent itself where
 Occipital provides `wakes-sleeping/v1` and prefrontal `person-wrote/v1`. A repeat
 under the same `clientMessageId` may name another age.
+
+`session.retry_unsent` replaces a message that ended `unsent` because of
+`account_limit_exhausted`. Offer it only with `sender.retryUnsent: true` in the
+chat. Send the original `session`, `harness`, `previousClientMessageId`, a fresh
+`clientMessageId`, the same `text` and `parts` (fresh uploads in the same order),
+and `model: {provider, model, variant?, serviceTier?}`. Do not take back the
+original. The first receipt says `held: true`: the replacement is on the waiting
+list, not necessarily delivered. After a lost answer, repeat the same request
+with the same IDs. Never fall back to an ordinary send. A second claimant gets
+`retry_claimed`, a missing refusal `retry_stale`, and changed content or a
+conflicting ID `client_message_id_conflict`. The runner must confirm the old
+message never ran and the model still matches before starting a new turn.
 
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its

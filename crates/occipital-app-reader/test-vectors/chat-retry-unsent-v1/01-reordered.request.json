@@ -1,0 +1,1 @@
+{"method":"session.retry_unsent","params":{"clientMessageId":"retry","harness":"broca","model":{"model":"green","provider":"sample"},"parts":[{"attachment_id":"00000000000000000000000000000004","mime":"image/png","type":"file"},{"attachment_id":"00000000000000000000000000000003","mime":"image/png","type":"file"}],"previousClientMessageId":"first","session":"s","text":""}}
