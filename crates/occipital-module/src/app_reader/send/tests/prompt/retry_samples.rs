@@ -23,6 +23,65 @@ fn quota(sender: &Sender, id: &str) {
 }
 
 #[tokio::test(start_paused = true)]
+async fn refused_file_entries_match_the_original_chat_list() {
+    let p = Prompt::new();
+    let image = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../occipital-app-reader/test-vectors/chat-list-refused-files-v1/pixel.jpg"
+    ));
+    let upload = p.upload_named("pixel.jpg", "image/jpeg", image).await;
+    let mut photo = with_files("photo", "Describe the picture.", &[&upload]);
+    photo["parts"][0]["mime"] = json!("image/jpeg");
+    photo["parts"][0]["filename"] = json!("pixel.jpg");
+    let text = json!({"session":"s","text":"Just text.","clientMessageId":"plain"});
+    for request in [photo, text] {
+        let id = request["clientMessageId"].as_str().unwrap().to_owned();
+        p.runner
+            .scripted
+            .lock()
+            .unwrap()
+            .push_back(Ok(json!({"state":"pending","submission_id":id})));
+        p.sender.send_from(Some(PHONE), request).await.unwrap();
+        let end = EndedRun {
+            runner_code: "account_limit_exhausted".into(),
+            retry_after_ms: Some(120000),
+            cause: None,
+            path: None,
+            pool_reset: None,
+        };
+        assert!(p
+            .sender
+            .receipts
+            .as_ref()
+            .unwrap()
+            .queue()
+            .unsent("s", &id, "error", Some(&end), START + 100)
+            .unwrap());
+    }
+    let app = Arc::new(AppReader::with_sender(p.resolver.clone(), p.sender.clone()));
+    let mut entries = crate::app_reader::chat_list::waiting(&app, "s")
+        .await
+        .unwrap();
+    let mut kept = Served::new("chat-list-refused-files-v1", app);
+    kept.keep_file("pixel.jpg", image.to_vec());
+    kept.keep_file(
+        "refused.json",
+        serde_json::to_vec_pretty(&json!({"entries":entries})).unwrap(),
+    );
+    kept.check();
+
+    // A cut changes the caption, never the evidence that the file belongs to it.
+    let entry = entries.iter_mut().find(|e| e.id == "photo").unwrap();
+    let parts = entry.content["parts"].clone();
+    entry
+        .content
+        .insert("text".into(), json!("x".repeat(5_000_000)));
+    occipital_app_reader::chat_list::fit_waiting(std::slice::from_mut(entry));
+    assert_eq!(entry.content["length"], 5000000);
+    assert_eq!(entry.content["parts"], parts);
+}
+
+#[tokio::test(start_paused = true)]
 async fn retry_caption_and_picture_after_restart() {
     let p = Prompt::new();
     let mut image = Vec::new();
