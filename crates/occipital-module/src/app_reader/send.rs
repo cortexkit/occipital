@@ -1241,6 +1241,7 @@ impl Sender {
             receipt["runnerCode"] = json!(run.runner_code);
             for (name, value) in [
                 ("retryAfterMs", run.retry_after_ms.map(|wait| json!(wait))),
+                ("poolReset", run.pool_reset.clone()),
                 ("cause", run.cause.as_ref().map(|cause| json!(cause))),
                 ("path", run.path.as_ref().map(|path| json!(path))),
             ] {

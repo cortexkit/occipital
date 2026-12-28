@@ -2176,6 +2176,22 @@ async fn a_send_first_answered_not_delivered_is_final_for_its_id() {
     assert!(f.receipts.queue().list("s").unwrap().is_none());
 }
 
+#[tokio::test(start_paused = true)]
+async fn pool_reset_survives_a_terminal_send_receipt() {
+    let f = fixture(Kind::Head);
+    f.runner.scripted.lock().unwrap().push_back(Ok(
+        json!({"state":"not_delivered","reason":"routing_refused","run_id":"r1"}),
+    ));
+    f.runner.captured.lock().unwrap().insert("run.status",json!({"result":{"state":"error","error":{"provider_code":"account_selection_refused","retry_after_secs":120,"pool_reset":{"accounts":3,"resets_at_ms":1900000300000_i64,"limit_window":"seven_day"}}}}));
+    let receipt = f.sender.send(message("nd", "words")).await.unwrap();
+    assert_eq!(receipt["terminal"], true);
+    assert_eq!(receipt["retryAfterMs"], 120000);
+    assert_eq!(
+        receipt["poolReset"],
+        json!({"accounts":3,"resetsAtMs":1900000300000_i64,"limitWindow":"seven_day"})
+    );
+}
+
 /// Thalamus's not-delivered step 2, every ending's recorded send replies
 /// and `run.status`, from `tests/data/thalamus-not-delivered-step2-1116/`:
 /// - a prompt proven never forwarded (five endings) is first held (`pending`),
