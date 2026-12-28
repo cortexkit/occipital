@@ -30,6 +30,7 @@ pub struct OccChatFollow {
     /// The view the screen changes to as soon as it's held.
     next: View,
     chat_rev: Option<u64>,
+    end_rev: Option<u64>,
     began: bool,
 }
 
@@ -205,8 +206,17 @@ struct RunJson {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EndJson<'a> {
+    log: &'a str,
+    as_of: u64,
+}
+
+#[derive(Serialize)]
 struct Drawing<'a> {
     view: View,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end: Option<EndJson<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cut: Option<CutJson<'a>>,
     runs: Vec<RunJson>,
@@ -242,11 +252,7 @@ impl OccChatFollow {
         }
         let output = self.follow.handle(event, now_ms);
         let turned = self.turn();
-        let drawing = if output.draw || turned || !self.began {
-            Some(self.draw()?)
-        } else {
-            None
-        };
+        let drawing = self.draw(output.draw || turned)?;
         encode(output, drawing)
     }
 
@@ -269,15 +275,23 @@ impl OccChatFollow {
     }
 
     /// What became different since the last drawing.
-    fn draw(&mut self) -> Result<Drawing<'_>, Failure> {
+    fn draw(&mut self, changed: bool) -> Result<Option<Drawing<'_>>, Failure> {
+        // A disconnect can invalidate the end without changing a single row.
+        let end = self.follow.watched_end(self.view);
+        let rev = end.map(|(_, rev)| rev);
+        if self.began && !changed && self.end_rev == rev {
+            return Ok(None);
+        }
+        self.end_rev = rev;
         self.began = true;
         let held = self.follow.held();
         let runs = held.runs(self.view);
         let cut = self.drawn.next(held, &runs);
         let chat = held.chat();
         let before = std::mem::replace(&mut self.chat_rev, chat.map(|chat| chat.rev));
-        Ok(Drawing {
+        Ok(Some(Drawing {
             view: self.view,
+            end: end.map(|(log, as_of)| EndJson { log, as_of }),
             cut: cut.map(CutJson::try_from).transpose()?,
             runs: runs
                 .iter()
@@ -290,7 +304,7 @@ impl OccChatFollow {
             chat: chat.filter(|chat| Some(chat.rev) != before),
             trouble: self.follow.trouble().map(TroubleJson::from),
             refused: self.follow.refused().map(TroubleJson::from),
-        })
+        }))
     }
 }
 
@@ -341,6 +355,7 @@ pub unsafe extern "C" fn occ_chat_follow_new(
             view: View::Full,
             next: View::Full,
             chat_rev: None,
+            end_rev: None,
             began: false,
         })
     };

@@ -320,6 +320,9 @@ struct Open {
     quiet: Quiet,
     /// When its opening came.
     opened: Option<Millis>,
+    /// An opening with only locally queued messages precedes a refusal. It cannot
+    /// confirm anything about messages already stored by the runner.
+    has_chat: bool,
 }
 
 /// A question that was asked. It stays until its answer is taken in, so that it
@@ -441,6 +444,21 @@ impl Follow {
     /// What there is to draw.
     pub fn held(&self) -> &Held {
         &self.held
+    }
+
+    /// The end known to be current in the displayed log. Unlike `Held::resume`,
+    /// this excludes a saved copy while the watch opens or changes logs.
+    pub fn watched_end(&self, view: View) -> Option<(&str, u64)> {
+        let Watch::Open(open) = &self.watch else {
+            return None;
+        };
+        if !open.has_chat
+            || self.next.is_some()
+            || (open.view == View::Simple && view == View::Full)
+        {
+            return None;
+        }
+        self.held.resume(view)
     }
 
     /// No app may read this chat, as far as is known: it's asked again when a
@@ -616,7 +634,8 @@ impl Follow {
             // comes right before a refusal, with only the messages that wait or
             // weren't delivered. That one ends no trouble, or the app's line about
             // it would go and come back with every attempt.
-            if answer.entries.iter().any(|entry| entry.kind == Kind::Chat) {
+            open.has_chat = answer.entries.iter().any(|entry| entry.kind == Kind::Chat);
+            if open.has_chat {
                 self.failing.heard();
             }
             return self.opened(&answer, out);
@@ -933,6 +952,7 @@ impl Follow {
             view,
             quiet: Quiet::since(now),
             opened: None,
+            has_chat: false,
         });
     }
 

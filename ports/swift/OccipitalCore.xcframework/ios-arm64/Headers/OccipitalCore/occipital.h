@@ -665,11 +665,14 @@ int32_t occ_chat_follow_new(const uint8_t *kept, size_t len, const char *limits_
  *               {"failed": failure}.
  *   "wakeAtMs"  send "tick" at this time. It replaces the one before.
  *   "log"       lines for the app's log.
- *   "drawing"   {"view", "cut"?, "runs", "chat"?, "trouble"?, "refused"?},
+ *   "drawing"   {"view", "end"?, "cut"?, "runs", "chat"?, "trouble"?, "refused"?},
  *               when something is to be drawn:
  *
  *     "view"    the view the rows are in. After a change it stays the old one
  *               until the new one is held.
+ *     "end"     {"log", "asOf"} when the watch is open and the displayed
+ *               view holds the chat's current end. Clear it on a drawing
+ *               without this member, not on an output without a drawing.
  *     "cut"     {"from", "gone", "rows"}: "gone" of the app's rows, from the
  *               row "from" on, become "rows". A row is {"entry": entry},
  *               {"same": i} (the old row i as it is) or {"same": i, "more":
