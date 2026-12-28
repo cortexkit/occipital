@@ -2703,6 +2703,16 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     };
     let class = if passes { "transient" } else { "final" };
     let mut out = json!({"class": class, "runnerCode": code});
+    if matches!(
+        code,
+        "account_limit_exhausted" | "account_selection_refused"
+    ) {
+        if let Some(reset) =
+            detail.and_then(|d| occipital_app_reader::source::pool_reset(&d["pool_reset"]))
+        {
+            out["poolReset"] = reset;
+        }
+    }
     if let Some(cause) = super::broca::refusal_cause(detail) {
         out["cause"] = json!(cause);
     }
@@ -2812,6 +2822,7 @@ async fn ended_run(
     .then(|| WorkdirMissingDetail::read(&error["detail"]))
     .flatten();
     Some(super::send_queue::EndedRun {
+        pool_reset: occipital_app_reader::source::pool_reset(&error["pool_reset"]),
         runner_code: code.to_owned(),
         retry_after_ms,
         cause: missing

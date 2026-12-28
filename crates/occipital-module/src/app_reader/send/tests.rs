@@ -2096,6 +2096,25 @@ async fn refused_before_start_is_unsent_with_either_receipt() {
 }
 
 #[test]
+fn pool_reset_is_not_a_retry_hint() {
+    for (snapshot, shown) in [
+        (
+            json!({"accounts":7,"resets_at_ms":1798480800000_i64,"limit_window":"seven_day"}),
+            json!({"accounts":7,"resetsAtMs":1798480800000_i64,"limitWindow":"seven_day"}),
+        ),
+        (json!({"accounts":2}), json!({"accounts":2})),
+        (json!({"accounts":0}), Value::Null),
+        (json!({"accounts":2,"resets_at_ms":500}), Value::Null),
+        (json!({"accounts":2,"limit_window":"credit"}), Value::Null),
+    ] {
+        let details = json!({"pool_reset":snapshot,"retry_after_ms":12,"resets_at_ms":123456});
+        let out = runner_refused_detail("account_limit_exhausted", Some(&details), 0);
+        assert_eq!(out["poolReset"], shown);
+        assert_eq!(out["retryAfterMs"], 12);
+    }
+}
+
+#[test]
 fn spending_unsettled_is_retryable_without_routing_details() {
     let code = "spending_unsettled";
     let detail = json!({"choice":"private-example"});

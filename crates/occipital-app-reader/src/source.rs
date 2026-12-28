@@ -228,6 +228,19 @@ fn last_run_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
     value
 }
 
+/// A display fact, never a retry deadline. Incomplete pairs cannot name a
+/// date, and an unknown count must not suggest there is only one account.
+pub fn pool_reset(snapshot: &Value) -> Option<Value> {
+    let accounts = snapshot["accounts"].as_u64().filter(|n| *n > 0)?;
+    match (snapshot.get("resets_at_ms"), snapshot.get("limit_window")) {
+        (None, None) => Some(json!({"accounts":accounts})),
+        (Some(at), Some(window)) => Some(
+            json!({"accounts":accounts,"resetsAtMs":at.as_i64().filter(|n|*n>0)?,"limitWindow":window.as_str().filter(|w|limit_window(w))?}),
+        ),
+        _ => None,
+    }
+}
+
 /// A stopped run and its undelivered message need the same explanation.
 /// Only pass known pairs: a changed spending approval isn't a missing account.
 pub fn run_cause(code: Option<&str>, cause: &str) -> bool {
