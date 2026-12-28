@@ -1,6 +1,5 @@
 {
-  "after": 4,
-  "asOf": 5,
+  "asOf": 1,
   "atMs": 1797940800000,
   "entries": [
     {
@@ -11,7 +10,7 @@
         ],
         "acceptsAttachments": true,
         "activity": {
-          "atMs": 740,
+          "atMs": 730,
           "state": "idle"
         },
         "attachments": {
@@ -25,20 +24,19 @@
           "state": "completed"
         },
         "sender": {
-          "interrupt": false,
+          "interrupt": true,
           "modes": [
-            "steer"
+            "idle_start"
           ],
-          "stopAll": false
+          "retryUnsent": false,
+          "stopAll": true
         }
       },
       "id": "chat",
       "kind": "chat",
       "place": "~~",
-      "rev": 5,
+      "rev": 1,
       "simple": true
     }
-  ],
-  "log": "inc-a:7",
-  "view": "full"
+  ]
 }

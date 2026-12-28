@@ -101,7 +101,7 @@ impl Screen {
 
 #[tokio::test(start_paused = true)]
 async fn retry_unsent_watch() {
-    let mut app = App::new("chat-list-retry-unsent-v1");
+    let mut app = App::new("chat-list-retry-unsent-v2");
     let here = app.places.here.clone();
     here.sends_here.store(true, Ordering::SeqCst);
     let route = &here.route;
@@ -135,8 +135,8 @@ async fn retry_unsent_watch() {
         screen.take(&arrived);
         let chat = screen.held.chat().unwrap();
         assert_eq!(
-            chat.content["sender"]["retryUnsent"] == true,
-            allowed,
+            chat.content["sender"]["retryUnsent"].as_bool(),
+            Some(allowed),
             "{chat:?}"
         );
         let (_, _, answer) = arrived
@@ -166,6 +166,30 @@ async fn retry_unsent_watch() {
         assert_eq!(taken, Taken::Done, "{shown}");
         assert_eq!(replay.chat().unwrap().content, chat.content);
         version = shown["asOf"].as_u64().unwrap();
+        if allowed {
+            // Same opening as a reader from before guarded retries would send.
+            let mut older = shown.clone();
+            let chat = older["entries"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|e| e["id"] == "chat")
+                .unwrap();
+            chat["content"]["sender"]
+                .as_object_mut()
+                .unwrap()
+                .remove("retryUnsent");
+            let mut legacy = Held::new();
+            assert_eq!(
+                legacy.opened(&serde_json::from_value(older.clone()).unwrap()),
+                Taken::Done
+            );
+            assert!(legacy.chat().unwrap().content["sender"]
+                .get("retryUnsent")
+                .is_none());
+            app.served
+                .keep_file("older.json", serde_json::to_vec_pretty(&older).unwrap());
+        }
         app.served
             .keep_file(name, serde_json::to_vec_pretty(&shown).unwrap());
     }

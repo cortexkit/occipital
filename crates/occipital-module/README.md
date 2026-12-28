@@ -249,7 +249,7 @@ carries `takeBack: true` when a waiting message can be taken back, and
 `stopAll`, which says whether "Stop everything" (`session.stop_all`) can be
 offered: the session's runner serves it and the grant includes `interrupt`. The
 member is missing while the runner's description can't be read.
-`phone-chat-take-back-v2` and `chat-list-stop-all-v1` show every answer.
+`phone-chat-take-back-v3` and `chat-list-stop-all-v2` show every answer.
 
 `session.enqueue_user_message` takes `ageMs` beside the message: how many
 milliseconds ago the person wrote it, for one that waited in the app before it
@@ -262,7 +262,11 @@ under the same `clientMessageId` may name another age.
 
 `session.retry_unsent` replaces a message that ended `unsent` because of
 `account_limit_exhausted`. Offer it only with `sender.retryUnsent: true` in the
-chat. Send the original `session`, `harness`, `previousClientMessageId`, a fresh
+chat. A fresh chat entry that includes `sender` always gives this boolean.
+False means unavailable. An older Chat Views omits the field. If the watch is
+out of date, the sender or field is missing, or the device cannot see the
+operation, do not substitute an ordinary send. Send the original `session`,
+`harness`, `previousClientMessageId`, a fresh
 `clientMessageId`, the same `text` and `parts` (fresh uploads in the same order),
 and `model: {provider, model, variant?, serviceTier?}`. Do not take back the
 original. The first receipt says `held: true`: the replacement is on the waiting

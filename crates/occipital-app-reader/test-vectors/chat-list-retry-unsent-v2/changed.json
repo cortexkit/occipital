@@ -1,23 +1,8 @@
 {
-  "asOf": 2,
+  "after": 4,
+  "asOf": 5,
   "atMs": 1797940800000,
   "entries": [
-    {
-      "atMs": 1797940800000,
-      "content": {
-        "acceptedAtMs": 1797940800000,
-        "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
-        "parts": [],
-        "state": "queued",
-        "text": "And the hour before that?"
-      },
-      "id": "c-1",
-      "kind": "person",
-      "place": "~001797940800000",
-      "rev": 1,
-      "simple": true,
-      "state": "waiting"
-    },
     {
       "content": {
         "acceptedModalities": [
@@ -26,7 +11,7 @@
         ],
         "acceptsAttachments": true,
         "activity": {
-          "atMs": 730,
+          "atMs": 740,
           "state": "idle"
         },
         "attachments": {
@@ -40,20 +25,21 @@
           "state": "completed"
         },
         "sender": {
-          "interrupt": true,
+          "interrupt": false,
           "modes": [
-            "steer",
-            "idle_start"
+            "steer"
           ],
-          "stopAll": false,
-          "takeBack": true
+          "retryUnsent": false,
+          "stopAll": false
         }
       },
       "id": "chat",
       "kind": "chat",
       "place": "~~",
-      "rev": 2,
+      "rev": 5,
       "simple": true
     }
-  ]
+  ],
+  "log": "inc-a:7",
+  "view": "full"
 }
