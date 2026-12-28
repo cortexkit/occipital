@@ -1,4 +1,5 @@
-//! A single guarded replacement of a message that quota stopped before delivery.
+//! A single guarded replacement of an undelivered message. The app supplies
+//! IDs, never a reconstruction of another device's text or attachments.
 //! The app owns the new message ID. The runner key belongs to the old refusal,
 //! so two devices cannot start two turns even after a lost acknowledgement.
 
@@ -18,6 +19,9 @@ pub(crate) const GROUP: &str = cortexkit_role_llm_runner::capabilities::SELECTED
 pub(super) struct Selected {
     model: PlanModel,
     replaces: String,
+    pub(super) uploads: Vec<String>,
+    // A held retry can outlive the 48-hour receipt that answered the app.
+    pub(super) digest: String,
 }
 
 impl Selected {
@@ -57,7 +61,7 @@ impl Kept {
 fn invalid() -> SendRefusal {
     SendRefusal::new(
         "invalid_request",
-        "a retry needs two different message IDs and a model selection",
+        "a retry needs the chat and two different message IDs, not message content",
     )
 }
 fn stale() -> SendRefusal {
@@ -121,22 +125,113 @@ fn selection(params: &Value) -> Result<PlanModel, SendRefusal> {
     serde_json::from_value(Value::Object(fields)).map_err(|_| invalid())
 }
 
+pub(super) fn incomplete() -> SendRefusal {
+    SendRefusal::new(
+        "retry_incomplete",
+        "the complete original message is not available",
+    )
+}
+
 impl Sender {
+    async fn confirm_files(
+        &self,
+        target: &dyn SendTarget,
+        request: &SendRequest,
+        files: &[(String, u64)],
+        meta: &HeadMeta,
+        description: Option<&RoleDescribe>,
+    ) -> Result<Vec<String>, SendRefusal> {
+        if request.attachments().is_empty() {
+            return Ok(Vec::new());
+        }
+        if !description.is_some_and(|d| {
+            d.declares("attachments")
+                && (!request.text.trim().is_empty() || d.declares("media_only_send"))
+        }) {
+            return Err(incomplete());
+        }
+        let uploads = self.uploads.clone().ok_or_else(incomplete)?;
+        let reference = target.reference();
+        let runner = format!("{}/{}", reference.runner, reference.session);
+        let ids = request.attachments().to_vec();
+        let session = request.session.clone();
+        let files = files.to_vec();
+        let copies = tokio::task::spawn_blocking(move || {
+            let mut copies = Vec::new();
+            for (id, (sha, size)) in ids.iter().zip(files) {
+                let upload = uploads
+                    .sent_copy(&session, id, &runner, &sha, size)
+                    .map_err(|e| store_error(e.to_string()))?
+                    .ok_or_else(incomplete)?;
+                copies.push(upload);
+            }
+            Ok::<_, SendRefusal>(copies)
+        })
+        .await
+        .map_err(|e| store_error(e.to_string()))??;
+        self.validate_prompt_files(meta, &copies).await?;
+        let mut ids = Vec::with_capacity(copies.len());
+        for file in copies {
+            let id = file.runner_upload.ok_or_else(incomplete)?.upload_id;
+            match target
+                .call("session.upload_status", json!({"upload_id":id}))
+                .await
+            {
+                Ok(status)
+                    if status["state"] == "committed"
+                        && status["received"]
+                            .as_u64()
+                            .is_none_or(|size| size == file.size) =>
+                {
+                    ids.push(id)
+                }
+                Err(RunnerError::Unreachable(_)) => {
+                    return Err(SendRefusal::new(
+                        "provider_unavailable",
+                        "the runner cannot confirm the original files",
+                    ))
+                }
+                _ => return Err(incomplete()),
+            }
+        }
+        Ok(ids)
+    }
+
     pub(crate) async fn retry_unsent(
         &self,
-        device: Option<&str>,
+        _device: Option<&str>,
         params: Value,
     ) -> Result<Value, SendRefusal> {
-        let request = SendRequest::parse(&params)?;
-        let previous = validate_client_message_id(params.get("previousClientMessageId"))?
-            .ok_or_else(invalid)?;
-        let id = request.client_message_id.as_deref().ok_or_else(invalid)?;
-        let harness = request.harness.as_deref().ok_or_else(invalid)?;
-        if previous == id || request.mode.is_some() || request.send_id.is_some() {
+        if params.as_object().ok_or_else(invalid)?.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "session" | "harness" | "previousClientMessageId" | "clientMessageId" | "model"
+            )
+        }) {
             return Err(invalid());
         }
-        let model = selection(&params)?;
-        let session = &request.session;
+        let previous = validate_client_message_id(params.get("previousClientMessageId"))?
+            .ok_or_else(invalid)?;
+        let id = validate_client_message_id(params.get("clientMessageId"))?.ok_or_else(invalid)?;
+        let id = id.as_str();
+        let harness = params["harness"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(invalid)?;
+        if previous == id {
+            return Err(invalid());
+        }
+        let model = params
+            .get("model")
+            .map(|_| selection(&params))
+            .transpose()?;
+        let automatic = model.is_some();
+        let session = params["session"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(invalid)?
+            .to_owned();
+        let session = &session;
         // Keep the content digest comparable to ordinary sends. The guarded
         // delivery mode also identifies the predecessor and the full selection.
         let mode = format!(
@@ -153,10 +248,8 @@ impl Sender {
         // Reserve both places before yielding, just as an ordinary send does.
         let same = Place::take(self.lock(session, id));
         let turn = Place::take(self.lock(session, ""));
-        let files = self.files(device, &request).await?;
         let _id = same.reached().await;
         let _turn = turn.reached().await;
-        let digest = content_digest(&request, &files);
         let read_error = |e: ReadError| SendRefusal {
             code: e.code,
             message: e.message,
@@ -167,7 +260,7 @@ impl Sender {
                 .validate(session, Some(harness))
                 .await
                 .map_err(read_error)?;
-            if saved.digest != digest || saved.mode != mode {
+            if saved.mode != mode {
                 return Err(conflict());
             }
             let mut receipt = saved.receipt;
@@ -205,27 +298,64 @@ impl Sender {
         if old.receipt["retryClaimed"] == 1 {
             return Err(claimed());
         }
-        if old.send_id.is_empty() || old.receipt["code"] == super::super::send_store::TAKEN_BACK {
+        // A local hold that expired before acceptance has no runner record
+        // against which the replacement can prove non-delivery.
+        if old.receipt["held"] == true
+            || old.send_id.is_empty()
+            || old.receipt["code"] == super::super::send_store::TAKEN_BACK
+        {
             return Err(stale());
         }
-        if old.digest != digest {
-            return Err(conflict());
-        }
-        if let Some(uploads) = self.uploads.clone().filter(|_| !files.is_empty()) {
-            let owner = device.ok_or_else(invalid)?.to_owned();
-            let ids = request.attachments().to_vec();
-            let chat = session.clone();
-            tokio::task::spawn_blocking(move || {
-                ids.iter()
-                    .try_for_each(|id| uploads.prompt_file(&owner, &chat, id).map(|_| ()))
-            })
-            .await
+        let model = match model {
+            Some(model) => model,
+            None => {
+                let mut current = head["model"].clone();
+                if !current.is_object() {
+                    return Err(stale());
+                }
+                if let Some(tier) = head.get("service_tier").filter(|v| !v.is_null()) {
+                    current["serviceTier"] = tier.clone();
+                }
+                selection(&json!({"model":current}))?
+            }
+        };
+        let words = receipts
+            .original(session, &previous, harness, automatic)
             .map_err(|e| store_error(e.to_string()))?
-            .map_err(read_error)?;
+            .ok_or_else(stale)?;
+        let mut params = json!({"session":session,"harness":harness,"clientMessageId":id,"text":words["text"],"parts":words["parts"]});
+        let mut files = Vec::new();
+        for part in params["parts"].as_array_mut().into_iter().flatten() {
+            let obj = part.as_object_mut().ok_or_else(incomplete)?;
+            let sha = obj
+                .remove("sha256")
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .ok_or_else(incomplete)?;
+            let size = obj
+                .remove("byteCount")
+                .and_then(|v| v.as_u64())
+                .ok_or_else(incomplete)?;
+            files.push((sha, size));
         }
+        let request = SendRequest::parse(&params).map_err(|_| incomplete())?;
+        let digest = content_digest(&request, &files);
+        if digest != old.digest {
+            return Err(incomplete());
+        }
+        let uploads = self
+            .confirm_files(
+                target.as_ref(),
+                &request,
+                &files,
+                &meta,
+                description.as_ref(),
+            )
+            .await?;
         let selected = Selected {
             model,
             replaces: old.send_id,
+            uploads,
+            digest: digest.clone(),
         };
         let send_id = selected.send_id();
         let now = (self.clock)();
@@ -237,7 +367,8 @@ impl Sender {
             digest,
             mode,
             receipt: receipt.clone(),
-            words: request.content_to_show(&files),
+            words,
+            automatic,
             queued: Queued {
                 session: session.clone(),
                 client_message_id: id.into(),
@@ -249,7 +380,7 @@ impl Sender {
             kept: Kept {
                 session: session.clone(),
                 client_message_id: id.into(),
-                device: device.map(str::to_owned),
+                device: None,
                 params: json!([params, selected]),
                 kept_at: now,
                 give_up_at: now.saturating_add(RESEND_LIMIT_MS),
@@ -268,11 +399,7 @@ impl Sender {
             Claim::Claimed => Err(claimed()),
             Claim::Accepted => {
                 let _ = self.queue_changed.send(session.clone());
-                self.tell_person_wrote(
-                    target,
-                    session.clone(),
-                    now.saturating_sub(request.age_ms.unwrap_or(0)),
-                );
+                self.tell_person_wrote(target, session.clone(), now);
                 self.resume(session.clone());
                 Ok(receipt)
             }

@@ -430,8 +430,12 @@ impl Sender {
         let selected = kept.selection()?;
         let request = SendRequest::parse(kept.request())?;
         let key = send_key(&request)?;
-        let files = self.files(kept.device.as_deref(), &request).await?;
-        let digest = super::content_digest(&request, &files);
+        let digest = if let Some(selected) = &selected {
+            selected.digest.clone()
+        } else {
+            let files = self.files(kept.device.as_deref(), &request).await?;
+            super::content_digest(&request, &files)
+        };
         let requested = request.mode.unwrap_or(Mode::Queue);
         let lock = self.lock(&request.session, &kept.client_message_id);
         let _guard = lock.lock().await;

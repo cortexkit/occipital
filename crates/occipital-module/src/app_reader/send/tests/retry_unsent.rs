@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn retry(id: &str) -> Value {
-    json!({"session":"s","harness":"broca","text":"hello","clientMessageId":id,
+    json!({"session":"s","harness":"broca","clientMessageId":id,
         "previousClientMessageId":"first","model":{"provider":"sample","model":"green","variant":"high","serviceTier":"fast"}})
 }
 
@@ -115,7 +115,6 @@ async fn same_clock_retries_dispatch_in_claim_order() {
         .unwrap());
     let mut second = retry("a");
     second["previousClientMessageId"] = json!("second");
-    second["text"] = json!("another");
     for request in [retry("z"), second] {
         let receipt = f.sender.retry_unsent(None, request).await.unwrap();
         assert_eq!(receipt["held"], true);
@@ -135,6 +134,53 @@ async fn same_clock_retries_dispatch_in_claim_order() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn refused_before_runner_acceptance_keeps_the_original() {
+    use crate::app_reader::broca::tests::served_samples::Served;
+    use crate::app_reader::{chat_list, AppReader, UnwiredResolver};
+    let f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    let held = f.sender.send(message("first", "hello")).await.unwrap();
+    assert_eq!(held["held"], true);
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    f.runner
+        .scripted
+        .lock()
+        .unwrap()
+        .push_back(FakeRunner::refuse("pre_user_unavailable", None));
+    assert!(f.sender.resend_kept_now("s").await);
+    let app = Arc::new(AppReader::with_sender(
+        Arc::new(UnwiredResolver),
+        f.sender.clone(),
+    ));
+    let before = chat_list::waiting(&app, "s").await.unwrap();
+    assert_eq!(before[0].content["reason"], "runner_refused");
+    let description =
+        RoleDescribe::default().with_capabilities(vec!["queue".into(), "selected_turn".into()]);
+    f.runner
+        .captured
+        .lock()
+        .unwrap()
+        .insert("role.describe", json!({"result":description}));
+    let mut params = retry("next");
+    params.as_object_mut().unwrap().remove("model");
+    let count = sends(&f.runner).len();
+    let err = f
+        .sender
+        .retry_unsent(None, params.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "retry_stale");
+    assert_eq!(count, sends(&f.runner).len());
+    assert_eq!(
+        json!(before),
+        json!(chat_list::waiting(&app, "s").await.unwrap())
+    );
+    let mut kept = Served::new("chat-retry-before-acceptance-v1", app);
+    kept.keep_file("before.json",serde_json::to_vec_pretty(&json!({"entries":before,"params":params,"refusal":{"code":err.code,"message":err.message}})).unwrap());
+    kept.check();
+}
+
+#[tokio::test(start_paused = true)]
 async fn no_plain_send_after_a_refusal_or_downgrade() {
     for (code, state) in [
         ("replaced_send_unproven", "unknown"),
@@ -147,7 +193,7 @@ async fn no_plain_send_after_a_refusal_or_downgrade() {
         changed["text"] = json!("other");
         assert_eq!(
             f.sender.retry_unsent(None, changed).await.unwrap_err().code,
-            "client_message_id_conflict"
+            "invalid_request"
         );
         f.sender.retry_unsent(None, retry("next")).await.unwrap();
         if code == "downgrade" {

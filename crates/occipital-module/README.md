@@ -260,21 +260,22 @@ message (`agent.person_wrote`), so an app needn't wake the agent itself where
 Occipital provides `wakes-sleeping/v1` and prefrontal `person-wrote/v1`. A repeat
 under the same `clientMessageId` may name another age.
 
-`session.retry_unsent` replaces a message that ended `unsent` because of
-`account_limit_exhausted`. Offer it only with `sender.retryUnsent: true` in the
-chat. A fresh chat entry that includes `sender` always gives this boolean.
-False means unavailable. An older Chat Views omits the field. If the watch is
-out of date, the sender or field is missing, or the device cannot see the
-operation, do not substitute an ordinary send. Send the original `session`,
-`harness`, `previousClientMessageId`, a fresh
-`clientMessageId`, the same `text` and `parts` (fresh uploads in the same order),
-and `model: {provider, model, variant?, serviceTier?}`. Do not take back the
-original. The first receipt says `held: true`: the replacement is on the waiting
-list, not necessarily delivered. After a lost answer, repeat the same request
-with the same IDs. Never fall back to an ordinary send. A second claimant gets
-`retry_claimed`, a missing refusal `retry_stale`, and changed content or a
-conflicting ID `client_message_id_conflict`. The runner must confirm the old
-message never ran and the model still matches before starting a new turn.
+`session.retry_unsent` is “Send again” for an unsent message on the waiting list.
+Only use it with a fresh chat entry that says `sender.retryUnsent: true` and
+permission to call the operation. False means unavailable. Older versions
+omit the field. Never substitute an ordinary send or withdraw the original.
+
+Send `session`, `harness`, `previousClientMessageId` and a new `clientMessageId`.
+For a manual retry the server reads the current model. An automatic retry after
+a model change also names `model: {provider, model, variant?, serviceTier?}`
+and requires an `account_limit_exhausted` refusal. Neither accepts text or files.
+Chat Views needs the original receipt (kept for 48 hours), words and every
+committed file in that same runner session. Missing files (including after a
+move) return `retry_incomplete` without sending. An ineligible original returns
+`retry_stale`, a competing claim `retry_claimed`. After an unanswered attempt,
+repeat the exact request with both IDs unchanged to read back its receipt.
+The first success says `held: true`, not that the runner delivered it. Only
+the runner can prove the earlier message never reached a model or host.
 
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its

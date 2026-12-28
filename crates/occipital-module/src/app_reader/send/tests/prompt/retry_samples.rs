@@ -3,7 +3,7 @@ use crate::app_reader::{
     broca::tests::served_samples::Served, send_queue::EndedRun, AppReader, RETRY_UNSENT,
 };
 
-const SET: &str = "chat-retry-unsent-v1";
+const SET: &str = "chat-retry-unsent-v2";
 
 fn quota(sender: &Sender, id: &str) {
     let end = EndedRun {
@@ -20,6 +20,56 @@ fn quota(sender: &Sender, id: &str) {
         .queue()
         .unsent("s", id, "error", Some(&end), START)
         .unwrap());
+}
+
+#[tokio::test(start_paused = true)]
+async fn retry_caption_and_picture_after_restart() {
+    let p = Prompt::new();
+    let mut image = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut image)
+        .encode(&[10, 20, 30], 1, 1, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    let id = p.upload_named("pixel.jpg", "image/jpeg", &image).await;
+    let mut original = with_files("photo", "Describe the picture.", &[&id]);
+    original["parts"][0]["mime"] = json!("image/jpeg");
+    original["parts"][0]["filename"] = json!("pixel.jpg");
+    p.sender.send_from(Some(PHONE), original).await.unwrap();
+    quota(&p.sender, "photo");
+    let first = p.runner.last_send();
+    let retry = json!({"session":"s","harness":"broca","previousClientMessageId":"photo","clientMessageId":"again"});
+    *p.runner.model.lock().unwrap() = Some(json!({"provider":"sample","model":"green"}));
+    let receipt = p
+        .sender
+        .retry_unsent(Some(OTHER_PHONE), retry.clone())
+        .await
+        .unwrap();
+    assert_eq!(receipt["held"], true);
+    // Reopen only the durable queue, with no client upload store or app files.
+    let dir = tempfile::tempdir().unwrap();
+    let copy = dir.path().join("store.db");
+    rusqlite::Connection::open(p._dir.path().join("store.db"))
+        .unwrap()
+        .execute("vacuum into ?1", [copy.to_str().unwrap()])
+        .unwrap();
+    let receipts = Receipts::open(crate::store::tests::shared(&copy)).unwrap();
+    let sender = Arc::new(Sender::with_clock(
+        Arc::new(UploadTargets(p.runner.clone())),
+        Some(receipts),
+        Arc::new(|| START + 5000),
+    ));
+    let duplicate = sender.retry_unsent(Some(PHONE), retry).await.unwrap();
+    assert_eq!(duplicate["effectId"], receipt["effectId"]);
+    assert_eq!(duplicate["duplicate"], true);
+    assert!(sender.resend_kept_now("s").await);
+    let sent = p.runner.last_send();
+    assert_eq!(sent["client_message_id"], "again");
+    assert_eq!(sent["prompt"], "Describe the picture.");
+    assert_eq!(sent["content"], first["content"]);
+    assert_eq!(
+        p.runner
+            .received(sent["content"][0]["upload_id"].as_str().unwrap()),
+        image
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -42,11 +92,10 @@ async fn retry_unsent_samples() {
         .await
         .unwrap();
     quota(&p.sender, "first");
-    let a = upload(b"first").await;
-    let b = upload(b"second").await;
-    let mut retry = with_files("retry", "", &[&a, &b]);
+    let mut retry = json!({"session":"s","clientMessageId":"retry"});
+    *p.runner.model.lock().unwrap() = Some(json!({"provider":"sample","model":"green"}));
     let mut runner = Served::new(
-        "chat-retry-runner-v1",
+        "chat-retry-runner-v2",
         Arc::new(AppReader::with_sender(p.resolver.clone(), p.sender.clone())),
     );
     let frame = |params: Value| {
@@ -62,19 +111,53 @@ async fn retry_unsent_samples() {
     runner.keep_file("file-original.json", frame(original.clone()));
     retry["previousClientMessageId"] = json!("first");
     retry["harness"] = json!("broca");
-    retry["model"] = json!({"provider":"sample","model":"green"});
+    record.served = record
+        .served
+        .on_route(crate::app_reader::tests::desktop_binding());
     let mut changed = retry.clone();
-    changed["parts"].as_array_mut().unwrap().reverse();
+    changed["parts"] = with_files("retry", "", &[&b, &a])["parts"].clone();
     assert_eq!(
         record.keep("01-reordered", RETRY_UNSENT, changed).await["code"],
-        "client_message_id_conflict"
+        "invalid_request"
     );
-    let mut missing = retry.clone();
-    missing["parts"][1]["attachment_id"] = json!("f".repeat(32));
-    let answer = record.keep("02-missing", RETRY_UNSENT, missing).await;
-    assert_eq!(answer["code"], "upload_unknown", "{answer}");
+    let absent = p.runner.uploads.lock().unwrap().remove("ru-2").unwrap();
+    let answer = record.keep("02-missing", RETRY_UNSENT, retry.clone()).await;
+    assert_eq!(answer["code"], "retry_incomplete", "{answer}");
+    assert_eq!(
+        p.runner
+            .methods()
+            .iter()
+            .filter(|m| *m == "session.send")
+            .count(),
+        1
+    );
+    assert_eq!(
+        p.sender
+            .receipts
+            .as_ref()
+            .unwrap()
+            .queue()
+            .all("s")
+            .unwrap()[0]["clientMessageId"],
+        "first"
+    );
+    p.runner
+        .uploads
+        .lock()
+        .unwrap()
+        .insert("ru-2".into(), absent);
+    *p.runner.input.lock().unwrap() = Some(json!({"attachments":"yes","modalities":["text"]}));
+    assert_eq!(
+        p.sender
+            .retry_unsent(Some(OTHER_PHONE), retry.clone())
+            .await
+            .unwrap_err()
+            .code,
+        MEDIA_UNSUPPORTED
+    );
+    *p.runner.input.lock().unwrap() = None;
     let mut invalid = retry.clone();
-    invalid["model"]["model"] = json!("");
+    invalid["model"] = json!({"provider":"sample","model":""});
     assert_eq!(
         record.keep("03-invalid-model", RETRY_UNSENT, invalid).await["code"],
         "invalid_request"
@@ -103,7 +186,16 @@ async fn retry_unsent_samples() {
     p.sender.resend_kept_now("s").await;
     let lost = p.runner.last_send();
     assert_eq!(lost["delivery"], "selected_turn");
-    assert_ne!(lost["content"], original["content"]);
+    assert_eq!(lost["content"], original["content"]);
+    assert_eq!(lost["content"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        p.runner
+            .methods()
+            .iter()
+            .filter(|m| *m == "session.upload_begin")
+            .count(),
+        2
+    );
     runner.keep_file("file-retry.json", frame(lost.clone()));
     p.runner.uploads.lock().unwrap().clear();
     p.sender.resend_kept_now("s").await;

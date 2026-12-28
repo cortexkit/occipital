@@ -5,11 +5,11 @@
     "content": [
       {
         "type": "upload",
-        "upload_id": "ru-3"
+        "upload_id": "ru-1"
       },
       {
         "type": "upload",
-        "upload_id": "ru-4"
+        "upload_id": "ru-2"
       }
     ],
     "delivery": "selected_turn",

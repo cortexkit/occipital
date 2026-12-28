@@ -3,8 +3,10 @@
 
 use super::*;
 use crate::app_reader::{send_retry, send_words};
+use serde_json::json;
 
 pub(crate) struct Replacement {
+    pub automatic: bool,
     pub previous: String,
     pub replaces: String,
     pub queued: Queued,
@@ -24,6 +26,34 @@ pub(crate) enum Claim {
 }
 
 impl Receipts {
+    /// Fetch only the requested refusal. Unlike `send_words::of`, this must
+    /// never turn unreadable file metadata into a text-only message.
+    pub(crate) fn original(
+        &self,
+        session: &str,
+        id: &str,
+        harness: &str,
+        automatic: bool,
+    ) -> Result<Option<Value>, crate::Error> {
+        use rusqlite::OptionalExtension;
+        let row = self.0.with_read(|conn| {
+            conn.query_row(
+                "SELECT m.text,m.parts FROM harness_app_send_queue q
+             JOIN harness_app_send_words m USING(session,client_message_id)
+             LEFT JOIN harness_app_send_wait w USING(session,client_message_id)
+             WHERE q.session=?1 AND q.client_message_id=?2 AND coalesce(q.harness,'broca')=?3
+               AND q.state='unsent' AND (NOT ?4 OR w.runner_code='account_limit_exhausted')",
+                params![session, id, harness, automatic],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+            .optional()
+        })?;
+        Ok(row.and_then(|(text, raw)| {
+            let parts = serde_json::from_str::<Value>(&raw).ok()?;
+            Some(json!({"text":text,"parts":parts}))
+        }))
+    }
+
     pub(crate) fn replace_unsent(&self, retry: &Replacement) -> Result<Claim, crate::Error> {
         let q = &retry.queued;
         let session = &q.session;
@@ -32,13 +62,13 @@ impl Receipts {
             let tx = conn.unchecked_transaction()?;
             let old = tx.query_row(
                 "SELECT s.content_digest, s.send_id, json_extract(s.receipt_json,'$.retryClaimed'),
-                        q.state='unsent' AND w.runner_code='account_limit_exhausted'
+                        q.state='unsent' AND (NOT ?5 OR w.runner_code='account_limit_exhausted')
                         AND q.send_id=s.send_id AND coalesce(q.harness,'broca')=?3
                  FROM harness_app_send s
                  LEFT JOIN harness_app_send_queue q USING(session,client_message_id)
                  LEFT JOIN harness_app_send_wait w USING(session,client_message_id)
                  WHERE s.session=?1 AND s.client_message_id=?2 AND s.created_at>=?4",
-                params![session,retry.previous,q.harness,q.accepted_at.saturating_sub(RETENTION_MS)],
+                params![session,retry.previous,q.harness,q.accepted_at.saturating_sub(RETENTION_MS),retry.automatic],
                 |row| Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,Option<bool>>(2)?,row.get::<_,Option<bool>>(3)?)),
             ).optional()?;
             let Some((digest, send, claimed, eligible)) = old else { return Ok(Claim::Stale) };

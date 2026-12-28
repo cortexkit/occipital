@@ -1075,7 +1075,7 @@ impl Sender {
             &meta,
             describe.as_ref(),
             device,
-            selected.is_some(),
+            selected,
         );
         // Copying a file counts too; the resender goes on with it.
         let content = match deadline.filter(|_| !worker) {
@@ -1419,7 +1419,7 @@ impl Sender {
             }
         }
         // A repeat of a send that isn't noted has to find its files.
-        if receipt["ok"] == true && is_noted {
+        if receipt["ok"] == true && is_noted && selected.is_none() {
             self.mark_sent(request.attachments()).await;
         }
         if let Some(follow) = follow {
@@ -1447,50 +1447,11 @@ impl Sender {
             .map_err(|error| store_error(error.to_string()))
     }
 
-    /// The send's `content`: each file the message names, copied into the runner
-    /// session in the message's order. A file already copied for this runner
-    /// session is reused while the runner still holds it committed, so a resent
-    /// message never uploads twice. Every refusal comes before the send writes
-    /// anything. The inner `Err` is a call that did not reach the runner.
-    async fn prompt_content(
+    async fn validate_prompt_files(
         &self,
-        target: &dyn SendTarget,
-        request: &SendRequest,
         meta: &HeadMeta,
-        describe: Option<&RoleDescribe>,
-        device: Option<&str>,
-        replacing: bool,
-    ) -> Result<Result<Vec<ContentPart>, String>, SendRefusal> {
-        if request.attachments().is_empty() {
-            return Ok(Ok(Vec::new()));
-        }
-        let Some(uploads) = self.uploads.clone() else {
-            return Err(SendRefusal::new(
-                "provider_unavailable",
-                "upload storage is unavailable",
-            ));
-        };
-        // A runner without the group ignores `content` and would drop the files.
-        let Some(describe) = describe.filter(|describe| describe.declares("attachments")) else {
-            return Err(SendRefusal::new(
-                MEDIA_UNSUPPORTED,
-                "this session's runner takes no files in the prompt; place them in the project",
-            ));
-        };
-        // Only a runner declaring `media_only_send` stores a message of files
-        // alone. Elsewhere the app's own words are needed, and none are made up.
-        if request.text.trim().is_empty() && !describe.declares("media_only_send") {
-            return Err(SendRefusal::new(
-                FILES_NEED_TEXT,
-                "a message with files needs text too",
-            ));
-        }
-        let Some(device) = device else {
-            return Err(SendRefusal::new(
-                super::uploads::codes::UPLOAD_NOT_YOURS,
-                "only the device that uploaded a file may send it",
-            ));
-        };
+        files: &[super::uploads::PromptFile],
+    ) -> Result<(), SendRefusal> {
         let input = meta.input.as_ref().map(|input| InputCapability {
             attachments: match input.carries_attachments() {
                 Some(true) => Attachments::Yes,
@@ -1501,23 +1462,7 @@ impl Sender {
             modalities: input.modalities.clone(),
             ..InputCapability::default()
         });
-        let mut files = Vec::with_capacity(request.attachments().len());
-        for id in request.attachments() {
-            let (uploads, device, session, id) = (
-                uploads.clone(),
-                device.to_owned(),
-                request.session.clone(),
-                id.clone(),
-            );
-            let file =
-                tokio::task::spawn_blocking(move || uploads.prompt_file(&device, &session, &id))
-                    .await
-                    .map_err(|error| store_error(error.to_string()))?
-                    .map_err(|error| SendRefusal {
-                        code: error.code,
-                        message: error.message,
-                        detail: error.detail,
-                    })?;
+        for file in files {
             if input.as_ref().and_then(|input| input.accepts(&file.mime)) == Some(false) {
                 return Err(SendRefusal {
                     detail: Some(json!({"attachment_id": file.upload_id, "mime": file.mime})),
@@ -1527,7 +1472,6 @@ impl Sender {
                     )
                 });
             }
-            files.push(file);
         }
         // Counted over the files this send names, all of them already uploaded,
         // before anything is copied to the runner.
@@ -1579,6 +1523,94 @@ impl Sender {
                 )
             });
         }
+        Ok(())
+    }
+
+    /// The send's `content`: each file the message names, copied into the runner
+    /// session in the message's order. A file already copied for this runner
+    /// session is reused while the runner still holds it committed, so a resent
+    /// message never uploads twice. Every refusal comes before the send writes
+    /// anything. The inner `Err` is a call that did not reach the runner.
+    async fn prompt_content(
+        &self,
+        target: &dyn SendTarget,
+        request: &SendRequest,
+        meta: &HeadMeta,
+        describe: Option<&RoleDescribe>,
+        device: Option<&str>,
+        selected: Option<&retry_unsent::Selected>,
+    ) -> Result<Result<Vec<ContentPart>, String>, SendRefusal> {
+        if let Some(selected) = selected {
+            if selected.uploads.len() != request.attachments().len() {
+                return Err(retry_unsent::incomplete());
+            }
+            if !selected.uploads.is_empty()
+                && !describe.is_some_and(|d| {
+                    d.declares("attachments")
+                        && (!request.text.trim().is_empty() || d.declares("media_only_send"))
+                })
+            {
+                return Err(retry_unsent::incomplete());
+            }
+            // Idempotent receipt lookup compares upload IDs, even if the files
+            // have expired since dispatch. Never allocate new IDs on a replay.
+            return Ok(Ok(selected
+                .uploads
+                .iter()
+                .cloned()
+                .map(ContentPart::upload)
+                .collect()));
+        }
+        if request.attachments().is_empty() {
+            return Ok(Ok(Vec::new()));
+        }
+        let Some(uploads) = self.uploads.clone() else {
+            return Err(SendRefusal::new(
+                "provider_unavailable",
+                "upload storage is unavailable",
+            ));
+        };
+        // A runner without the group ignores `content` and would drop the files.
+        let Some(describe) = describe.filter(|describe| describe.declares("attachments")) else {
+            return Err(SendRefusal::new(
+                MEDIA_UNSUPPORTED,
+                "this session's runner takes no files in the prompt; place them in the project",
+            ));
+        };
+        // Only a runner declaring `media_only_send` stores a message of files
+        // alone. Elsewhere the app's own words are needed, and none are made up.
+        if request.text.trim().is_empty() && !describe.declares("media_only_send") {
+            return Err(SendRefusal::new(
+                FILES_NEED_TEXT,
+                "a message with files needs text too",
+            ));
+        }
+        let Some(device) = device else {
+            return Err(SendRefusal::new(
+                super::uploads::codes::UPLOAD_NOT_YOURS,
+                "only the device that uploaded a file may send it",
+            ));
+        };
+        let mut files = Vec::with_capacity(request.attachments().len());
+        for id in request.attachments() {
+            let (uploads, device, session, id) = (
+                uploads.clone(),
+                device.to_owned(),
+                request.session.clone(),
+                id.clone(),
+            );
+            let file =
+                tokio::task::spawn_blocking(move || uploads.prompt_file(&device, &session, &id))
+                    .await
+                    .map_err(|error| store_error(error.to_string()))?
+                    .map_err(|error| SendRefusal {
+                        code: error.code,
+                        message: error.message,
+                        detail: error.detail,
+                    })?;
+            files.push(file);
+        }
+        self.validate_prompt_files(meta, &files).await?;
         let reference = target.reference();
         let runner = format!("{}/{}", reference.runner, reference.session);
         let mut content = Vec::with_capacity(files.len());
@@ -1590,9 +1622,7 @@ impl Sender {
                 .as_ref()
                 .filter(|kept| kept.runner == runner)
                 .map(|kept| kept.upload_id.clone());
-            // A replacement is a different send. Only its own upload can be
-            // reused, never the one that belonged to the refused send.
-            if kept.is_none() && !replacing {
+            if kept.is_none() {
                 let (uploads, device, session, file, runner) = (
                     uploads.clone(),
                     device.to_owned(),
@@ -1608,12 +1638,6 @@ impl Sender {
                 .map_err(|error| store_error(error.to_string()))?;
             }
             let mut copied = None;
-            // The runner checks the entire replacement, including upload IDs,
-            // before returning its receipt. A lost answer must not cause us to
-            // change those IDs even if the runner has since released the files.
-            if replacing {
-                copied = kept.take();
-            }
             if let Some(kept) = kept {
                 match target
                     .call("session.upload_status", json!({"upload_id": kept}))
