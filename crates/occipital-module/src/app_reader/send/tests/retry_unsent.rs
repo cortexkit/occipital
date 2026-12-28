@@ -93,6 +93,48 @@ async fn one_replacement_across_devices_and_a_lost_receipt() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn same_clock_retries_dispatch_in_claim_order() {
+    let (f, _) = refused().await;
+    f.runner
+        .scripted
+        .lock()
+        .unwrap()
+        .push_back(Ok(json!({"state":"pending","submission_id":"other"})));
+    f.sender.send(message("second", "another")).await.unwrap();
+    let end = crate::app_reader::send_queue::EndedRun {
+        runner_code: "account_limit_exhausted".into(),
+        retry_after_ms: None,
+        cause: None,
+        path: None,
+        pool_reset: None,
+    };
+    assert!(f
+        .receipts
+        .queue()
+        .unsent("s", "second", "error", Some(&end), START)
+        .unwrap());
+    let mut second = retry("a");
+    second["previousClientMessageId"] = json!("second");
+    second["text"] = json!("another");
+    for request in [retry("z"), second] {
+        let receipt = f.sender.retry_unsent(None, request).await.unwrap();
+        assert_eq!(receipt["held"], true);
+    }
+    for id in ["z", "a"] {
+        let kept = f.receipts.queue().first_kept("s").unwrap().unwrap();
+        assert_eq!(kept.client_message_id, id);
+        assert_eq!(kept.kept_at, f.now.load(Ordering::SeqCst));
+        f.runner
+            .scripted
+            .lock()
+            .unwrap()
+            .push_back(Ok(json!({"state":"pending","submission_id":id})));
+        f.sender.resend_kept_now("s").await;
+        assert_eq!(sends(&f.runner).last().unwrap()["client_message_id"], id);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn no_plain_send_after_a_refusal_or_downgrade() {
     for (code, state) in [
         ("replaced_send_unproven", "unknown"),

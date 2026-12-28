@@ -13,7 +13,7 @@ description = "Turns a runner's stored messages and live events into the one lis
 # test-vectors/ by their bytes, so those files must not change.
 [dependencies]
 async-trait = "0.1"
-cortexkit-role-llm-runner = "=0.10.101"
+cortexkit-role-llm-runner = "=0.10.103"
 occipital-chat-list = { package = "cortexkit-occipital-chat-list", path = "../occipital-chat-list" }
 # Whose words a row holds, shared with the apps' stretch rule (`chat::who`).
 occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }

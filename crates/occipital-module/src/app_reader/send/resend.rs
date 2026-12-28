@@ -598,6 +598,7 @@ const KEY_UNAVAILABLE: &str = "key_unavailable";
 fn refused_run(detail: Option<&Value>) -> Option<EndedRun> {
     let detail = detail?;
     Some(EndedRun {
+        pool_reset: detail.get("poolReset").cloned(),
         runner_code: detail["runnerCode"].as_str()?.to_owned(),
         retry_after_ms: detail["retryAfterMs"].as_i64(),
         cause: detail["cause"].as_str().map(str::to_owned),

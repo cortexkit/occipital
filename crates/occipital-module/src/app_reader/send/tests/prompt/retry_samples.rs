@@ -7,6 +7,7 @@ const SET: &str = "chat-retry-unsent-v1";
 
 fn quota(sender: &Sender, id: &str) {
     let end = EndedRun {
+        pool_reset: None,
         runner_code: "account_limit_exhausted".into(),
         retry_after_ms: Some(900000),
         cause: None,
@@ -49,6 +50,12 @@ async fn retry_unsent_samples() {
         Arc::new(AppReader::with_sender(p.resolver.clone(), p.sender.clone())),
     );
     let frame = |params: Value| {
+        let fields = params.as_object().unwrap();
+        let selected = cortexkit_role_llm_runner::selected_turn::decode(fields, true).unwrap();
+        assert_eq!(selected.is_some(), params["delivery"] == "selected_turn");
+        if selected.is_some() {
+            assert!(cortexkit_role_llm_runner::selected_turn::decode(fields, false).is_err());
+        }
         serde_json::to_vec_pretty(&json!({"method":"session.send","params":params})).unwrap()
     };
     let original = p.runner.last_send();

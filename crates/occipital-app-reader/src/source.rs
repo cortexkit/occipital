@@ -223,9 +223,31 @@ fn last_run_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
         {
             error_value["cause"] = json!(cause);
         }
+        if let Some(snapshot) = &error.pool_reset {
+            error_value["poolReset"] = reset_value(snapshot);
+        }
         value["error"] = error_value;
     }
     value
+}
+
+/// A date needs both a reset time and its window. It is never a retry deadline.
+pub fn pool_reset(answer: &Value) -> Option<Value> {
+    cortexkit_role_llm_runner::pool_reset::PoolReset::from_answer(answer)
+        .as_ref()
+        .map(reset_value)
+}
+
+fn reset_value(snapshot: &cortexkit_role_llm_runner::pool_reset::PoolReset) -> Value {
+    let mut out = json!({"accounts":snapshot.accounts()});
+    if let (Some(at), Some(window)) = (
+        snapshot.resets_at_ms(),
+        snapshot.limit_window().filter(|w| limit_window(w)),
+    ) {
+        out["resetsAtMs"] = json!(at);
+        out["limitWindow"] = json!(window);
+    }
+    out
 }
 
 /// A stopped run and its undelivered message need the same explanation.
@@ -271,6 +293,9 @@ pub fn limit_window(window: &str) -> bool {
 pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Value {
     use cortexkit_role_llm_runner::awaits::{AwaitAction, AwaitCause, AwaitMessageFrom};
     let mut value = json!({"party": String::from(wait.party.clone()), "sinceMs": wait.since_ms});
+    if let Some(snapshot) = &wait.pool_reset {
+        value["poolReset"] = reset_value(snapshot);
+    }
     if let Some(reason) = &wait.reason {
         value["reason"] = json!(reason);
     }

@@ -223,8 +223,10 @@ fn release_format(file: &str) -> i64 {
         + groups
             .iter()
             .map(|(name, version)| match *name {
-                // Older readers ignore the separate table of computer-local paths.
-                crate::app_reader::send_queue::PATH_NAMESPACE => version - 1,
+                // Older readers ignore these separate tables. Their triggers
+                // still move and remove the extra facts with the refusal.
+                crate::app_reader::send_queue::PATH_NAMESPACE
+                | crate::app_reader::send_queue::RESET_NAMESPACE => version - 1,
                 _ => *version,
             })
             .sum::<i64>()

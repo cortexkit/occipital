@@ -11,7 +11,7 @@ use crate::app_reader::{
 use cortexkit_role_llm_runner::head_selection::PlanModel;
 use occipital_app_reader::send::validate_client_message_id;
 
-pub(crate) const GROUP: &str = "selected_turn";
+pub(crate) const GROUP: &str = cortexkit_role_llm_runner::capabilities::SELECTED_TURN;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,7 +28,9 @@ impl Selected {
 
     pub(super) fn apply(&self, body: &mut Value) {
         body["delivery"] = json!(GROUP);
-        body["replaces"] = json!({"send_id":self.replaces});
+        body["replaces"] = json!(cortexkit_role_llm_runner::selected_turn::Replaces::new(
+            &self.replaces
+        ));
         let mut model = json!(self.model);
         if let Some(tier) = model
             .as_object_mut()
