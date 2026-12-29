@@ -7,6 +7,45 @@ fn words(fact: serde_json::Value) -> (String, Tone) {
     (text, tone)
 }
 
+#[test]
+fn percentage_endpoints() {
+    for (share, expected) in [
+        (-0.001, "<0%"),
+        (1.001, ">100%"),
+        (1.005, "101%"),
+        (1.2, "120%"),
+    ] {
+        assert_eq!(
+            words(json!({"label":"Usage","unit":"ratio","value":share})).0,
+            expected,
+            "{share}"
+        );
+    }
+    for (share, expected) in [
+        (0.0, "0%"),
+        (1e-18, "<1%"),
+        (0.00101010101010101, "<1%"),
+        (0.004999, "<1%"),
+        (0.005, "1%"),
+        (0.615, "62%"),
+        (0.994999, "99%"),
+        (0.995, ">99%"),
+        (0.999999, ">99%"),
+        (1.0, "100%"),
+    ] {
+        assert_eq!(
+            words(json!({"label":"Context after","unit":"ratio","value":share})).0,
+            expected,
+            "{share}"
+        );
+        assert_eq!(
+            words(json!({"label":"Index","state":"building","progress":share})).0,
+            format!("Building, {expected}"),
+            "{share}"
+        );
+    }
+}
+
 fn code(fact: serde_json::Value) -> &'static str {
     format_fact(&fact).unwrap_err().code()
 }

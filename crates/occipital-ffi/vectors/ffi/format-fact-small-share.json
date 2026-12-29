@@ -1,0 +1,8 @@
+{
+  "entry": "occ_format_fact",
+  "request": {
+    "fact_json": "{\"label\":\"Context after\",\"value\":0.00101010101010101,\"unit\":\"ratio\"}"
+  },
+  "status": 0,
+  "response": "{\"label\":\"Context after\",\"text\":\"<1%\",\"tone\":\"neutral\"}"
+}
