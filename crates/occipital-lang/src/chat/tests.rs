@@ -97,6 +97,21 @@ fn call_words_take_the_first_case_that_holds() {
 }
 
 #[test]
+fn work_notes_stay_in_place_when_shown() {
+    let table = levels().unwrap();
+    let notes = table.kinds.iter().find(|k| k.id == "commentary").unwrap();
+    assert_eq!(notes.label, "Work notes");
+    for level in table.levels {
+        let notes = Settings::level(&level.id).unwrap().kind("commentary");
+        assert!(!notes.group, "{}", level.id);
+        assert_eq!(
+            notes.show,
+            matches!(level.id.as_str(), "work" | "everything")
+        );
+    }
+}
+
+#[test]
 fn the_level_table_reads_and_each_level_has_every_kind() {
     let table = levels().unwrap();
     assert_eq!(table.levels.len(), 4);
