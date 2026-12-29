@@ -9,7 +9,6 @@ fn person(mid: &str, run: Option<&str>) -> Message {
         person: true,
         reply: false,
         said: false,
-        asked: false,
         calls: false,
         sent: false,
     }
@@ -23,7 +22,6 @@ fn reply(mid: &str, run: Option<&str>, ends_run: bool, said: bool) -> Message {
         person: false,
         reply: true,
         said,
-        asked: false,
         calls: said,
         sent: false,
     }
@@ -37,7 +35,6 @@ fn notice(mid: &str, run: Option<&str>) -> Message {
         person: false,
         reply: false,
         said: false,
-        asked: false,
         calls: false,
         sent: true,
     }

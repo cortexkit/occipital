@@ -100,9 +100,9 @@ impl BrocaSource {
             .first()
             .and_then(|entry| entry["ordinal"].as_u64())
             .is_some_and(|ordinal| ordinal <= FIRST_ORDINAL);
-        self.close_turns(&mut rows, &entries).await;
         self.mark_turns(&head, &mut rows, &entries, ahead, at_start)
             .await;
+        self.close_turns(&mut rows, &entries).await;
         self.size_say_videos(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;
         // The apps draw every system row as a prompt card that opens on tap, so

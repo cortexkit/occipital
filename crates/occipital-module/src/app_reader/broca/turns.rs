@@ -8,8 +8,8 @@
 //! the read, since most turns start close by, then a window at a time. What
 //! a whole turn decided is kept per run (per ending row for history with no
 //! run ids), and so is how far back a turn longer than the bound was read, so
-//! a chat reads each turn back once. A reply marked `say` also needs this
-//! check if the final step wrote plain words instead of calling the tool.
+//! a chat reads each turn back once. A recorded reply method tells us how
+//! to show the reply without reading earlier messages.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -29,8 +29,6 @@ pub(super) struct TurnsSaid {
     /// The history they were read under: its counter and log identity.
     history: Option<(u64, String)>,
     said: HashMap<String, bool>,
-    asked: HashSet<String>,
-    completed: HashMap<String, bool>,
     order: VecDeque<String>,
     /// The oldest ordinal a turn was read back to without finding its start.
     /// Reading back no further than that can't decide it either.
@@ -44,8 +42,6 @@ impl TurnsSaid {
         let now = version.map(|version| (version, incarnation.unwrap_or_default().to_owned()));
         if self.history != now || now.is_none() {
             self.said.clear();
-            self.asked.clear();
-            self.completed.clear();
             self.order.clear();
             self.unfound.clear();
             self.history = now;
@@ -81,8 +77,6 @@ impl TurnsSaid {
         while self.order.len() > KEPT {
             if let Some(oldest) = self.order.pop_front() {
                 self.said.remove(&oldest);
-                self.asked.remove(&oldest);
-                self.completed.remove(&oldest);
             }
         }
     }
@@ -176,14 +170,13 @@ impl BrocaSource {
         if scan.ends.is_empty() {
             return;
         }
-        let needs_turn: HashSet<String> = rows
+        let unknown: HashSet<String> = rows
             .iter()
             .filter(|row| {
                 row.display
                     .get(occipital_app_reader::reply_method::REPLY_METHOD)
                     .and_then(occipital_app_reader::reply_method::method)
                     .is_none()
-                    || turns::plain_candidate(&row.display)
             })
             .map(|row| row.mid.clone())
             .collect();
@@ -196,7 +189,7 @@ impl BrocaSource {
         let undecided = |scan: &turns::Scan| {
             let kept = self.turns_said.guard();
             scan.ends.iter().any(|end| {
-                end.said.is_none() && needs_turn.contains(&end.mid) && !kept.unfound_at(end, bound)
+                end.said.is_none() && unknown.contains(&end.mid) && !kept.unfound_at(end, bound)
             })
         };
         self.fill_kept(&mut scan);
@@ -221,83 +214,17 @@ impl BrocaSource {
             self.mark_said(rows, &messages, &scan.said);
         }
         let out_of_reach = scan.open_at_start && !at_start && first <= bound;
-        let asked: HashSet<_> = messages
-            .iter()
-            .filter(|m| m.asked)
-            .filter_map(|m| m.run.as_deref())
-            .collect();
+        let mut kept = self.turns_said.guard();
         for end in &scan.ends {
-            let question = {
-                let mut kept = self.turns_said.guard();
-                match end.said {
-                    Some(said) => kept.keep(end, said),
-                    None if out_of_reach => kept.keep_unfound(end, first),
-                    None => {}
-                }
-                end.run.as_deref().is_some_and(|run| {
-                    if asked.contains(run) {
-                        if end.said.is_some() {
-                            kept.asked.insert(run_key(run));
-                        }
-                        true
-                    } else {
-                        kept.asked.contains(&run_key(run))
-                    }
-                })
-            };
+            match end.said {
+                Some(said) => kept.keep(end, said),
+                None if out_of_reach => kept.keep_unfound(end, first),
+                None => {}
+            }
             if let Some(row) = rows.iter_mut().find(|row| row.mid == end.mid) {
                 turns::mark(&mut row.display, end.said);
-                if !question && end.said == Some(false) && turns::plain_candidate(&row.display) {
-                    if let Some(run) = &end.run {
-                        if self.completed_turn(head, run).await {
-                            turns::mark_plain_answer(&mut row.display);
-                        }
-                    }
-                }
             }
         }
-    }
-
-    /// `final` also ends cancelled and failed runs. Never promote work notes
-    /// on that evidence alone, or when no matching run record is available.
-    async fn completed_turn(&self, head: &Head, run: &str) -> bool {
-        if let Some(last) = head.last_run.as_ref().filter(|last| last.run_id == run) {
-            return last.state == "completed";
-        }
-        let key = run_key(run);
-        if let Some(completed) = self.turns_said.guard().completed.get(&key) {
-            return *completed;
-        }
-        if !self
-            .declares(cortexkit_role_llm_runner::capabilities::RUN_STATUS)
-            .await
-        {
-            return false;
-        }
-        let Ok(answer) = self
-            .remote_read(ReadOp::Status, json!({"run_id": run}))
-            .await
-        else {
-            return false;
-        };
-        let complete = match answer["state"].as_str() {
-            Some("completed") => true,
-            Some(
-                "error" | "cancelled" | "interrupted" | "budget_exhausted" | "context_ceiling"
-                | "max_steps",
-            ) => false,
-            _ => return false,
-        };
-        let mut kept = self.turns_said.guard();
-        if kept.said.contains_key(&key)
-            && kept.history
-                == head
-                    .history_version
-                    .map(|v| (v, head.incarnation.clone().unwrap_or_default()))
-        {
-            kept.completed.insert(key, complete);
-        }
-        complete
     }
 
     /// Mark the rows of turns that sent a `say` message: those in `said`, and those
