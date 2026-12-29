@@ -196,7 +196,7 @@ pub type OnFatal = Box<dyn Fn(Fatal) + Send + Sync>;
 
 /// Write the failure's one stderr line and exit with its status.
 pub fn exit_with(fatal: Fatal) {
-    eprintln!("{}", fatal.line);
+    cortexkit_cli_output::errln!("{}", fatal.line);
     std::process::exit(i32::from(fatal.code));
 }
 
