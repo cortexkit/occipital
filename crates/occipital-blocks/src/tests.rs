@@ -135,7 +135,7 @@ const REPLIES: &[(&str, &str)] = &[
     ),
     (
         "# One\n\nTwo lines\nof text  \nand a break\n\n---\n\n## Three `x`",
-        "H1 One · P Two lines of text↵and a break · --- · H2 Three [c:x]",
+        "H1 One · P Two lines↵of text↵and a break · --- · H2 Three [c:x]",
     ),
     (
         "- one\n- two **b**\n  - deep\n  - er\n\n3. three\n4. four",
@@ -147,7 +147,7 @@ const REPLIES: &[(&str, &str)] = &[
     ),
     (
         "> quoted\n> more\n>\n> - in\n\nafter",
-        "QUOTE{P quoted more · LIST{P in}} · P after",
+        "QUOTE{P quoted↵more · LIST{P in}} · P after",
     ),
     (
         "```rust\nfn main() {\n    a();\n}\n```\n\nafter",
@@ -238,6 +238,31 @@ fn letters(blocks: &[Block]) -> String {
     all.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
+#[test]
+fn written_lines_survive_in_reply_blocks() {
+    for (source, expected) in [
+        ("1\n2\n3", "1\n2\n3"),
+        ("- one\n  two", "one\ntwo"),
+        ("> one\n> two", "one\ntwo"),
+        ("**one**\r\ntwo", "one\ntwo"),
+    ] {
+        let mut growing = Growing::new();
+        for c in source.chars() {
+            growing.push(&c.to_string());
+        }
+        growing.push("\n\n");
+        let stored = reply(source);
+        for blocks in [growing.blocks(), &stored.blocks] {
+            assert_eq!(blocks[0].texts()[0].as_str(), expected, "{source}");
+            check_places(blocks, growing.source());
+        }
+        assert_eq!(
+            document(source).blocks[0].texts()[0].as_str(),
+            expected.replace('\n', " ")
+        );
+    }
+}
+
 /// Letter by letter and in larger pieces: the changes lead from each picture to
 /// the next, a step gives what a fresh start gives, and no letter that was shown
 /// disappears.
@@ -298,11 +323,20 @@ fn a_document_reads_as_blocks() {
 
 /// What the apps' two readers share reads the same in both.
 #[test]
-fn a_reply_without_tags_reads_the_same_as_a_document() {
+fn a_document_joins_wrapped_lines_but_otherwise_matches_untagged_replies() {
     for (source, _) in REPLIES {
         if !source.contains(['<', '$']) {
             let (a, b) = (reply(source), document(source));
-            assert_eq!(drawn(&a.blocks), drawn(&b.blocks), "{source:?}");
+            let expected = match *source {
+                "# One\n\nTwo lines\nof text  \nand a break\n\n---\n\n## Three `x`" => {
+                    "H1 One · P Two lines of text↵and a break · --- · H2 Three [c:x]".to_owned()
+                }
+                "> quoted\n> more\n>\n> - in\n\nafter" => {
+                    "QUOTE{P quoted more · LIST{P in}} · P after".to_owned()
+                }
+                _ => drawn(&a.blocks),
+            };
+            assert_eq!(expected, drawn(&b.blocks), "{source:?}");
         }
     }
 }

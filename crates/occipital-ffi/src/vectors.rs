@@ -1692,6 +1692,18 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
         "reply-open-callout-streamed".to_owned(),
         reply_open_callout(),
     ));
+    let mut lines = Session::new();
+    for piece in [
+        "1\n2\n3\n\n",
+        "Before\n<Badge>ready</Badge>\nAfter\n\n",
+        "- top\n  bottom\n\n",
+        "> first\n> second\n\n",
+        "```text\na\nb\n```\n",
+    ] {
+        lines.chunk(piece.as_bytes());
+    }
+    lines.finish(&[], &records(&[], json!([])));
+    vectors.push(("reply-written-lines".to_owned(), lines.into_vector()));
     section16_checks(&mut vectors);
     reserved_writes(&mut vectors);
     tool_rows(&mut vectors);

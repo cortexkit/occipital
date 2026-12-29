@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'cortexkit-occipital-lang-v*'
+      - 'cortexkit-occipital-blocks-v*'
       - 'cortexkit-occipital-refs-v*'
       - 'cortexkit-occipital-registry-v*'
       - 'cortexkit-occipital-chat-list-v*'
@@ -36,7 +37,7 @@ jobs:
           crate=${GITHUB_REF_NAME%-v*}
           case "$crate" in
             cortexkit-occipital-lang|cortexkit-occipital-refs|cortexkit-occipital-registry) ;;
-            cortexkit-occipital-chat-list|cortexkit-occipital-call-view) ;;
+            cortexkit-occipital-chat-list|cortexkit-occipital-call-view|cortexkit-occipital-blocks) ;;
             *) exit 1 ;;
           esac
           version=$(cargo metadata --locked --no-deps --format-version 1 |

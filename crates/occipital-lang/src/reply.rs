@@ -414,7 +414,7 @@ impl Session {
         if render::failed_cells(program, &mut tree, &self.source) {
             program.diagnostics.extend(evaluation_diagnostics);
         }
-        render::late_states(&mut tree, &self.context, &self.snapshots);
+        render::finish_tree(&mut tree, &self.context, &self.snapshots);
         render::render_limits(&tree, &mut diagnostics);
         let literals = render::literal_spans(program);
         let texts = render::plain_text(program, &self.source, &tree, &self.context);

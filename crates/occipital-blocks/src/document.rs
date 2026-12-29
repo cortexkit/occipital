@@ -20,6 +20,13 @@ pub const DOCUMENT_DEPTH: usize = 32;
 /// HTML and tags stay text. Settings between two `---` lines at the top are
 /// code in `yaml`. Over a limit, the rest is one paragraph of plain text.
 pub fn document(source: &str) -> Blocks {
+    let mut convert = Convert::stored(source);
+    convert.soft_break = " ";
+    markdown(convert)
+}
+
+pub(crate) fn markdown(mut convert: Convert<'_>) -> Blocks {
+    let source = convert.source;
     let mut end = source.len().min(DOCUMENT_BYTES);
     while !source.is_char_boundary(end) {
         end -= 1;
@@ -28,7 +35,7 @@ pub fn document(source: &str) -> Blocks {
         end = source[..end].rfind('\n').map_or(end, |line| line + 1);
     }
     let (nodes, read) = parse(&source[..end], DOCUMENT_BLOCKS);
-    let mut blocks = Convert::stored(source).blocks(&nodes);
+    let mut blocks = convert.blocks(&nodes);
     let cut = (read < source.len()).then_some(read);
     if let Some(cut) = cut {
         let mut rest = Text::default();

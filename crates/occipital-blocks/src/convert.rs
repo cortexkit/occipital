@@ -187,6 +187,9 @@ pub(crate) struct Convert<'s> {
     /// The reply is still being written: addresses aren't settled, and a list
     /// item's box comes as text.
     live: bool,
+    /// File authors often wrap prose at a fixed width. In chat the line
+    /// ending belongs to the reply, even when it uses the fallback parser.
+    pub(crate) soft_break: &'static str,
     /// Pieces of words written so far.
     pub(crate) written: usize,
 }
@@ -196,6 +199,7 @@ impl<'s> Convert<'s> {
         Self {
             source,
             live: false,
+            soft_break: "\n",
             written: 0,
         }
     }
@@ -388,7 +392,7 @@ impl<'s> Convert<'s> {
                 // Where a block was taken out of a paragraph, the line break
                 // before the rest stays behind.
                 Shape::SoftBreak if out.is_empty() => {}
-                Shape::SoftBreak => out.push_other(" ", span),
+                Shape::SoftBreak => out.push_other(self.soft_break, span),
                 Shape::HardBreak => out.push_other("\n", span),
                 Shape::Styled(style) => {
                     let image = matches!(style, Style::Image { .. });

@@ -40,8 +40,7 @@ pub(super) fn provisional_text(tree: &Tree) -> DisplayText {
                 T::Markdown { kind, children } => {
                     match kind {
                         M::Code(s) | M::CodeBlock { text: s, .. } => out.push_str(s.as_str()),
-                        M::SoftBreak => out.push(' '),
-                        M::HardBreak => out.push('\n'),
+                        M::SoftBreak | M::HardBreak => out.push('\n'),
                         _ => {}
                     }
                     walk(children, out);
@@ -180,8 +179,7 @@ pub(super) fn provisional(picture: &cortexkit_rich_ui_syntax::Revision) -> Tree 
                 title: DisplayText::new(""),
                 image: *image,
             },
-            D::SoftBreak => M::SoftBreak,
-            D::HardBreak => M::HardBreak,
+            D::SoftBreak | D::HardBreak => M::HardBreak,
             _ => return T::Text(DisplayText::new("")),
         };
         T::Markdown {
@@ -296,7 +294,7 @@ pub(crate) fn parse_span(program: &Resolved, key: &ParseKey) -> Option<SourceSpa
     Some(program.parsed.positions.span(span))
 }
 
-pub(super) fn late_states(
+pub(super) fn finish_tree(
     tree: &mut Tree,
     context: &CheckContext,
     fetched: &BTreeMap<u64, Result<Vec<u8>, ()>>,
@@ -355,7 +353,12 @@ pub(super) fn late_states(
                     node(n, context, fetched);
                 }
             }
-            T::Markdown { children, .. } => {
+            T::Markdown { kind, children } => {
+                // Preserve written lines only in reply output. The evaluator
+                // also serves tools, where a soft break still wraps prose.
+                if matches!(kind, M::SoftBreak) {
+                    *kind = M::HardBreak;
+                }
                 for n in children {
                     node(n, context, fetched);
                 }
@@ -469,6 +472,10 @@ pub(super) fn plain_text(
                 T::Markdown {
                     kind: M::Code(s), ..
                 } => out.push_str(s.as_str()),
+                T::Markdown {
+                    kind: M::SoftBreak | M::HardBreak,
+                    ..
+                } => out.push('\n'),
                 T::Component {
                     name,
                     props,

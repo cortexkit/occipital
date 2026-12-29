@@ -178,6 +178,11 @@ When the person removes a project, the desktop offers two choices for the chats 
 
 ## Reply teaching and the interface language
 
+Live and stored replies keep single line endings inside paragraphs, including
+in lists and quotes. The reply tree exposes them as hard breaks and the text
+blocks as newlines. Markdown documents still join wrapped prose with spaces.
+Code blocks keep their original lines.
+
 The language library parses, checks, evaluates and lays out the closed interface language: the tags a head's reply may hold, `show_ui` programs and tool templates. It has no panic paths, because apps embed it. Its catalogs are pinned by publication digest. Until the apps' first release a catalog changes in place, with no aliases: a reply stamped with an earlier digest doesn't draw as rich content (the apps show its readable text instead), and a tool template naming one is refused, so its calls draw as plain chips. Replies no longer hold `Table` (`show_ui` programs and tool pages still may): a reply's `<Table>` now fails as any refused tag does, and in the readable text an older reply's table with written rows reads as its rows, one line each. One whose rows came from a tool's output reads as the line "A table from a tool result is not shown.", since a refused tag's references are never asked for, so its tag source never reaches the person. In the plain and readable text, a map or chart whose data hasn't loaded (its snapshot unresolved, too large or held) reads as "[map: places not loaded]", never as a count of 0.
 
 - **Reply teaching:** asked for its system text, the module answers with teaching generated from the catalog, plus the stamp a runner records on each reply. The catalog's teaching section is outside its digest, so rewording what models are told changes no stamp.

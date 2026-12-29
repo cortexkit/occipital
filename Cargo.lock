@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-blocks"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cortexkit-rich-ui-syntax",
  "pulldown-cmark",
@@ -644,7 +644,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-lang"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "allocation-counter",
  "cortexkit-rich-ui-syntax",

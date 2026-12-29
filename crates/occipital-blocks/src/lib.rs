@@ -116,7 +116,7 @@ pub enum Align {
 pub fn reply(source: &str) -> Blocks {
     let read = cortexkit_rich_ui_syntax::parse(source, cortexkit_rich_ui_syntax::Mode::Reply);
     if read.fallback {
-        return document(source);
+        return document::markdown(convert::Convert::stored(source));
     }
     Blocks {
         blocks: convert::Convert::stored(source).blocks(&read.nodes),

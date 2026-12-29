@@ -24,6 +24,10 @@ assert_eq!(marks.len(), 3); // the paragraph and two items
 
 ## Three ways in
 
+In both live and saved replies, a single line ending inside a paragraph starts
+a new line. In a Markdown file it becomes a space, so wrapped prose flows to
+the available width. Code blocks keep their lines in either case.
+
 - **`document`** reads a whole Markdown file: CommonMark with tables,
   strikethrough and task lists, up to 8 MB and 200,000 blocks. HTML and
   `<Tags>` stay text. Settings between two `---` lines at the top are code in
