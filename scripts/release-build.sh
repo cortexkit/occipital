@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds the release ck-occipital with its build commit stamped in, and checks
-# that the binary reports that commit. The release lane runs it on each target's
-# own runner; it also works on a development checkout. A package version alone
+# that the binary reports that commit. The release lane runs it on a native
+# runner except for Intel Macs built on Apple silicon. A package version alone
 # can't tell builds from different commits apart, so the binary must name the
 # exact clean commit it was built from.
 #
-# Usage: release-build.sh [x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu]
+# Usage: release-build.sh [x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu | x86_64-apple-darwin]
 #
 # A Linux release names its Rust target. It is built with cargo-zigbuild
 # against glibc 2.28, the floor CortexKit's core keeps, rather than against the
@@ -33,7 +33,11 @@ case "${1:-}" in
     build=(zigbuild --locked --release --target "$1.2.28")
     release_dir="target/$1/release"
     ;;
-  *) die "unsupported Linux release target: $1" ;;
+  x86_64-apple-darwin)
+    build+=(--target "$1")
+    release_dir="target/$1/release"
+    ;;
+  *) die "unsupported release target: $1" ;;
 esac
 
 # Folder names of the build computer stay out of the program.

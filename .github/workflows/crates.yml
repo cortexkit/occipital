@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install
-      - name: Match the tag to the package and verify all five test targets on main
+      - name: Match the tag to the package and verify all six test targets on main
         id: source
         shell: bash
         env:
@@ -48,7 +48,7 @@ jobs:
           [[ "$run" =~ ^[0-9]+$ ]]
           gh run view "$run" --json jobs | jq -e '
             [.jobs[] | select(any(.steps[]?; .name == "Test the workspace" and .conclusion == "success")) | .name] | sort ==
-            ["Test on darwin-arm64", "Test on linux-arm64", "Test on linux-x64", "Test on windows-arm64", "Test on windows-x64"]'
+            ["Test on darwin-arm64", "Test on darwin-x64", "Test on linux-arm64", "Test on linux-x64", "Test on windows-arm64", "Test on windows-x64"]'
           echo "crate=$crate" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Publish unless this version is already indexed

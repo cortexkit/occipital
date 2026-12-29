@@ -34,7 +34,7 @@ MODULE_ID = "occipital"
 APP = "CortexKit.app"
 APP_BINARY = f"{APP}/Contents/MacOS/{BINARY}"
 APP_NOTICES = f"{APP}/Contents/Resources/{NOTICES}"
-TARGETS = ("darwin-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
+TARGETS = ("darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
 TRIPLET = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 # Each database and its format number, which a module test ties to the migrations.
 STORES = Path(__file__).resolve().parents[2] / "crates/occipital-module/release-stores.json"
