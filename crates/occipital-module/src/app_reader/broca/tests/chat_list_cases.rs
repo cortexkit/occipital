@@ -196,6 +196,83 @@ async fn retry_unsent_watch() {
     app.served.check();
 }
 
+#[tokio::test(start_paused = true)]
+async fn effort_refusal_live_and_reopened() {
+    use super::{chat_list_samples::keep_in, session_facts::set_head};
+    let cases: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/thalamus-effort-unavailable-v1/effort.json"
+    )))
+    .unwrap();
+    for name in ["confirmed", "missing"] {
+        let case = &cases[name];
+        let head = &case["session.head"];
+        super::super::head_meta(head).unwrap();
+        for causes in [
+            &case["turn_ended"]["causes"],
+            &case["run.status"]["error"]["detail"]["causes"],
+            &case["run.result"]["error"]["detail"]["causes"],
+        ] {
+            assert_eq!(causes, &head["last_run_causes"]);
+        }
+        let mut sample = json!({});
+        for phase in ["live", "reopened"] {
+            let mut app = App::new("chat-list-effort-unavailable-v1");
+            let place = app.switches();
+            let route = &place.route;
+            let id = &head["last_run_state"]["run_id"];
+            *route.run_state.lock().unwrap() = json!({"state":"active","run_id":id});
+            let mut screen = if phase == "live" {
+                let mut live = Screen::open(&mut app, json!({})).await;
+                live.take(&app.settle().await);
+                assert_eq!(
+                    live.held.chat().unwrap().content["lastRun"]["state"],
+                    "active"
+                );
+                Some(live)
+            } else {
+                None
+            };
+            *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+            for key in ["last_run_error", "last_run_causes", "model"] {
+                if let Some(value) = head.get(key) {
+                    set_head(route, key, value.clone());
+                }
+            }
+            let mut screen = match screen.take() {
+                Some(live) => {
+                    // Chat Views follows the runner subscription, not turn_ended.
+                    route
+                        .emit(control(
+                            json!({"type":"run_finished","run_id":id,"reason":"error"}),
+                        ))
+                        .await;
+                    live
+                }
+                None => Screen::open(&mut app, json!({})).await,
+            };
+            screen.take(&app.settle().await);
+            let run = &screen.held.chat().unwrap().content["lastRun"];
+            assert_eq!(run["runId"], *id);
+            assert_eq!(run["state"], "error");
+            let error = &run["error"];
+            assert_eq!(error["class"], "permanent");
+            if name == "confirmed" {
+                assert_eq!(error["cause"], "effort_unavailable");
+                assert_eq!(
+                    error["detail"],
+                    json!({"program":"opencode2","effort":"xhigh","provider":"anthropic-platform","model":"claude-opus-5-6"})
+                );
+            } else {
+                assert!(error.get("cause").is_none() && error.get("detail").is_none());
+            }
+            sample[phase] = json!({"lastRun":run});
+        }
+        assert_eq!(sample["live"], sample["reopened"]);
+        keep_in("chat-list-effort-unavailable-v1", name, &sample);
+    }
+}
+
 const BEFORE: [&str; 3] = [
     "Are the logs clean?",
     "I'll look.",
