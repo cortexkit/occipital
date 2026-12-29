@@ -91,6 +91,13 @@ Watches run in a long-held pool of handler slots, so open chats never hold up re
 
 ## Sending
 
+After restoring a runner's store or undoing a restore, the runner can know
+that it accepted a message without knowing whether it arrived. A terminal
+`outcome_unknown` ends the wait for a queued or held message as `unknown`,
+including when a worker's steer has passed its deadline. A direct send gets
+`runner_refused` with `detail.runnerCode: "outcome_unknown"` and class `final`.
+Neither answer means the message failed to arrive. No automatic resend follows.
+
 For an account limit, `poolReset` names the number of eligible accounts and, when known, the first provider-reported reset and its window. It comes from `pool_reset` in the direct refusal, the queued message's own run error, the last run's error or a wait. A queued refusal never changes the previous run's facts. This snapshot is for display only: the retry delay, the next check and the failed account's own reset stay separate. After a move, a run or wait that the runner brings along can still name its reset. Chat Views copies the unsent message and refusal code to the new computer, but not its separate copy of the reset.
 
 `session.retry_unsent` replaces a refused message once. A device supplies the chat and message IDs, never the text or files. Chat Views reads the complete original from its waiting list, checks its content digest and confirms each original upload with the runner in order. The runner keeps the bytes. A missing file leaves the refusal in place. In one transaction Chat Views exchanges the refusal for the replacement, with the exact runner upload IDs for replay. A lost answer never changes these IDs. The runner send ID comes from the predecessor, not the device. Only a runner declaring `selected_turn` may dispatch it: that runner verifies non-delivery and checks the chosen model at acceptance and again at turn start. An older app's independent fresh send has no predecessor and cannot participate in this check.

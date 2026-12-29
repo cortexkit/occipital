@@ -57,6 +57,13 @@ enum Resent {
     Later(Option<Duration>),
 }
 
+#[derive(PartialEq)]
+enum Receipt {
+    Present,
+    Missing,
+    OnlyAcceptance,
+}
+
 /// What became of sending a kept send again.
 enum Tried {
     Answered,
@@ -221,8 +228,10 @@ impl Sender {
         // One whose time was up before this process began wasn't waiting for the
         // agent then ([`super::super::send_retry::HOLD_LIMIT_MS`]), so a Sleep now doesn't bring it back.
         let is_over = late >= 0 && kept.kept_at < self.began;
-        if !is_over && self.waits_for_waking(&kept).await {
-            return Resent::Later(None);
+        if !is_over {
+            if let Some(result) = self.sleep_decision(&kept).await {
+                return result;
+            }
         }
         if late >= 0 && !self.woke_up(&kept, late) {
             let has = self.runner_has(&kept).await;
@@ -232,7 +241,8 @@ impl Sender {
             let went_out =
                 kept.kept_at < self.began || self.unanswered.guard().last(&key.0, &key.1).is_some();
             let (end, ended) = match held_up {
-                _ if has == Some(true) => (None, None),
+                _ if has == Some(Receipt::OnlyAcceptance) => (Some(End::Unconfirmed), None),
+                _ if has == Some(Receipt::Present) => (None, None),
                 None if has.is_none() && went_out => (Some(End::Unconfirmed), None),
                 Some(held_up) => {
                     let (reason, ended) = held_up.told((self.clock)());
@@ -265,7 +275,15 @@ impl Sender {
         match tried {
             Ok(Tried::Answered) => Resent::Settled,
             Ok(Tried::Away) => Resent::Later(None),
-            Err(refusal) if refusal.code == "retry_unproven" => {
+            Err(refusal)
+                if refusal.code == "retry_unproven"
+                    || (refusal.code == "runner_refused"
+                        && refusal
+                            .detail
+                            .as_ref()
+                            .and_then(|v| v["runnerCode"].as_str())
+                            == Some(OUTCOME_UNKNOWN)) =>
+            {
                 self.give_up(&kept, End::Unconfirmed, None).await
             }
             Ok(Tried::Moving) => {
@@ -292,18 +310,13 @@ impl Sender {
         }
     }
 
-    /// Whether `kept` waits because its agent sleeps, or may. One the person sent
-    /// after they put the agent to sleep is meant to wake it, and one the runner has
-    /// already isn't held back by waiting here.
-    async fn waits_for_waking(&self, kept: &Kept) -> bool {
-        let Ok(request) = SendRequest::parse(kept.request()) else {
-            return false;
-        };
+    /// Sleep delays only older messages. A later message wakes the agent,
+    /// and a runner that already took the message can settle it during sleep.
+    async fn sleep_decision(&self, kept: &Kept) -> Option<Resent> {
+        let request = SendRequest::parse(kept.request()).ok()?;
         let harness = request.harness.as_deref();
         // A chat that can't be found says nothing of its agent; sending meets the same.
-        let Ok(target) = self.targets.open(&kept.session, harness).await else {
-            return false;
-        };
+        let target = self.targets.open(&kept.session, harness).await.ok()?;
         let written_at = written_at(kept, &request);
         let since = match target.sleep().await {
             Ok(sleep) => {
@@ -317,14 +330,20 @@ impl Sender {
                 let first = unknown
                     .entry(kept.session.clone())
                     .or_insert_with(tokio::time::Instant::now);
-                return first.elapsed() < SLEEP_UNKNOWN;
+                return (first.elapsed() < SLEEP_UNKNOWN).then_some(Resent::Later(None));
             }
         };
         let key = (kept.session.as_str(), kept.client_message_id.as_str());
         let went_out =
             kept.kept_at < self.began || self.unanswered.guard().last(key.0, key.1).is_some();
         let since = match since {
-            Some(_) if went_out && self.runner_has(kept).await == Some(true) => None,
+            Some(_) if went_out => match self.runner_has(kept).await {
+                Some(Receipt::Present) => None,
+                Some(Receipt::OnlyAcceptance) => {
+                    return Some(self.give_up(kept, End::Unconfirmed, None).await)
+                }
+                _ => since,
+            },
             since => since,
         };
         match since {
@@ -343,7 +362,7 @@ impl Sender {
                     .await
             }
         }
-        since.is_some()
+        since.map(|_| Resent::Later(None))
     }
 
     /// Note that the session's kept sends wait for what `hold` says, as long as it
@@ -401,7 +420,7 @@ impl Sender {
     /// Whether the runner knows `kept` after all: it took the send, and its
     /// answer was lost. Sent again, it is answered with what became of it. `None`
     /// while nobody can say.
-    async fn runner_has(&self, kept: &Kept) -> Option<bool> {
+    async fn runner_has(&self, kept: &Kept) -> Option<Receipt> {
         let request = SendRequest::parse(kept.request()).ok()?;
         let key = send_key(&request).ok()?;
         let target = self
@@ -415,11 +434,14 @@ impl Sender {
         };
         let status = target.call(SESSION_SEND_STATUS, json!({ "send_id": send_id }));
         match status.await {
-            Ok(_) => Some(true),
+            Ok(_) => Some(Receipt::Present),
+            Err(RunnerError::Refused { code, .. }) if code == OUTCOME_UNKNOWN => {
+                Some(Receipt::OnlyAcceptance)
+            }
             Err(RunnerError::Refused { code, .. })
                 if code == cortexkit_role_llm_runner::errors::UNKNOWN_SEND =>
             {
-                Some(false)
+                Some(Receipt::Missing)
             }
             Err(_) => None,
         }
