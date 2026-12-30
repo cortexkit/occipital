@@ -92,6 +92,8 @@ After an undo, a runner without sealed history support can refuse the older part
 
 The entry ID for a notice attached to a tool result includes the call entry's identity as well as the sender and send ID. A module can reuse its send IDs in a different session, and a harness switch can bring both sessions' notices into one chat. The list log distinguishes the new IDs from earlier copies.
 
+When a chat opens between steps of an active turn, `content.lastCall` on the chat entry names the most recent finished call known to belong to that turn. A running call takes precedence. The list keeps a summary from its stored entries so streaming text requires no further history read or scan. A call whose arguments are still being written does not qualify.
+
 ## Sending
 
 When a runner declares `wait_for_account`, Chat Views asks it to keep a person's message until an account can take it (`session.send` with `wait_for_account: true`, runner contract §9.35). Otherwise it omits `wait_for_account`. The same rule applies on a retry. The runner keeps the first acceptance decision for the send id, so a change of version between tries cannot deliver it twice. A steer that can only join a worker's current turn keeps its own deadline instead.

@@ -86,6 +86,9 @@ pub struct ChatList {
     live_names: HashSet<String>,
     /// The last call that runs in a stored message.
     stored_running: Option<Entry>,
+    // Keep only the summary fields. A word update must not scan the chat
+    // or copy a finished tool's arguments into a Simple view.
+    stored_last: Option<(String, Map<String, Value>)>,
     /// What is kept beside the chat for each call, by its key: its record, its
     /// notices.
     calls: HashMap<String, Map<String, Value>>,
@@ -154,6 +157,7 @@ impl ChatList {
             open: BTreeSet::new(),
             live_names: HashSet::new(),
             stored_running: None,
+            stored_last: None,
             calls: HashMap::new(),
             waiting: Vec::new(),
             delivered: Vec::new(),
@@ -636,7 +640,10 @@ impl ChatList {
         if !self.only_words {
             entries = self.drawn_stored(named);
             let still = named.iter().filter_map(|id| self.told.get(id));
-            self.stored_running = running(still.chain(&entries)).cloned();
+            let calls = still.chain(&entries);
+            self.stored_running = running(calls.clone()).cloned();
+            self.stored_last = last_call(calls, self.live.turn())
+                .and_then(|call| Some((call.turn.clone()?, call_summary(call))));
             let mut stored: HashSet<&str> = named.iter().map(String::as_str).collect();
             stored.extend(entries.iter().map(|entry| entry.id.as_str()));
             let waits = self.waiting.iter().chain(&self.delivered);
@@ -662,6 +669,16 @@ impl ChatList {
             content.retain(|name, _| name != "step");
             content.insert("id".into(), call.id.clone().into());
             chat.content.insert("running".into(), content.into());
+        } else if let Some(turn) = self.live.turn() {
+            let summary = last_call(live.iter(), Some(turn))
+                .map(call_summary)
+                .or_else(|| {
+                    let (stored_turn, summary) = self.stored_last.as_ref()?;
+                    (stored_turn == turn).then(|| summary.clone())
+                });
+            if let Some(summary) = summary {
+                chat.content.insert("lastCall".into(), summary.into());
+            }
         }
         self.live_names = live.iter().map(|entry| entry.id.clone()).collect();
         entries.extend(live);
@@ -1221,6 +1238,43 @@ impl Change {
             .collect();
         answer
     }
+}
+
+fn last_call<'a>(
+    entries: impl Iterator<Item = &'a Entry>,
+    turn: Option<&str>,
+) -> Option<&'a Entry> {
+    let turn = turn?;
+    entries
+        // A streamed argument block may name a tool that never runs.
+        .filter(|entry| {
+            entry.kind == Kind::Call
+                && entry.turn.as_deref() == Some(turn)
+                && !matches!(entry.state, State::Writing | State::Running)
+                && entry
+                    .content
+                    .get("callKey")
+                    .and_then(Value::as_str)
+                    .is_some_and(|key| !key.is_empty())
+        })
+        .max_by(|a, b| a.place.cmp(&b.place))
+}
+
+fn call_summary(call: &Entry) -> Map<String, Value> {
+    let mut summary = Map::from_iter([("id".into(), Value::String(call.id.clone()))]);
+    for key in [
+        "callKey",
+        "tool",
+        "schemaPin",
+        "start",
+        "record",
+        "startedAtMs",
+    ] {
+        if let Some(value) = call.content.get(key) {
+            summary.insert(key.into(), value.clone());
+        }
+    }
+    summary
 }
 
 /// The lowest running call. The chat's own entry carries what it says, for the
