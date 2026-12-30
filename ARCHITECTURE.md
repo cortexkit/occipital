@@ -212,7 +212,7 @@ All stores sit in Occipital's data folder, normally `<data home>/cortexkit/occip
 - **One writer:** `store.db` is opened with cortexkit-store, which holds a single-writer lease; every write is fenced.
 - **Migrations only move forward.** Each file, and each table group in `store.db` and `notices.db`, has its own version. A program refuses to start on a newer version of a group it knows. An update that raises that version needs a copy of the file for undo. A separate new group an earlier program ignores does not: restoring an old copy would lose later messages.
 - **A missing working folder** is reported on a queued message that could not start, as on a direct refusal (`cause: workdir_missing`, `path` when known). The path comes from the failed run, not from a later lookup of the project. Its separate table in `store.db` follows the refusal when the chat changes harness and drops the path when the refusal goes. Only the cause travels to another computer, where the old path would not identify the folder.
-- **Backups:** at every start the module writes `engram-catalog.json`, so Engram backs up the files marked yes, live.
+- **Backups:** at every start the module writes `engram-catalog.json` listing the databases Engram backs up while Chat Views runs. It takes `store.db` whole. For `display.db` and `notices.db` it takes changed pages when SQLite reports WAL mode, otherwise the whole file. If the mode cannot be read, each file keeps its previous method, or starts with a whole copy. A change of method costs one full upload.
 - **Restores are safe:** an older restored copy never makes Occipital resend: sends are deduplicated by the runner, and uploads resume.
 
 ## Message bus

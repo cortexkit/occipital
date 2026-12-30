@@ -654,7 +654,17 @@ impl ModuleHandler for OccipitalHandler {
         self.open_removal(&opened);
         self.start_bus();
         // Without the catalog, Engram skips the store; serving goes on.
-        if let Err(error) = crate::backup::write_catalog(opened.data_root(), opened.file_name()) {
+        let display = match self.display.get() {
+            Some(crate::display::State::Open(store)) => crate::backup::wal(store.files().0),
+            _ => None,
+        };
+        let notices = self
+            .notice_store
+            .get()
+            .and_then(|store| crate::backup::wal(store.file()));
+        if let Err(error) =
+            crate::backup::write_catalog(opened.data_root(), opened.file_name(), display, notices)
+        {
             tracing::warn!(%error, "cannot write the Engram backup catalog");
         }
         let _ = self.store.set(opened);
