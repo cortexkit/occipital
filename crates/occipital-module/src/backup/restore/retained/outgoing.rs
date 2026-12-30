@@ -40,6 +40,8 @@ fn outgoing_wal_is_read_but_never_changed() {
     assert!(!undo.join("store.db-shm").exists());
     fs::rename(undo.join("store.db"), undo.join("previous.db")).unwrap();
     fs::write(undo.join("store.db"), &before[0]).unwrap();
+    assert!(row().is_err());
+    fs::remove_dir_all(&undo).unwrap();
     assert_eq!(row().unwrap(), None);
 }
 
@@ -62,11 +64,18 @@ impl Outgoing {
         if !FILES.contains(&name)
             || !self.files.contains_key(name)
             || self.restored.saturating_add(MAX_AGE) <= now
-            || !real_folder(&self.root)
-            || !self.unchanged(name)
-            || !self.unchanged(&wal)
         {
             return Ok(None);
+        }
+        // A missing undo folder has been retired by the service. A folder
+        // that is still present but inaccessible is not an empty backup.
+        match fs::symlink_metadata(&self.root) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+            Ok(_) => (),
+        }
+        if !real_folder(&self.root) || !self.unchanged(name) || !self.unchanged(&wal) {
+            return Err("outgoing restore file cannot be verified".into());
         }
         let path = self.root.join(name);
         if let Ok(active) = CopyFile::identify(&home.join(name)) {
@@ -75,7 +84,7 @@ impl Outgoing {
                 .get(name)
                 .is_some_and(|id| active.volume == id.volume && active.index == id.index)
             {
-                return Ok(None);
+                return Err("outgoing file is the active database".into());
             }
         }
         let mut read = Some(read);
@@ -88,21 +97,19 @@ impl Outgoing {
             // privately without opening the original database for writing.
             Err(NotRead::LogWithoutLease | NotRead::LogNeedsWrite) => (),
             Err(NotRead::InUse) => return Err("outgoing restore file in use".into()),
-            Err(_) => return Ok(None),
+            Err(_) => return Err("outgoing restore database cannot be read".into()),
         }
         let dir = home.join(format!(".restore-read-{:032x}", rand::random::<u128>()));
         crate::app_reader::uploads::destination::create_private_dir(&dir)?;
         let result = (|| {
             let link = dir.join(name);
-            if fs::hard_link(&path, &link).is_err() {
-                return Ok(None);
-            }
+            fs::hard_link(&path, &link)?;
             if self.files.get(name) != Some(&CopyFile::identify(&link)?) || !self.unchanged(&wal) {
-                return Ok(None);
+                return Err("outgoing database changed before reading".into());
             }
             fs::copy(self.root.join(&wal), dir.join(&wal))?;
             if !self.unchanged(&wal) {
-                return Ok(None);
+                return Err("outgoing database log changed before reading".into());
             }
             let conn = Connection::open_with_flags(link, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
             conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;

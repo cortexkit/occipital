@@ -148,7 +148,7 @@ else:
         self.assertTrue(all(type(number) is int and number > 0 for number in stores.values()), stores)
         self.assertEqual(json.loads((release / "release-manifest.json").read_text()),
                          {"binaries": {"ck-occipital": {"reports": REVISION}}, "stores": stores,
-                         "restore": {"how": "copy", "after": []},
+                         "restore": {"how": "copy", "after": ["prefrontal"]},
                           "requires_core": "1.2.3"})
         # Every target ships, Windows included: six ZIPs and six sidecars.
         self.assertEqual(sorted(p.name for p in release.glob("*.zip")),
