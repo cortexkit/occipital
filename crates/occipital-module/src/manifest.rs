@@ -457,6 +457,7 @@ mod tests {
                 ("display.model_names", "query"),
                 ("display.template", "query"),
                 ("display.views", "query"),
+                ("restore.here_since", "query"),
                 ("session.chat_read", "query"),
                 ("session.chat_take_back", "mutate"),
                 ("session.chat_watch", "query"),

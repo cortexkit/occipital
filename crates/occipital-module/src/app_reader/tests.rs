@@ -964,6 +964,29 @@ fn another_operator_app_or_none_is_refused_everything() {
 }
 
 #[test]
+fn restore_preview_only_accepts_direct_unscoped_requests() {
+    let mut b = binding("fed-phone:fp");
+    assert!(!restore_preview::local(None));
+    assert!(!restore_preview::local(Some(&b)));
+    b.0 = Some(Principal::Direct);
+    assert!(restore_preview::local(Some(&b)));
+    b.2 = Some(ScopeStamp::new(
+        Principal::Reserved {
+            module_id: "prefrontal".into(),
+        },
+        "scope",
+        1,
+        ScopeKind::Worker,
+    ));
+    assert!(!restore_preview::local(Some(&b)));
+    b.2 = None;
+    b.1 = RouteTarget::ManagementSurface {
+        module_id: "other".into(),
+    };
+    assert!(!restore_preview::local(Some(&b)));
+}
+
+#[test]
 fn verified_desktop_is_admitted_only_on_our_management_surface() {
     let mut b = desktop_binding();
     for target in [

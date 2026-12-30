@@ -171,6 +171,16 @@ pub const GROUPS: &[Group] = &[
         ],
     },
     Group {
+        id: "restore",
+        title: "Restore a backup",
+        description: "Used before restoring this computer from its own backup.",
+        operations: &[(
+            "restore.here_since",
+            "Review newer chat data",
+            "Counts chats and tool records that the backup may not contain.",
+        )],
+    },
+    Group {
         id: "remove_projects",
         title: "Clean up after a removed project",
         description: "Used when you remove a project and delete its chats.",

@@ -941,8 +941,13 @@ const DELETE_OLDER: &str = "DELETE FROM display_writes WHERE key IN (
 /// time: a cutoff on its own can't seek it, and a delete that scans it reads
 /// every row of the table besides.
 fn prune_older(file: &SqliteStore, cutoff_ms: i64) -> Result<usize, StoreError> {
-    // Each kind is one seek on the index, however many rows it has.
-    let kinds: Vec<String> = file.with_read(|conn| {
+    let kinds = write_kinds(file)?;
+    prune_kinds(file, cutoff_ms, kinds)
+}
+
+/// Each kind is one seek on the index, however many rows it has.
+pub(crate) fn write_kinds(file: &SqliteStore) -> Result<Vec<String>, StoreError> {
+    file.with_read(|conn| {
         let mut statement = conn.prepare(
             "WITH RECURSIVE kinds(kind) AS (
                SELECT MIN(kind) FROM display_writes
@@ -953,7 +958,14 @@ fn prune_older(file: &SqliteStore, cutoff_ms: i64) -> Result<usize, StoreError> 
         )?;
         let kinds = statement.query_map([], |row| row.get(0))?;
         kinds.collect()
-    })?;
+    })
+}
+
+fn prune_kinds(
+    file: &SqliteStore,
+    cutoff_ms: i64,
+    kinds: Vec<String>,
+) -> Result<usize, StoreError> {
     let mut removed = 0;
     for kind in kinds {
         loop {

@@ -659,6 +659,15 @@ impl ModuleHandler for OccipitalHandler {
         };
         let display = self.open_display(ack, &opened);
         let notices = self.open_notices(ack, &opened);
+        if let (Some(crate::display::State::Open(display)), Some(notices), Some(app)) =
+            (self.display.get(), self.notice_store.get(), self.app.get())
+        {
+            app.set_preview_stores(Arc::new(crate::moves::Stores {
+                display: display.clone(),
+                notices: notices.clone(),
+                store: opened.shared(),
+            }));
+        }
         if restoring {
             if let Some(fatal) = display.or(notices) {
                 return stop(fatal);

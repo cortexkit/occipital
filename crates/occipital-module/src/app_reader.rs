@@ -5,6 +5,7 @@ pub mod chat_list;
 mod message_tool;
 mod observe;
 pub mod resolve;
+mod restore_preview;
 mod route;
 pub mod send;
 pub mod send_queue;
@@ -108,14 +109,20 @@ pub fn operations() -> Vec<ManagementOperation> {
         .collect()
 }
 
-/// The operations other modules call, which no app may: each names its caller in
-/// [`admit`].
+/// Local maintenance operations, never advertised to paired devices.
 pub fn module_operations() -> Vec<ManagementOperation> {
-    vec![ManagementOperation {
-        name: crate::removal::FORGET.into(),
-        kind: ManagementOperationKind::Mutate,
-        description: described(crate::removal::FORGET),
-    }]
+    vec![
+        ManagementOperation {
+            name: crate::removal::FORGET.into(),
+            kind: ManagementOperationKind::Mutate,
+            description: described(crate::removal::FORGET),
+        },
+        ManagementOperation {
+            name: restore_preview::METHOD.into(),
+            kind: ManagementOperationKind::Query,
+            description: described(restore_preview::METHOD),
+        },
+    ]
 }
 
 /// What the operation does for the person, from [`crate::operation_words`].
@@ -594,6 +601,7 @@ pub struct AppReader {
     /// A project removal's part here, once its files and the daemon are
     /// reachable; refused until then.
     removal: std::sync::OnceLock<Arc<crate::removal::Removal>>,
+    restore_preview: restore_preview::Preview,
 }
 
 /// What a message to the session `head` describes may carry, as its details
@@ -642,11 +650,15 @@ impl AppReader {
             commands: std::sync::OnceLock::new(),
             notices: std::sync::OnceLock::new(),
             removal: std::sync::OnceLock::new(),
+            restore_preview: restore_preview::Preview::default(),
         }
     }
 
-    /// Serve a project removal's preview and status from `removal`, once its
-    /// files are open.
+    pub(crate) fn set_preview_stores(&self, stores: Arc<crate::moves::Stores>) {
+        self.restore_preview.open(stores);
+    }
+
+    /// Serve a project removal's preview and status once its files are open.
     pub fn set_removal(&self, removal: Arc<crate::removal::Removal>) {
         if self.removal.set(removal).is_err() {
             tracing::warn!("project removal was set twice; the first stays");
@@ -1015,6 +1027,7 @@ fn served(method: &str) -> bool {
         || crate::commands::METHODS.contains(&method)
         || crate::removal::METHODS.contains(&method)
         || method == crate::removal::FORGET
+        || method == restore_preview::METHOD
 }
 
 /// The route facts admission reads, captured from the daemon's `route.bind`.
@@ -1180,6 +1193,18 @@ impl AppReader {
             payload,
             body_len,
         } = request;
+        if method == restore_preview::METHOD {
+            if !restore_preview::local(binding.as_ref()) {
+                return refusal(
+                    "not_admitted",
+                    "only a local restore can ask for this preview",
+                );
+            }
+            if payload.is_some() || body_len > MAX_REQUEST_BYTES {
+                return refusal("invalid_request", "expected a small JSON request");
+            }
+            return self.restore_preview.answer(params).await;
+        }
         let caller = match admit(binding.as_ref(), &method) {
             Ok(caller) => caller,
             Err(error) => {
