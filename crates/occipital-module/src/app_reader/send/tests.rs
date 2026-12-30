@@ -3058,7 +3058,7 @@ async fn stop_cancels_the_named_run_and_answers_repeats_the_same() {
         cancels(&f.runner),
         [(
             "run.cancel".to_string(),
-            json!({"run_id": "r1", "at": "now"})
+            json!({"run_id": "r1", "at": "now", "reason": "person_stopped"})
         )]
     );
     assert_eq!(f.sender.stop(stop).await.unwrap(), answer);
