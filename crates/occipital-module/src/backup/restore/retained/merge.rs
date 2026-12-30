@@ -49,6 +49,43 @@ fn addresses(conn: &Connection, file: &str) -> rusqlite::Result<Ids> {
 }
 
 impl Pending {
+    pub(super) fn apply_selection(
+        &self,
+        home: &Path,
+        files: &Files<'_>,
+        now: i64,
+        selected: Option<(usize, (Ids, Ids))>,
+    ) -> Result<(), Error> {
+        let (kept, skip) = match selected {
+            Some((0, ids)) => ids,
+            Some((index, (mut kept, skip))) => {
+                // This earlier backup became the owner's active database.
+                // Its incoming-only sessions now count as local too.
+                let accepted = self
+                    .outgoing
+                    .get(index - 1)
+                    .ok_or("missing prior restore")?;
+                kept.extend(accepted.addresses(home, now)?.difference(&skip).cloned());
+                let (_, mut discard) = self.local_only(home, files, now)?;
+                discard.extend(skip);
+                discard.retain(|id| !kept.contains(id));
+                return self.merge_from(home, files, now, &kept, &discard, index - 1);
+            }
+            None => {
+                let (kept, skip) = self.local_only(home, files, now)?;
+                return self.merge_from(
+                    home,
+                    files,
+                    now,
+                    &kept,
+                    &skip,
+                    self.outgoing.len().saturating_sub(1),
+                );
+            }
+        };
+        self.merge(home, files, now, &kept, &skip)
+    }
+
     /// Agent Coordination did not take part in this restore. It knows only
     /// local quick sessions, so none of the incoming quick sessions may win.
     pub(super) fn local_only(
@@ -65,11 +102,9 @@ impl Pending {
             (FILES[3], files.notices),
         ] {
             skipped.extend(store.with_read(|conn| addresses(conn, file))?);
-            for old in &self.outgoing {
-                if let Some(ids) = old.read(home, file, now, |conn| Ok(addresses(conn, file)?))? {
-                    kept.extend(ids);
-                }
-            }
+        }
+        if let Some(local) = self.outgoing.last() {
+            kept = local.addresses(home, now)?;
         }
         kept.retain(|id| !self.forgotten.contains(id));
         skipped.retain(|id| !kept.contains(id));
@@ -84,24 +119,68 @@ impl Pending {
         kept: &Ids,
         skip: &Ids,
     ) -> Result<(), Error> {
+        self.merge_from(home, files, now, kept, skip, 0)
+    }
+
+    fn merge_from(
+        &self,
+        home: &Path,
+        files: &Files<'_>,
+        now: i64,
+        kept: &Ids,
+        skip: &Ids,
+        start: usize,
+    ) -> Result<(), Error> {
         let remove = kept.union(skip).cloned().collect::<Ids>();
         if !remove.iter().all(|id| quick(id)) {
             return Err("unexpected quick session address".into());
         }
-        if !remove.is_empty() {
-            crate::removal::rows::forget(files, &remove)?;
-        }
-        if !kept.is_empty() {
-            let ids = serde_json::to_string(kept)?;
-            for old in &self.outgoing {
-                old.copy_rows(home, files, now, &ids)?;
+        // An intermediate folder contains an unresolved backup, not a local
+        // merge. Select exactly one source per chat, starting before the first
+        // exchange. Never combine unrelated calls from colliding chat IDs.
+        let mut remaining = kept.clone();
+        let mut plan = Vec::new();
+        for source in self.outgoing.iter().skip(start).rev() {
+            if remaining.is_empty() {
+                break;
             }
+            let owned = source
+                .addresses(home, now)?
+                .intersection(&remaining)
+                .cloned()
+                .collect::<Ids>();
+            if owned.is_empty() {
+                continue;
+            }
+            remaining.retain(|id| !owned.contains(id));
+            plan.push((source, serde_json::to_string(&owned)?));
+        }
+        if !remove.is_empty() {
+            let cutoff = self
+                .outgoing
+                .first()
+                .ok_or("missing restore boundary")?
+                .restored
+                .saturating_sub(1);
+            crate::removal::rows::forget_before(files, &remove, cutoff)?;
+        }
+        for (old, ids) in plan {
+            old.copy_rows(home, files, now, &ids)?;
         }
         Ok(())
     }
 }
 
 impl Outgoing {
+    fn addresses(&self, home: &Path, now: i64) -> Result<Ids, Error> {
+        let mut ids = Ids::new();
+        for file in [FILES[0], FILES[1], FILES[3]] {
+            if let Some(found) = self.read(home, file, now, |conn| Ok(addresses(conn, file)?))? {
+                ids.extend(found);
+            }
+        }
+        Ok(ids)
+    }
     fn copy_rows(&self, home: &Path, files: &Files<'_>, now: i64, ids: &str) -> Result<(), Error> {
         const OWN: &str = "session IN (SELECT value FROM json_each(?1))";
         let mut calls = Vec::new();
@@ -162,6 +241,73 @@ mod tests {
     const LOCAL: &str = "quick-session-0123456789abcdef0123456789abcdef";
     const DELETED: &str = "quick-session-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const OTHER: &str = "quick-session-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    #[test]
+    fn pending_backup_does_not_override_an_earlier_local_copy() {
+        let local = ScratchDir::new("local");
+        let old = opened(&local);
+        seed(&old.files(), LOCAL, "broca", "local");
+        let undo = old.main.data_root().canonicalize().unwrap();
+        drop(old);
+        let intermediate = ScratchDir::new("intermediate");
+        let first = opened(&intermediate);
+        let home = first.main.data_root().canonicalize().unwrap();
+        for (id, key) in [(LOCAL, "wrong"), (OTHER, "admitted"), (DELETED, "deleted")] {
+            seed(&first.files(), id, "broca", key);
+        }
+        super::super::remember(
+            &home,
+            &serde_json::json!({"undo":undo,"restore_run":"first"}),
+            10,
+        )
+        .unwrap();
+        drop(first);
+        for (index, expected) in [
+            (Some(0), "admitted,local"),
+            (Some(1), "admitted,local"),
+            (None, "local"),
+        ] {
+            let fresh = ScratchDir::new("second");
+            let current = opened(&fresh);
+            let root = current.main.data_root();
+            let files = current.files();
+            seed(&files, LOCAL, "broca", "newest");
+            seed(&files, DELETED, "broca", "suppressed");
+            super::super::remember(
+                root,
+                &serde_json::json!({"undo":home,"restore_run":"second"}),
+                20,
+            )
+            .unwrap();
+            let state = super::super::pending(root).unwrap().unwrap();
+            let decision = index.map(|i| {
+                let mut kept = Ids::from([LOCAL.into()]);
+                if i == 0 {
+                    kept.insert(OTHER.into());
+                }
+                (i, (kept, Ids::from([DELETED.into()])))
+            });
+            files.notices.with_conn_fenced(|tx|tx.execute("INSERT INTO wake_records(session,sender,send_id,runner,body,written_at_ms) VALUES (?1,'prefrontal','new-write','broca',X'7B7D',21)",[LOCAL])).unwrap();
+            for _ in 0..2 {
+                state
+                    .apply_selection(root, &files, 22, decision.clone())
+                    .unwrap();
+                let keys=files.records.with_conn(|db|db.query_row("SELECT group_concat(call_key) FROM (SELECT call_key FROM display_call_pins ORDER BY call_key)",[],|row|row.get::<_,String>(0))).unwrap();
+                assert_eq!(keys, expected, "{index:?}");
+                assert_eq!(
+                    files
+                        .notices
+                        .with_conn(|db| db.query_row(
+                            "SELECT count(*) FROM wake_records WHERE send_id='new-write'",
+                            [],
+                            |row| row.get::<_, i64>(0)
+                        ))
+                        .unwrap(),
+                    1
+                );
+            }
+        }
+    }
 
     #[test]
     fn retained_merge_can_restart_and_undo_without_resending() {

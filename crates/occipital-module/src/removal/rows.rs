@@ -391,6 +391,17 @@ pub(crate) fn delete_send_records(
 /// Delete everything kept for `sessions`, whenever it was written, and the messages
 /// still being resent, too. Returns how many rows went.
 pub(crate) fn forget(files: &Files<'_>, sessions: &BTreeSet<String>) -> Result<u64, String> {
+    forget_before(files, sessions, i64::MAX)
+}
+
+/// Providers can write new records while the session owner starts. Only the
+/// display rows predating the restore are candidates for replacement. Sends
+/// remain blocked until the session owner has confirmed the merge.
+pub(crate) fn forget_before(
+    files: &Files<'_>,
+    sessions: &BTreeSet<String>,
+    display_cutoff: i64,
+) -> Result<u64, String> {
     let json = sessions_json(sessions)?;
     let resent = files
         .store
@@ -401,7 +412,7 @@ pub(crate) fn forget(files: &Files<'_>, sessions: &BTreeSet<String>) -> Result<u
             )
         })
         .map_err(|error| error.to_string())? as u64;
-    let shown = delete_display(files, sessions, i64::MAX)?;
+    let shown = delete_display(files, sessions, display_cutoff)?;
     let queued = files
         .store
         .with_conn(|conn| queued(conn, &json, i64::MAX, &BTreeSet::new()))

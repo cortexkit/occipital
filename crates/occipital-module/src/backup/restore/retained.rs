@@ -101,30 +101,35 @@ async fn reconcile(
     if state.outgoing.len() != before {
         save(home, &state)?;
     }
-    let request = serde_json::json!({
-        "method":"session.kept_on_restore", "params":{"restore_run":state.run}
-    });
-    let target = subc_protocol::RouteTarget::ManagementSurface {
-        module_id: "prefrontal".into(),
-    };
-    let answer = calls
-        .call(target, "quick-session-restore", &request, None)
-        .await;
-    let selected = match answer {
-        Ok(reply) => Some(state.select(&reply)?),
-        Err(e) if e.code.as_deref() == Some("unknown_restore_run") => None,
-        Err(_) => return Err("session list unavailable".into()),
-    };
+    // If the owner declined a later exchange it still knows the preceding
+    // one. Only an explicit unknown run lets us try that earlier decision.
+    let mut selected = None;
+    for (index, source) in state.outgoing.iter().enumerate() {
+        let request = serde_json::json!({
+            "method":"session.kept_on_restore", "params":{"restore_run":source.run}
+        });
+        let target = subc_protocol::RouteTarget::ManagementSurface {
+            module_id: "prefrontal".into(),
+        };
+        match calls
+            .call(target, "quick-session-restore", &request, None)
+            .await
+        {
+            Ok(reply) => {
+                state.run = source.run.clone();
+                selected = Some((index, state.select(&reply)?));
+                break;
+            }
+            Err(e) if e.code.as_deref() == Some("unknown_restore_run") => continue,
+            Err(_) => return Err("session list unavailable".into()),
+        }
+    }
     let home = home.to_owned();
     let stores = stores.clone();
     tokio::task::spawn_blocking(move || {
         let now = crate::display::store::now_ms();
         let files = stores.files();
-        let (kept, skip) = match selected {
-            Some(ids) => ids,
-            None => state.local_only(&home, &files, now)?,
-        };
-        state.merge(&home, &files, now, &kept, &skip)?;
+        state.apply_selection(&home, &files, now, selected)?;
         fs::remove_file(home.join(FILE))?;
         crate::durable::sync_dir(&home)?;
         Ok::<(), crate::Error>(())
