@@ -397,6 +397,8 @@ impl Row {
 /// Rows are oldest first, with unnumbered history before numbered history.
 #[derive(Debug, Clone, Default)]
 pub struct HistoryPage {
+    /// Why the first readable message came later than requested.
+    pub older_unavailable: Option<Value>,
     pub rows: Vec<Row>,
     /// Whether older messages stand before this page.
     pub older: bool,

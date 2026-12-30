@@ -67,6 +67,7 @@ pub struct ChatList {
     last: u64,
     /// Nothing stands before the messages held here.
     from_start: bool,
+    older_unavailable: Option<Value>,
     /// Messages that apps may show were let go while nobody had the chat open.
     /// When the runner changes a stored one, it can't be compared any more.
     let_go: bool,
@@ -145,6 +146,7 @@ impl ChatList {
             first: 0,
             last: 0,
             from_start: false,
+            older_unavailable: None,
             let_go: false,
             live: Live::default(),
             only_words: false,
@@ -216,6 +218,19 @@ impl ChatList {
 
     pub fn from_start(&self) -> bool {
         self.from_start
+    }
+
+    pub fn sealed_through(&self) -> Option<u64> {
+        self.older_unavailable
+            .as_ref()?
+            .get("sealedThrough")?
+            .as_u64()
+    }
+
+    /// The list ends at the gap, not necessarily at the start of history.
+    /// Keep a cursor while there are still readable entries above this page.
+    pub fn mark_gap(&mut self, detail: Value) {
+        self.older_unavailable = Some(detail);
     }
 
     /// The first message that can still change: the oldest with a call whose
@@ -637,6 +652,10 @@ impl ChatList {
         chat.place = "~~".into();
         chat.simple = true;
         chat.content = self.chat.clone();
+        if let Some(detail) = &self.older_unavailable {
+            chat.content
+                .insert("olderUnavailable".into(), detail.clone());
+        }
         // A live call always stands below the stored ones.
         if let Some(call) = running(&live).or(self.stored_running.as_ref()) {
             let mut content = call.content.clone();
@@ -1005,7 +1024,10 @@ impl ChatList {
             .filter(|entry| before.is_none_or(|before| entry.place.as_str() < before))
             .collect();
         entries.sort_by(|a, b| (&a.place, &a.id).cmp(&(&b.place, &b.id)));
-        let start = match self.from_start {
+        let boundary = self
+            .sealed_through()
+            .is_some_and(|last| last.checked_add(1) == self.oldest());
+        let start = match self.from_start || boundary {
             true => None,
             false => Some(self.oldest().map(first_place).unwrap_or_default()),
         };

@@ -11,6 +11,8 @@ const COUNT: u64 = 30;
 
 #[derive(Default)]
 struct SealedChat {
+    extra: Mutex<u64>,
+    rollback: Mutex<Option<u64>>,
     /// Why the sealed part can't be read, when it can't.
     unreadable: Mutex<Option<&'static str>>,
     /// The shape a page of closed rows names, `broca` when unset.
@@ -57,11 +59,15 @@ fn not_requested() -> ReadError {
 #[async_trait]
 impl BrocaRoute for SealedChat {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
+        let count = COUNT + *self.extra.lock().unwrap();
         match op {
-            ReadOp::Head => Ok(json!({"first_ordinal":1, "last_ordinal":COUNT,
+            ReadOp::Head => Ok(json!({"first_ordinal":1, "last_ordinal":count,
                 "history_version":7, "incarnation":"inc-a", "updated_at":1_780_001_350_000_u64,
                 "last_run_state":{"run_id":"run-1", "state":"finished"}})),
             ReadOp::Describe => {
+                if self.rollback.lock().unwrap().is_some() {
+                    return Ok(describe_with(&["host_history", "read_display_facts"]));
+                }
                 let mut describe =
                     describe_with(&["host_history", "read_display_facts", "sealed_history"]);
                 describe["sealed_history"] =
@@ -83,6 +89,17 @@ impl BrocaRoute for SealedChat {
             }
             ReadOp::Read => {
                 let from = params["from_ordinal"].as_u64().unwrap();
+                if let Some(border) = *self.rollback.lock().unwrap() {
+                    assert_ne!(params["include_sealed"], true);
+                    if from <= border {
+                        let error = json!({"code":"sealed_history_not_requested", "message":"ask with include_sealed", "detail":{"through":border}});
+                        return Err(read_call_error(
+                            op,
+                            THALAMUS_RUNNER_MODULE_ID,
+                            CallError::Module(serde_json::from_value(error).unwrap()),
+                        ));
+                    }
+                }
                 let sealed = from <= THROUGH;
                 if sealed && params["include_sealed"] != true {
                     return Err(not_requested());
@@ -94,11 +111,11 @@ impl BrocaRoute for SealedChat {
                         "detail":{"through":{"ordinal":THROUGH, "mid":"m20", "tag_checkpoint":9},
                             "reason":reason}}));
                 }
-                let last = if sealed { THROUGH } else { COUNT };
+                let last = if sealed { THROUGH } else { count };
                 let end = (from + params["limit"].as_u64().unwrap()).min(last + 1);
                 let messages: Vec<Value> = (from..end).map(entry).collect();
                 let mut page = json!({"messages":messages, "incarnation":"inc-a",
-                    "history_version":7, "next_from_ordinal":(end <= COUNT).then_some(end)});
+                    "history_version":7, "next_from_ordinal":(end <= count).then_some(end)});
                 if sealed {
                     page["row_shape"] = json!(self.shape.lock().unwrap().unwrap_or("broca"));
                 }
@@ -112,7 +129,174 @@ impl BrocaRoute for SealedChat {
         &self,
         _opt_ins: super::LiveOptIns,
     ) -> Result<Box<dyn EventStream>, ReadError> {
-        panic!("a page read subscribed")
+        Ok(Box::new(Quiet))
+    }
+}
+
+struct Quiet;
+#[async_trait]
+impl EventStream for Quiet {
+    async fn next(&mut self) -> Result<Option<Value>, ReadError> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn rollback_tail_opens_the_real_list() {
+    use super::chat_list_samples::{keep_in, steady};
+    const SET: &str = "chat-list-rollback-v1";
+    for view in ["full", "simple"] {
+        let c = Chat::new();
+        *c.runner.rollback.lock().unwrap() = Some(THROUGH);
+        let ask = json!({"session":"ses_1","harness":"opencode2","view":view,"count":200});
+        let out = crate::app_reader::chat_list::read(&c.app, &ask)
+            .await
+            .unwrap();
+        let entries = out["entries"].as_array().unwrap();
+        assert!(entries.iter().any(|e| e["ordinal"] == 21));
+        assert!(entries
+            .iter()
+            .all(|e| e["ordinal"].as_u64().is_none_or(|n| n > THROUGH)));
+        let chat = entries.iter().find(|e| e["kind"] == "chat").unwrap();
+        assert_eq!(
+            chat["content"]["olderUnavailable"],
+            json!({"cause":"sealed_history_not_requested","sealedThrough":20})
+        );
+        assert!(out["stretches"][0]["from"].is_null());
+        if view == "full" {
+            let mut short = ask.clone();
+            short["count"] = json!(2);
+            let partial = crate::app_reader::chat_list::read(&c.app, &short)
+                .await
+                .unwrap();
+            assert!(partial["stretches"][0]["from"].is_string());
+            keep_in(SET, "tail", &steady(out.clone()));
+            let restored = Chat::new();
+            let whole = crate::app_reader::chat_list::read(&restored.app, &ask)
+                .await
+                .unwrap();
+            assert_ne!(out["log"], whole["log"]);
+            assert!(whole["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["ordinal"] == 1));
+            assert!(whole["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e["content"].get("olderUnavailable").is_none()));
+            keep_in(SET, "reopened", &steady(whole));
+            let unknown = Chat::new();
+            *unknown.runner.unreadable.lock().unwrap() = Some("unknown");
+            let other = crate::app_reader::chat_list::read(&unknown.app, &ask)
+                .await
+                .unwrap();
+            keep_in(SET, "unknown", &steady(other));
+        }
+        let empty = Chat::new();
+        *empty.runner.rollback.lock().unwrap() = Some(COUNT);
+        let err = crate::app_reader::chat_list::read(&empty.app, &ask)
+            .await
+            .unwrap_err();
+        assert_eq!(err.sealed_through(), Some(COUNT));
+        assert_eq!(err.code, "provider_unavailable");
+        if view == "full" {
+            keep_in(
+                SET,
+                "unavailable",
+                &json!({"code":err.code,"message":err.message,"detail":err.detail}),
+            );
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn rollback_boundary_beyond_first_page_recovers_without_a_history_change() {
+    for extra in [90, 95] {
+        let c = Chat::new();
+        *c.runner.extra.lock().unwrap() = extra;
+        *c.runner.unreadable.lock().unwrap() = Some("missing");
+        // A full first page need not touch the boundary. Follow its cursor
+        // before expecting a gap to appear on the chat entry.
+        let mut ask = json!({"session":"ses_1","harness":"opencode2","view":"simple","count":100});
+        let first = crate::app_reader::chat_list::read(&c.app, &ask)
+            .await
+            .unwrap();
+        if let Some(cursor) = first["stretches"][0]["from"].as_str() {
+            let mut older = ask.clone();
+            older["before"] = json!(cursor);
+            let page = crate::app_reader::chat_list::read(&c.app, &older)
+                .await
+                .unwrap();
+            assert!(page["stretches"][0]["from"].is_null());
+        }
+        ask["count"] = json!(200);
+        let read = || crate::app_reader::chat_list::read(&c.app, &ask);
+        let tail = read().await.unwrap();
+        assert!(tail["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["content"]["olderUnavailable"]["sealedThrough"] == THROUGH));
+        assert!(tail["stretches"][0]["from"].is_null());
+        *c.runner.unreadable.lock().unwrap() = None;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let again = read().await.unwrap();
+        assert_ne!(again["log"], tail["log"]);
+        assert!(again["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["ordinal"] == 1));
+        assert!(again["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["content"].get("olderUnavailable").is_none()));
+    }
+}
+
+#[test]
+fn rollback_recorded_refusals() {
+    let read: Value = serde_json::from_str(include_str!(
+        "../../../../tests/data/rollback-history/thalamus.json"
+    ))
+    .unwrap();
+    for (body, through, cause) in [
+        (
+            read["answer"]["error"].clone(),
+            31,
+            "sealed_history_not_requested",
+        ),
+        (
+            serde_json::from_str(include_str!(
+                "../../../../tests/data/rollback-history/sealed_history_not_requested.json"
+            ))
+            .unwrap(),
+            127,
+            "sealed_history_not_requested",
+        ),
+        (
+            serde_json::from_str(include_str!(
+                "../../../../tests/data/rollback-history/sealed_part_unreadable.json"
+            ))
+            .unwrap(),
+            127,
+            "missing",
+        ),
+    ] {
+        let expected = json!({"cause":cause,"sealedThrough":through});
+        assert_eq!(
+            result(body.clone()).unwrap_err().detail.as_ref(),
+            Some(&expected)
+        );
+        let err = read_call_error(
+            ReadOp::Read,
+            "runner",
+            CallError::Module(serde_json::from_value(body).unwrap()),
+        );
+        assert_eq!(err.detail, Some(expected));
     }
 }
 

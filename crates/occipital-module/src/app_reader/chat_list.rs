@@ -854,6 +854,7 @@ impl<'a> Reader<'a> {
         // Later, when the messages before can't be read at the moment.
         let from = page.begins.unwrap_or(from).max(from);
         let start = from == 1 && !page.older;
+        let boundary = page.older_unavailable;
         let (messages, calls) = messages(self.app, &self.source, &self.chat.key, page.rows).await;
         let state = self.state(&head).await;
         let manner = self.source.manner().await;
@@ -865,12 +866,19 @@ impl<'a> Reader<'a> {
             let mut held = self.chat.list.guard();
             let other = held.as_ref().is_some_and(|list| {
                 self.is_renumbered
+                    || list.sealed_through().is_some_and(|last| from <= last)
+                    || boundary
+                        .as_ref()
+                        .is_some_and(|gap| gap["sealedThrough"].as_u64() != list.sealed_through())
                     || !is_of(list.log(), head.incarnation.as_deref())
                     || (list.has_let_go() && self.version != head.history_version)
                     || list.renumbered(&messages)
             });
             if other || held.is_none() {
                 let mut name = name_of(&head);
+                if boundary.is_some() {
+                    name.push_str(&format!(":tail:{from}"));
+                }
                 let old = held.take();
                 if old.as_ref().is_some_and(|old| old.log() == name) {
                     name.push('+');
@@ -899,6 +907,9 @@ impl<'a> Reader<'a> {
                 list.call(key, facts);
             }
             let goes_on = list.read(from, last, messages, start);
+            if let Some(detail) = boundary {
+                list.mark_gap(detail);
+            }
             list.chat(state);
             list.arrived(&delivered.unwrap_or_default());
             if let Some(waits) = waits {
@@ -1001,6 +1012,24 @@ impl<'a> Reader<'a> {
     async fn read_head(&mut self) -> Result<(), ReadError> {
         let head = self.source.head().await?;
         self.heads = Instant::now() + RECHECK;
+        // A runner upgrade or a key becoming available need not change the
+        // history counter. Probe just the missing edge, never on a word update.
+        let boundary = self
+            .chat
+            .change_silently(|list| list.sealed_through())
+            .flatten();
+        if let Some(last) = boundary {
+            if self
+                .source
+                .older_from(&head, last.saturating_add(1), 1)
+                .await
+                .is_ok()
+            {
+                self.is_renumbered = true;
+                self.reads = Some(Instant::now());
+                return Ok(());
+            }
+        }
         if self.importing {
             // Older runners send no event for the end of intake. Schedule a
             // page read so historyIntake disappears with the final page.
@@ -1503,10 +1532,27 @@ async fn page(
         };
         let source = source_of(app, chat).await?;
         let many = further(looked);
-        let page = source.older(oldest, many).await?;
+        let page = match source.older(oldest, many).await {
+            Ok(page) => page,
+            Err(error) if error.sealed_through() == oldest.checked_sub(1) => {
+                // The preceding window can be entirely unreadable even when
+                // the current page has messages. Never discard that page.
+                let Some(detail) = error.detail.clone() else {
+                    return Err(error);
+                };
+                chat.publish(|list| {
+                    if list.log() == log && list.oldest() == Some(oldest) {
+                        list.mark_gap(detail);
+                    }
+                });
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
         same_history(&log, &page)?;
         let from = begins(&page, oldest, many);
         looked += oldest - from;
+        let found_gap = page.older_unavailable.is_some();
         let start = from == 1 && !page.older;
         let (messages, calls) = messages(app, &source, &chat.key, page.rows).await;
         same_list(chat, &log, |list| {
@@ -1516,8 +1562,14 @@ async fn page(
             // Another read may have gone further back meanwhile.
             if list.oldest() == Some(oldest) {
                 list.extend(from, messages, start);
+                if let Some(detail) = page.older_unavailable {
+                    list.mark_gap(detail);
+                }
             }
         })?;
+        if found_gap {
+            chat.publish(|_| ());
+        }
     }
 }
 
@@ -1555,14 +1607,40 @@ async fn above(
     let mut calls = Vec::new();
     loop {
         let many = further(at - from.min(at));
-        let page = source.older(from, many).await?;
+        let page = match source.older(from, many).await {
+            Ok(page) => page,
+            Err(error) if from <= at && error.sealed_through() == Some(from - 1) => {
+                let Some(detail) = error.detail else {
+                    return Err(error);
+                };
+                chat.publish(|list| {
+                    if list.log() == log {
+                        list.mark_gap(detail);
+                    }
+                });
+                return same_list(chat, log, |list| {
+                    list.beside(&calls, |list| {
+                        list.above(&rows, from, true, asked.view, before, asked.count)
+                            .0
+                    })
+                });
+            }
+            Err(error) => return Err(error),
+        };
         same_history(log, &page)?;
         let begin = begins(&page, from, many);
         if begin == from {
             return Err(stopped());
         }
         from = begin;
-        let start = from == 1 && !page.older;
+        let start = (from == 1 && !page.older) || page.older_unavailable.is_some();
+        if let Some(detail) = page.older_unavailable {
+            chat.publish(|list| {
+                if list.log() == log {
+                    list.mark_gap(detail);
+                }
+            });
+        }
         let (mut some, facts) = messages(app, &source, &chat.key, page.rows).await;
         some.append(&mut rows);
         rows = some;

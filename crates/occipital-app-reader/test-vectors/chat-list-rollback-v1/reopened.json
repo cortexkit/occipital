@@ -1,0 +1,1230 @@
+{
+  "asOf": 58,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1780000000001,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Read it.",
+            "type": "text"
+          }
+        ],
+        "text": "Read it."
+      },
+      "id": "m1",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000002,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_2",
+        "callKey": "key_2",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000002
+        },
+        "tool": "read"
+      },
+      "id": "m2#ccall_2",
+      "kind": "call",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00002",
+      "rev": 2
+    },
+    {
+      "atMs": 1780000000002,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000002
+        },
+        "text": "Done."
+      },
+      "id": "m2#k2",
+      "kind": "passage",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "2",
+      "place": "0000000002.00003",
+      "rev": 3,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000003,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_3",
+        "callKey": "key_3",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000003
+        },
+        "tool": "read"
+      },
+      "id": "m3#ccall_3",
+      "kind": "call",
+      "message": "m3",
+      "ordinal": 3,
+      "part": "0",
+      "place": "0000000003.00002",
+      "rev": 4
+    },
+    {
+      "atMs": 1780000000003,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000003
+        },
+        "text": "Done."
+      },
+      "id": "m3#k2",
+      "kind": "passage",
+      "message": "m3",
+      "ordinal": 3,
+      "part": "2",
+      "place": "0000000003.00003",
+      "rev": 5,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000004,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_4",
+        "callKey": "key_4",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000004
+        },
+        "tool": "read"
+      },
+      "id": "m4#ccall_4",
+      "kind": "call",
+      "message": "m4",
+      "ordinal": 4,
+      "part": "0",
+      "place": "0000000004.00002",
+      "rev": 6
+    },
+    {
+      "atMs": 1780000000004,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000004
+        },
+        "text": "Done."
+      },
+      "id": "m4#k2",
+      "kind": "passage",
+      "message": "m4",
+      "ordinal": 4,
+      "part": "2",
+      "place": "0000000004.00003",
+      "rev": 7,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000005,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_5",
+        "callKey": "key_5",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000005
+        },
+        "tool": "read"
+      },
+      "id": "m5#ccall_5",
+      "kind": "call",
+      "message": "m5",
+      "ordinal": 5,
+      "part": "0",
+      "place": "0000000005.00002",
+      "rev": 8
+    },
+    {
+      "atMs": 1780000000005,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000005
+        },
+        "text": "Done."
+      },
+      "id": "m5#k2",
+      "kind": "passage",
+      "message": "m5",
+      "ordinal": 5,
+      "part": "2",
+      "place": "0000000005.00003",
+      "rev": 9,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000006,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_6",
+        "callKey": "key_6",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000006
+        },
+        "tool": "read"
+      },
+      "id": "m6#ccall_6",
+      "kind": "call",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "0",
+      "place": "0000000006.00002",
+      "rev": 10
+    },
+    {
+      "atMs": 1780000000006,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000006
+        },
+        "text": "Done."
+      },
+      "id": "m6#k2",
+      "kind": "passage",
+      "message": "m6",
+      "ordinal": 6,
+      "part": "2",
+      "place": "0000000006.00003",
+      "rev": 11,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000007,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_7",
+        "callKey": "key_7",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000007
+        },
+        "tool": "read"
+      },
+      "id": "m7#ccall_7",
+      "kind": "call",
+      "message": "m7",
+      "ordinal": 7,
+      "part": "0",
+      "place": "0000000007.00002",
+      "rev": 12
+    },
+    {
+      "atMs": 1780000000007,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000007
+        },
+        "text": "Done."
+      },
+      "id": "m7#k2",
+      "kind": "passage",
+      "message": "m7",
+      "ordinal": 7,
+      "part": "2",
+      "place": "0000000007.00003",
+      "rev": 13,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000008,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_8",
+        "callKey": "key_8",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000008
+        },
+        "tool": "read"
+      },
+      "id": "m8#ccall_8",
+      "kind": "call",
+      "message": "m8",
+      "ordinal": 8,
+      "part": "0",
+      "place": "0000000008.00002",
+      "rev": 14
+    },
+    {
+      "atMs": 1780000000008,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000008
+        },
+        "text": "Done."
+      },
+      "id": "m8#k2",
+      "kind": "passage",
+      "message": "m8",
+      "ordinal": 8,
+      "part": "2",
+      "place": "0000000008.00003",
+      "rev": 15,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000009,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_9",
+        "callKey": "key_9",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000009
+        },
+        "tool": "read"
+      },
+      "id": "m9#ccall_9",
+      "kind": "call",
+      "message": "m9",
+      "ordinal": 9,
+      "part": "0",
+      "place": "0000000009.00002",
+      "rev": 16
+    },
+    {
+      "atMs": 1780000000009,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000009
+        },
+        "text": "Done."
+      },
+      "id": "m9#k2",
+      "kind": "passage",
+      "message": "m9",
+      "ordinal": 9,
+      "part": "2",
+      "place": "0000000009.00003",
+      "rev": 17,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000010,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_10",
+        "callKey": "key_10",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000010
+        },
+        "tool": "read"
+      },
+      "id": "m10#ccall_10",
+      "kind": "call",
+      "message": "m10",
+      "ordinal": 10,
+      "part": "0",
+      "place": "0000000010.00002",
+      "rev": 18
+    },
+    {
+      "atMs": 1780000000010,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000010
+        },
+        "text": "Done."
+      },
+      "id": "m10#k2",
+      "kind": "passage",
+      "message": "m10",
+      "ordinal": 10,
+      "part": "2",
+      "place": "0000000010.00003",
+      "rev": 19,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000011,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Read it.",
+            "type": "text"
+          }
+        ],
+        "text": "Read it."
+      },
+      "id": "m11",
+      "kind": "person",
+      "message": "m11",
+      "ordinal": 11,
+      "place": "0000000011.00000",
+      "rev": 20,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000012,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_12",
+        "callKey": "key_12",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000012
+        },
+        "tool": "read"
+      },
+      "id": "m12#ccall_12",
+      "kind": "call",
+      "message": "m12",
+      "ordinal": 12,
+      "part": "0",
+      "place": "0000000012.00002",
+      "rev": 21
+    },
+    {
+      "atMs": 1780000000012,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000012
+        },
+        "text": "Done."
+      },
+      "id": "m12#k2",
+      "kind": "passage",
+      "message": "m12",
+      "ordinal": 12,
+      "part": "2",
+      "place": "0000000012.00003",
+      "rev": 22,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000013,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_13",
+        "callKey": "key_13",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000013
+        },
+        "tool": "read"
+      },
+      "id": "m13#ccall_13",
+      "kind": "call",
+      "message": "m13",
+      "ordinal": 13,
+      "part": "0",
+      "place": "0000000013.00002",
+      "rev": 23
+    },
+    {
+      "atMs": 1780000000013,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000013
+        },
+        "text": "Done."
+      },
+      "id": "m13#k2",
+      "kind": "passage",
+      "message": "m13",
+      "ordinal": 13,
+      "part": "2",
+      "place": "0000000013.00003",
+      "rev": 24,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000014,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_14",
+        "callKey": "key_14",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000014
+        },
+        "tool": "read"
+      },
+      "id": "m14#ccall_14",
+      "kind": "call",
+      "message": "m14",
+      "ordinal": 14,
+      "part": "0",
+      "place": "0000000014.00002",
+      "rev": 25
+    },
+    {
+      "atMs": 1780000000014,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000014
+        },
+        "text": "Done."
+      },
+      "id": "m14#k2",
+      "kind": "passage",
+      "message": "m14",
+      "ordinal": 14,
+      "part": "2",
+      "place": "0000000014.00003",
+      "rev": 26,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000015,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_15",
+        "callKey": "key_15",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000015
+        },
+        "tool": "read"
+      },
+      "id": "m15#ccall_15",
+      "kind": "call",
+      "message": "m15",
+      "ordinal": 15,
+      "part": "0",
+      "place": "0000000015.00002",
+      "rev": 27
+    },
+    {
+      "atMs": 1780000000015,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000015
+        },
+        "text": "Done."
+      },
+      "id": "m15#k2",
+      "kind": "passage",
+      "message": "m15",
+      "ordinal": 15,
+      "part": "2",
+      "place": "0000000015.00003",
+      "rev": 28,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000016,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_16",
+        "callKey": "key_16",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000016
+        },
+        "tool": "read"
+      },
+      "id": "m16#ccall_16",
+      "kind": "call",
+      "message": "m16",
+      "ordinal": 16,
+      "part": "0",
+      "place": "0000000016.00002",
+      "rev": 29
+    },
+    {
+      "atMs": 1780000000016,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000016
+        },
+        "text": "Done."
+      },
+      "id": "m16#k2",
+      "kind": "passage",
+      "message": "m16",
+      "ordinal": 16,
+      "part": "2",
+      "place": "0000000016.00003",
+      "rev": 30,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000017,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_17",
+        "callKey": "key_17",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000017
+        },
+        "tool": "read"
+      },
+      "id": "m17#ccall_17",
+      "kind": "call",
+      "message": "m17",
+      "ordinal": 17,
+      "part": "0",
+      "place": "0000000017.00002",
+      "rev": 31
+    },
+    {
+      "atMs": 1780000000017,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000017
+        },
+        "text": "Done."
+      },
+      "id": "m17#k2",
+      "kind": "passage",
+      "message": "m17",
+      "ordinal": 17,
+      "part": "2",
+      "place": "0000000017.00003",
+      "rev": 32,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000018,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_18",
+        "callKey": "key_18",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000018
+        },
+        "tool": "read"
+      },
+      "id": "m18#ccall_18",
+      "kind": "call",
+      "message": "m18",
+      "ordinal": 18,
+      "part": "0",
+      "place": "0000000018.00002",
+      "rev": 33
+    },
+    {
+      "atMs": 1780000000018,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000018
+        },
+        "text": "Done."
+      },
+      "id": "m18#k2",
+      "kind": "passage",
+      "message": "m18",
+      "ordinal": 18,
+      "part": "2",
+      "place": "0000000018.00003",
+      "rev": 34,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000019,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_19",
+        "callKey": "key_19",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000019
+        },
+        "tool": "read"
+      },
+      "id": "m19#ccall_19",
+      "kind": "call",
+      "message": "m19",
+      "ordinal": 19,
+      "part": "0",
+      "place": "0000000019.00002",
+      "rev": 35
+    },
+    {
+      "atMs": 1780000000019,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000019
+        },
+        "text": "Done."
+      },
+      "id": "m19#k2",
+      "kind": "passage",
+      "message": "m19",
+      "ordinal": 19,
+      "part": "2",
+      "place": "0000000019.00003",
+      "rev": 36,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000020,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_20",
+        "callKey": "key_20",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000020
+        },
+        "tool": "read"
+      },
+      "id": "m20#ccall_20",
+      "kind": "call",
+      "message": "m20",
+      "ordinal": 20,
+      "part": "0",
+      "place": "0000000020.00002",
+      "rev": 37
+    },
+    {
+      "atMs": 1780000000020,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 2,
+        "step": {
+          "completedAtMs": 1780000000020
+        },
+        "text": "Done."
+      },
+      "id": "m20#k2",
+      "kind": "passage",
+      "message": "m20",
+      "ordinal": 20,
+      "part": "2",
+      "place": "0000000020.00003",
+      "rev": 38,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000021,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Read it.",
+            "type": "text"
+          }
+        ],
+        "text": "Read it."
+      },
+      "id": "m21",
+      "kind": "person",
+      "message": "m21",
+      "ordinal": 21,
+      "place": "0000000021.00000",
+      "rev": 39,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000022,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_22",
+        "callKey": "key_22",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000022
+        },
+        "tool": "read"
+      },
+      "id": "m22#ccall_22",
+      "kind": "call",
+      "message": "m22",
+      "ordinal": 22,
+      "part": "0",
+      "place": "0000000022.00002",
+      "rev": 40
+    },
+    {
+      "atMs": 1780000000022,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000022
+        },
+        "text": "Done."
+      },
+      "id": "m22#k1",
+      "kind": "passage",
+      "message": "m22",
+      "ordinal": 22,
+      "part": "1",
+      "place": "0000000022.00003",
+      "rev": 41,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000023,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_23",
+        "callKey": "key_23",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000023
+        },
+        "tool": "read"
+      },
+      "id": "m23#ccall_23",
+      "kind": "call",
+      "message": "m23",
+      "ordinal": 23,
+      "part": "0",
+      "place": "0000000023.00002",
+      "rev": 42
+    },
+    {
+      "atMs": 1780000000023,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000023
+        },
+        "text": "Done."
+      },
+      "id": "m23#k1",
+      "kind": "passage",
+      "message": "m23",
+      "ordinal": 23,
+      "part": "1",
+      "place": "0000000023.00003",
+      "rev": 43,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000024,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_24",
+        "callKey": "key_24",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000024
+        },
+        "tool": "read"
+      },
+      "id": "m24#ccall_24",
+      "kind": "call",
+      "message": "m24",
+      "ordinal": 24,
+      "part": "0",
+      "place": "0000000024.00002",
+      "rev": 44
+    },
+    {
+      "atMs": 1780000000024,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000024
+        },
+        "text": "Done."
+      },
+      "id": "m24#k1",
+      "kind": "passage",
+      "message": "m24",
+      "ordinal": 24,
+      "part": "1",
+      "place": "0000000024.00003",
+      "rev": 45,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000025,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_25",
+        "callKey": "key_25",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000025
+        },
+        "tool": "read"
+      },
+      "id": "m25#ccall_25",
+      "kind": "call",
+      "message": "m25",
+      "ordinal": 25,
+      "part": "0",
+      "place": "0000000025.00002",
+      "rev": 46
+    },
+    {
+      "atMs": 1780000000025,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000025
+        },
+        "text": "Done."
+      },
+      "id": "m25#k1",
+      "kind": "passage",
+      "message": "m25",
+      "ordinal": 25,
+      "part": "1",
+      "place": "0000000025.00003",
+      "rev": 47,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000026,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_26",
+        "callKey": "key_26",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000026
+        },
+        "tool": "read"
+      },
+      "id": "m26#ccall_26",
+      "kind": "call",
+      "message": "m26",
+      "ordinal": 26,
+      "part": "0",
+      "place": "0000000026.00002",
+      "rev": 48
+    },
+    {
+      "atMs": 1780000000026,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000026
+        },
+        "text": "Done."
+      },
+      "id": "m26#k1",
+      "kind": "passage",
+      "message": "m26",
+      "ordinal": 26,
+      "part": "1",
+      "place": "0000000026.00003",
+      "rev": 49,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000027,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_27",
+        "callKey": "key_27",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000027
+        },
+        "tool": "read"
+      },
+      "id": "m27#ccall_27",
+      "kind": "call",
+      "message": "m27",
+      "ordinal": 27,
+      "part": "0",
+      "place": "0000000027.00002",
+      "rev": 50
+    },
+    {
+      "atMs": 1780000000027,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000027
+        },
+        "text": "Done."
+      },
+      "id": "m27#k1",
+      "kind": "passage",
+      "message": "m27",
+      "ordinal": 27,
+      "part": "1",
+      "place": "0000000027.00003",
+      "rev": 51,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000028,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_28",
+        "callKey": "key_28",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000028
+        },
+        "tool": "read"
+      },
+      "id": "m28#ccall_28",
+      "kind": "call",
+      "message": "m28",
+      "ordinal": 28,
+      "part": "0",
+      "place": "0000000028.00002",
+      "rev": 52
+    },
+    {
+      "atMs": 1780000000028,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000028
+        },
+        "text": "Done."
+      },
+      "id": "m28#k1",
+      "kind": "passage",
+      "message": "m28",
+      "ordinal": 28,
+      "part": "1",
+      "place": "0000000028.00003",
+      "rev": 53,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000029,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_29",
+        "callKey": "key_29",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000029
+        },
+        "tool": "read"
+      },
+      "id": "m29#ccall_29",
+      "kind": "call",
+      "message": "m29",
+      "ordinal": 29,
+      "part": "0",
+      "place": "0000000029.00002",
+      "rev": 54
+    },
+    {
+      "atMs": 1780000000029,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000029
+        },
+        "text": "Done."
+      },
+      "id": "m29#k1",
+      "kind": "passage",
+      "message": "m29",
+      "ordinal": 29,
+      "part": "1",
+      "place": "0000000029.00003",
+      "rev": 55,
+      "simple": true
+    },
+    {
+      "atMs": 1780000000030,
+      "content": {
+        "arguments": "{\"path\":\"a\"}",
+        "argumentsTruncated": false,
+        "callId": "call_30",
+        "callKey": "key_30",
+        "outputBytes": 5,
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1780000000030
+        },
+        "tool": "read"
+      },
+      "id": "m30#ccall_30",
+      "kind": "call",
+      "message": "m30",
+      "ordinal": 30,
+      "part": "0",
+      "place": "0000000030.00002",
+      "rev": 56
+    },
+    {
+      "atMs": 1780000000030,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1780000000030
+        },
+        "text": "Done."
+      },
+      "id": "m30#k1",
+      "kind": "passage",
+      "message": "m30",
+      "ordinal": 30,
+      "part": "1",
+      "place": "0000000030.00003",
+      "rev": 57,
+      "simple": true
+    },
+    {
+      "content": {
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "opencode2",
+        "incarnation": "inc-a",
+        "lastRun": {
+          "runId": "run-1",
+          "state": "finished"
+        }
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 58,
+      "simple": true
+    }
+  ],
+  "log": "inc-a:7",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}

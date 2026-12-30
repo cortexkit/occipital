@@ -58,6 +58,7 @@ impl Start {
 
 /// Stored messages as the runner answered them, none of them drawn yet.
 pub(super) struct RawWindow {
+    older_unavailable: Option<Value>,
     pub(super) entries: Vec<Value>,
     pub(super) pruned_reasoning: Vec<PrunedReasoning>,
     /// How many of the entries were asked for. Those after them can hold the
@@ -141,6 +142,7 @@ impl BrocaSource {
             row.display["network"] = json!(resolved.network_at(row.written_at));
         }
         Ok(Snapshot {
+            older_unavailable: None,
             rows,
             head,
             entries,
@@ -163,6 +165,7 @@ impl BrocaSource {
             .project_window(head, served, raw.entries, raw.pruned_reasoning, older)
             .await?;
         window.begins = Some(from);
+        window.older_unavailable = raw.older_unavailable;
         Ok(window)
     }
 
@@ -174,6 +177,7 @@ impl BrocaSource {
         start: Start,
     ) -> Result<RawWindow, ReadError> {
         let mut next = from;
+        let mut older_unavailable = None;
         let mut entries = Vec::new();
         let mut pruned_reasoning = Vec::new();
         let describe = self.describe().await;
@@ -199,6 +203,7 @@ impl BrocaSource {
                         return Err(error);
                     };
                     // A page never leaves a gap, so it starts after the part.
+                    older_unavailable = error.detail;
                     entries.clear();
                     pruned_reasoning.clear();
                     from = first;
@@ -241,6 +246,7 @@ impl BrocaSource {
         let served =
             entries.partition_point(|entry| entry["ordinal"].as_u64().is_some_and(|at| at < end));
         Ok(RawWindow {
+            older_unavailable,
             entries,
             pruned_reasoning,
             served,
