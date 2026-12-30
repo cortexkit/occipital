@@ -627,6 +627,13 @@ impl SendQueue {
         })?)
     }
 
+    pub(super) fn delivery_unknown(&self, session: &str, id: &str) -> Result<bool, crate::Error> {
+        Ok(self.0.with_read(|conn|conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM harness_app_send_queue WHERE session=?1 AND client_message_id=?2 AND state='unknown')",
+            params![session,id],|row|row.get(0)
+        ))?)
+    }
+
     /// Remove the waits whose entry left the list.
     pub fn prune_waits(&self) -> Result<usize, crate::Error> {
         Ok(self.0.with_conn(|conn| {

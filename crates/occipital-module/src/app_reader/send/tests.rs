@@ -1325,7 +1325,17 @@ async fn repaired_chat_keeps_delivery_unknown() {
         };
         eventually(unknown).await;
         receipt["duplicate"] = json!(true);
-        assert_eq!(f.sender.send(request).await.unwrap(), receipt);
+        assert_eq!(f.sender.send(request.clone()).await.unwrap(), receipt);
+        // Even after the runner has forgotten what ran before a restore,
+        // the unresolved entry here must prevent another submission.
+        f.now.store(START + 31 * 86_400_000, Ordering::SeqCst);
+        f.receipts.prune(f.now.load(Ordering::SeqCst)).unwrap();
+        let refusal = f.sender.send(request).await.unwrap_err();
+        assert_eq!(refusal.code, "runner_refused");
+        assert_eq!(
+            refusal.detail,
+            Some(json!({"class":"final","runnerCode":"outcome_unknown"}))
+        );
         tokio::time::sleep(FOLLOW_INTERVAL * 3).await;
         assert!(unknown());
         assert!(f.receipts.followed(10).unwrap().is_empty());

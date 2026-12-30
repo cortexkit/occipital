@@ -1407,9 +1407,24 @@ impl Sender {
         let Some(receipts) = &self.receipts else {
             return Ok(None);
         };
-        receipts
+        let stored = receipts
             .get(session, id, (self.clock)())
-            .map_err(|error| store_error(error.to_string()))
+            .map_err(|error| store_error(error.to_string()))?;
+        // The waiting list outlives both our receipt and the runner's history
+        // of replaced sends. A missing receipt is not proof of non-delivery.
+        if stored.is_none()
+            && receipts
+                .queue()
+                .delivery_unknown(session, id)
+                .map_err(|error| store_error(error.to_string()))?
+        {
+            return Err(SendRefusal {
+                code: "runner_refused",
+                message: "This message may already have arrived.".into(),
+                detail: Some(json!({"class":"final","runnerCode":"outcome_unknown"})),
+            });
+        }
+        Ok(stored)
     }
 
     /// The send's `content`: each file the message names, copied into the runner
