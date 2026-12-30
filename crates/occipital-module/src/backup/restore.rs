@@ -2,7 +2,26 @@
 //! waiting for its first try here may have been delivered after our copy.
 
 use crate::store::Store;
+use cortexkit_restore::folder::Restored;
 use std::{fs, io};
+
+/// Once Chat Views refuses a restore, the service puts the old databases
+/// back. Reopening the restored databases now could write to the wrong copy.
+pub(crate) fn refused(ack: &subc_protocol::ModuleHelloAckBody) -> Result<bool, crate::Error> {
+    let Ok(descriptor) = crate::store::descriptor_from_ack(ack) else {
+        return Ok(false);
+    };
+    let cortexkit_store::StorageBackend::Sqlite { path } = descriptor.backend else {
+        return Ok(false);
+    };
+    let Some(root) = std::path::Path::new(&path)
+        .parent()
+        .filter(|p| p.is_absolute())
+    else {
+        return Ok(false);
+    };
+    Ok(Restored::refusal(root)?.is_some())
+}
 
 pub(crate) fn prepare(store: &Store) -> Result<bool, crate::Error> {
     let marker = store.data_root().join("restored.json");
@@ -75,10 +94,7 @@ pub(crate) fn refuse(ack: &subc_protocol::ModuleHelloAckBody, newer: bool) {
         } else {
             "folder_unreadable"
         };
-        let _ = fs::write(
-            root.join("restored-refused.json"),
-            serde_json::json!({"code":code}).to_string(),
-        );
+        let _ = Restored::refuse_in(root, code);
     }
 }
 

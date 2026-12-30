@@ -674,6 +674,23 @@ impl ModuleHandler for OccipitalHandler {
             return;
         }
         let began = std::time::Instant::now();
+        match crate::backup::restore::refused(ack) {
+            Ok(false) => (),
+            Ok(true) => {
+                return (self.on_fatal)(Fatal::new(
+                    EXIT_STORE_FAILURE,
+                    store::UNAVAILABLE_PREFIX,
+                    "restore already refused",
+                ))
+            }
+            Err(error) => {
+                return (self.on_fatal)(Fatal::new(
+                    EXIT_STORE_FAILURE,
+                    store::UNAVAILABLE_PREFIX,
+                    error,
+                ))
+            }
+        }
         let stop = |fatal: Fatal| {
             let newer = fatal.line.starts_with(store::VERSION_UNSUPPORTED_PREFIX)
                 || fatal.line.ends_with("_schema_ahead");
@@ -2407,6 +2424,28 @@ mod tests {
             let _ = handler.on_bind(&request).await;
             assert!(handler.binding(request.handle).is_none());
             assert_eq!(std::fs::read(&file).unwrap(), damaged);
+        }
+    }
+
+    #[tokio::test]
+    async fn replacement_home_refusal_prevents_a_second_open() {
+        let dir = cortexkit_test_support::ScratchDir::new("restored-refused");
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let root = dir.path().join("cortexkit/occipital");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("restored.json"), b"{}").unwrap();
+        for bytes in [br#"{"code":"update_required"}"#.as_slice(), b"{"] {
+            std::fs::write(root.join("restored-refused.json"), bytes).unwrap();
+            let (handler, seen) = recording();
+            handler
+                .on_hello_ack(&ack(Some(serde_json::to_value(&descriptor).unwrap())))
+                .await;
+            assert_eq!(seen.lock().unwrap().len(), 1);
+            assert!(!root.join("store.db").exists());
+            assert_eq!(
+                std::fs::read(root.join("restored-refused.json")).unwrap(),
+                bytes
+            );
         }
     }
 
