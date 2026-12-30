@@ -431,6 +431,7 @@ impl OccipitalHandler {
         background.push(("upload cleanup", uploads.start()));
         let _ = self.sends.set(sends.clone());
         let app = AppReader::with_sender(resolver, sends.clone()).with_uploads(Some(uploads));
+        app.quick_restore.arm(store.data_root())?;
         if let Some(calls) = self.daemon_calls() {
             let names = Arc::new(crate::display::model_names::ModelNames::new(Arc::new(
                 crate::display::model_names::DaemonNameSources::new(calls.clone()),
@@ -737,11 +738,16 @@ impl ModuleHandler for OccipitalHandler {
         if let (Some(crate::display::State::Open(display)), Some(notices), Some(app)) =
             (self.display.get(), self.notice_store.get(), self.app.get())
         {
-            app.set_preview_stores(Arc::new(crate::moves::Stores {
+            let stores = Arc::new(crate::moves::Stores {
                 display: display.clone(),
                 notices: notices.clone(),
                 store: opened.shared(),
-            }));
+            });
+            app.set_preview_stores(stores.clone());
+            if let Some(calls) = self.daemon_calls() {
+                app.quick_restore
+                    .start(opened.data_root().to_owned(), stores, calls);
+            }
         }
         if restoring {
             if let Some(fatal) = display.or(notices) {
@@ -812,7 +818,7 @@ impl ModuleHandler for OccipitalHandler {
             return missing;
         }
         match (self.store.get(), self.app.get()) {
-            (Some(store), Some(_)) => match self.stopped_background().as_slice() {
+            (Some(store), Some(app)) => match self.stopped_background().as_slice() {
                 [] => HealthReport {
                     status: HealthStatus::Ok,
                     detail: Some(format!("store open at lease epoch {}", store.epoch())),
@@ -820,7 +826,10 @@ impl ModuleHandler for OccipitalHandler {
                         .bus_stats
                         .get()
                         .map(|stats| serde_json::json!({"bus": stats.metrics()})),
-                    summary: None,
+                    summary: app
+                        .quick_restore
+                        .waiting()
+                        .then(|| "Quick sessions are being restored.".into()),
                 },
                 // Reads still work, but held sends are no longer followed or
                 // expired receipts no longer pruned, and nothing else says so.

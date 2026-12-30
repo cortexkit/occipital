@@ -49,10 +49,16 @@ fn link_and_remove(
 /// Windows. A replacement created while the original still exists has a different
 /// identity; once a file is deleted its number may be reused.
 pub fn identity(file: &File) -> io::Result<u64> {
+    volume_identity(file).map(|(_, index)| index)
+}
+
+/// A retained restore file must still be on the same volume at its next use.
+pub fn volume_identity(file: &File) -> io::Result<(u64, u64)> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        Ok(file.metadata()?.ino())
+        let metadata = file.metadata()?;
+        Ok((metadata.dev(), metadata.ino()))
     }
     #[cfg(windows)]
     {
@@ -123,14 +129,17 @@ mod windows {
         }
     }
 
-    pub(super) fn file_index(file: &File) -> io::Result<u64> {
+    pub(super) fn file_index(file: &File) -> io::Result<(u64, u64)> {
         let mut info = ByHandleFileInformation::default();
         // SAFETY: the handle is open for the call and `info` is writable storage with
         // the structure's exact layout.
         if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok((u64::from(info.index_high) << 32) | u64::from(info.index_low))
+        Ok((
+            u64::from(info.volume_serial),
+            (u64::from(info.index_high) << 32) | u64::from(info.index_low),
+        ))
     }
 }
 

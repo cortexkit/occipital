@@ -23,7 +23,7 @@
 
 mod forget;
 mod remote;
-mod rows;
+pub(crate) mod rows;
 #[cfg(test)]
 mod samples;
 #[cfg(test)]

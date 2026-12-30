@@ -5,6 +5,8 @@ use crate::store::Store;
 use cortexkit_restore::folder::Restored;
 use std::{fs, io};
 
+pub(crate) mod retained;
+
 /// Once Chat Views refuses a restore, the service puts the old databases
 /// back. Reopening the restored databases now could write to the wrong copy.
 pub(crate) fn refused(ack: &subc_protocol::ModuleHelloAckBody) -> Result<bool, crate::Error> {
@@ -38,6 +40,7 @@ pub(crate) fn prepare(store: &Store) -> Result<bool, crate::Error> {
     let restored = note["restored_at_ms"]
         .as_i64()
         .ok_or("missing restore time")?;
+    retained::remember(store.data_root(), &note, restored)?;
     store.shared().with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
         // Keep the receipt so a repeat from the app still finds the same send.

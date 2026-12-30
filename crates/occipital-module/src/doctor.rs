@@ -345,7 +345,7 @@ fn namespace_versions(conn: &rusqlite::Connection) -> Option<Vec<(String, i64)>>
 }
 
 /// The store at the URI that [`Store::read`] gives, set up as it asks.
-fn read_only(uri: &str) -> rusqlite::Result<rusqlite::Connection> {
+pub(crate) fn read_only(uri: &str) -> rusqlite::Result<rusqlite::Connection> {
     use rusqlite::{config::DbConfig, OpenFlags};
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI;
     let conn = rusqlite::Connection::open_with_flags(uri, flags)?;

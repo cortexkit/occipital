@@ -55,6 +55,12 @@ pub(crate) struct Table {
     belongs: Belongs,
 }
 
+impl Table {
+    pub(crate) fn restore_columns(&self) -> (&'static str, String) {
+        (self.sql_name, self.columns.join(","))
+    }
+}
+
 const WRITE_COLUMNS: &[&str] = &[
     "key",
     "writer",

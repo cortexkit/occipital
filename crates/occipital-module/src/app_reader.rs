@@ -602,6 +602,7 @@ pub struct AppReader {
     /// reachable; refused until then.
     removal: std::sync::OnceLock<Arc<crate::removal::Removal>>,
     restore_preview: restore_preview::Preview,
+    pub(crate) quick_restore: Arc<crate::backup::restore::retained::Gate>,
 }
 
 /// What a message to the session `head` describes may carry, as its details
@@ -651,6 +652,7 @@ impl AppReader {
             notices: std::sync::OnceLock::new(),
             removal: std::sync::OnceLock::new(),
             restore_preview: restore_preview::Preview::default(),
+            quick_restore: Arc::default(),
         }
     }
 
@@ -1214,6 +1216,11 @@ impl AppReader {
         };
         let (channel, epoch, corr) = exchange.key();
         let correlation = format!("{channel}:{epoch}:{corr}");
+        // The backup may contain a different copy of this quick chat. Deletion
+        // requests are retried by Agent Coordination until we confirm them.
+        if self.quick_restore.hold(&params) {
+            return refusal("provider_unavailable", "quick sessions are being restored");
+        }
         if uploads::METHODS.contains(&method.as_str()) {
             // The JSON head is held to the same 64 KiB as any app request; the
             // payload is bounded by the operation's declaration instead.

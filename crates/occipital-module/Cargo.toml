@@ -96,7 +96,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # Uploads are placed relative to an open directory handle, so a link swapped into
 # the project folder mid-upload cannot redirect the write.
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "process"] }
 
 [dev-dependencies]
 # Scratch directories for store tests.
