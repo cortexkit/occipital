@@ -291,8 +291,7 @@ impl Pending {
             (selection.suppressed, &mut skip),
         ] {
             for item in listed {
-                if item.session.is_empty()
-                    || item.session.len() > 256
+                if !merge::quick(&item.session)
                     || !crate::app_reader::resolve::served_harnesses(&item.runner)
                         .contains(&item.harness.as_str())
                     || !seen.insert(item.session.clone())
@@ -337,12 +336,13 @@ mod tests {
         };
         let reply = &cases["kept-and-suppressed"]["reply"];
         let (kept, skip) = state.select(reply).unwrap();
-        assert_eq!(kept, BTreeSet::from(["chat-kept".into()]));
-        assert_eq!(
-            skip,
-            BTreeSet::from(["chat-deleted".into(), "chat-pending-delete".into()])
-        );
-        state.forgotten.insert("chat-kept".into());
+        let address = |n: u32| format!("quick-session-{n:032x}");
+        assert_eq!(kept, BTreeSet::from([address(1)]));
+        assert_eq!(skip, BTreeSet::from([address(2), address(3)]));
+        state.forgotten.insert(address(1));
+        let mut invalid = reply.clone();
+        invalid["result"]["kept"][0]["session"] = json!("agent-chat");
+        assert!(state.select(&invalid).is_err());
         assert!(state.select(reply).unwrap().0.is_empty());
         for name in ["same-computer", "unknown-restore-run", "not-chat-views"] {
             assert!(state.select(&cases[name]["reply"]).is_err());
