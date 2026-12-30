@@ -1,0 +1,10 @@
+{
+  "code": "runner_refused",
+  "detail": {
+    "cause": "workdir_missing",
+    "class": "final",
+    "path": "/example/project-moved",
+    "runnerCode": "invalid_params"
+  },
+  "message": "the runner answered invalid_params: The project folder could not be opened on this computer."
+}

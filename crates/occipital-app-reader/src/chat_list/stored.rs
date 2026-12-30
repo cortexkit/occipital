@@ -291,14 +291,22 @@ fn arrives(row: &Value) -> bool {
             .any(|mark| row.get(*mark).is_some())
 }
 
-/// Makes an entry of each notice that a module sent along with a call's result
-/// (one that "rode" it), and leaves its
-/// call with their number, `rode`.
-///
-/// It stands behind the last call of the step that had begun when its own call
-/// ended. That is the lowest call on screen at that moment, so nothing shown
-/// moves down for it, and the calls' stored times name the same place later. A
-/// call that hasn't ended yet keeps its notices back.
+/// A sender may reuse its counters after a harness switch. The call's first
+/// entry name is stable from live display through storage. Hash the tuple to
+/// bound the identifier and keep slashes in any one member unambiguous.
+pub(super) fn rider_id(call: &str, sender: &str, send: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for field in [call, sender, send] {
+        hash.update((field.len() as u64).to_be_bytes());
+        hash.update(field.as_bytes());
+    }
+    format!("rode/{:x}", hash.finalize())
+}
+
+/// Each notice stands behind the last call that had begun when its own call
+/// ended. The call keeps only the number of notices that rode its result.
+/// A call that hasn't ended yet keeps its notices back.
 pub(super) fn riders(entries: &mut Vec<Entry>) {
     let time = |entry: &Entry, member: &str| entry.content.get(member).and_then(Value::as_u64);
     let step = |place: &str| place.get(..10).map(str::to_owned);
@@ -328,7 +336,7 @@ pub(super) fn riders(entries: &mut Vec<Entry>) {
                 true => Kind::AskAnswer,
                 false => Kind::Arrival,
             };
-            let id = format!("rode/{}/{}", word("sender"), word("sendId"));
+            let id = rider_id(&call.id, word("sender"), word("sendId"));
             let mut entry = Entry::new(id, kind);
             // Later ends come below earlier ones.
             let ended = ended.unwrap_or(0);

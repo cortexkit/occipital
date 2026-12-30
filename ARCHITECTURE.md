@@ -90,6 +90,8 @@ Watches run in a long-held pool of handler slots, so open chats never hold up re
 
 After an undo, a runner without sealed history support can refuse the older part of a chat with `sealed_history_not_requested`. The list reads on from the next ordinal, as for `sealed_part_unreadable`. Both the numeric `through` and its `ordinal` form name the last message of the part. The chat entry carries `olderUnavailable` at a gap, and the reader checks the boundary again on a head refresh. Recovery replaces the list even when the history version did not change. See [the chat list](docs/chat-list.md#when-older-messages-cannot-be-read).
 
+The entry ID for a notice attached to a tool result includes the call entry's identity as well as the sender and send ID. A module can reuse its send IDs in a different session, and a harness switch can bring both sessions' notices into one chat. The list log distinguishes the new IDs from earlier copies.
+
 ## Sending
 
 When a runner declares `wait_for_account`, Chat Views asks it to keep a person's message until an account can take it (`session.send` with `wait_for_account: true`, runner contract §9.35). Otherwise it omits `wait_for_account`. The same rule applies on a retry. The runner keeps the first acceptance decision for the send id, so a change of version between tries cannot deliver it twice. A steer that can only join a worker's current turn keeps its own deadline instead.

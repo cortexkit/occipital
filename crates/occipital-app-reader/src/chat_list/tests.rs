@@ -687,7 +687,9 @@ fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
     let after = opened(&list);
     // The third call was on the screen before it began, so the notice of the
     // first one, which ended before that, comes in below it.
-    let expected = [a, b, c, "rode/aft/n1", "rode/aft/n2"];
+    let first = stored::rider_id(a, "aft", "n1");
+    let second = stored::rider_id(c, "aft", "n2");
+    let expected = [a, b, c, &first, &second];
     assert_eq!(ids(&after), expected);
     // A list that begins now goes by the times alone.
     let mut fresh = ChatList::new("log".into(), 1);
@@ -696,13 +698,26 @@ fn a_notice_that_rode_a_result_stands_behind_what_had_begun() {
     }
     fresh.read(1, 1, message(ended), true);
     fresh.change();
-    let expected = [a, b, "rode/aft/n1", c, "rode/aft/n2"];
+    let expected = [a, b, &first, c, &second];
     assert_eq!(ids(&opened(&fresh)), expected);
     let shown = screen(&after);
     assert_eq!(shown[0].content["rode"], 1);
     assert!(shown[0].content.get("notices").is_none());
     assert_eq!(shown[3].kind, Kind::Arrival);
     assert_eq!(shown[3].content["rode"], a);
+    // A harness switch can restart a sender's counter. Both calls must
+    // keep their own notice even after a fresh read of the combined chat.
+    fresh.call("c".into(), notice("n1"));
+    fresh.change();
+    let combined = screen(&opened(&fresh));
+    let riders: Vec<_> = combined
+        .iter()
+        .filter(|e| e.kind == Kind::Arrival)
+        .collect();
+    assert_eq!(riders.len(), 2);
+    assert_ne!(riders[0].id, riders[1].id);
+    assert_eq!(riders[0].content["rode"], a);
+    assert_eq!(riders[1].content["rode"], c);
     assert_eq!(shown[3].content["notice"]["sender"], "aft");
 }
 
@@ -1093,7 +1108,10 @@ fn a_notice_known_late_pushes_nothing_down() {
         list.change();
         let after = shown(&list);
         assert_eq!(after[..2], before, "{after:?}");
-        assert_eq!(after.last().unwrap(), &format!("rode/aft/{send}"));
+        assert_eq!(
+            after.last().unwrap(),
+            &stored::rider_id(&before[0], "aft", send)
+        );
     }
     assert!(list.is_whole());
 }

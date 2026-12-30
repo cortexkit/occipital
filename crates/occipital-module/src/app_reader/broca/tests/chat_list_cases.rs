@@ -448,9 +448,9 @@ async fn a_step_sent_again_keeps_nothing_of_the_first_try() {
     assert_eq!(screen.words(), with(&["All is"]));
 }
 
-/// A file of the sample set `chat-list-stopped-v3`.
+/// A file of the sample set `chat-list-stopped-v4`.
 fn keep_stopped(name: &str, told: Heard) {
-    keep_told("chat-list-stopped-v3", name, told);
+    keep_told("chat-list-stopped-v4", name, told);
 }
 
 /// A file of a sample set. Its versions are counted from one, in their order,
@@ -571,7 +571,7 @@ async fn a_runner_that_goes_away_and_comes_back() {
 /// anew, when nothing here holds it any more. The app shows its copy, in which
 /// the message still waits. It wasn't delivered, and the app learns it before
 /// the watch is refused; the rest of its copy stays, and is right again with
-/// the runner. The answers are the sample set `chat-list-runner-away-v1`.
+/// the runner. The answers are the sample set `chat-list-runner-away-v2`.
 #[tokio::test(start_paused = true)]
 async fn a_chat_opened_while_its_runner_is_off() {
     let mut app = App::new("chat-list");
@@ -649,7 +649,7 @@ async fn a_chat_opened_while_its_runner_is_off() {
     );
     assert_eq!(last(&screen), ("c-1".into(), State::Refused));
     assert!(screen.held.chat().unwrap().content.get("trouble").is_none());
-    keep_told("chat-list-runner-away-v1", "runner-away", told);
+    keep_told("chat-list-runner-away-v2", "runner-away", told);
 }
 
 fn since_epoch_ms() -> i64 {
@@ -1096,7 +1096,7 @@ async fn intake_keeps_the_first_page_until_the_end() {
             screen.take(&arrived);
             told.push(("finished", heard(&arrived, screen.corr)));
             assert_eq!(screen.words().len(), 5);
-            keep_told("chat-list-import-v1", "intake", told);
+            keep_told("chat-list-import-v2", "intake", told);
         } else {
             tokio::time::advance(Duration::from_secs(32)).await;
             let arrived = app.settle().await;

@@ -1,0 +1,26 @@
+{
+  "asOf": 1,
+  "atMs": 1797940800000,
+  "entries": [
+    {
+      "atMs": 1797940800000,
+      "content": {
+        "acceptedAtMs": 1797940800000,
+        "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+        "held": {
+          "sinceMs": 1797940800000,
+          "untilMs": 1797941400000
+        },
+        "parts": [],
+        "state": "queued",
+        "text": "And the hour before that?"
+      },
+      "id": "c-1",
+      "kind": "person",
+      "place": "~001797940800000",
+      "rev": 1,
+      "simple": true,
+      "state": "waiting"
+    }
+  ]
+}

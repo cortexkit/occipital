@@ -1155,9 +1155,11 @@ fn points_at(wake: &Value, writer: &str, id: Option<&str>) -> bool {
 /// list aside and changes over to it.
 fn name_of(head: &Head) -> String {
     let log = head.incarnation.as_deref().unwrap_or_default();
+    // Older app copies name a riding notice by sender and send alone. Never
+    // splice those entries into a list that also distinguishes their calls.
     match head.history_version {
-        Some(version) => format!("{log}:{version}"),
-        None => log.to_owned(),
+        Some(version) => format!("{log}:r2:{version}"),
+        None => format!("{log}:r2"),
     }
 }
 

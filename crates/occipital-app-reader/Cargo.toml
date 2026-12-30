@@ -23,7 +23,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 # Warnings go to whatever logger the serving module installs.
 tracing = "0.1"
 
-[dev-dependencies]
-# The recordings' checksums.
+# Bounded riding-notice identities and the recordings' checksums.
 sha2 = "0.10"
+
+[dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "test-util"] }

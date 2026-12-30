@@ -1,0 +1,8 @@
+{
+  "code": "provider_unavailable",
+  "detail": {
+    "cause": "sealed_history_not_requested",
+    "sealedThrough": 30
+  },
+  "message": "sealed history through message 30 can't be read: sealed_history_not_requested"
+}

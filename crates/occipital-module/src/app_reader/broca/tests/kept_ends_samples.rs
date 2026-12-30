@@ -15,7 +15,7 @@ const SET: &str = "chat-list-kept-ends-v2";
 
 #[tokio::test(start_paused = true)]
 async fn folder_refusal_entries() {
-    let set = "chat-list-folder-gone-v2";
+    let set = "chat-list-folder-gone-v3";
     let read = |name: &str| -> Value {
         let file = format!("tests/data/broca-folder-missing-v1/{name}.json");
         serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
@@ -90,7 +90,7 @@ async fn account_wait_entries() {
         "../../../../tests/data/thalamus-wait-for-account-v1/cases.json"
     ))
     .unwrap();
-    let set = "chat-list-account-wait-v1";
+    let set = "chat-list-account-wait-v2";
     let mut kept = App::new(set);
     for (name, case) in [
         ("limit.json", "limit"),
@@ -137,7 +137,7 @@ async fn account_wait_entries() {
 /// instead waits for the check without opening a spending approval card.
 #[tokio::test(start_paused = true)]
 async fn spend_check_wait_entries() {
-    let set = "chat-list-spend-check-v1";
+    let set = "chat-list-spend-check-v2";
     let mut kept = App::new(set);
     for (name, send, bounded) in [
         ("queued.json", true, true),
@@ -199,7 +199,7 @@ async fn spend_check_wait_entries() {
 /// opening the chat must not start another thirty seconds.
 #[tokio::test(start_paused = true)]
 async fn spending_unsettled_entries() {
-    let set = "chat-list-spending-unsettled-v1";
+    let set = "chat-list-spending-unsettled-v2";
     let sample: Value = serde_json::from_str(
         cortexkit_role_llm_runner::vectors::file("spending-unsettled.json").unwrap(),
     )
@@ -278,7 +278,7 @@ async fn spending_unsettled_entries() {
 /// from the recorded run status; the stored message is invented.
 #[tokio::test]
 async fn spend_check_end_entries() {
-    let set = "chat-list-spend-check-end-v1";
+    let set = "chat-list-spend-check-end-v2";
     let read = |file: &str| -> Value {
         let path = format!("tests/data/broca-spend-check-v1/{file}.json");
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()

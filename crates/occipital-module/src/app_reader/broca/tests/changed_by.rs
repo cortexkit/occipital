@@ -46,7 +46,7 @@ async fn a_message_names_the_modules_that_changed_it() {
 /// Model Runner's recording of a chat whose person allowed two modules to change
 /// their messages (`broca-changed-by-v1`): one module changed the first message,
 /// both the second, none the third. What the chat list answers is the apps'
-/// sample set `chat-list-changed-by-v1`.
+/// sample set `chat-list-changed-by-v2`.
 #[tokio::test]
 async fn the_recorded_changed_messages_name_their_modules() {
     super::antigravity_samples::keeps_checksums("broca-changed-by-v1", "e4b83a00eacc8eaa", 3);
@@ -100,7 +100,7 @@ async fn the_recorded_changed_messages_name_their_modules() {
             "{list}"
         );
         let kept = super::chat_list_samples::steady(list.clone());
-        super::chat_list_samples::keep_in("chat-list-changed-by-v1", view, &kept);
+        super::chat_list_samples::keep_in("chat-list-changed-by-v2", view, &kept);
     }
 }
 
