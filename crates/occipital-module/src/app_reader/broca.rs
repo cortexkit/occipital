@@ -1057,9 +1057,18 @@ fn with_cause(error: ReadError, detail: Option<Value>) -> ReadError {
 /// (llm-runner §9.31.6), with the part's last message and the runner's reason.
 /// The messages after that part can be read.
 fn sealed_unreadable(code: &str, detail: Option<&Value>) -> Option<ReadError> {
-    let detail = detail.filter(|_| code == SEALED_PART_UNREADABLE)?;
-    let through = detail["through"]["ordinal"].as_u64()?;
-    let reason = detail["reason"].as_str().unwrap_or("unknown");
+    let detail = detail?;
+    let reason = match code {
+        "sealed_history_not_requested" => code,
+        SEALED_PART_UNREADABLE => detail["reason"].as_str().unwrap_or("unknown"),
+        _ => return None,
+    };
+    // The thalamus-harness runner through 0.1.4 sent the ordinal alone.
+    let boundary = &detail["through"];
+    let through = boundary["ordinal"]
+        .as_u64()
+        .or_else(|| boundary.as_u64())
+        .filter(|n| *n >= FIRST_ORDINAL)?;
     Some(
         ReadError::new(
             "provider_unavailable",
@@ -1119,6 +1128,12 @@ fn read_call_error(op: ReadOp, runner: &str, error: CallError) -> ReadError {
     };
     if let Some(moved) = held_elsewhere(error.code(), detail) {
         return moved;
+    }
+    if let Some(gap) = error
+        .code()
+        .and_then(|code| sealed_unreadable(code, detail))
+    {
+        return gap;
     }
     match own_refusal(op, error.code(), detail) {
         Some(code) => ReadError::new(code, format!("{runner}: {error}")),
@@ -2784,6 +2799,7 @@ impl RawPage {
 }
 
 struct Snapshot {
+    older_unavailable: Option<Value>,
     rows: Vec<Row>,
     head: Head,
     entries: Vec<Value>,
@@ -2909,6 +2925,7 @@ impl Snapshot {
             older: self.older && !self.entries.is_empty(),
             rows: self.rows,
             begins: self.begins,
+            older_unavailable: self.older_unavailable,
             incarnation: self.head.incarnation,
         }
     }

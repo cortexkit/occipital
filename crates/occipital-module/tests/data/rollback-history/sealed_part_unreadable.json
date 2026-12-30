@@ -1,0 +1,1 @@
+{"code":"sealed_part_unreadable","message":"the part of the chat that ends at message 127 can't be read: missing","detail":{"reason":"missing","through":{"mid":"example","ordinal":127,"tag_checkpoint":302}}}

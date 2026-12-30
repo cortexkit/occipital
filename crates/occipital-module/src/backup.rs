@@ -9,14 +9,14 @@
 //!   before any background work starts (see [restore]).
 //! - **Partial uploads** are left out. They are useless after their 24 hours.
 //! - **Tool display records** (`display.db`: records, completions and views)
-//!   are captured whole like the store. A provider writes each record only
+//!   use page backups in WAL mode. A provider writes each record only
 //!   once, so a record lost in a restore would never come back. A restored
 //!   older copy only lacks the newest records, whose calls then draw as the
 //!   plain tool row the apps show without a record.
 //! - **Tool display details** (`display-details.db`) are left out. They are
 //!   large and can hold file contents, and only a tapped row reads one.
 //! - **Notices** (`notices.db`: the notices modules sent the agent that rode
-//!   its tool results) are captured whole like the store. A runner may prune
+//!   its tool results) also use page backups in WAL mode. A runner may prune
 //!   its own record of one, so a notice lost in a restore might never come
 //!   back. A restored older copy only lacks the newest notices.
 
@@ -30,7 +30,15 @@ pub const FILE: &str = "engram-catalog.json";
 
 /// The catalog's bytes for a store file named `store_file`. A store that holds
 /// anything new must be described here before it ships.
-pub fn catalog(store_file: &str) -> Vec<u8> {
+fn catalog(store_file: &str, display: bool, notices: bool) -> Vec<u8> {
+    let mechanism = |pages| if pages { "page-db" } else { "whole-db" };
+    let interaction = |pages| {
+        if pages {
+            "read-transaction-live"
+        } else {
+            "backup-api-live"
+        }
+    };
     let catalog = serde_json::json!({
         "schema_version": 1,
         "module_id": crate::manifest::MODULE_ID,
@@ -51,9 +59,9 @@ pub fn catalog(store_file: &str) -> Vec<u8> {
             {
                 "entry_id": "occipital/display",
                 "class": "portable",
-                "mechanism": "whole-db",
+                "mechanism": mechanism(display),
                 "path": crate::display::store::FILE,
-                "writer_interaction": "backup-api-live",
+                "writer_interaction": interaction(display),
             },
             {
                 "entry_id": "occipital/display-details",
@@ -64,9 +72,9 @@ pub fn catalog(store_file: &str) -> Vec<u8> {
             {
                 "entry_id": "occipital/notices",
                 "class": "portable",
-                "mechanism": "whole-db",
+                "mechanism": mechanism(notices),
                 "path": crate::notices::FILE,
-                "writer_interaction": "backup-api-live",
+                "writer_interaction": interaction(notices),
             },
         ],
     });
@@ -75,13 +83,47 @@ pub fn catalog(store_file: &str) -> Vec<u8> {
     bytes
 }
 
+/// SQLite can decline WAL without an error, for example on a network drive.
+pub(crate) fn wal(store: &cortexkit_store::SqliteStore) -> Option<bool> {
+    store
+        .with_conn(|conn| conn.query_row("PRAGMA journal_mode", [], |row| row.get::<_, String>(0)))
+        .ok()
+        .map(|mode| mode.eq_ignore_ascii_case("wal"))
+}
+
 /// Write the catalog into `data_root`, owner-only, unless it already holds
 /// these bytes. The new file is written beside it, flushed and renamed over
 /// it, so Engram never reads a half-written catalog.
-pub fn write_catalog(data_root: &Path, store_file: &str) -> io::Result<()> {
-    let bytes = catalog(store_file);
+pub(crate) fn write_catalog(
+    data_root: &Path,
+    store_file: &str,
+    display: Option<bool>,
+    notices: Option<bool>,
+) -> io::Result<()> {
     let path = data_root.join(FILE);
-    if std::fs::read(&path).is_ok_and(|current| current == bytes) {
+    let previous = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    let old = serde_json::from_slice::<serde_json::Value>(&previous).ok();
+    // A switch in either direction costs one full upload. An unavailable
+    // connection must not change the last known choice for that file.
+    let previous_pages = |id: &str| {
+        let prior = old
+            .as_ref()?
+            .get("entries")?
+            .as_array()?
+            .iter()
+            .find(|e| e["entry_id"] == id)?;
+        Some(prior["mechanism"] == "page-db")
+    };
+    let old_display = previous_pages("occipital/display");
+    let old_notices = previous_pages("occipital/notices");
+    let display_pages = display.or(old_display).unwrap_or(false);
+    let notices = notices.or(old_notices).unwrap_or(false);
+    let bytes = catalog(store_file, display_pages, notices);
+    if previous == bytes {
         return Ok(());
     }
     let staged = data_root.join(format!(".{FILE}.new"));
@@ -96,7 +138,15 @@ pub fn write_catalog(data_root: &Path, store_file: &str) -> io::Result<()> {
     file.sync_all()?;
     drop(file);
     std::fs::rename(&staged, &path)?;
-    crate::durable::sync_dir(data_root)
+    crate::durable::sync_dir(data_root)?;
+    if old_display != Some(display_pages) || old_notices != Some(notices) {
+        tracing::info!(
+            display_pages = display_pages,
+            notice_pages = notices,
+            "backup methods selected"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -104,12 +154,12 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    /// The store, the display records and the notices are captured whole,
+    /// With no WAL support the three databases are captured whole,
     /// live; partial uploads and display details are left out, each with a
     /// reason.
     #[test]
     fn the_catalog_captures_the_store_display_records_and_notices_only() {
-        let catalog: Value = serde_json::from_slice(&catalog("store.db")).unwrap();
+        let catalog: Value = serde_json::from_slice(&catalog("store.db", false, false)).unwrap();
         assert_eq!(catalog["schema_version"], 1);
         assert_eq!(catalog["module_id"], "occipital");
         let entries = catalog["entries"].as_array().unwrap();
@@ -153,13 +203,21 @@ mod tests {
         drop(uploads);
         let display =
             crate::display::store::DisplayStore::open(&descriptor, store.data_root()).unwrap();
-        drop(display);
         let notices = crate::notices::NoticeStore::open(&descriptor, store.data_root()).unwrap();
-        drop(notices);
-        write_catalog(store.data_root(), store.file_name()).unwrap();
+        let modes = (wal(display.files().0), wal(notices.file()));
+        assert_eq!(modes, (Some(true), Some(true)));
+        write_catalog(store.data_root(), store.file_name(), modes.0, modes.1).unwrap();
         let catalog: Value =
             serde_json::from_slice(&std::fs::read(store.data_root().join(FILE)).unwrap()).unwrap();
         for entry in catalog["entries"].as_array().unwrap() {
+            if entry["class"] == "portable" {
+                if entry["path"] == store.file_name() {
+                    assert_eq!(entry["mechanism"], "whole-db");
+                } else {
+                    assert_eq!(entry["mechanism"], "page-db");
+                    assert_eq!(entry["writer_interaction"], "read-transaction-live");
+                }
+            }
             let path = store.data_root().join(entry["path"].as_str().unwrap());
             assert!(
                 path.exists(),
@@ -170,11 +228,32 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_mode_preserves_only_that_files_previous_choice() {
+        let dir = cortexkit_test_support::ScratchDir::new("backup-methods");
+        for (display, notices, want) in [
+            (None, None, (false, false)),
+            (Some(true), Some(false), (true, false)),
+            (None, Some(true), (true, true)),
+            (Some(false), None, (false, true)),
+            (None, None, (false, true)),
+        ] {
+            write_catalog(dir.path(), "store.db", display, notices).unwrap();
+            assert_eq!(
+                std::fs::read(dir.path().join(FILE)).unwrap(),
+                catalog("store.db", want.0, want.1)
+            );
+        }
+    }
+
+    #[test]
     fn the_catalog_is_owner_only_and_rewritten_only_when_it_changes() {
         let dir = cortexkit_test_support::ScratchDir::new("occipital-backup-write");
-        write_catalog(dir.path(), "store.db").unwrap();
+        write_catalog(dir.path(), "store.db", None, None).unwrap();
         let path = dir.path().join(FILE);
-        assert_eq!(std::fs::read(&path).unwrap(), catalog("store.db"));
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            catalog("store.db", false, false)
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -187,14 +266,17 @@ mod tests {
         {
             use std::os::unix::fs::MetadataExt;
             let inode = std::fs::metadata(&path).unwrap().ino();
-            write_catalog(dir.path(), "store.db").unwrap();
+            write_catalog(dir.path(), "store.db", None, None).unwrap();
             assert_eq!(std::fs::metadata(&path).unwrap().ino(), inode);
         }
         // A changed catalog replaces the old one, through a staged file left
         // over from an earlier write that stopped.
         std::fs::write(dir.path().join(format!(".{FILE}.new")), b"stale").unwrap();
-        write_catalog(dir.path(), "other.db").unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), catalog("other.db"));
+        write_catalog(dir.path(), "other.db", None, None).unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            catalog("other.db", false, false)
+        );
         assert!(!dir.path().join(format!(".{FILE}.new")).exists());
     }
 }

@@ -1,0 +1,16 @@
+{
+ "method": "session.read",
+ "params": {
+  "from_ordinal": 1,
+  "limit": 20
+ },
+ "answer": {
+  "error": {
+   "code": "sealed_history_not_requested",
+   "detail": {
+    "through": 31
+   },
+   "message": "these messages are in the chat's sealed history; ask with include_sealed"
+  }
+ }
+}

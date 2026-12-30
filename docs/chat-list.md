@@ -74,6 +74,12 @@ One notice is one moment: what happens together comes together, so an app draws 
 
 A copy kept on disk is a set of stretches like any other, but its `chat` entry is never drawn.
 
+## When older messages cannot be read
+
+After an update is undone, a runner may be able to read only the newest part of a chat. At the gap, the last page has no `from` cursor. The `chat` entry carries `content.olderUnavailable` with `sealedThrough` (the last inaccessible ordinal) and `cause`. Only `sealed_history_not_requested` calls for a newer version of CortexKit on the computer that hosts the chat. Other causes need a generic explanation, not update advice.
+
+If the entire requested range is inaccessible, the read fails with `provider_unavailable` and the same fields in `detail`. The chat is not empty. When the runner can read across the gap again, the watch ends. Open it again to get the new log and a chat entry without the warning.
+
 ## When the runner is away
 
 An open watch stays open. The entry `chat` says `trouble` until the runner is back, with `troubleDetail` naming a runner that isn't running, and messages the person sends meanwhile stand as `waiting`.

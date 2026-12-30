@@ -5,7 +5,7 @@ pub mod chat_list;
 mod message_tool;
 mod observe;
 pub mod resolve;
-mod restore_preview;
+pub(crate) mod restore_preview;
 mod route;
 pub mod send;
 pub mod send_queue;

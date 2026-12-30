@@ -18,8 +18,22 @@ use subc_protocol::{Principal, RouteTarget};
 
 pub(super) const METHOD: &str = HereSinceRequest::METHOD;
 
-pub(super) fn local(binding: Option<&RouteBinding>) -> bool {
+pub(crate) fn local(binding: Option<&RouteBinding>) -> bool {
     matches!(binding, Some((Some(Principal::Direct), RouteTarget::ManagementSurface {module_id}, None, ..)) if module_id == crate::MODULE_ID)
+}
+
+/// A refused preview would prevent restoring the damaged database itself.
+pub(crate) fn unreadable(body: Vec<u8>) -> Option<HandlerOutcome> {
+    if body.len() > super::MAX_REQUEST_BYTES {
+        return None;
+    }
+    let request = super::request(body, false).ok()?;
+    if request.method != METHOD {
+        return None;
+    }
+    serde_json::from_value::<HereSinceRequest>(request.params).ok()?;
+    let reply = HereReply::rows(vec![HereNow::unreadable_store()]);
+    Some(route::result_outcome(serde_json::to_value(reply).ok()?))
 }
 
 #[derive(Default)]
