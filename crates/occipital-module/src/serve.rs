@@ -24,7 +24,7 @@ use subc_client_rs::{
     RequestPools, RouteBindRequest, RouteCloseReason, RouteHandle, ScopeCallError, ScopeSyncReply,
     ServeOptions, UpgradeNotice,
 };
-use subc_protocol::session::{HealthAnswer, HealthReport, HealthStatus};
+use subc_protocol::session::{HealthReport, HealthStatus};
 use subc_protocol::{ModuleHelloAckBody, RouteTarget};
 
 use crate::app_reader::{self, AppReader, RouteBinding};
@@ -216,7 +216,6 @@ type BusParts = Option<(
 )>;
 
 pub struct OccipitalHandler {
-    damaged: OnceLock<cortexkit_causes::Causes>,
     store: OnceLock<Arc<Store>>,
     app: OnceLock<Arc<AppReader>>,
     /// Providers' display writes, in their own file beside the store.
@@ -273,7 +272,6 @@ impl OccipitalHandler {
     pub fn new(consumer: Option<Consumer>, on_fatal: OnFatal) -> Self {
         Self {
             store: OnceLock::new(),
-            damaged: OnceLock::new(),
             app: OnceLock::new(),
             display: OnceLock::new(),
             display_views: OnceLock::new(),
@@ -405,13 +403,16 @@ impl OccipitalHandler {
         &self,
         store: &Store,
         cuts: Arc<crate::moves::state::Cuts>,
-    ) -> Result<(), crate::Error> {
+    ) -> Result<(), Fatal> {
         if self.app.get().is_some() {
             return Ok(());
         }
-        let receipts = app_reader::send_store::Receipts::open(store.shared())?;
-        crate::removal::migrate(&store.shared())?;
-        let uploads = app_reader::uploads::Uploads::open(store.shared(), store.data_root())?;
+        let fatal =
+            |error: crate::Error| Fatal::new(EXIT_STORE_FAILURE, store::UNAVAILABLE_PREFIX, error);
+        let receipts = app_reader::send_store::Receipts::open(store.shared()).map_err(fatal)?;
+        crate::removal::migrate(&store.shared()).map_err(fatal)?;
+        let uploads =
+            app_reader::uploads::Uploads::open(store.shared(), store.data_root()).map_err(fatal)?;
         let resolver = Arc::new(match &self.consumer {
             Some(consumer) => app_reader::broca::LazyBrocaSources::live(
                 consumer.connection_file.clone(),
@@ -460,24 +461,6 @@ impl OccipitalHandler {
 /// its `watch_capacity` refusal at once instead of waiting for a slot.
 const WATCH_SLOTS: usize = occipital_app_reader::watches::MAX_OPEN_WATCHES + 4;
 
-const DAMAGED: &str = "The Chat Views database is damaged. Run ck doctor and restore a backup.";
-const STORE_DAMAGED: &str = "store_damaged";
-
-fn damage_detail(causes: &cortexkit_causes::Causes) -> Value {
-    serde_json::json!({"causes": causes, "retryable": false})
-}
-
-fn damage(error: &(dyn std::error::Error + 'static)) -> Option<cortexkit_causes::Causes> {
-    if let Some(store) = error.downcast_ref::<cortexkit_store::StoreError>() {
-        return store
-            .is_damaged()
-            .then(|| store.cause(crate::MODULE_ID).into());
-    }
-    let sql = error.downcast_ref::<rusqlite::Error>()?;
-    cortexkit_store::sqlite_error_is_damaged(sql)
-        .then(|| cortexkit_store::sqlite_error_cause(sql, crate::MODULE_ID).into())
-}
-
 #[async_trait]
 impl ModuleHandler for OccipitalHandler {
     /// An empty settings schema: Chat Views has no settings (see `settings`).
@@ -495,13 +478,6 @@ impl ModuleHandler for OccipitalHandler {
     }
 
     async fn handle(&self, ctx: RequestCtx, body: Vec<u8>) -> HandlerOutcome {
-        if let Some(causes) = self.damaged.get() {
-            return HandlerOutcome::ErrorWithDetail {
-                code: STORE_DAMAGED.into(),
-                message: DAMAGED.into(),
-                detail: damage_detail(causes),
-            };
-        }
         let handle = ctx.route_handle();
         let binding = self.binding(handle);
         let to_moves = binding.as_ref().is_some_and(|(_, target, ..)| {
@@ -581,9 +557,6 @@ impl ModuleHandler for OccipitalHandler {
     }
 
     async fn on_bind(&self, request: &RouteBindRequest) -> BindDecision {
-        if let Some(causes) = self.damaged.get() {
-            return BindDecision::reject_with_detail(STORE_DAMAGED, DAMAGED, damage_detail(causes));
-        }
         if let Some(opened) = self.opened_at.lock().ok().and_then(|mut at| at.take()) {
             tracing::info!(
                 after_open_ms = opened.elapsed().as_millis(),
@@ -657,21 +630,13 @@ impl ModuleHandler for OccipitalHandler {
     async fn on_hello_ack(&self, ack: &ModuleHelloAckBody) {
         // A reconnect delivers HELLO_ACK again. The store stays open across
         // it: reopening would contend with this process's own lease.
-        if self.store.get().is_some() || self.damaged.get().is_some() {
+        if self.store.get().is_some() {
             return;
         }
         let began = std::time::Instant::now();
-        let opened = match store::descriptor_from_ack(ack).and_then(|d| store::open(&d)) {
+        let opened = match store::open_from_ack(ack) {
             Ok(opened) => Arc::new(opened),
-            Err(error) => {
-                if let store::OpenError::Store(failure) = &error {
-                    if let Some(causes) = damage(failure) {
-                        let _ = self.damaged.set(causes);
-                        return;
-                    }
-                }
-                return (self.on_fatal)(error.fatal());
-            }
+            Err(fatal) => return (self.on_fatal)(fatal),
         };
         let cuts = self
             .cuts
@@ -680,17 +645,8 @@ impl ModuleHandler for OccipitalHandler {
         if let Err(error) = cuts.recover() {
             tracing::error!(%error,"cannot read agent move records; sends are refused");
         }
-        if let Err(error) = self.start_app_reader(&opened, cuts.clone()) {
-            // Opening a table group can be the first read of a damaged page.
-            if let Some(causes) = damage(error.as_ref()) {
-                let _ = self.damaged.set(causes);
-                return;
-            }
-            return (self.on_fatal)(Fatal::new(
-                EXIT_STORE_FAILURE,
-                store::UNAVAILABLE_PREFIX,
-                error,
-            ));
+        if let Err(fatal) = self.start_app_reader(&opened, cuts.clone()) {
+            return (self.on_fatal)(fatal);
         }
         self.open_display(ack, &opened);
         self.open_notices(ack, &opened);
@@ -721,19 +677,7 @@ impl ModuleHandler for OccipitalHandler {
         }
     }
 
-    async fn health_answer(&self) -> HealthAnswer {
-        HealthAnswer::from(self.health().await).with_causes(self.damaged.get().cloned())
-    }
-
     async fn health(&self) -> HealthReport {
-        if self.damaged.get().is_some() {
-            return HealthReport {
-                status: HealthStatus::Failing,
-                detail: Some("store.db is damaged".into()),
-                metrics: None,
-                summary: Some(DAMAGED.into()),
-            };
-        }
         // Read from memory only: a health check must answer even while a
         // write holds the store. Dispatch saturation is folded in by the SDK.
         if self.cuts.get().is_some_and(|cuts| !cuts.readable()) {
@@ -2229,39 +2173,6 @@ mod tests {
             let report = handler.health().await;
             assert_eq!(report.status, HealthStatus::Degraded, "{file}");
             assert!(report.summary.unwrap().contains(lost), "{file}");
-        }
-    }
-
-    #[tokio::test]
-    async fn damaged_main_store_stays_registered_without_starting_work() {
-        let dir = cortexkit_test_support::ScratchDir::new("damaged-main");
-        let descriptor = crate::store::tests::descriptor(&dir);
-        let store = crate::store::open(&descriptor)
-            .map_err(|e| e.fatal())
-            .unwrap();
-        let file = store.data_root().join(store.file_name());
-        drop(store);
-        let damaged = b"not a sqlite database; preserve these bytes";
-        std::fs::write(&file, damaged).unwrap();
-        let (handler, seen) = recording();
-        let ack = ack(Some(serde_json::to_value(&descriptor).unwrap()));
-        for _ in 0..2 {
-            handler.on_hello_ack(&ack).await;
-            assert!(seen.lock().unwrap().is_empty(), "startup asked to exit");
-            assert!(handler.store.get().is_none() && handler.app.get().is_none());
-            assert!(handler.background.lock().unwrap().is_empty());
-            let report = handler.health().await;
-            assert_eq!(report.status, HealthStatus::Failing);
-            assert!(report.summary.unwrap().contains("ck doctor"));
-            let answer = serde_json::to_value(handler.health_answer().await).unwrap();
-            assert_eq!(answer["causes"][0]["code"], "database_damaged");
-            let detail = damage_detail(handler.damaged.get().unwrap());
-            assert_eq!(detail["retryable"], false);
-            assert_eq!(detail["causes"], answer["causes"]);
-            let request = app_route(7);
-            let _ = handler.on_bind(&request).await;
-            assert!(handler.binding(request.handle).is_none());
-            assert_eq!(std::fs::read(&file).unwrap(), damaged);
         }
     }
 
