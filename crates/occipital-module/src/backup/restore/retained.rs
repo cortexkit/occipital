@@ -12,11 +12,33 @@ use std::sync::{
 };
 
 #[derive(Default)]
-pub(crate) struct Gate(AtomicBool);
+pub(crate) struct Gate {
+    pending: Arc<AtomicBool>,
+    task: std::sync::OnceLock<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for Gate {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.get() {
+            task.abort();
+        }
+    }
+}
 
 impl Gate {
     pub(crate) fn waiting(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.pending.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn problem(&self) -> Option<&'static str> {
+        if !self.waiting() {
+            return None;
+        }
+        if self.task.get().is_none_or(|task| task.is_finished()) {
+            Some("Quick sessions could not be restored. Restart Chat Views to try again.")
+        } else {
+            Some("Quick sessions are unavailable until Chat Views can verify the local copies with Agent Coordination.")
+        }
     }
 
     pub(crate) fn hold(&self, params: &Value) -> bool {
@@ -25,13 +47,15 @@ impl Gate {
         }
         let is_quick = |v: &Value| v["session"].as_str().is_some_and(merge::quick);
         is_quick(params)
+            || is_quick(&params["subject"])
             || params["chats"]
                 .as_array()
                 .is_some_and(|rows| rows.iter().any(is_quick))
     }
 
     pub(crate) fn arm(&self, home: &Path) -> Result<(), crate::Error> {
-        self.0.store(pending(home)?.is_some(), Ordering::Release);
+        self.pending
+            .store(pending(home)?.is_some(), Ordering::Release);
         Ok(())
     }
 
@@ -44,15 +68,19 @@ impl Gate {
         if !self.waiting() {
             return;
         }
-        let gate = self.clone();
-        tokio::spawn(async move {
-            loop {
-                if reconcile(&home, &stores, &calls).await.is_ok() {
-                    gate.0.store(false, Ordering::Release);
-                    return;
+        self.task.get_or_init(|| {
+            let pending = self.pending.clone();
+            tokio::spawn(async move {
+                let mut delay = 10;
+                loop {
+                    if reconcile(&home, &stores, &calls).await.is_ok() {
+                        pending.store(false, Ordering::Release);
+                        return;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
+                    delay = (delay * 2).min(300);
                 }
-                tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-            }
+            })
         });
     }
 }
@@ -316,7 +344,10 @@ mod tests {
         let gate = Gate::default();
         let quick = json!({"session":"quick-session-0123456789abcdef0123456789abcdef"});
         assert!(!gate.hold(&quick));
-        gate.0.store(true, Ordering::Release);
+        assert!(gate.problem().is_none());
+        gate.pending.store(true, Ordering::Release);
+        assert!(gate.problem().unwrap().contains("Restart"));
+        assert!(gate.hold(&json!({"subject":quick})));
         assert!(gate.hold(&quick));
         assert!(gate.hold(&json!({"chats":[quick]})));
         assert!(!gate.hold(&json!({"session":"quick-session-not-an-address"})));

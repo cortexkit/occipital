@@ -819,18 +819,22 @@ impl ModuleHandler for OccipitalHandler {
         }
         match (self.store.get(), self.app.get()) {
             (Some(store), Some(app)) => match self.stopped_background().as_slice() {
-                [] => HealthReport {
-                    status: HealthStatus::Ok,
-                    detail: Some(format!("store open at lease epoch {}", store.epoch())),
-                    metrics: self
-                        .bus_stats
-                        .get()
-                        .map(|stats| serde_json::json!({"bus": stats.metrics()})),
-                    summary: app
-                        .quick_restore
-                        .waiting()
-                        .then(|| "Quick sessions are being restored.".into()),
-                },
+                [] => {
+                    let summary = app.quick_restore.problem().map(str::to_owned);
+                    HealthReport {
+                        status: if summary.is_some() {
+                            HealthStatus::Degraded
+                        } else {
+                            HealthStatus::Ok
+                        },
+                        detail: Some(format!("store open at lease epoch {}", store.epoch())),
+                        metrics: self
+                            .bus_stats
+                            .get()
+                            .map(|stats| serde_json::json!({"bus": stats.metrics()})),
+                        summary,
+                    }
+                }
                 // Reads still work, but held sends are no longer followed or
                 // expired receipts no longer pruned, and nothing else says so.
                 stopped => HealthReport {
