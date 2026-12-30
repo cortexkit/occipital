@@ -461,6 +461,11 @@ impl OccipitalHandler {
 const WATCH_SLOTS: usize = occipital_app_reader::watches::MAX_OPEN_WATCHES + 4;
 
 const DAMAGED: &str = "The Chat Views database is damaged. Run ck doctor and restore a backup.";
+const STORE_DAMAGED: &str = "store_damaged";
+
+fn damage_detail(causes: &cortexkit_causes::Causes) -> Value {
+    serde_json::json!({"causes": causes, "retryable": false})
+}
 
 fn damage(error: &(dyn std::error::Error + 'static)) -> Option<cortexkit_causes::Causes> {
     if let Some(store) = error.downcast_ref::<cortexkit_store::StoreError>() {
@@ -492,9 +497,9 @@ impl ModuleHandler for OccipitalHandler {
     async fn handle(&self, ctx: RequestCtx, body: Vec<u8>) -> HandlerOutcome {
         if let Some(causes) = self.damaged.get() {
             return HandlerOutcome::ErrorWithDetail {
-                code: "store_unavailable".into(),
+                code: STORE_DAMAGED.into(),
                 message: DAMAGED.into(),
-                detail: serde_json::json!({"causes": causes}),
+                detail: damage_detail(causes),
             };
         }
         let handle = ctx.route_handle();
@@ -577,11 +582,7 @@ impl ModuleHandler for OccipitalHandler {
 
     async fn on_bind(&self, request: &RouteBindRequest) -> BindDecision {
         if let Some(causes) = self.damaged.get() {
-            return BindDecision::reject_with_detail(
-                "store_unavailable",
-                DAMAGED,
-                serde_json::json!({"causes":causes}),
-            );
+            return BindDecision::reject_with_detail(STORE_DAMAGED, DAMAGED, damage_detail(causes));
         }
         if let Some(opened) = self.opened_at.lock().ok().and_then(|mut at| at.take()) {
             tracing::info!(
@@ -2254,6 +2255,9 @@ mod tests {
             assert!(report.summary.unwrap().contains("ck doctor"));
             let answer = serde_json::to_value(handler.health_answer().await).unwrap();
             assert_eq!(answer["causes"][0]["code"], "database_damaged");
+            let detail = damage_detail(handler.damaged.get().unwrap());
+            assert_eq!(detail["retryable"], false);
+            assert_eq!(detail["causes"], answer["causes"]);
             let request = app_route(7);
             let _ = handler.on_bind(&request).await;
             assert!(handler.binding(request.handle).is_none());
