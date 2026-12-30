@@ -36,6 +36,8 @@ For a stored reply, use `content.step.model` on its blocks to tell which model w
 - **A notice:** the record its module wrote for it.
 - **A finished voice call:** the record its module wrote, with the call's length and what was said on it, and in `passedOn` the ids of the entries the call handed the agent. It stands where the call ended.
 
+While a turn is open and no call is running, the `chat` entry can carry `content.lastCall` for the latest tool call known to belong to that turn. It includes the entry id and available `callKey`, `tool`, `schemaPin`, `startedAtMs`, `start` and `record`. This lets a chat opened mid-turn keep showing the last action between steps, even in Simple view. A running call takes precedence. Without a known call in the current turn the field is absent.
+
 ## An answer
 
 A read, the opening of a watch and each of its notices have one form:

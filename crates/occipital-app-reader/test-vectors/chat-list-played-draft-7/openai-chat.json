@@ -1,0 +1,346 @@
+{
+  "notices": [
+    {
+      "after": 101,
+      "asOf": 102,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Weighing the order."
+          },
+          "id": "g@GENERATION@.6#k0",
+          "kind": "thinking",
+          "message": "g@GENERATION@.6",
+          "part": "0",
+          "place": "0000000002.00000",
+          "rev": 102,
+          "state": "writing",
+          "turn": "@RUN_ID@"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 102,
+      "asOf": 104,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Weighing the order."
+          },
+          "id": "g@GENERATION@.6#k0",
+          "kind": "thinking",
+          "message": "g@GENERATION@.6",
+          "part": "0",
+          "place": "0000000002.00000",
+          "rev": 103,
+          "turn": "@RUN_ID@"
+        },
+        {
+          "content": {
+            "text": "Checking the order."
+          },
+          "id": "g@GENERATION@.6#k1",
+          "kind": "passage",
+          "message": "g@GENERATION@.6",
+          "part": "1",
+          "place": "0000000002.00001",
+          "rev": 104,
+          "state": "writing",
+          "turn": "@RUN_ID@"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 104,
+      "asOf": 106,
+      "atMs": 0,
+      "entries": [
+        {
+          "content": {
+            "text": "Checking the order."
+          },
+          "id": "g@GENERATION@.6#k1",
+          "kind": "passage",
+          "message": "g@GENERATION@.6",
+          "part": "1",
+          "place": "0000000002.00001",
+          "rev": 105,
+          "turn": "@RUN_ID@"
+        },
+        {
+          "content": {
+            "callId": "call_sample",
+            "tool": "work"
+          },
+          "id": "g@GENERATION@.6#ccall_sample",
+          "kind": "call",
+          "message": "g@GENERATION@.6",
+          "part": "2",
+          "place": "0000000002.00002",
+          "rev": 106,
+          "state": "writing",
+          "turn": "@RUN_ID@"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 106,
+      "asOf": 110,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1797151541260,
+          "content": {
+            "partIndex": 0,
+            "step": {
+              "completedAtMs": 1797151541260
+            },
+            "text": "Weighing the order."
+          },
+          "id": "g@GENERATION@.6#k0",
+          "kind": "thinking",
+          "message": "g@GENERATION@.6",
+          "ordinal": 2,
+          "part": "0",
+          "place": "0000000002.00000",
+          "rev": 107,
+          "turn": "@RUN_ID@"
+        },
+        {
+          "atMs": 1797151541260,
+          "content": {
+            "partIndex": 1,
+            "step": {
+              "completedAtMs": 1797151541260
+            },
+            "text": "Checking the order."
+          },
+          "id": "g@GENERATION@.6#k1",
+          "kind": "passage",
+          "message": "g@GENERATION@.6",
+          "ordinal": 2,
+          "part": "1",
+          "place": "0000000002.00001",
+          "rev": 108,
+          "turn": "@RUN_ID@"
+        },
+        {
+          "atMs": 1797151541260,
+          "content": {
+            "arguments": "{}",
+            "argumentsTruncated": false,
+            "callId": "call_sample",
+            "callKey": "@SESSION_ID@:11",
+            "finishedAtMs": 1797151541261,
+            "partIndex": 2,
+            "startedAtMs": 1797151541261,
+            "step": {
+              "completedAtMs": 1797151541260
+            },
+            "tool": "work"
+          },
+          "id": "g@GENERATION@.6#ccall_sample",
+          "kind": "call",
+          "message": "g@GENERATION@.6",
+          "ordinal": 2,
+          "part": "2",
+          "place": "0000000002.00002",
+          "rev": 109,
+          "turn": "@RUN_ID@"
+        },
+        {
+          "content": {
+            "lastCall": {
+              "callKey": "@SESSION_ID@:11",
+              "id": "g@GENERATION@.6#ccall_sample",
+              "startedAtMs": 1797151541261,
+              "tool": "work"
+            }
+          },
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 110,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 110,
+      "asOf": 111,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1797151541260,
+          "content": {
+            "arguments": "{}",
+            "argumentsTruncated": false,
+            "callId": "call_sample",
+            "callKey": "@SESSION_ID@:11",
+            "finishedAtMs": 1797151541261,
+            "input": {},
+            "partIndex": 2,
+            "startedAtMs": 1797151541261,
+            "step": {
+              "completedAtMs": 1797151541260
+            },
+            "tool": "work"
+          },
+          "id": "g@GENERATION@.6#ccall_sample",
+          "kind": "call",
+          "message": "g@GENERATION@.6",
+          "ordinal": 2,
+          "part": "2",
+          "place": "0000000002.00002",
+          "rev": 111,
+          "turn": "@RUN_ID@"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 111,
+      "asOf": 112,
+      "atMs": 0,
+      "entries": [
+        {
+          "atMs": 1797151541260,
+          "content": {
+            "arguments": "{}",
+            "argumentsTruncated": false,
+            "callId": "call_sample",
+            "callKey": "@SESSION_ID@:11",
+            "finishedAtMs": 1797151541261,
+            "input": {},
+            "outputBytes": 6,
+            "partIndex": 2,
+            "startedAtMs": 1797151541261,
+            "step": {
+              "completedAtMs": 1797151541260
+            },
+            "tool": "work"
+          },
+          "id": "g@GENERATION@.6#ccall_sample",
+          "kind": "call",
+          "message": "g@GENERATION@.6",
+          "ordinal": 2,
+          "part": "2",
+          "place": "0000000002.00002",
+          "rev": 112,
+          "turn": "@RUN_ID@"
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    },
+    {
+      "after": 112,
+      "asOf": 113,
+      "atMs": 0,
+      "entries": [
+        {
+          "id": "chat",
+          "kind": "chat",
+          "place": "~~",
+          "rev": 113,
+          "simple": true
+        }
+      ],
+      "log": "log",
+      "view": "full"
+    }
+  ],
+  "opened": {
+    "asOf": 101,
+    "atMs": 0,
+    "entries": [
+      {
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 101,
+        "simple": true
+      }
+    ],
+    "log": "log",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  },
+  "screen": [
+    {
+      "atMs": 1797151541260,
+      "content": {
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 1797151541260
+        },
+        "text": "Weighing the order."
+      },
+      "id": "g@GENERATION@.6#k0",
+      "kind": "thinking",
+      "message": "g@GENERATION@.6",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00000",
+      "rev": 107,
+      "turn": "@RUN_ID@"
+    },
+    {
+      "atMs": 1797151541260,
+      "content": {
+        "partIndex": 1,
+        "step": {
+          "completedAtMs": 1797151541260
+        },
+        "text": "Checking the order."
+      },
+      "id": "g@GENERATION@.6#k1",
+      "kind": "passage",
+      "message": "g@GENERATION@.6",
+      "ordinal": 2,
+      "part": "1",
+      "place": "0000000002.00001",
+      "rev": 108,
+      "turn": "@RUN_ID@"
+    },
+    {
+      "atMs": 1797151541260,
+      "content": {
+        "arguments": "{}",
+        "argumentsTruncated": false,
+        "callId": "call_sample",
+        "callKey": "@SESSION_ID@:11",
+        "finishedAtMs": 1797151541261,
+        "input": {},
+        "outputBytes": 6,
+        "partIndex": 2,
+        "startedAtMs": 1797151541261,
+        "step": {
+          "completedAtMs": 1797151541260
+        },
+        "tool": "work"
+      },
+      "id": "g@GENERATION@.6#ccall_sample",
+      "kind": "call",
+      "message": "g@GENERATION@.6",
+      "ordinal": 2,
+      "part": "2",
+      "place": "0000000002.00002",
+      "rev": 112,
+      "turn": "@RUN_ID@"
+    }
+  ]
+}

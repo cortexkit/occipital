@@ -543,10 +543,10 @@ fn a_stopped_answers_words_stay_until_the_chat_goes_on() {
 #[test]
 fn the_apps_samples_are_what_the_list_says() {
     for recording in Recording::all() {
-        sample("chat-list-played-draft-6", &recording);
+        sample("chat-list-played-draft-7", &recording);
     }
     let states = |recording: &Recording| -> Vec<State> {
-        let screen = sample("chat-list-stopped-call-v2", recording).into_iter();
+        let screen = sample("chat-list-stopped-call-v3", recording).into_iter();
         let stopped = json!("cancelled");
         let stopped = screen.filter(|entry| entry.content.get("unanswered") == Some(&stopped));
         stopped.map(|entry| entry.state).collect()
@@ -1396,6 +1396,60 @@ fn what_is_kept_for_calls_stays_small() {
 /// A call names the stored message that holds its result, where that is
 /// another one than its own. What is known of a stored message, such as the
 /// tokens it takes, can then be asked for.
+#[test]
+fn last_call_is_only_for_the_open_turn_and_never_replaces_running() {
+    let mut list = ChatList::new("log".into(), 1);
+    let chat = |list: &mut ChatList| {
+        list.change();
+        list.opened(View::Simple, None, 30)
+            .entries
+            .into_iter()
+            .find(|e| e.kind == Kind::Chat)
+            .unwrap()
+            .content
+    };
+    let message = |n: u64, done: bool| {
+        let id = format!("call{n}");
+        let mut content = vec![
+            json!({"type":"tool_call","tool_call_id":id,"tool_name":"bash","input":{"private":"words"}}),
+        ];
+        if done {
+            content.push(json!({"type":"tool_result","tool_call_id":id,"output":{"kind":"text","text":"ok"}}));
+        }
+        let entry = json!({"mid":format!("m{n}"),"ordinal":n,"written_at":1,"message":{"role":"assistant","content":content},"tool_times":[{"tool_call_id":id,"call_key":id}]});
+        let row = rows(&[entry], false).unwrap().remove(0);
+        Message {
+            row,
+            facts: Facts {
+                turn: Some("current".into()),
+                ..Facts::default()
+            },
+        }
+    };
+    list.live_mut().join(Some("current".into()), None, None);
+    list.read(1, 2, vec![message(1, true), message(2, true)], true);
+    let state = chat(&mut list);
+    assert_eq!(state["lastCall"]["callKey"], "call2");
+    assert!(state["lastCall"].get("arguments").is_none());
+    list.call(
+        "call2".into(),
+        Map::from_iter([("record".into(), json!({"description":"Reading"}))]),
+    );
+    assert_eq!(
+        chat(&mut list)["lastCall"]["record"]["description"],
+        "Reading"
+    );
+    list.read(3, 3, vec![message(3, false)], false);
+    let state = chat(&mut list);
+    assert!(state.contains_key("running") && !state.contains_key("lastCall"));
+    list.read(3, 3, vec![message(3, true)], false);
+    assert_eq!(chat(&mut list)["lastCall"]["callKey"], "call3");
+    for turn in [None, Some("next".into())] {
+        list.live_mut().join(turn, None, None);
+        assert!(!chat(&mut list).contains_key("lastCall"));
+    }
+}
+
 #[test]
 fn a_call_names_the_message_that_holds_its_result() {
     let call = |id: &str| json!({"type": "tool_call", "tool_call_id": id, "tool_name": "bash", "input": {}});
