@@ -1,0 +1,8 @@
+{
+  "entry": "occ_format_fact",
+  "request": {
+    "fact_json": "{\"label\":\"Usage\",\"value\":1.001,\"unit\":\"ratio\"}"
+  },
+  "status": 0,
+  "response": "{\"label\":\"Usage\",\"text\":\">100%\",\"tone\":\"neutral\"}"
+}

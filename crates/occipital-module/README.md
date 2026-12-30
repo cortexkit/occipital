@@ -32,12 +32,13 @@ or opens carrier routes; carrier support is not implemented yet.
 
 ```text
 ck-occipital --manifest      print the subc manifest, with the build's git commit, and exit 0
+ck-occipital --causes        print the published chat error vocabulary as JSON and exit 0
 ck-occipital --version       print the crate version and full build commit, and exit 0
 ck-occipital --subc <file>    serve (how the daemon starts it)
 ck-occipital doctor ...       check Chat Views' data for ck doctor (doctor/v1); see doctor --help
 ```
 
-`--manifest` and `--version` are answered before anything else. Neither takes what
+`--manifest`, `--causes` and `--version` are answered before anything else. None takes what
 the daemon hands a start, opens the store or connects to the daemon, so the
 placement script can probe a staged binary. Serving also needs `--subc <file>`: the app reader
 opens its own connections to the daemon through that file. `--version` prints
@@ -230,6 +231,11 @@ item, and its still comes from `session.media` naming the `artifact` and the
 `messageId` that sends it (`phone-reader-say-video-v1`). So does the thumbnail of a
 picture sent with `say` (`phone-reader-say-picture-v1`); the original is read from
 prefrontal by its artifact id.
+
+When the runner supports `wait_for_account`, it can accept a person's message
+while the account is at its limit. The message waits on the computer, even if
+the app closes. Its `content.awaits` names the reason and, when known, the next
+check as `nextMs`. The app does not send the message again at that time.
 
 `session.chat_take_back {session, harness?, ids}` takes back messages the person
 sent, named by their `clientMessageId`s: one that waits is withdrawn at its

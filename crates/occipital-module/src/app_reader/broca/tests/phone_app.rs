@@ -64,6 +64,8 @@ pub(super) struct Place {
     /// What the runner says of any send, and what it answers when one is to be
     /// withdrawn.
     pub(super) status: Mutex<Value>,
+    pub(super) accepted: Mutex<Option<Value>>,
+    pub(super) run_status: Mutex<Option<Value>>,
     pub(super) withdraws: Mutex<Result<Value, RunnerError>>,
     /// Holds back the answer of the next read from the chat's first message.
     slow_first_page: Mutex<Option<Arc<tokio::sync::Notify>>>,
@@ -92,6 +94,8 @@ impl Place {
             sends: Mutex::default(),
             sleep: Mutex::default(),
             status: Mutex::new(json!({"state": "pending", "submission_id": "sub-1"})),
+            accepted: Mutex::default(),
+            run_status: Mutex::default(),
             withdraws: Mutex::new(Ok(json!("retracted"))),
             slow_first_page: Mutex::default(),
         })
@@ -123,6 +127,10 @@ impl Place {
 
 #[async_trait]
 impl SendTarget for Place {
+    async fn account_wait(&self) -> bool {
+        self.accepted.lock().unwrap().is_some()
+    }
+
     fn reference(&self) -> &SessionRef {
         &self.reference
     }
@@ -147,10 +155,20 @@ impl SendTarget for Place {
                 if let Some(refusal) = self.refuses.lock().unwrap().clone() {
                     return Err(refusal);
                 }
-                self.sends.lock().unwrap().push(params);
+                self.sends.lock().unwrap().push(params.clone());
+                if let Some(reply) = self.accepted.lock().unwrap().clone() {
+                    assert_eq!(params["wait_for_account"], true);
+                    return Ok(reply);
+                }
                 Ok(json!({"state": "pending", "submission_id": "sub-1"}))
             }
             "session.send_status" => Ok(self.status.lock().unwrap().clone()),
+            "run.status" => Ok(self
+                .run_status
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("recorded run")),
             "session.retract" => self.withdraws.lock().unwrap().clone(),
             other => panic!("not in these cases: {other}"),
         }

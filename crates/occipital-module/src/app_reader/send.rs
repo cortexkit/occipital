@@ -174,6 +174,11 @@ pub enum RunnerError {
 #[async_trait]
 pub trait SendTarget: Send + Sync {
     fn reference(&self) -> &SessionRef;
+    /// When the head grants permission to send text, only account waits need
+    /// the runner's description. Reuse the open chat's answer when possible.
+    async fn account_wait(&self) -> bool {
+        false
+    }
     async fn call(&self, method: &'static str, params: Value) -> Result<Value, RunnerError>;
 
     /// Whether the person put the session's agent to sleep, or `None` where nobody
@@ -246,6 +251,10 @@ struct ObservedTarget(Arc<dyn SendTarget>);
 
 #[async_trait]
 impl SendTarget for ObservedTarget {
+    async fn account_wait(&self) -> bool {
+        self.0.account_wait().await
+    }
+
     fn reference(&self) -> &SessionRef {
         self.0.reference()
     }
@@ -1101,7 +1110,19 @@ impl Sender {
                 }
                 Mode::Interrupt => Planned::String(Delivery::Interrupt),
             };
-            let body = runner_body(request, &head_id, &delivery, &content)?;
+            let wait = if let Some(description) = &describe {
+                description.declares(cortexkit_role_llm_runner::capabilities::WAIT_FOR_ACCOUNT)
+            } else if meta.sender.is_some() && request.attachments().is_empty() {
+                match deadline {
+                    Some(end) => tokio::time::timeout_at(end, target.account_wait())
+                        .await
+                        .unwrap_or(false),
+                    None => target.account_wait().await,
+                }
+            } else {
+                false
+            };
+            let body = runner_body(request, &head_id, &delivery, &content, wait)?;
             let outcome = within(deadline, target.call("session.send", body)).await;
             let worker = trial
                 && matches!(&outcome, Err(RunnerError::Refused { code, detail, .. })
@@ -1187,6 +1208,7 @@ impl Sender {
             for (name, value) in [
                 ("retryAfterMs", run.retry_after_ms.map(|wait| json!(wait))),
                 ("cause", run.cause.as_ref().map(|cause| json!(cause))),
+                ("path", run.path.as_ref().map(|path| json!(path))),
             ] {
                 if let Some(value) = value {
                     receipt[name] = value;
@@ -1707,7 +1729,7 @@ impl Sender {
         let steer = Planned::Order(
             DeliveryOrder::new(vec![Order::Steer]).with_expires_at_ms(expires.max(0) as u64),
         );
-        let body = runner_body(request, &send_id, &steer, content)?;
+        let body = runner_body(request, &send_id, &steer, content, false)?;
         match target.call("session.send", body).await {
             Ok(reply) => Ok(Ok((send_id, reply, Some((expires, run_id))))),
             Err(RunnerError::Unreachable(message)) => {
@@ -2405,8 +2427,12 @@ fn runner_body(
     send_id: &str,
     delivery: &Planned,
     content: &[ContentPart],
+    wait_for_account: bool,
 ) -> Result<Value, SendRefusal> {
     let mut body = RunnerSend::new(request.text.clone(), send_id);
+    if wait_for_account {
+        body = body.with_wait_for_account(true);
+    }
     body = match delivery {
         Planned::String(mode) => body.with_delivery(*mode),
         Planned::Order(order) => body.with_delivery_order(order),
@@ -2619,7 +2645,7 @@ pub(super) fn refused(code: &str, message: &str, detail: Option<&Value>) -> Send
 }
 
 /// The `cause` of a send refused because the chat's folder is gone.
-const WORKDIR_MISSING: &str = "workdir_missing";
+use cortexkit_role_llm_runner::errors::WorkdirMissingDetail;
 
 /// The `cause` of a send refused because a chat that came back from the backup
 /// belongs to no module on this computer, so its turn would get no account.
@@ -2687,13 +2713,12 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
         out["path"] = json!(folder);
     }
     // The contract names this one by a field and a problem instead of a cause.
-    if let Some(detail) = detail.filter(|detail| {
-        code == "invalid_params"
-            && detail["field"] == "scope"
-            && detail["problem"] == WORKDIR_MISSING
-    }) {
-        out["cause"] = json!(WORKDIR_MISSING);
-        if let Some(path) = detail["path"].as_str() {
+    if let Some(detail) = detail
+        .filter(|_| code == "invalid_params")
+        .and_then(WorkdirMissingDetail::read)
+    {
+        out["cause"] = json!(WorkdirMissingDetail::PROBLEM);
+        if let Some(path) = detail.path {
             out["path"] = json!(path);
         }
     }
@@ -2781,21 +2806,31 @@ async fn ended_run(
     } else {
         None
     };
+    let missing = (code == "invalid_params"
+        && reply.state == states::NOT_DELIVERED
+        && reply.reason.as_deref() == Some("start_refused"))
+    .then(|| WorkdirMissingDetail::read(&error["detail"]))
+    .flatten();
     Some(super::send_queue::EndedRun {
         runner_code: code.to_owned(),
         retry_after_ms,
-        cause: refusal_cause(error),
+        cause: missing
+            .as_ref()
+            .map(|d| d.problem.clone())
+            .or_else(|| refusal_cause(error)),
+        path: missing.and_then(|d| d.path),
     })
 }
 
 /// Why a queued send's run ended without it, when the run's error names one of
 /// the contract's causes and the app words them: a host's final refusal
-/// (`host_refused`), a disabled harness, or a model list the runner no longer trusts, can't check
-/// or couldn't read (`catalog_withdrawn`). Causes are open strings, so one this
+/// (`host_refused`), a chat program the person switched off, a spending
+/// approval that no longer covers the request, or a
+/// model list the runner can't trust. Causes are open strings, so one this
 /// module doesn't know is left out, as an unnamed code is, rather than shown
 /// to the person as text it can't word.
 fn refusal_cause(error: &Value) -> Option<String> {
-    use cortexkit_role_llm_runner::errors::{causes, provider_codes, run_error_classes};
+    use cortexkit_role_llm_runner::errors::{causes, run_error_classes};
     let cause = error["cause"].as_str()?;
     let named = if error["class"] == "host_unavailable" {
         cause == "switched_off"
@@ -2808,8 +2843,7 @@ fn refusal_cause(error: &Value) -> Option<String> {
         ]
         .contains(&cause)
     } else {
-        error["provider_code"] == provider_codes::CATALOG_WITHDRAWN
-            && occipital_app_reader::source::model_list_cause(cause)
+        occipital_app_reader::source::run_cause(error["provider_code"].as_str(), cause)
     };
     named.then(|| cause.to_owned())
 }

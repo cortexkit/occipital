@@ -1,8 +1,8 @@
 name: Release
 
-# Makes and publishes ck-occipital for the five targets `ck setup` installs on.
-# A run started by hand builds the packages: each file is built and checked on
-# its own native runner, and the macOS one is signed and notarized. Those are the
+# Makes and publishes ck-occipital for six release targets.
+# A run started by hand builds the packages: the two Mac packages are built on
+# Apple silicon, signed, notarized and started on native runners. Those are the
 # files that get tested. A tag `v<version>` on the same commit builds nothing: it
 # publishes the packages of that one run, once the commit's push CI passed its
 # tests on every target. The release stays a draft until the uploaded bytes match.
@@ -80,15 +80,15 @@ jobs:
             --event push --status success --limit 100 --json databaseId --jq '.[].databaseId')
           for run in $runs; do
             # A skipped step can leave a green run, so require the test step
-            # itself on each of the five targets.
+            # itself on each of the six targets.
             green=$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json status,conclusion,jobs \
-              --jq '[select(.status == "completed" and .conclusion == "success") | .jobs[] | .steps[]? | select(.name == "Test the workspace") | .conclusion] == ["success", "success", "success", "success", "success"]')
+              --jq '[select(.status == "completed" and .conclusion == "success") | .jobs[] | select(any(.steps[]?; .name == "Test the workspace" and .conclusion == "success")) | .name] | sort == ["Test on darwin-arm64", "Test on darwin-x64", "Test on linux-arm64", "Test on linux-x64", "Test on windows-arm64", "Test on windows-x64"]')
             if [[ "$green" == true ]]; then
               echo "Verified push CI run $run for $REVISION"
               exit 0
             fi
           done
-          echo "::error::no successful ci.yml push run on main for $REVISION passed its tests on all five targets"
+          echo "::error::no successful ci.yml push run on main for $REVISION passed its tests on all six targets"
           exit 1
 
   build:
@@ -104,6 +104,10 @@ jobs:
           - target: darwin-arm64
             runner: macos-latest
             notices_target: aarch64-apple-darwin
+          - target: darwin-x64
+            runner: macos-latest
+            rust_target: x86_64-apple-darwin
+            notices_target: x86_64-apple-darwin
           - target: linux-x64
             runner: ubuntu-latest
             notices_target: x86_64-unknown-linux-gnu.2.28
@@ -126,7 +130,7 @@ jobs:
       RELEASE_TARGET: ${{ matrix.target }}
       RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
       RELEASE_VERSION: ${{ needs.verify.outputs.version }}
-      LINUX_RUST_TARGET: ${{ matrix.rust_target }}
+      RUST_TARGET: ${{ matrix.rust_target }}
       RELEASE_DIR: ${{ matrix.rust_target && format('target/{0}/release', matrix.rust_target) || 'target/release' }}
     defaults:
       run:
@@ -154,10 +158,10 @@ jobs:
           ZIG_SHA256: ${{ matrix.zig_sha256 }}
           CARGO_ZIGBUILD_SHA256: ${{ matrix.zigbuild_sha256 }}
         run: |
-          rustup target add "$LINUX_RUST_TARGET"
+          rustup target add "$RUST_TARGET"
           cd "$RUNNER_TEMP"
-          zig="zig-${LINUX_RUST_TARGET%%-*}-linux-$ZIG_VERSION"
-          zigbuild="cargo-zigbuild-$LINUX_RUST_TARGET"
+          zig="zig-${RUST_TARGET%%-*}-linux-$ZIG_VERSION"
+          zigbuild="cargo-zigbuild-$RUST_TARGET"
           curl --fail --silent --show-error --location --retry 3 -o "$zig.tar.xz" \
             "https://ziglang.org/download/$ZIG_VERSION/$zig.tar.xz"
           curl --fail --silent --show-error --location --retry 3 -o "$zigbuild.tar.xz" \
@@ -172,11 +176,12 @@ jobs:
 
       - name: Build and stamp ck-occipital
         run: |
-          case "${RELEASE_TARGET##*-}:$RUNNER_ARCH" in
-            arm64:ARM64|x64:X64) ;;
+          case "$RELEASE_TARGET:$RUNNER_ARCH" in
+            darwin-x64:ARM64) rustup target add "$RUST_TARGET" ;;
+            *-arm64:ARM64|*-x64:X64) ;;
             *) echo "::error::$RELEASE_TARGET cannot be built natively on $RUNNER_ARCH"; exit 1 ;;
           esac
-          bash scripts/release-build.sh $LINUX_RUST_TARGET
+          bash scripts/release-build.sh ${RUST_TARGET:+"$RUST_TARGET"}
 
       - name: Check the Linux binary's glibc and libraries
         if: runner.os == 'Linux'
@@ -197,7 +202,7 @@ jobs:
         with:
           manifest-paths: crates/occipital-module/Cargo.toml
           target: ${{ matrix.notices_target }}
-          linker: ${{ matrix.rust_target && 'zig' || '' }}
+          linker: ${{ runner.os == 'Linux' && 'zig' || '' }}
           program-name: Chat Views
           output: ${{ env.RELEASE_DIR }}/THIRD-PARTY-NOTICES.md
 
@@ -238,12 +243,12 @@ jobs:
       - name: Make the macOS app
         id: app
         if: runner.os == 'macOS'
-        uses: cortexkit/commons/.github/actions/macos-module-app@43dd56f680310f2eef22b11b272d2497ef17caf0
+        uses: cortexkit/commons/.github/actions/macos-module-app@7496e7d39c2d47b0b9532eefeb94333fb994ec15
         with:
           module-id: occipital
-          program: target/release/ck-occipital
+          program: ${{ env.RELEASE_DIR }}/ck-occipital
           version: ${{ needs.verify.outputs.version }}
-          notices: target/release/THIRD-PARTY-NOTICES.md
+          notices: ${{ env.RELEASE_DIR }}/THIRD-PARTY-NOTICES.md
           output: target/macos-app
           api-key-path: ${{ runner.temp }}/notary-key.p8
           api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
@@ -264,13 +269,13 @@ jobs:
 
       - name: Check the finished macOS ZIP
         if: runner.os == 'macOS'
-        uses: cortexkit/commons/.github/actions/macos-module-app@43dd56f680310f2eef22b11b272d2497ef17caf0
+        uses: cortexkit/commons/.github/actions/macos-module-app@7496e7d39c2d47b0b9532eefeb94333fb994ec15
         with:
           mode: check
           module-id: occipital
           archive: ${{ steps.app.outputs.archive }}
           version: ${{ needs.verify.outputs.version }}
-          notices: target/release/THIRD-PARTY-NOTICES.md
+          notices: ${{ env.RELEASE_DIR }}/THIRD-PARTY-NOTICES.md
           team-id: 5R5846NBPW
 
       - name: Take the macOS ZIP
@@ -285,7 +290,7 @@ jobs:
           mode: check
           manifest-paths: crates/occipital-module/Cargo.toml
           target: ${{ matrix.notices_target }}
-          linker: ${{ matrix.rust_target && 'zig' || '' }}
+          linker: ${{ runner.os == 'Linux' && 'zig' || '' }}
           program-name: Chat Views
           archive: target/release-assets/ck-occipital-${{ matrix.target }}.zip
 
@@ -300,25 +305,37 @@ jobs:
 
   # The build runs on a newer macOS than the oldest one people may have.
   start-on-macos-15:
-    name: Start the finished program on macOS 15
+    name: Start the finished program on macOS 15 (${{ matrix.target }})
     needs: [verify, build]
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+            arch: arm64
+          - target: darwin-x64
+            runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
       RELEASE_REVISION: ${{ needs.verify.outputs.revision }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: build-darwin-arm64
+          name: build-${{ matrix.target }}
           path: package
       - name: Unpack it as a browser's download and start it
         run: |
           set -euxo pipefail
           sw_vers
           cd package
-          unzip -q ck-occipital-darwin-arm64.zip
+          unzip -q ck-occipital-${{ matrix.target }}.zip
           app=CortexKit.app
           program="$app/Contents/MacOS/ck-occipital"
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(lipo -archs "$program")" = "${{ matrix.arch }}"
           # With this mark macOS checks the app with Apple before its first start.
           xattr -wr com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$app"
           codesign --verify --strict --deep --verbose=2 "$app"

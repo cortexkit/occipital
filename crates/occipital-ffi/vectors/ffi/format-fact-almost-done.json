@@ -1,0 +1,8 @@
+{
+  "entry": "occ_format_fact",
+  "request": {
+    "fact_json": "{\"label\":\"Code map\",\"state\":\"building\",\"progress\":0.995}"
+  },
+  "status": 0,
+  "response": "{\"label\":\"Code map\",\"text\":\"Building, >99%\",\"tone\":\"info\"}"
+}

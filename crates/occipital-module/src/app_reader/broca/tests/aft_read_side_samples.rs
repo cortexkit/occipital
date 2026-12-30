@@ -34,16 +34,25 @@ fn root() -> PathBuf {
 
 #[test]
 fn the_aft_read_side_samples_keep_their_checksums() {
-    let sums = std::fs::read(root().join("SHA256SUMS")).unwrap();
-    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with("de8312388328c876"));
+    check_files(&root(), "de8312388328c876", 143);
+    check_files(&pictures(), "499ad7fa7ea3f215", 13);
+}
+
+fn pictures() -> PathBuf {
+    root().with_file_name("aft-provider-views-read-picture-v1")
+}
+
+fn check_files(folder: &Path, digest: &str, expected_count: usize) {
+    let sums = std::fs::read(folder.join("SHA256SUMS")).unwrap();
+    assert!(format!("{:x}", Sha256::digest(&sums)).starts_with(digest));
     let mut count = 0;
     for line in String::from_utf8(sums).unwrap().lines() {
         let (expected, name) = line.split_once("  ").unwrap();
-        let bytes = std::fs::read(root().join(name)).unwrap();
+        let bytes = std::fs::read(folder.join(name)).unwrap();
         assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
         count += 1;
     }
-    assert_eq!(count, 143);
+    assert_eq!(count, expected_count);
 }
 
 fn json_file(path: PathBuf) -> Value {
@@ -92,8 +101,8 @@ struct Case {
     pin: String,
 }
 
-fn cases() -> Vec<Case> {
-    let mut names: Vec<String> = std::fs::read_dir(root().join("calls"))
+fn cases(folder: &Path) -> Vec<Case> {
+    let mut names: Vec<String> = std::fs::read_dir(folder.join("calls"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
@@ -101,7 +110,7 @@ fn cases() -> Vec<Case> {
     names
         .into_iter()
         .map(|name| {
-            let dir = root().join("calls").join(&name);
+            let dir = folder.join("calls").join(&name);
             let mut frames: Vec<PathBuf> = std::fs::read_dir(&dir)
                 .unwrap()
                 .map(|entry| entry.unwrap().path())
@@ -126,17 +135,21 @@ fn cases() -> Vec<Case> {
 }
 
 fn header(nodes: &[TreeNode]) -> Option<&TreeNode> {
+    component(nodes, "ToolHeader")
+}
+
+fn component<'a>(nodes: &'a [TreeNode], wanted: &str) -> Option<&'a TreeNode> {
     for node in nodes {
         if let TreeNode::Component { name, children, .. } = node {
-            if name.as_str() == "ToolHeader" {
+            if name.as_str() == wanted {
                 return Some(node);
             }
-            if let Some(found) = header(children) {
+            if let Some(found) = component(children, wanted) {
                 return Some(found);
             }
         }
         if let TreeNode::Markdown { children, .. } = node {
-            if let Some(found) = header(children) {
+            if let Some(found) = component(children, wanted) {
                 return Some(found);
             }
         }
@@ -156,9 +169,18 @@ fn string_prop<'a>(
 
 #[tokio::test]
 async fn aft_read_side_views_draw_each_recorded_call() {
+    replay(&root(), 13, 32, true).await;
+}
+
+#[tokio::test]
+async fn aft_read_picture_uses_media_or_the_older_text_reply() {
+    replay(&pictures(), 1, 2, false).await;
+}
+
+async fn replay(folder: &Path, pins_expected: usize, calls_expected: usize, compare_app_set: bool) {
     let mut served_views = HashMap::new();
     let mut documents: HashMap<String, Value> = HashMap::new();
-    for entry in std::fs::read_dir(root().join("tool-views")).unwrap() {
+    for entry in std::fs::read_dir(folder.join("tool-views")).unwrap() {
         let path = entry.unwrap().path();
         let raw = json_file(path.clone());
         for (pin, view) in raw["views"].as_object().unwrap() {
@@ -167,7 +189,7 @@ async fn aft_read_side_views_draw_each_recorded_call() {
         let reply: ViewsReply = serde_json::from_value(raw).unwrap();
         served_views.extend(reply.views);
     }
-    assert_eq!(documents.len(), 13);
+    assert_eq!(documents.len(), pins_expected);
 
     let dir = ScratchDir::new("occipital-aft-read-side");
     let descriptor = crate::store::tests::descriptor(&dir);
@@ -181,8 +203,8 @@ async fn aft_read_side_views_draw_each_recorded_call() {
     let slot = crate::display::call_pins::CallPinSlot::default();
     let (call_pins, _pins) = crate::display::call_pins::start(store.clone(), None);
     let _ = slot.set(call_pins);
-    let cases = cases();
-    assert_eq!(cases.len(), 32);
+    let cases = cases(folder);
+    assert_eq!(cases.len(), calls_expected);
 
     let mut entries = vec![json!({"mid": "m1", "ordinal": 1, "written_at": 1_000,
         "message": {"role": "user", "content": [{"type": "text", "text": "Look around."}]}})];
@@ -232,7 +254,7 @@ async fn aft_read_side_views_draw_each_recorded_call() {
         .flat_map(|row| row["parts"].as_array().cloned().unwrap_or_default())
         .filter(|part| part["type"] == "tool")
         .count();
-    assert_eq!(tools, 32);
+    assert_eq!(tools, calls_expected);
     served.keep("01-page", &page_request, page);
     for case in &cases {
         for _ in 0..1_000 {
@@ -338,7 +360,11 @@ async fn aft_read_side_views_draw_each_recorded_call() {
                 view["output"] = json!(case.reply);
                 view["live"] = Value::Null;
                 view["reads"] = Value::Null;
-                view["media"] = json!([]);
+                view["media"] = if compare_app_set {
+                    json!([])
+                } else {
+                    json_file(folder.join("calls").join(&case.name).join("media.json"))
+                };
             }
             context.tool = Some(ToolInputs {
                 input: HostProjection {
@@ -373,6 +399,30 @@ async fn aft_read_side_views_draw_each_recorded_call() {
                 continue;
             };
             if profile != Profile::ToolRow {
+                if !compare_app_set {
+                    let picture = component(&tree.blocks, "Picture");
+                    let code = component(&tree.blocks, "CodeBlock");
+                    match case.name.as_str() {
+                        "read-picture" => {
+                            let Some(TreeNode::Component { props, .. }) = picture else {
+                                panic!("missing picture")
+                            };
+                            let png = std::fs::read(folder.join("calls/read-picture/picture.png"))
+                                .unwrap();
+                            let digest = format!("{:x}", Sha256::digest(png));
+                            assert_eq!(string_prop(props, "media"), Some(digest.as_str()));
+                            assert!(code.is_none());
+                        }
+                        "read-picture-without-media" => {
+                            assert!(picture.is_none());
+                            let Some(TreeNode::Component { props, .. }) = code else {
+                                panic!("missing text fallback")
+                            };
+                            assert_eq!(string_prop(props, "codeString"), Some(case.reply.as_str()));
+                        }
+                        other => panic!("unexpected picture case: {other}"),
+                    }
+                }
                 continue;
             }
             let Some(TreeNode::Component {
@@ -410,7 +460,7 @@ async fn aft_read_side_views_draw_each_recorded_call() {
         }
     }
     // A row and a page per case.
-    assert_eq!(evaluations, 64);
+    assert_eq!(evaluations, calls_expected * 2);
     assert!(problems.is_empty(), "{problems:#?}");
 
     // Each row and page template the views name, by digest, once, named after
@@ -443,5 +493,7 @@ async fn aft_read_side_views_draw_each_recorded_call() {
             reply,
         );
     }
-    served.check();
+    if compare_app_set {
+        served.check();
+    }
 }

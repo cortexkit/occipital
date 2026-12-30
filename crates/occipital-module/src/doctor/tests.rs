@@ -215,12 +215,19 @@ fn an_unusual_folder_name_still_opens() {
     }
 }
 
-/// The format number a release names for `file`, which moves with every
-/// migration this build adds to it, the steps of its table groups included. `ck upgrade` copies a store whose number moved, so its
-/// undo puts back data the older program can open.
+/// Count migrations that make an older program refuse the store. A needless
+/// backup would roll back messages sent between an upgrade and its undo.
 fn release_format(file: &str) -> i64 {
     let groups = known_namespaces(file);
-    known_version(file) + groups.iter().map(|(_, version)| version).sum::<i64>()
+    known_version(file)
+        + groups
+            .iter()
+            .map(|(name, version)| match *name {
+                // Older readers ignore the separate table of computer-local paths.
+                crate::app_reader::send_queue::PATH_NAMESPACE => version - 1,
+                _ => *version,
+            })
+            .sum::<i64>()
 }
 
 /// The release manifest names every store with the format this build writes

@@ -24,6 +24,10 @@ A withdrawn entry is a version like any other: `id`, `rev` and `state: withdrawn
 
 The entry `chat` is the chat's own state: what it is doing or waiting for, how the last run ended, its model, the running call.
 
+`content.model` is the selection for the next turn. While a change waits, `content.modelChange.running` names the selection still in use, including `variant` and `serviceTier` when supplied. `from` says when the new choice applies (`next_step` or `next_run`), and `sinceMs` says when it was accepted. If the switch failed, `failed` names `atMs` and `causes`. The old model continues and the new choice waits for the next turn. The change disappears once applied, withdrawn or the turn ends.
+
+For a stored reply, use `content.step.model` on its blocks to tell which model wrote it. A missing model is unknown. The chat's current selection cannot tell you who wrote an earlier reply.
+
 ### What it holds
 
 - **Text** up to 128 KB, and its `length`. An app reads the rest by the entry's name.

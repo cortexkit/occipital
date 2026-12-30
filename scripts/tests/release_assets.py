@@ -18,7 +18,7 @@ from scripts.release import assets, build_paths
 
 REVISION = "a" * 40
 VERSION = "0.1.0"
-TARGETS = ("darwin-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
+TARGETS = ("darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
 
 
 class ReleaseAssets(unittest.TestCase):
@@ -34,15 +34,15 @@ class ReleaseAssets(unittest.TestCase):
         self.page.write_text("# Chat Views\n", encoding="utf-8")
 
     def pack(self, target):
-        if target == "darwin-arm64":
-            return self.pack_app()
+        if target.startswith("darwin-"):
+            return self.pack_app(target=target)
         assets.pack(argparse.Namespace(source=self.source, directory=self.built, target=target))
 
-    def pack_app(self, *extra):
+    def pack_app(self, *extra, target="darwin-arm64"):
         """The app as commons' shared step packs it, but for its signature."""
         self.built.mkdir(parents=True, exist_ok=True)
         contents = "CortexKit.app/Contents"
-        with ZipFile(self.built / "ck-occipital-darwin-arm64.zip", "x") as archive:
+        with ZipFile(self.built / f"ck-occipital-{target}.zip", "x") as archive:
             archive.writestr("CortexKit.app/", "")
             archive.writestr(f"{contents}/Info.plist", "<plist/>")
             archive.write(self.source / "ck-occipital", f"{contents}/MacOS/ck-occipital")
@@ -68,6 +68,8 @@ if sys.argv[1] == "--version":
     print("ck-occipital {version} {revision}")
 elif sys.argv[1] == "--manifest":
     print({json.dumps(manifest)!r})
+elif sys.argv[1] == "--causes":
+    sys.stdout.buffer.write({assets.CAUSE_LIST.read_bytes()!r})
 else:
     sys.exit(2)
 ''')
@@ -82,10 +84,12 @@ else:
         self.assertEqual(archive.with_suffix(".zip.sha256").read_text(), f"{digest}  {archive.name}\n")
 
     def test_the_macos_program_runs_inside_its_app(self):
-        self.build("darwin-arm64")
-        self.verify("darwin-arm64")
-        archive = self.built / "ck-occipital-darwin-arm64.zip"
-        self.assertTrue(archive.with_suffix(".zip.sha256").exists())
+        for target in ("darwin-arm64", "darwin-x64"):
+            with self.subTest(target=target):
+                self.build(target)
+                self.verify(target)
+                archive = self.built / f"ck-occipital-{target}.zip"
+                self.assertTrue(archive.with_suffix(".zip.sha256").exists())
 
     def test_the_macos_archive_holds_the_app_alone_with_its_notices(self):
         self.build("darwin-arm64")
@@ -122,7 +126,7 @@ else:
             path.chmod(0o755)
             self.pack(target)
             archive = self.built / f"ck-occipital-{target}.zip"
-            if target != "darwin-arm64":
+            if not target.startswith("darwin-"):
                 with ZipFile(archive) as zipped:
                     self.assertEqual(zipped.namelist(), [name, "THIRD-PARTY-NOTICES.md"])
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -146,10 +150,12 @@ else:
                          {"binaries": {"ck-occipital": {"reports": REVISION}}, "stores": stores,
                          "restore": {"how": "copy", "after": []},
                           "requires_core": "1.2.3"})
-        # Every target ships, Windows included: five ZIPs and five sidecars.
+        # Every target ships, Windows included: six ZIPs and six sidecars.
         self.assertEqual(sorted(p.name for p in release.glob("*.zip")),
                          sorted(f"ck-occipital-{target}.zip" for target in TARGETS))
-        self.assertEqual(len(list(release.glob("*.zip.sha256"))), 5)
+        self.assertEqual(len(list(release.glob("*.zip.sha256"))), len(TARGETS))
+        self.assertEqual((release / assets.CAUSES).read_bytes(), assets.CAUSE_LIST.read_bytes())
+        self.assertEqual((release / f"{assets.CAUSES}.sha256").read_bytes(), assets.checksum(assets.CAUSE_LIST))
         # The documentation page, under its release name, with a sidecar that
         # names it so.
         page = release / "module-occipital.md"
@@ -176,6 +182,13 @@ else:
         with self.assertRaisesRegex(ValueError, "module-occipital.md: differs"):
             check()
         self.page.write_bytes(text)
+        for name in (assets.CAUSES, f"{assets.CAUSES}.sha256"):
+            path = release / name
+            original = path.read_bytes()
+            path.write_bytes(original + b" ")
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "causes-occipital.json"):
+                check()
+            path.write_bytes(original)
         archive = release / "ck-occipital-linux-x64.zip"
         packed = archive.read_bytes()
         archive.write_bytes(packed + b"more")

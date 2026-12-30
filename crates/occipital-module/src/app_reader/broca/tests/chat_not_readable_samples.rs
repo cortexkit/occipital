@@ -1,17 +1,16 @@
-//! The sample set `phone-reader-chat-not-readable-v2`: what the apps receive
+//! The sample set `phone-reader-chat-not-readable-v3`: what the apps receive
 //! when they read a chat whose plan doesn't let Occipital read it. The runner
 //! refuses every read `scope_owner_mismatch`, which no retry can change, so
 //! the app gets `chat_not_readable`, never `provider_unavailable`, stops
 //! reading that chat and says it can't be shown.
 //!
 //! Each reply is the error frame Occipital's real request handling sends,
-//! `{code, message}`, with no `detail`: the chat's details, one whole
-//! message, and the watch and read of the chat list.
+//! The watch and read of the chat list also carry a cause for translation.
 
 use super::tool_display_samples::AnyHarness;
 use super::*;
 
-const SET: &str = "phone-reader-chat-not-readable-v2";
+const SET: &str = "phone-reader-chat-not-readable-v3";
 
 /// Thalamus's refusal of `session.head` for a session whose plan names no
 /// readers, as Occipital's log recorded it on 29 Nov 2026.
@@ -80,7 +79,11 @@ async fn the_chat_not_readable_samples_are_what_the_reader_serves() {
             super::super::CHAT_NOT_READABLE,
             "{name}: {answer}"
         );
-        assert!(answer.get("detail").is_none(), "{name}: {answer}");
+        if matches!(method, "session.chat_watch" | "session.chat_read") {
+            assert_eq!(answer["detail"]["causes"][0]["code"], "chat_not_readable");
+        } else {
+            assert!(answer.get("detail").is_none(), "{name}: {answer}");
+        }
         served.keep(name, &request, reply);
     }
     served.check();

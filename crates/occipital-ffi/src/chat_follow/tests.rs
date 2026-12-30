@@ -165,6 +165,49 @@ fn a_recorded_chat_ends_with_its_screen() {
     }
 }
 
+#[test]
+fn only_a_watched_end_can_confirm_delivery() {
+    let chat = json(CHATS[0]);
+    let mut app = App::new("");
+    let ask = app.open("full");
+    let opening = app.give(json!({"notice":ask}), &chat["opened"]);
+    assert_eq!(opening["drawing"]["end"], json!({"log":"log","asOf":101}));
+    let next = &chat["notices"][0];
+    let out = app.give(json!({"notice":ask}), next);
+    assert_eq!(out["drawing"]["end"]["asOf"], next["asOf"]);
+    let kept = app.keep();
+    let offline = app.give(json!({"connection":false}), &Value::Null);
+    assert!(offline["drawing"].is_object());
+    assert!(offline["drawing"].get("end").is_none());
+
+    let mut saved = App::new(&kept);
+    let shows = saved.give(json!({"shows":{"view":"full"}}), &Value::Null);
+    assert!(shows["drawing"].get("end").is_none());
+    let watch = saved.give(json!({"watch":true}), &Value::Null);
+    let request = &watch["asks"][0];
+    assert_eq!(request["members"]["after"], next["asOf"]);
+    assert!(watch["drawing"].get("end").is_none());
+    // Chat Views can send waiting messages on the old log before refusing the watch.
+    let mut local = next.clone();
+    local["after"] = next["asOf"].clone();
+    local["asOf"] = json!(next["asOf"].as_u64().unwrap() + 1);
+    local["entries"] = json!([{"id":"waiting","place":"~1","kind":"person","state":"waiting","rev":local["asOf"],"content":{"text":"hello"}}]);
+    let out = saved.give(json!({"notice":request["ask"]}), &local);
+    assert!(out["drawing"].is_object());
+    assert!(out["drawing"].get("end").is_none());
+}
+
+#[test]
+fn a_watch_missing_the_newest_stretch_has_no_end() {
+    let mut app = App::new("");
+    let ask = app.open("full");
+    let mut opening = json(CHATS[0])["opened"].clone();
+    opening["stretches"] = json!([{"before":"0000000003.00000"}]);
+    let out = app.give(json!({"notice":ask}), &opening);
+    assert!(out["drawing"].is_object());
+    assert!(out["drawing"].get("end").is_none());
+}
+
 /// The kept copy is on the screen before anything was asked, and the watch
 /// names what is held.
 #[test]

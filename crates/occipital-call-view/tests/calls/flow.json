@@ -59,7 +59,7 @@
         },
         {
           "kind": "hint",
-          "text": "When it fires, the flow wakes the Fonso with the note.",
+          "text": "When it runs, the automation wakes the Fonso with the note.",
           "style": "info"
         }
       ]

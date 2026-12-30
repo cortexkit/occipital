@@ -8,8 +8,8 @@
 //! the read, since most turns start close by, then a window at a time. What
 //! a whole turn decided is kept per run (per ending row for history with no
 //! run ids), and so is how far back a turn longer than the bound was read, so
-//! a chat reads each turn back once. Turns written once runners record methods
-//! need none of it.
+//! a chat reads each turn back once. A recorded reply method tells us how
+//! to show the reply without reading earlier messages.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

@@ -1,0 +1,61 @@
+{
+  "entry": "occ_reply_new",
+  "request": {
+    "app": 1,
+    "chat": 0,
+    "layout_json": "{\"width\":\"320\",\"content_size_category\":\"normal\",\"network\":\"yes\",\"placement\":\"page\"}",
+    "stamp_json": "{\"dialect\":\"1.0\"}"
+  },
+  "status": 0,
+  "response": [
+    {
+      "entry": "occ_reply_chunk",
+      "request": {
+        "bytes": "MQoyCjMKCg=="
+      },
+      "status": 0,
+      "response": "{\"id\":1,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"1\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"2\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"3\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"1\\n2\\n3\"}"
+    },
+    {
+      "entry": "occ_reply_chunk",
+      "request": {
+        "bytes": "QmVmb3JlCjxCYWRnZT5yZWFkeTwvQmFkZ2U+CkFmdGVyCgo="
+      },
+      "status": 0,
+      "response": "{\"id\":2,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"1\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"2\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"3\"}]},{\"m\":\"p\",\"k\":[{\"t\":\"Before\"},{\"m\":\"br\",\"k\":[]},{\"c\":\"Badge\",\"p\":{},\"k\":[{\"t\":\"ready\"}],\"key\":14,\"open\":false},{\"m\":\"br\",\"k\":[]},{\"t\":\"After\"}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"1\\n2\\n3\\n\\nBefore\\nready\\nAfter\"}"
+    },
+    {
+      "entry": "occ_reply_chunk",
+      "request": {
+        "bytes": "LSB0b3AKICBib3R0b20KCg=="
+      },
+      "status": 0,
+      "response": "{\"id\":3,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"1\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"2\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"3\"}]},{\"m\":\"p\",\"k\":[{\"t\":\"Before\"},{\"m\":\"br\",\"k\":[]},{\"c\":\"Badge\",\"p\":{},\"k\":[{\"t\":\"ready\"}],\"key\":14,\"open\":false},{\"m\":\"br\",\"k\":[]},{\"t\":\"After\"}]},{\"m\":\"list\",\"ordered\":false,\"k\":[{\"m\":\"item\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"top\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"bottom\"}]}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"1\\n2\\n3\\n\\nBefore\\nready\\nAfter\\n\\ntop\\nbottom\"}"
+    },
+    {
+      "entry": "occ_reply_chunk",
+      "request": {
+        "bytes": "PiBmaXJzdAo+IHNlY29uZAoK"
+      },
+      "status": 0,
+      "response": "{\"id\":4,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"1\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"2\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"3\"}]},{\"m\":\"p\",\"k\":[{\"t\":\"Before\"},{\"m\":\"br\",\"k\":[]},{\"c\":\"Badge\",\"p\":{},\"k\":[{\"t\":\"ready\"}],\"key\":14,\"open\":false},{\"m\":\"br\",\"k\":[]},{\"t\":\"After\"}]},{\"m\":\"list\",\"ordered\":false,\"k\":[{\"m\":\"item\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"top\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"bottom\"}]}]}]},{\"m\":\"quote\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"first\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"second\"}]}]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"1\\n2\\n3\\n\\nBefore\\nready\\nAfter\\n\\ntop\\nbottom\\n\\nfirst\\nsecond\"}"
+    },
+    {
+      "entry": "occ_reply_chunk",
+      "request": {
+        "bytes": "YGBgdGV4dAphCmIKYGBgCg=="
+      },
+      "status": 0,
+      "response": "{\"id\":5,\"provisional\":true,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"1\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"2\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"3\"}]},{\"m\":\"p\",\"k\":[{\"t\":\"Before\"},{\"m\":\"br\",\"k\":[]},{\"c\":\"Badge\",\"p\":{},\"k\":[{\"t\":\"ready\"}],\"key\":14,\"open\":false},{\"m\":\"br\",\"k\":[]},{\"t\":\"After\"}]},{\"m\":\"list\",\"ordered\":false,\"k\":[{\"m\":\"item\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"top\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"bottom\"}]}]}]},{\"m\":\"quote\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"first\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"second\"}]}]},{\"m\":\"codeblock\",\"lang\":\"text\",\"text\":\"a\\nb\\n\",\"k\":[]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"\",\"readable_text\":\"1\\n2\\n3\\n\\nBefore\\nready\\nAfter\\n\\ntop\\nbottom\\n\\nfirst\\nsecond\\n\\na\\nb\"}"
+    },
+    {
+      "entry": "occ_reply_finish",
+      "request": {
+        "records_json": "{\"handles\":[],\"references\":{}}",
+        "tail": ""
+      },
+      "status": 0,
+      "response": "{\"id\":6,\"provisional\":false,\"tree\":{\"m\":\"root\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"1\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"2\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"3\"}]},{\"m\":\"p\",\"k\":[{\"t\":\"Before\"},{\"m\":\"br\",\"k\":[]},{\"c\":\"Badge\",\"p\":{},\"k\":[{\"t\":\"ready\"}]},{\"m\":\"br\",\"k\":[]},{\"t\":\"After\"}]},{\"m\":\"list\",\"ordered\":false,\"k\":[{\"m\":\"item\",\"k\":[{\"t\":\"top\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"bottom\"}]}]},{\"m\":\"quote\",\"k\":[{\"m\":\"p\",\"k\":[{\"t\":\"first\"},{\"m\":\"br\",\"k\":[]},{\"t\":\"second\"}]}]},{\"m\":\"codeblock\",\"lang\":\"text\",\"text\":\"a\\nb\\n\",\"k\":[]}]},\"literals\":[],\"diagnostics\":[],\"plain_text\":\"1\\n2\\n3\\n\\nBefore\\n[ready]\\nAfter\\n\\n- top\\n  bottom\\n\\n> first\\n> second\\n\\n```text\\na\\nb\\n```\\n\",\"readable_text\":\"1\\n2\\n3\\n\\nBefore\\nready\\nAfter\\n\\n- top\\n  bottom\\n\\n> first\\n> second\\n\\n```text\\na\\nb\\n```\\n\"}"
+    }
+  ]
+}

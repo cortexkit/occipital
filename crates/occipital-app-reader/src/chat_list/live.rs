@@ -265,7 +265,8 @@ impl Live {
                     None => Next::Nothing,
                 }
             }
-            (Some("display"), Some("run_status")) => Next::Head,
+            (Some("display"), Some("run_status"))
+            | (Some("control"), Some("model_changed" | "model_change_failed")) => Next::Head,
             (Some("display"), Some("display_gap")) => Next::Follow,
             (Some("control"), Some("message_started")) => {
                 // Its end follows once it can be read.

@@ -1,0 +1,107 @@
+{
+  "asOf": 4,
+  "atMs": 1798420001000,
+  "entries": [
+    {
+      "atMs": 1000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Are the logs clean?",
+            "type": "text"
+          }
+        ],
+        "text": "Are the logs clean?"
+      },
+      "id": "m1",
+      "kind": "person",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00000",
+      "rev": 1,
+      "simple": true
+    },
+    {
+      "atMs": 2000,
+      "content": {
+        "final": true,
+        "network": "unknown",
+        "partIndex": 0,
+        "step": {
+          "completedAtMs": 2000
+        },
+        "text": "I'll look."
+      },
+      "id": "m2#k0",
+      "kind": "passage",
+      "message": "m2",
+      "ordinal": 2,
+      "part": "0",
+      "place": "0000000002.00001",
+      "rev": 2,
+      "simple": true
+    },
+    {
+      "atMs": 3000,
+      "content": {
+        "network": "unknown",
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "Please check the last hour, too.",
+            "type": "text"
+          }
+        ],
+        "text": "Please check the last hour, too."
+      },
+      "id": "m3",
+      "kind": "person",
+      "message": "m3",
+      "ordinal": 3,
+      "place": "0000000003.00000",
+      "rev": 3,
+      "simple": true
+    },
+    {
+      "content": {
+        "acceptedModalities": [
+          "image",
+          "pdf"
+        ],
+        "acceptsAttachments": true,
+        "activity": {
+          "atMs": 730,
+          "state": "busy"
+        },
+        "attachments": {
+          "maxFiles": 4,
+          "maxImages": 4
+        },
+        "harness": "broca",
+        "incarnation": "inc-a",
+        "lastRun": {
+          "runId": "run-31",
+          "state": "active"
+        },
+        "model": {
+          "model": "green",
+          "provider": "sample"
+        }
+      },
+      "id": "chat",
+      "kind": "chat",
+      "place": "~~",
+      "rev": 4,
+      "simple": true
+    }
+  ],
+  "log": "inc-a:7",
+  "stretches": [
+    {}
+  ],
+  "view": "full"
+}

@@ -72,6 +72,24 @@ CREATE TABLE harness_app_send_wait (
     },
 ];
 
+/// A folder that could not be opened here is not a folder on another computer.
+/// Keep it apart from the rows in the move stream. The trigger removes it
+/// with the refusal even if an older program deletes the row after an undo.
+pub(crate) const PATH_NAMESPACE: &str = "harness_app_send_wait_local_path";
+pub(crate) const PATH_MIGRATIONS: &[Migration] = &[Migration {
+    version: 1,
+    statements: "CREATE TABLE harness_app_send_wait_local_path (
+        session TEXT NOT NULL, client_message_id TEXT NOT NULL, path TEXT NOT NULL,
+        PRIMARY KEY(session, client_message_id)
+    ) WITHOUT ROWID;
+    CREATE TRIGGER forget_local_path AFTER DELETE ON harness_app_send_wait BEGIN
+        DELETE FROM harness_app_send_wait_local_path WHERE session=OLD.session AND client_message_id=OLD.client_message_id;
+    END;
+    CREATE TRIGGER move_local_path AFTER UPDATE OF session ON harness_app_send_wait BEGIN
+        UPDATE harness_app_send_wait_local_path SET session=NEW.session WHERE session=OLD.session AND client_message_id=OLD.client_message_id;
+    END;",
+}];
+
 /// At most this many entries come with `session.details`, the newest ones, oldest
 /// first; the reply says when more exist. The chat list has every one as an entry.
 pub const LIST_CAP: usize = 20;
@@ -119,6 +137,7 @@ pub struct EndedRun {
     pub runner_code: String,
     pub retry_after_ms: Option<i64>,
     pub cause: Option<String>,
+    pub path: Option<String>,
 }
 
 /// What a session's kept sends wait for, for as long as it takes: the person, or
@@ -158,6 +177,12 @@ impl SendQueue {
             .store_ahead()
         {
             return Err("harness_app_send_wait_schema_ahead".into());
+        }
+        if store
+            .migrate(PATH_NAMESPACE, PATH_MIGRATIONS)?
+            .store_ahead()
+        {
+            return Err("harness_app_send_wait_local_path_schema_ahead".into());
         }
         if store
             .migrate(super::send_retry::NAMESPACE, super::send_retry::MIGRATIONS)?
@@ -336,6 +361,9 @@ impl SendQueue {
                 let changed = tx.execute("UPDATE harness_app_send_queue SET state='unsent', reason=?3, ended_at=?4 WHERE session=?1 AND client_message_id=?2 AND state='queued'", params![session,id,reason,now])?;
                 if let (true, Some(ended)) = (changed > 0, ended) {
                     tx.execute("INSERT OR REPLACE INTO harness_app_send_wait(session,client_message_id,runner_code,retry_after_ms,cause) VALUES(?1,?2,?3,?4,?5)", params![session,id,ended.runner_code,ended.retry_after_ms,ended.cause])?;
+                    if let Some(path) = &ended.path {
+                        tx.execute("INSERT OR REPLACE INTO harness_app_send_wait_local_path(session,client_message_id,path) VALUES(?1,?2,?3)",params![session,id,path])?;
+                    }
                 }
                 changed
             }
@@ -465,9 +493,11 @@ impl SendQueue {
             self.0.with_read(|conn| {
                 conn.prepare(
                 "SELECT q.client_message_id,q.send_id,q.accepted_at,q.state,q.reason,q.ended_at,\
-                 w.runner_code,w.retry_after_ms,w.cause,r.kept_at,r.give_up_at FROM harness_app_send_queue q \
+                 w.runner_code,w.retry_after_ms,w.cause,r.kept_at,r.give_up_at,p.path FROM harness_app_send_queue q \
                  LEFT JOIN harness_app_send_wait w \
                  ON w.session=q.session AND w.client_message_id=q.client_message_id \
+                 LEFT JOIN harness_app_send_wait_local_path p \
+                 ON w.cause='workdir_missing' AND p.session=w.session AND p.client_message_id=w.client_message_id \
                  LEFT JOIN harness_app_send_retry r \
                  ON r.session=q.session AND r.client_message_id=q.client_message_id \
                  WHERE q.session=?1 \
@@ -496,6 +526,9 @@ impl SendQueue {
                     }
                     if let Some(cause) = row.get::<_, Option<String>>(8)? {
                         entry["cause"] = json!(cause);
+                    }
+                    if let Some(path) = row.get::<_, Option<String>>(11)? {
+                        entry["path"] = json!(path);
                     }
                     // Kept to be resent: the runner hasn't taken it yet, and
                     // this module gives up at `untilMs`.
@@ -638,6 +671,35 @@ mod tests {
             .clone()
     }
 
+    #[test]
+    fn local_path_goes_with_its_refusal() {
+        let q = queue();
+        q.queue(&entry("a", 10)).unwrap();
+        let missing = EndedRun {
+            runner_code: "invalid_params".into(),
+            retry_after_ms: None,
+            cause: Some("workdir_missing".into()),
+            path: Some("/example/orchard".into()),
+        };
+        assert!(q
+            .unsent("ses", "a", "start_refused", Some(&missing), 20)
+            .unwrap());
+        assert_eq!(q.all("ses").unwrap()[0]["path"], "/example/orchard");
+        assert_eq!(q.bring(&["ses".into()], "next", Some("broca")).unwrap(), 1);
+        assert_eq!(q.all("next").unwrap()[0]["path"], "/example/orchard");
+        q.0.with_conn_fenced(|tx| tx.execute("DELETE FROM harness_app_send_wait", []))
+            .unwrap();
+        assert_eq!(
+            q.0.with_read(|cx| cx.query_row(
+                "SELECT count(*) FROM harness_app_send_wait_local_path",
+                [],
+                |row| row.get::<_, i64>(0)
+            ))
+            .unwrap(),
+            0
+        );
+    }
+
     fn entry(id: &str, at: i64) -> Queued {
         Queued {
             session: "ses".into(),
@@ -689,12 +751,14 @@ mod tests {
             runner_code: "account_limit_exhausted".into(),
             retry_after_ms: Some(120_000),
             cause: None,
+            path: None,
         };
         assert!(q.unsent("ses", "a", "error", Some(&wait), 40).unwrap());
         let final_code = EndedRun {
             runner_code: "account_selection_final".into(),
             retry_after_ms: None,
             cause: None,
+            path: None,
         };
         assert!(q
             .unsent("ses", "b", "error", Some(&final_code), 50)

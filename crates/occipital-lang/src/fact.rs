@@ -166,7 +166,9 @@ impl std::fmt::Display for FactError {
 /// - A number is written by its unit: `count` grouped by thousands with its
 ///   `noun` ("41 parts"), `tokens` rounded ("18,200 tokens", "1 token"),
 ///   `bytes` in binary units ("7.6 MiB"), `duration` from milliseconds
-///   ("2m 5s"), `ratio` as a whole percent ("61%"). Without a unit it is a
+///   ("2m 5s"), `ratio` as a whole percent ("61%"). Ratios and build progress
+///   reserve 0% and 100% for exact endpoints. A value that would round to one
+///   of them uses a bound instead ("<1%", ">99%", ">100%" or "<0%"). Without a unit it is a
 ///   `count`. `approx` puts "about " in front, and an estimate shows no more
 ///   digits than it means: a count or tokens from 1,000 up is shortened to
 ///   thousands or millions, one decimal under ten ("about 6.7k tokens",
@@ -400,12 +402,20 @@ pub fn format_page_fact(fact: &PageFact, title: Option<&str>) -> Option<String> 
     Some(text)
 }
 
-/// A share as a whole percent, rounded half away from zero: 0.615 is "62%".
+/// Round half away from zero, but never make partial progress look like
+/// nothing or completion, or round a small overage down to the limit.
 fn percent(share: Decimal) -> Result<String, FactError> {
     let scaled = share
         .checked_mul(Decimal::from_scaled(100, 0))
         .map_err(|_| FactError::Range("a number the language can't hold"))?;
-    Ok(format!("{}%", number_text(scaled, Some(0), true)))
+    let whole = number_text(scaled, Some(0), true);
+    Ok(match whole.as_str() {
+        "0" if share > Decimal::ZERO => "<1%".into(),
+        "0" if share < Decimal::ZERO => "<0%".into(),
+        "100" if share < Decimal::ONE => ">99%".into(),
+        "100" if share > Decimal::ONE => ">100%".into(),
+        _ => format!("{whole}%"),
+    })
 }
 
 #[cfg(test)]

@@ -2,7 +2,13 @@ name: Publish Rust library
 
 on:
   push:
-    tags: ['cortexkit-occipital-lang-v*', 'cortexkit-occipital-refs-v*']
+    tags:
+      - 'cortexkit-occipital-lang-v*'
+      - 'cortexkit-occipital-blocks-v*'
+      - 'cortexkit-occipital-refs-v*'
+      - 'cortexkit-occipital-registry-v*'
+      - 'cortexkit-occipital-chat-list-v*'
+      - 'cortexkit-occipital-call-view-v*'
 
 permissions:
   contents: read
@@ -20,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install
-      - name: Match the tag to the package and verify all five test targets on main
+      - name: Match the tag to the package and verify all six test targets on main
         id: source
         shell: bash
         env:
@@ -30,7 +36,8 @@ jobs:
           git merge-base --is-ancestor "$revision" origin/main
           crate=${GITHUB_REF_NAME%-v*}
           case "$crate" in
-            cortexkit-occipital-lang|cortexkit-occipital-refs) ;;
+            cortexkit-occipital-lang|cortexkit-occipital-refs|cortexkit-occipital-registry) ;;
+            cortexkit-occipital-chat-list|cortexkit-occipital-call-view|cortexkit-occipital-blocks) ;;
             *) exit 1 ;;
           esac
           version=$(cargo metadata --locked --no-deps --format-version 1 |
@@ -41,7 +48,7 @@ jobs:
           [[ "$run" =~ ^[0-9]+$ ]]
           gh run view "$run" --json jobs | jq -e '
             [.jobs[] | select(any(.steps[]?; .name == "Test the workspace" and .conclusion == "success")) | .name] | sort ==
-            ["Test on darwin-arm64", "Test on linux-arm64", "Test on linux-x64", "Test on windows-arm64", "Test on windows-x64"]'
+            ["Test on darwin-arm64", "Test on darwin-x64", "Test on linux-arm64", "Test on linux-x64", "Test on windows-arm64", "Test on windows-x64"]'
           echo "crate=$crate" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Publish unless this version is already indexed
@@ -51,8 +58,13 @@ jobs:
           VERSION: ${{ steps.source.outputs.version }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          curl -fsS "https://index.crates.io/co/rt/$CRATE" -o "$RUNNER_TEMP/versions"
-          published=$(jq -s --arg v "$VERSION" 'any(.[]; .vers == $v)' "$RUNNER_TEMP/versions")
+          status=$(curl -sS -w '%{http_code}' "https://index.crates.io/co/rt/$CRATE" -o "$RUNNER_TEMP/versions")
+          case "$status" in
+            200) published=$(jq -s --arg v "$VERSION" 'any(.[]; .vers == $v)' "$RUNNER_TEMP/versions") ;;
+            # A package has no index entry until its first publication.
+            404) published=false ;;
+            *) echo "Cannot check the package index (HTTP $status)" >&2; exit 1 ;;
+          esac
           if [[ "$published" == false ]]; then
             cargo publish --locked --registry crates-io -p "$CRATE"
           fi

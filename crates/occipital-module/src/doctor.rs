@@ -302,6 +302,10 @@ fn known_namespaces(file: &str) -> Vec<(&'static str, i64)> {
         ),
         (send_queue::NAMESPACE, length(send_queue::MIGRATIONS)),
         (
+            send_queue::PATH_NAMESPACE,
+            length(send_queue::PATH_MIGRATIONS),
+        ),
+        (
             send_queue::WAIT_NAMESPACE,
             length(send_queue::WAIT_MIGRATIONS),
         ),

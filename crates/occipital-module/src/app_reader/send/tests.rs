@@ -239,6 +239,19 @@ struct Target(Arc<FakeRunner>, SessionRef);
 
 #[async_trait]
 impl SendTarget for Target {
+    async fn account_wait(&self) -> bool {
+        self.0
+            .captured
+            .lock()
+            .unwrap()
+            .get("role.describe")
+            .is_some_and(|reply| {
+                reply["result"]["capabilities"]
+                    .as_array()
+                    .is_some_and(|groups| groups.iter().any(|g| g == "wait_for_account"))
+            })
+    }
+
     fn reference(&self) -> &SessionRef {
         &self.1
     }
@@ -871,6 +884,64 @@ async fn unknown_and_unserved_sessions_are_refused_and_an_unreachable_lookup_is_
     assert!(f.receipts.get("offline", "m3", START).unwrap().is_none());
 }
 
+#[tokio::test(start_paused = true)]
+async fn account_wait_is_opted_in_only_for_declared_head_sends() {
+    for granted in [false, true] {
+        for declared in [false, true] {
+            let f = if granted {
+                granted_fixture(Kind::Head)
+            } else {
+                fixture(Kind::Head)
+            };
+            if declared {
+                let description =
+                    RoleDescribe::default().with_capabilities(vec!["wait_for_account".into()]);
+                f.runner
+                    .captured
+                    .lock()
+                    .unwrap()
+                    .insert("role.describe", json!({"result":description}));
+            }
+            for mode in ["queue", "steer", "interrupt"] {
+                let mut params = message(mode, "hello");
+                params["mode"] = json!(mode);
+                let reply = f.sender.send(params).await.unwrap();
+                let body = sends(&f.runner).pop().unwrap();
+                assert_eq!(body["send_id"], reply["effectId"]);
+                assert_eq!(
+                    body.get("wait_for_account"),
+                    declared.then_some(&Value::Bool(true))
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn account_wait_reaches_a_retry_and_the_queue_shows_the_reset() {
+    let f = granted_fixture(Kind::Head);
+    f.runner.unreachable.store(true, Ordering::SeqCst);
+    let receipt = f.sender.send(message("q1", "hello")).await.unwrap();
+    assert_eq!(receipt["held"], true);
+    let pending = json!({"result":{"state":"pending","submission_id":"sub-1","send_awaits":{
+        "party":"runner","reason":"account_limit","since_ms":START,"next_ms":START+3600000}}});
+    let description = RoleDescribe::default().with_capabilities(vec!["wait_for_account".into()]);
+    f.runner.captured.lock().unwrap().extend([
+        ("role.describe", json!({"result":description})),
+        ("session.send", pending.clone()),
+        ("session.send_status", pending),
+    ]);
+    f.runner.unreachable.store(false, Ordering::SeqCst);
+    assert!(f.sender.resend_kept_now("s").await);
+    let body = sends(&f.runner).pop().unwrap();
+    assert_eq!(body["wait_for_account"], true);
+    assert_eq!(body["send_id"], receipt["effectId"]);
+    let (rows, _) = f.receipts.queue().list("s").unwrap().unwrap();
+    assert_eq!(rows[0]["state"], "queued");
+    assert_eq!(rows[0]["awaits"]["nextMs"], START + 3600000, "{rows}");
+    assert!(rows[0].get("held").is_none());
+}
+
 #[tokio::test]
 async fn head_modes_map_onto_the_plan_granted_deliveries() {
     let f = granted_fixture(Kind::Head);
@@ -1267,6 +1338,167 @@ async fn repaired_chat_keeps_delivery_unknown() {
             1
         );
         assert!(!calls.iter().any(|(method, _)| method == "run.status"));
+    }
+}
+
+#[test]
+fn thalamus_spending_placement_recordings() {
+    for case in ["first-question", "after-a-pause"] {
+        let read = |file: &str| -> Value {
+            let path = format!("tests/data/thalamus-spending-placement-v1/{case}.{file}.json");
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        };
+        // The message arrived. The turn failed, so it is the head, not an
+        // undelivered message or the live end frame, that explains why.
+        let send: SendReply = serde_json::from_value(read("session-send_status.reply")).unwrap();
+        assert!(matches!(head_reply_fate(&send), Fate::Delivered));
+        let head: cortexkit_role_llm_runner::read::HeadMeta =
+            serde_json::from_value(read("session-head.reply")).unwrap();
+        assert!(head.snapshot_consistent());
+        let details =
+            occipital_app_reader::details::described(&occipital_app_reader::source::Head {
+                last_run: head.last_run_state,
+                last_run_error: head.last_run_error,
+                ..Default::default()
+            });
+        let run = &details["lastRun"];
+        assert_eq!(run["state"], "error");
+        assert_eq!(run["runId"], read("run-finished.frame")["event"]["run_id"]);
+        assert_eq!(run["error"]["providerCode"], "account_selection_final");
+        assert_eq!(run["error"]["cause"], "spending_placement_changed");
+        for file in ["run-status.reply", "run-result.reply"] {
+            let body = read(file);
+            assert_eq!(
+                refusal_cause(&body["error"]).as_deref(),
+                run["error"]["cause"].as_str()
+            );
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn broca_spending_placement_recordings() {
+    use crate::app_reader::{
+        broca::tests::served_samples::Served, chat_list, AppReader, UnwiredResolver,
+    };
+    let read = |file: &str| -> Value {
+        let path = format!("tests/data/broca-spending-placement-v1/{file}.reply.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let f = fixture(Kind::Head);
+    let app = Arc::new(AppReader::with_sender(
+        Arc::new(UnwiredResolver),
+        f.sender.clone(),
+    ));
+    let mut samples = Served::new("chat-list-spending-placement-v1", app.clone());
+    let cause = "spending_placement_changed";
+    let code = "account_selection_final";
+    let direct = read("placement.session.send");
+    let refusal = refused(
+        direct["code"].as_str().unwrap(),
+        direct["message"].as_str().unwrap(),
+        direct.get("detail"),
+    );
+    let wire = json!({"kind":"moduleError","code":refusal.code,"detail":refusal.detail,"message":refusal.message});
+    assert_eq!(
+        wire["detail"],
+        json!({"class":"final","runnerCode":code,"cause":cause})
+    );
+    samples.keep_file("direct.json", serde_json::to_vec(&wire).unwrap());
+    // The head still describes the preceding successful turn. The queued
+    // message's own status names the run whose error explains this refusal.
+    {
+        let mut replies = f.runner.captured.lock().unwrap();
+        replies.insert("session.send_status", read("placement.session.send_status"));
+        replies.insert("run.status", read("placement.run.status"));
+    }
+    f.sender.send(message("q1", "hello")).await.unwrap();
+    f.now.store(START + 5_000, Ordering::SeqCst);
+    eventually(|| {
+        f.receipts
+            .queue()
+            .list("s")
+            .unwrap()
+            .is_some_and(|(rows, _)| rows[0]["state"] == "unsent")
+    })
+    .await;
+    let entries = chat_list::waiting(&app, "s").await.unwrap();
+    let entry = serde_json::to_value(entries.first().unwrap()).unwrap();
+    assert_eq!(entry["state"], "refused");
+    assert_eq!(entry["content"]["runnerCode"], code);
+    assert_eq!(entry["content"]["cause"], cause);
+    assert!(entry["content"].get("retryAfterMs").is_none());
+    samples.keep_file("queued.json", serde_json::to_vec(&entry).unwrap());
+    let head: cortexkit_role_llm_runner::read::HeadMeta =
+        serde_json::from_value(read("resumed.session.head")["result"].clone()).unwrap();
+    assert!(head.snapshot_consistent());
+    let details = occipital_app_reader::details::described(&occipital_app_reader::source::Head {
+        last_run: head.last_run_state,
+        last_run_error: head.last_run_error,
+        ..Default::default()
+    });
+    let run = &details["lastRun"];
+    assert_eq!(run["error"]["providerCode"], code);
+    assert_eq!(run["error"]["cause"], cause);
+    assert_eq!(run["state"], "error");
+    samples.keep_file(
+        "resumed.json",
+        serde_json::to_vec(&json!({"lastRun":run})).unwrap(),
+    );
+    samples.check();
+}
+
+#[test]
+fn spending_placement_changed_is_specific_to_a_final_selection_error() {
+    let changed = "spending_placement_changed";
+    let detail = json!({"cause":changed,"class":"permanent","routing_code":"account_unservable"});
+    assert_eq!(
+        runner_refused_detail("account_selection_final", Some(&detail), START),
+        json!({"class":"final","runnerCode":"account_selection_final","cause":changed})
+    );
+    let cause = |code: &str| {
+        refusal_cause(&json!({"provider_code":code, "class":"permanent", "cause":changed}))
+    };
+    assert_eq!(cause("account_selection_final").as_deref(), Some(changed));
+    assert_eq!(cause("provider_error"), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn missing_workdir_matches_direct_and_queued_sends() {
+    let data: Value = serde_json::from_str(
+        cortexkit_role_llm_runner::vectors::file("follows-folder.json").unwrap(),
+    )
+    .unwrap();
+    let direct = runner_refused_detail(
+        "invalid_params",
+        Some(&data["refused_send"]["detail"]),
+        START,
+    );
+    assert_eq!(direct["cause"], "workdir_missing");
+    assert_eq!(direct["path"], "/example/orchard-2027");
+    for (field, expected) in [("scope", true), ("other", false)] {
+        let f = fixture(Kind::Head);
+        let mut run = data["run_result"].clone();
+        run["error"]["detail"]["field"] = json!(field);
+        {
+            let mut replies = f.runner.captured.lock().unwrap();
+            replies.insert("session.send_status", json!({"result":data["send_status"]}));
+            replies.insert("run.status", json!({"result":run}));
+        }
+        f.sender.send(message("q1", "hello")).await.unwrap();
+        f.now.store(START + 5000, Ordering::SeqCst);
+        let list = || f.receipts.queue().list("s").unwrap();
+        eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+        let row = &list().unwrap().0[0];
+        assert_eq!(row["reason"], "start_refused");
+        assert_eq!(row["runnerCode"], "invalid_params");
+        for key in ["cause", "path"] {
+            if expected {
+                assert_eq!(row[key], direct[key]);
+            } else {
+                assert!(row.get(key).is_none());
+            }
+        }
     }
 }
 
@@ -1861,6 +2093,25 @@ async fn refused_before_start_is_unsent_with_either_receipt() {
             );
         }
     }
+}
+
+#[test]
+fn spending_unsettled_is_retryable_without_routing_details() {
+    let code = "spending_unsettled";
+    let detail = json!({"choice":"private-example"});
+    assert_eq!(
+        runner_refused_detail(code, Some(&detail), 0),
+        json!({"class":"transient","runnerCode":code})
+    );
+}
+
+#[test]
+fn spend_check_unavailable_is_retryable() {
+    let code = "spend_check_unavailable";
+    assert_eq!(
+        runner_refused_detail(code, None, 0),
+        json!({"class":"transient","runnerCode":code})
+    );
 }
 
 /// A held worker steer that ends `not_delivered` is unsent, never taken for

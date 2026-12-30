@@ -207,6 +207,23 @@ async fn a_picture_without_words_stands_alone_in_the_list() {
     }
 }
 
+#[test]
+fn four_harnesses_declare_account_waits() {
+    let set = "thalamus-new-rules-describe-v1";
+    keeps_checksums(set, "9231063e99541de1", 5);
+    for host in ["antigravity", "claude-code", "opencode2", "pi"] {
+        let checked = check_describe(&answer_in(set, &format!("{host}.json"))).unwrap();
+        for group in [
+            "wait_for_account",
+            "session_hold",
+            "on_spend_limit",
+            "turn_end_stamp",
+        ] {
+            assert!(checked.declares(group), "{host} {group}");
+        }
+    }
+}
+
 /// The descriptions of the runner's hosts that name what a reply refers to, and
 /// of Antigravity once it orders its feed, pass this reader's check.
 #[test]

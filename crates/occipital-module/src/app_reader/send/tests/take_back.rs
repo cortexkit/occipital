@@ -64,11 +64,15 @@ async fn each_message_taken_back_is_told_at_once() {
     let mut told = f.sender.queue_changes();
     let slow = f.sender.lock("s", "m2");
     let _held = slow.lock().await;
-    let both = take_back(&f, &["m1", "m2"]);
-    let both = tokio::time::timeout(Duration::from_millis(300), both);
-    assert!(both.await.is_err());
+    // Cancel on the first write's notification, not after a guessed disk latency.
+    // The second lock stays held, so the batch cannot finish before we hear it.
+    tokio::select! {
+        biased;
+        reply = take_back(&f, &["m1", "m2"]) => panic!("batch finished with m2 locked: {reply}"),
+        notice = told.recv() => assert_eq!(notice.unwrap(), "s"),
+        _ = tokio::time::sleep(Duration::from_secs(30)) => panic!("no queue change while m2 is locked"),
+    }
     assert!(listed(&f).await.is_empty());
-    assert_eq!(told.try_recv().unwrap(), "s");
 }
 
 #[tokio::test]

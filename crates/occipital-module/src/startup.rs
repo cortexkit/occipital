@@ -57,7 +57,7 @@ impl Fatal {
 
     /// Write the line and turn the status into an exit code.
     pub fn report(&self) -> ExitCode {
-        eprintln!("{}", self.line);
+        cortexkit_cli_output::errln!("{}", self.line);
         ExitCode::from(self.code)
     }
 }
@@ -121,6 +121,8 @@ pub fn require_launch_nonce(
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
+    /// Print the chat error vocabulary without opening any stores.
+    Causes,
     /// Print the manifest and exit.
     Manifest,
     /// Print the crate version and embedded build commit and exit.
@@ -139,7 +141,7 @@ pub enum Mode {
     Unexpected(String),
 }
 
-/// Only `--manifest`, `--version`, `--decode-frame`, `--help` or `-h` on its
+/// Only `--causes`, `--manifest`, `--version`, `--decode-frame`, `--help` or `-h` on its
 /// own, or `doctor` first, runs without proof that the daemon started it.
 /// `--subc <file>` is a start that must have that proof
 /// ([`require_daemon_start`]); any other argument is refused by name, and the
@@ -149,6 +151,7 @@ pub fn mode(args: &[String]) -> Mode {
     match args {
         [first, ..] if first == "doctor" => Mode::Doctor,
         [flag] if flag == "--manifest" => Mode::Manifest,
+        [flag] if flag == "--causes" => Mode::Causes,
         [flag] if flag == "--version" => Mode::Version,
         [flag] if flag == crate::media::DECODE_FRAME_FLAG => Mode::DecodeFrame,
         [flag] if flag == "--help" || flag == "-h" => Mode::Help,
@@ -180,18 +183,32 @@ usage:
   ck-occipital --subc <connection-file>   serve the daemon's connection (the daemon passes this)
   ck-occipital --version                  print the version and build commit
   ck-occipital --manifest                 print the module manifest as JSON
+  ck-occipital --causes                   print the list of chat error causes as JSON
   ck-occipital --help, -h                 print this help
   ck-occipital doctor ...                 check Chat Views' data for `ck doctor` (doctor --help)
 
 ck-occipital --decode-frame is for the module's own use: it decodes one video frame.
 ";
 
+/// A machine reader needs the entire document, even if it closes the pipe.
+fn required_output(bytes: &[u8]) -> ExitCode {
+    match cortexkit_cli_output::write_all(bytes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => Fatal::new(
+            EXIT_SERVE_FAILURE,
+            "ck-occipital: cannot write output:",
+            error,
+        )
+        .report(),
+    }
+}
+
 /// Print the manifest for `--manifest`.
 pub fn print_manifest() -> ExitCode {
     match crate::manifest::manifest_json() {
-        Ok(json) => {
-            println!("{json}");
-            ExitCode::SUCCESS
+        Ok(mut json) => {
+            json.push('\n');
+            required_output(json.as_bytes())
         }
         Err(error) => Fatal::new(EXIT_SERVE_FAILURE, "ck-occipital:", error).report(),
     }
@@ -212,8 +229,9 @@ pub fn run(args: &[String]) -> ExitCode {
             .report();
         }
         Mode::Manifest => return print_manifest(),
+        Mode::Causes => return required_output(crate::causes::LIST.as_bytes()),
         Mode::Version => {
-            println!(
+            cortexkit_cli_output::outln!(
                 "ck-occipital {} {}",
                 env!("CARGO_PKG_VERSION"),
                 crate::manifest::BUILD_GIT_SHA
@@ -222,7 +240,7 @@ pub fn run(args: &[String]) -> ExitCode {
         }
         Mode::DecodeFrame => return crate::media::serve_decode_frame(),
         Mode::Help => {
-            print!("{USAGE}");
+            cortexkit_cli_output::out!("{USAGE}");
             return ExitCode::SUCCESS;
         }
         Mode::Serve => {}
@@ -242,7 +260,7 @@ pub fn run(args: &[String]) -> ExitCode {
     // The fleet log, installed before anything that logs. A start the daemon
     // did not make (no `SUBC_MODULE_ID`) serves without it rather than refusing.
     if let Err(error) = cortexkit_log::init_from_env_with_crates(log_crates()) {
-        eprintln!("ck-occipital: fleet log unavailable: {error}");
+        cortexkit_cli_output::errln!("ck-occipital: fleet log unavailable: {error}");
     }
     let Some(connection_file) = connection_file(args) else {
         return Fatal::new(

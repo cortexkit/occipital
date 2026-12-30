@@ -400,6 +400,56 @@ fn provisional_pictures_at_every_prefix_do_not_depend_on_transport_chunking() {
     }
 }
 
+#[test]
+fn written_lines_survive_in_reply_trees() {
+    use crate::eval::tree::{MarkdownKind, TreeNode};
+    fn breaks(nodes: &[TreeNode]) -> usize {
+        nodes
+            .iter()
+            .map(|n| match n {
+                TreeNode::Markdown { kind, children } => {
+                    usize::from(matches!(kind, MarkdownKind::HardBreak)) + breaks(children)
+                }
+                TreeNode::Component { children, .. } => breaks(children),
+                _ => 0,
+            })
+            .sum()
+    }
+    for (source, count) in [
+        ("1\n2\n3", 2),
+        ("**Heading**\nwords", 1),
+        ("- first\n  continuation", 1),
+        ("> first\n> continuation", 1),
+        ("First\n<Badge>ok</Badge> after", 1),
+        ("<Callout>\nFirst\nSecond\n</Callout>", 1),
+        ("one  \ntwo", 1),
+        ("one\n\ntwo", 0),
+    ] {
+        let mut s = session();
+        let live = s
+            .chunk(format!("{source}\n\n").as_bytes())
+            .unwrap()
+            .unwrap();
+        let stored = s.finish(&[], BTreeMap::new(), vec![]).unwrap();
+        for r in [live, stored] {
+            assert_eq!(
+                breaks(&r.tree.blocks),
+                count,
+                "{source}: {:?}",
+                r.tree.blocks
+            );
+            if source == "1\n2\n3" {
+                assert_eq!(r.readable_text.as_str().trim_end(), source);
+                if r.provisional {
+                    assert!(r.plain_text.as_str().is_empty());
+                } else {
+                    assert_eq!(r.plain_text.as_str().trim_end(), source);
+                }
+            }
+        }
+    }
+}
+
 /// The words a streaming reply reads as are those of the stored one, so an app
 /// that draws them sees no title or empty line appear when the reply ends.
 #[test]

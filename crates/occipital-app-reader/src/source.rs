@@ -141,6 +141,8 @@ pub struct Head {
     /// What a send naming no model would use next, `{provider, model, variant?}`.
     /// `None` means unknown.
     pub model: Option<Value>,
+    /// What the active turn still uses while the selected model waits.
+    pub model_change: Option<Value>,
     /// While another model answers in place of the one `model` names, that
     /// round as the apps read it (`fallback`): `{requested, answered, sinceMs,
     /// until, untilMs?, category?, remainingReplies?}`. The runner computes it
@@ -214,14 +216,11 @@ fn last_run_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
         if let Some(window) = error.limit_window().filter(|window| limit_window(window)) {
             error_value["limitWindow"] = json!(window);
         }
-        // Why a run stopped because the computer's model list isn't trusted.
-        // The code alone can't tell a withdrawn list from one that can't be
-        // checked, or from one that was only replaced, after which a new
-        // message works at once.
-        if let Some(cause) = error.cause.as_deref().filter(|cause| {
-            error.provider_code.as_deref() == Some(errors::CATALOG_WITHDRAWN)
-                && model_list_cause(cause)
-        }) {
+        if let Some(cause) = error
+            .cause
+            .as_deref()
+            .filter(|cause| run_cause(error.provider_code.as_deref(), cause))
+        {
             error_value["cause"] = json!(cause);
         }
         value["error"] = error_value;
@@ -229,17 +228,19 @@ fn last_run_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
     value
 }
 
-/// Whether `cause` is one the runner contract names for a model list that
-/// isn't trusted (`catalog_withdrawn`, §14.8). Causes are open strings, so
-/// one this crate doesn't know is left out rather than sent for an app to
-/// word.
-pub fn model_list_cause(cause: &str) -> bool {
-    [
-        errors::causes::MODEL_LIST_REPLACED,
-        errors::causes::MODEL_LIST_REFRESH_FAILED,
-        errors::causes::TRUST_RECORD_UNREADABLE,
-    ]
-    .contains(&cause)
+/// A stopped run and its undelivered message need the same explanation.
+/// Only pass known pairs: a changed spending approval isn't a missing account.
+pub fn run_cause(code: Option<&str>, cause: &str) -> bool {
+    match code {
+        Some("account_selection_final") => cause == "spending_placement_changed",
+        Some(errors::CATALOG_WITHDRAWN) => [
+            errors::causes::MODEL_LIST_REPLACED,
+            errors::causes::MODEL_LIST_REFRESH_FAILED,
+            errors::causes::TRUST_RECORD_UNREADABLE,
+        ]
+        .contains(&cause),
+        _ => false,
+    }
 }
 
 /// Whether `window` passes to the apps as a run's `limitWindow`. The runner
@@ -268,7 +269,7 @@ pub fn limit_window(window: &str) -> bool {
 /// left out when `from` is one this crate doesn't know, since the apps would
 /// have no true label for it.
 pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Value {
-    use cortexkit_role_llm_runner::awaits::AwaitMessageFrom;
+    use cortexkit_role_llm_runner::awaits::{AwaitAction, AwaitCause, AwaitMessageFrom};
     let mut value = json!({"party": String::from(wait.party.clone()), "sinceMs": wait.since_ms});
     if let Some(reason) = &wait.reason {
         value["reason"] = json!(reason);
@@ -286,6 +287,9 @@ pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Valu
         value["person"] = json!({"action": String::from(person.action.clone())});
         if let Some(on) = &person.on {
             value["person"]["on"] = json!(on);
+        }
+        if person.action == AwaitAction::SignIn && person.cause == Some(AwaitCause::KeyRefused) {
+            value["person"]["cause"] = json!("key_refused");
         }
     }
     if let Some(message) = wait
@@ -315,6 +319,9 @@ impl Head {
         }
         if let Some(model) = &self.model {
             reply["model"] = model.clone();
+        }
+        if let Some(change) = &self.model_change {
+            reply["modelChange"] = change.clone();
         }
         if let Some(fallback) = &self.fallback {
             reply["fallback"] = fallback.clone();
@@ -450,7 +457,7 @@ pub fn accepts(reply: &mut Value, head: &Head) {
 
 #[cfg(test)]
 #[test]
-fn a_run_errors_cause_is_shown_only_when_the_contract_names_it_for_the_model_list() {
+fn a_run_error_only_shows_a_cause_that_belongs_to_its_code() {
     let run: LastRunState =
         serde_json::from_value(json!({"run_id": "run_a", "state": "error"})).unwrap();
     let shown = |code: &str, cause: &str| {
@@ -469,4 +476,8 @@ fn a_run_errors_cause_is_shown_only_when_the_contract_names_it_for_the_model_lis
         Value::Null
     );
     assert_eq!(shown("provider_error", "model_list_replaced"), Value::Null);
+    let changed = "spending_placement_changed";
+    assert_eq!(shown("account_selection_final", changed), changed);
+    assert_eq!(shown("account_selection_final", "other"), Value::Null);
+    assert_eq!(shown("provider_error", changed), Value::Null);
 }

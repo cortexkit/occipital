@@ -36,6 +36,57 @@ fn ck_occipital(home: &Path, args: &[&str]) -> Command {
     command
 }
 
+#[test]
+fn closed_reader_only_stops_ordinary_output() {
+    let home = tempfile::tempdir().unwrap();
+    for (args, expected) in [
+        (&["--help"][..], 0),
+        (&["-h"], 0),
+        (&["--version"], 0),
+        (&["doctor", "--help"], 0),
+        (&["--manifest"], 1),
+        (&["--causes"], 1),
+    ] {
+        // Close before spawning so even a one-line answer cannot win the race.
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let mut command = ck_occipital(home.path(), args);
+        command.stdout(writer);
+        let output = run(command);
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(
+            output.stderr.is_empty(),
+            expected == 0,
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(!stderr(&output).contains("panicked"));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_output_device_still_fails() {
+    let home = tempfile::tempdir().unwrap();
+    for flag in ["--version", "--manifest", "--causes"] {
+        let mut command = ck_occipital(home.path(), &[flag]);
+        command.stdout(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open("/dev/full")
+                .unwrap(),
+        );
+        let output = run(command);
+        assert_eq!(output.status.code(), Some(1), "{flag}: {}", stderr(&output));
+        assert!(!output.stderr.is_empty());
+    }
+}
+
 fn run(mut command: Command) -> Output {
     command.output().expect("run the ck-occipital binary")
 }

@@ -1455,6 +1455,21 @@ fn text_references() -> Vector {
 fn format_facts() -> Vec<(String, Vector)> {
     [
         (
+            "small-share",
+            r#"{"label":"Context after","value":0.00101010101010101,"unit":"ratio"}"#,
+            json!({"label":"Context after","text":"<1%","tone":"neutral"}),
+        ),
+        (
+            "almost-done",
+            r#"{"label":"Code map","state":"building","progress":0.995}"#,
+            json!({"label":"Code map","text":"Building, >99%","tone":"info"}),
+        ),
+        (
+            "over-limit",
+            r#"{"label":"Usage","value":1.001,"unit":"ratio"}"#,
+            json!({"label":"Usage","text":">100%","tone":"neutral"}),
+        ),
+        (
             "number",
             r#"{"label":"Removes","value":18200,"unit":"tokens","approx":true}"#,
             json!({"label": "Removes", "text": "about 18k tokens", "tone": "neutral"}),
@@ -1692,6 +1707,18 @@ fn generate() -> BTreeMap<String, Vec<u8>> {
         "reply-open-callout-streamed".to_owned(),
         reply_open_callout(),
     ));
+    let mut lines = Session::new();
+    for piece in [
+        "1\n2\n3\n\n",
+        "Before\n<Badge>ready</Badge>\nAfter\n\n",
+        "- top\n  bottom\n\n",
+        "> first\n> second\n\n",
+        "```text\na\nb\n```\n",
+    ] {
+        lines.chunk(piece.as_bytes());
+    }
+    lines.finish(&[], &records(&[], json!([])));
+    vectors.push(("reply-written-lines".to_owned(), lines.into_vector()));
     section16_checks(&mut vectors);
     reserved_writes(&mut vectors);
     tool_rows(&mut vectors);

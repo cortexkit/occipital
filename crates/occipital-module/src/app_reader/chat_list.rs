@@ -39,7 +39,7 @@ use tokio::sync::{broadcast, watch};
 use tokio::time::Instant;
 
 use super::broca::{BrocaSource, REATTACH};
-use super::route::{error_outcome, Exchange};
+use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
 
 pub const WATCH: &str = "session.chat_watch";
@@ -487,6 +487,9 @@ async fn bring_along(app: Arc<AppReader>, chat: Arc<Chat>) {
 
 /// One subscription's reader.
 struct Reader<'a> {
+    /// Old messages arrive in batches, oldest first. A turn can't begin
+    /// until all are in, so only the first page and waiting sends matter.
+    importing: bool,
     app: &'a Arc<AppReader>,
     chat: &'a Arc<Chat>,
     source: Arc<BrocaSource>,
@@ -553,6 +556,7 @@ impl<'a> Reader<'a> {
         chat.change_silently(|list| list.live_mut().forget());
         let now = Instant::now();
         let mut reader = Self {
+            importing: false,
             app,
             chat,
             source,
@@ -651,6 +655,16 @@ impl<'a> Reader<'a> {
 
     fn take(&mut self, event: &Value) -> Option<End> {
         use cortexkit_role_llm_runner::live::event_types::NOTICE_DELIVERED;
+        if self.importing
+            && event["kind"] == "control"
+            && (event["runner_event"] == "history_intake_ended"
+                || event["event"]["type"] == "run_started")
+        {
+            self.reads = Some(Instant::now());
+        }
+        if self.importing && event["event"]["type"] == "message_finished" {
+            return None;
+        }
         if event["event"]["type"] == NOTICE_DELIVERED {
             self.source.keep_notice(&event["event"]);
         }
@@ -814,10 +828,25 @@ impl<'a> Reader<'a> {
         count.min(CATCH_UP) as u32
     }
 
+    fn same_import(&self, head: &Head) -> bool {
+        self.importing
+            && head.history_intake
+            && self
+                .chat
+                .list
+                .guard()
+                .as_ref()
+                .is_some_and(|list| is_of(list.log(), head.incarnation.as_deref()))
+    }
+
     /// Reads the newest messages and everything kept beside them.
     async fn read(&mut self) -> Result<(), ReadError> {
         let delivered = self.chat.change_silently(|list| list.delivered());
         let head = self.source.head().await?;
+        if self.same_import(&head) {
+            return Ok(());
+        }
+        self.importing = head.history_intake;
         let last = head.last_ordinal.unwrap_or(0);
         let count = self.count(last);
         let page = self.source.newest_from(&head, count).await?;
@@ -888,7 +917,11 @@ impl<'a> Reader<'a> {
             self.reads.get_or_insert(Instant::now() + GATHER);
         }
         self.settle_stored().await;
-        self.rewritten(&head);
+        if self.importing {
+            self.compares = None;
+        } else {
+            self.rewritten(&head);
+        }
         self.heads = Instant::now() + RECHECK;
         if matches!(*self.chat.standing.borrow(), Standing::Open) {
             self.tell();
@@ -968,6 +1001,14 @@ impl<'a> Reader<'a> {
     async fn read_head(&mut self) -> Result<(), ReadError> {
         let head = self.source.head().await?;
         self.heads = Instant::now() + RECHECK;
+        if self.importing {
+            // Older runners send no event for the end of intake. Schedule a
+            // page read so historyIntake disappears with the final page.
+            if !self.same_import(&head) {
+                self.reads = Some(Instant::now());
+            }
+            return Ok(());
+        }
         let state = self.state(&head).await;
         let last = head.last_ordinal.unwrap_or(0);
         let more = self.chat.change_silently(|list| {
@@ -1893,7 +1934,7 @@ pub(super) async fn serve_watch(
         notices, view = params["view"].as_str().unwrap_or("full"), end, "app watch ended");
     match result {
         Ok(()) => HandlerOutcome::Streamed,
-        Err(error) => error_outcome(&error),
+        Err(error) => chat_error(&error),
     }
 }
 
