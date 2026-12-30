@@ -1,0 +1,27 @@
+{
+  "format": "engram-restore/v1",
+  "module": "occipital",
+  "run": "0000000000000000000000000000000a",
+  "restore_run": "rr_5f0c1d2e",
+  "undo": "/example/cortexkit/restores/rr_5f0c1d2e/undo/occipital/data",
+  "computer": {
+    "name": "Study",
+    "machine_id": "01JTESTACCT00000000000000M"
+  },
+  "made_at_ms": 1798286400000,
+  "entries": [
+    {
+      "id": "occipital/store",
+      "path": "occipital_store",
+      "read_at_ms": 1798286390000,
+      "to": "store.db",
+      "to_is": "file",
+      "formats": {
+        "store.db": 1
+      },
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "restored_at_ms": 1798290000000,
+  "this_computer": true
+}

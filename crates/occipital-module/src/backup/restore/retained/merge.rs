@@ -348,8 +348,39 @@ mod tests {
         assert_eq!(kept, Ids::from([LOCAL.into()]));
         assert_eq!(skip, Ids::from([OTHER.into(), DELETED.into()]));
         let skip = Ids::from([DELETED.into()]);
-        for _ in 0..2 {
-            pending.merge(home, &files, 11, &kept, &skip).unwrap();
+        for attempt in 0..3 {
+            if attempt == 1 {
+                // A restart after removing the backup and committing only the
+                // first database must also rebuild the other two databases.
+                files
+                    .store
+                    .with_conn_fenced(|tx| {
+                        tx.execute(
+                            "DELETE FROM harness_app_send_queue WHERE session=?1",
+                            [LOCAL],
+                        )
+                    })
+                    .unwrap();
+                files
+                    .notices
+                    .with_conn_fenced(|tx| {
+                        tx.execute("DELETE FROM notice_records WHERE session=?1", [LOCAL])
+                    })
+                    .unwrap();
+            }
+            let resumed = super::super::pending(home).unwrap().unwrap();
+            resumed.merge(home, &files, 11, &kept, &skip).unwrap();
+            assert_eq!(
+                files
+                    .notices
+                    .with_conn(|db| db.query_row(
+                        "SELECT count(*) FROM notice_records WHERE session=?1",
+                        [LOCAL],
+                        |row| row.get::<_, i64>(0)
+                    ))
+                    .unwrap(),
+                1
+            );
             let keys=files.records.with_conn(|db|db.query_row("SELECT group_concat(call_key) FROM (SELECT call_key FROM display_call_pins ORDER BY call_key)",[],|row|row.get::<_,String>(0))).unwrap();
             assert_eq!(keys, "incoming,local,normal");
             let state = files

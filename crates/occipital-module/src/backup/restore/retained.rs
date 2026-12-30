@@ -94,11 +94,7 @@ async fn reconcile(
         return Ok(());
     };
     let now = crate::display::store::now_ms();
-    let before = state.outgoing.len();
-    state
-        .outgoing
-        .retain(|old| old.restored.saturating_add(MAX_AGE) > now);
-    if state.outgoing.len() != before {
+    if state.forget_paths(now) {
         save(home, &state)?;
     }
     // If the owner declined a later exchange it still knows the preceding
@@ -190,6 +186,27 @@ struct Pending {
     forgotten: BTreeSet<String>,
 }
 
+impl Pending {
+    // Keep the run and its position, never the expired path. Removing the
+    // oldest slot would promote an unmerged backup to the original computer.
+    fn forget_paths(&mut self, now: i64) -> bool {
+        let mut changed = false;
+        for old in &mut self.outgoing {
+            if old.root.as_os_str().is_empty() {
+                continue;
+            }
+            if old.restored.saturating_add(MAX_AGE) <= now
+                || matches!(fs::symlink_metadata(&old.root),Err(e) if e.kind()==io::ErrorKind::NotFound)
+            {
+                old.root.clear();
+                old.files.clear();
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
 fn real_folder(root: &Path) -> bool {
     root.is_absolute()
         && root
@@ -277,13 +294,10 @@ pub(super) fn remember(root: &Path, note: &Value, restored: i64) -> Result<(), c
         files,
     }];
     let mut forgotten = BTreeSet::new();
-    if let Some(old) = pending(undo)? {
+    if let Some(mut old) = pending(undo)? {
+        old.forget_paths(restored);
         forgotten = old.forgotten;
-        outgoing.extend(
-            old.outgoing.into_iter().filter(|older| {
-                older.run != run && older.restored.saturating_add(MAX_AGE) > restored
-            }),
-        );
+        outgoing.extend(old.outgoing.into_iter().filter(|older| older.run != run));
     }
     save(
         root,
@@ -410,6 +424,14 @@ mod tests {
             assert_eq!(fs::read(second.join(FILE)).unwrap(), before);
         }
         remember(&third, &next, MAX_AGE + 2).unwrap();
-        assert_eq!(pending(&third).unwrap().unwrap().outgoing.len(), 1);
+        let mut saved = pending(&third).unwrap().unwrap();
+        assert_eq!(saved.outgoing.len(), 2);
+        assert_eq!(saved.outgoing[1].run, "one");
+        assert!(saved.outgoing[1].root.as_os_str().is_empty());
+        assert!(saved.outgoing[1].files.is_empty());
+        assert!(saved.forget_paths(2 * MAX_AGE + 2));
+        assert_eq!(saved.outgoing[0].run, "two");
+        assert!(saved.outgoing[0].root.as_os_str().is_empty());
+        assert!(!saved.forget_paths(2 * MAX_AGE + 3));
     }
 }

@@ -119,6 +119,41 @@ mod tests {
     }
 
     #[test]
+    fn replacement_home_service_documents() {
+        // These restored.json examples are synthetic, not service recordings.
+        for case in [
+            "from-another-computer",
+            "from-this-computer",
+            "restored-by-hand",
+        ] {
+            let dir = ScratchDir::new("restore-document");
+            let store = open(&dir);
+            let home = store.data_root();
+            let undo = dir.path().join("empty");
+            fs::create_dir(&undo).unwrap();
+            let mut note: serde_json::Value = serde_json::from_slice(
+                &fs::read(format!("tests/data/restored-v1/{case}.json")).unwrap(),
+            )
+            .unwrap();
+            if note.get("undo").is_some() {
+                note["undo"] = serde_json::json!(undo.canonicalize().unwrap());
+            }
+            fs::write(home.join("restored.json"), note.to_string()).unwrap();
+            let restored = Restored::take(home).unwrap().unwrap();
+            assert_eq!(
+                restored.restored_at_ms,
+                note["restored_at_ms"].as_u64().unwrap()
+            );
+            assert!(prepare(&store).unwrap());
+            let gate = retained::Gate::default();
+            gate.arm(home).unwrap();
+            assert_eq!(gate.waiting(), case == "from-another-computer");
+            restored.done().unwrap();
+            assert!(!prepare(&store).unwrap());
+        }
+    }
+
+    #[test]
     fn replacement_home_keeps_words_but_never_resumes_work() {
         let old = ScratchDir::new("old-home");
         let new = ScratchDir::new("new-home");
