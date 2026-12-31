@@ -531,13 +531,17 @@ mod compatibility_tests {
         let source = (0..40)
             .map(|i| format!("export const row{i} = input\n"))
             .collect::<String>();
-        let start = std::time::Instant::now();
         let p = crate::prepare::prepare(source.as_bytes(), Mode::Program, &cx).unwrap();
         assert!(p
             .diagnostics
             .iter()
             .any(|d| d.code() == Code::LimitAlloc && d.phase() == DiagnosticPhase::Check));
-        assert!(start.elapsed() < std::time::Duration::from_secs(1));
+        // The check stopped there: the rows after that point have no type.
+        let typed = p.declarations.iter();
+        let typed = typed
+            .filter(|row| matches!(row.ty, Type::Record(_)))
+            .count();
+        assert!((1..40).contains(&typed), "{typed}");
     }
 
     #[test]

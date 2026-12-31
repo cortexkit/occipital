@@ -257,6 +257,9 @@ async fn the_file_budget_samples_are_what_the_reader_serves() {
         limits["attachments"].get("filesBytes").is_none(),
         "{limits}"
     );
+    // The clock stands while the files are copied, so that a slow computer doesn't
+    // reach the time after which a send is kept for later.
+    tokio::time::pause();
     let sent = r
         .keep(
             "04-send-without-budget",
