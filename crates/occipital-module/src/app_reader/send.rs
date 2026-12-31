@@ -2105,6 +2105,10 @@ enum Fate {
 
 use super::send_queue::End;
 
+// After restoring a runner's store, only its record of acceptance may remain.
+// Unlike an unreachable runner, it has answered for good.
+const OUTCOME_UNKNOWN: &str = "outcome_unknown";
+
 /// What an answer of `session.send_status` says, for the log: the send's state,
 /// with where it was delivered, or why there is none. `false` when the answer
 /// leaves open what became of a send the runner took.
@@ -2131,6 +2135,7 @@ fn told_of(answer: &Result<Value, RunnerError>) -> (bool, String) {
 /// answer of `pending` or an unknown send settles it as expired.
 fn steer_fate(answer: Result<Value, RunnerError>, past: bool) -> Fate {
     match answer {
+        Err(RunnerError::Refused { code, .. }) if code == OUTCOME_UNKNOWN => Fate::Unconfirmed,
         Ok(reply) => match serde_json::from_value::<SendReply>(reply) {
             Ok(reply) if reply.state == states::EXPIRED => Fate::Expired,
             Ok(reply)
@@ -2271,7 +2276,10 @@ fn head_fate(answer: Result<&Value, &RunnerError>) -> Fate {
         // nobody knows, and offering to send the words again could run them
         // twice.
         Err(RunnerError::Refused { code, .. })
-            if code == cortexkit_role_llm_runner::errors::UNKNOWN_SEND =>
+            if matches!(
+                code.as_str(),
+                cortexkit_role_llm_runner::errors::UNKNOWN_SEND | OUTCOME_UNKNOWN
+            ) =>
         {
             Fate::Unconfirmed
         }

@@ -92,6 +92,13 @@ After an undo, a runner without sealed history support can refuse the older part
 
 ## Sending
 
+After restoring a runner's store or undoing a restore, the runner can know
+that it accepted a message without knowing whether it arrived. A terminal
+`outcome_unknown` ends the wait for a queued or held message as `unknown`,
+including when a worker's steer has passed its deadline. A direct send gets
+`runner_refused` with `detail.runnerCode: "outcome_unknown"` and class `final`.
+Neither answer means the message failed to arrive. No automatic resend follows.
+
 When a runner declares `wait_for_account`, Chat Views asks it to keep a person's message until an account can take it (`session.send` with `wait_for_account: true`, runner contract §9.35). Otherwise it omits `wait_for_account`. The same rule applies on a retry. The runner keeps the first acceptance decision for the send id, so a change of version between tries cannot deliver it twice. A steer that can only join a worker's current turn keeps its own deadline instead.
 
 A text send that already has permission from `session.head` can reuse the open chat's `role.describe` answer for this runner build rather than asking which features it supports again. The app gets each message's own `send_awaits`, not the oldest wait that `session.head` names for the chat.

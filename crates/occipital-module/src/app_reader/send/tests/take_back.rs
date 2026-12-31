@@ -40,6 +40,34 @@ fn retracts(f: &Fixture) -> usize {
         .count()
 }
 
+#[tokio::test(start_paused = true)]
+async fn restored_send_cannot_be_confirmed_or_retracted() {
+    let f = granted_fixture(Kind::Head);
+    let receipt = waiting(&f, "m1").await;
+    f.runner.captured.lock().unwrap().insert(
+        SESSION_SEND_STATUS,
+        json!({"code":"outcome_unknown","message":"the receipt is not available"}),
+    );
+    assert_eq!(
+        take_back(&f, &["m1"]).await,
+        json!({"gone":[],"stays":{"m1":"unknown"}})
+    );
+    assert_eq!(retracts(&f), 0);
+    f.sender.nudge(receipt["effectId"].as_str().unwrap());
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            let (list, _) = f.sender.queued("s").await.unwrap();
+            if list[0]["state"] == "unknown" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(f.receipts.followed(10).unwrap().is_empty());
+}
+
 /// The worker may have the message, though its answer was lost. Nobody is told
 /// that it's gone.
 #[tokio::test]
