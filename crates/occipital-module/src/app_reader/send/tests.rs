@@ -1558,6 +1558,65 @@ async fn queued_harness_refusals() {
     samples.unwrap().check();
 }
 
+/// The person answered the spending card of a waiting message with "Don't allow".
+/// It is listed as not delivered with that reason, whether the runner's receipt
+/// says it or only the run's error does, also after a restart, and nothing sends
+/// it again. A send refused at once for it is final.
+#[tokio::test(start_paused = true)]
+async fn a_message_whose_cost_was_declined_says_so_and_stays_unsent() {
+    use crate::app_reader::broca::tests::chat_list_samples::keep_in;
+    use crate::app_reader::{chat_list, AppReader, UnwiredResolver};
+    let file = cortexkit_role_llm_runner::vectors::file("on-spend-limit.json").unwrap();
+    let recorded: Value = serde_json::from_str(file).unwrap();
+    let declined = &recorded["declined_before_a_step"];
+    let no = json!({"limit": {"reason": "declined"}});
+    for says in ["receipt", "run"] {
+        let f = fixture(Kind::Head);
+        let mut status = declined["send_status"].clone();
+        if says == "run" {
+            status.as_object_mut().unwrap().remove("detail");
+        }
+        {
+            let mut replies = f.runner.captured.lock().unwrap();
+            replies.insert("session.send_status", json!({ "result": status }));
+            replies.insert("run.status", json!({"result": declined["run_result"]}));
+        }
+        f.sender.send(message("q1", "hello")).await.unwrap();
+        f.now.store(START + 5_000, Ordering::SeqCst);
+        let list = || f.receipts.queue().list("s").unwrap();
+        eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+        let app = AppReader::with_sender(Arc::new(UnwiredResolver), f.sender.clone());
+        let entries = chat_list::waiting(&app, "s").await.unwrap();
+        let entry = serde_json::to_value(entries.first().unwrap()).unwrap();
+        assert_eq!(entry["state"], "refused", "{says}");
+        assert_eq!(entry["content"]["runnerCode"], "spend_limit_reached");
+        assert_eq!(entry["content"]["detail"], no, "{says}");
+        assert_eq!(entry["content"].get("retryAfterMs"), None, "{says}");
+        keep_in("chat-list-declined-v1", "unsent", &entry);
+        let sends = || {
+            let calls = f.runner.calls();
+            calls.iter().filter(|(op, _)| op == "session.send").count()
+        };
+        let before = sends();
+        tokio::time::sleep(Duration::from_secs(1_200)).await;
+        assert_eq!(sends(), before, "{says}");
+    }
+
+    let mut detail = recorded["refusal"]["detail"].clone();
+    let refusal = refused("spend_limit_reached", "a limit", Some(&detail));
+    assert_eq!(refusal.detail.unwrap().get("limit"), None);
+    detail["limit"]["reason"] = json!("declined");
+    let refusal = refused("spend_limit_reached", "a no", Some(&detail));
+    assert_eq!(
+        refusal.detail.clone(),
+        Some(
+            json!({"class": "final", "runnerCode": "spend_limit_reached",
+            "limit": {"reason": "declined"}})
+        )
+    );
+    keep_in("chat-list-declined-v1", "refused", &refusal.detail.unwrap());
+}
+
 /// A send whose first answer already says the runner can't confirm it is listed
 /// `unknown` at once, and not followed.
 #[tokio::test(start_paused = true)]

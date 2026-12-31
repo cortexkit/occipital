@@ -524,8 +524,13 @@ impl SendQueue {
                     if let Some(after) = row.get::<_, Option<i64>>(7)? {
                         entry["retryAfterMs"] = json!(after);
                     }
-                    if let Some(cause) = row.get::<_, Option<String>>(8)? {
-                        entry["cause"] = json!(cause);
+                    match row.get::<_, Option<String>>(8)? {
+                        // The apps read it where a run's error has it.
+                        Some(cause) if cause == super::send::DECLINED => {
+                            entry["detail"] = json!({"limit": {"reason": cause}});
+                        }
+                        Some(cause) => entry["cause"] = json!(cause),
+                        None => {}
                     }
                     if let Some(path) = row.get::<_, Option<String>>(11)? {
                         entry["path"] = json!(path);

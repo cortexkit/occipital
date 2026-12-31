@@ -2703,6 +2703,9 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     };
     let class = if passes { "transient" } else { "final" };
     let mut out = json!({"class": class, "runnerCode": code});
+    if is_declined(code, detail) {
+        out["limit"] = json!({"reason": DECLINED});
+    }
     if let Some(cause) = super::broca::refusal_cause(detail) {
         out["cause"] = json!(cause);
     }
@@ -2745,6 +2748,18 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
         out["retryAfterMs"] = json!(wait_ms);
     }
     out
+}
+
+/// Why a spending limit refused a request, when the person answered its card
+/// with "Don't allow" (`limit.reason`, budget contract). Nothing sends such a
+/// message again by itself. An unsent message keeps it as its `cause`.
+pub(super) const DECLINED: &str = "declined";
+
+/// Whether the runner's `code` and `detail` say that the person declined the cost.
+fn is_declined(code: &str, detail: Option<&Value>) -> bool {
+    use cortexkit_role_llm_runner::errors::provider_codes::SPEND_LIMIT_REACHED;
+    code == SPEND_LIMIT_REACHED
+        && detail.is_some_and(|detail| detail["limit"]["reason"] == DECLINED)
 }
 
 /// The wait a refusal's detail or a run's error names, in milliseconds from
@@ -2790,6 +2805,16 @@ async fn ended_run(
     if !ended_in_error && reply.state != states::NOT_DELIVERED {
         return None;
     }
+    let declined = |code: &str| super::send_queue::EndedRun {
+        runner_code: code.to_owned(),
+        retry_after_ms: None,
+        cause: Some(DECLINED.to_owned()),
+        path: None,
+    };
+    let reason = reply.reason.as_deref().unwrap_or_default();
+    if is_declined(reason, reply.detail.as_ref()) {
+        return Some(declined(reason));
+    }
     let status = target
         .call(
             cortexkit_role_llm_runner::ops::RUN_STATUS,
@@ -2801,6 +2826,9 @@ async fn ended_run(
     let code = error["provider_code"]
         .as_str()
         .filter(|code| provider_codes::CODES.contains(code))?;
+    if is_declined(code, error.get("detail")) {
+        return Some(declined(code));
+    }
     let retry_after_ms = if is_wait(code) {
         named_wait_ms(error, now_ms).and_then(|wait| i64::try_from(wait).ok())
     } else {

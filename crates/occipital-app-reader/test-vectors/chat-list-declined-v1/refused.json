@@ -1,0 +1,7 @@
+{
+  "class": "final",
+  "limit": {
+    "reason": "declined"
+  },
+  "runnerCode": "spend_limit_reached"
+}

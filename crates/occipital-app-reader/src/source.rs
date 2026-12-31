@@ -223,7 +223,49 @@ fn last_run_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
         {
             error_value["cause"] = json!(cause);
         }
+        // Which limit ended the run and why, so the apps can tell a cost that the
+        // person didn't allow (`reason: "declined"`) from a full limit.
+        if let Some(reached) = &error.spend_limit {
+            error_value["detail"] = json!({"limit": spend_limit_value(reached)});
+        }
+        // Only the runner can say this. Missing means that it isn't known, and
+        // nothing here works it out.
+        if error.nothing_ran {
+            error_value["nothingRan"] = json!(true);
+        }
         value["error"] = error_value;
+    }
+    value
+}
+
+/// A paused run's spend limit as the apps read it: which limit (`scope`, and
+/// `id`, the agent, project or sign-in it covers, absent for the overall
+/// one), its `period`, the limit and what was spent in US nanodollars, when it
+/// resets, and `cardId` while the person's approval card for it is open. Its
+/// `reason` is there when the Spending Tracker gave one, unchanged: with
+/// `totals_unsynced` the other computers' spending can't be read, so the limit
+/// may not have been reached at all.
+pub fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Value {
+    let limit = &reached.limit;
+    let mut value = json!({
+        "scope": limit.scope.as_str(),
+        "period": limit.period.as_str(),
+        "limitNanos": limit.limit_nanos,
+        "spentNanos": limit.spent_nanos,
+        "resetsAtMs": limit.resets_at_ms,
+    });
+    // The total includes reservations. Absent means the split is unknown, not zero.
+    if let Some(held) = limit.held_nanos {
+        value["heldNanos"] = json!(held);
+    }
+    if let Some(id) = &limit.id {
+        value["id"] = json!(id);
+    }
+    if let Some(card) = &reached.card_id {
+        value["cardId"] = json!(card);
+    }
+    if let Some(reason) = &limit.reason {
+        value["reason"] = json!(reason.as_str());
     }
     value
 }

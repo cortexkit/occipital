@@ -19,7 +19,7 @@ fn keep(name: &str, value: &Value) {
     keep_in("chat-list-draft-13", name, value);
 }
 
-pub(super) fn keep_in(set: &str, name: &str, value: &Value) {
+pub(crate) fn keep_in(set: &str, name: &str, value: &Value) {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../occipital-app-reader/test-vectors")
         .join(set);

@@ -208,3 +208,47 @@ async fn thalamus_names_an_overall_spend_limit_to_the_apps() {
             "state": "paused"})
     );
 }
+
+/// The person answered a spending card with "Don't allow": the turn ended, and its head says which limit asked, that it was a
+/// no, and whether anything had run. The app gets all three. A limit that can't
+/// be read costs only itself.
+#[tokio::test]
+async fn a_turn_that_ended_with_a_no_says_so() {
+    let file = cortexkit_role_llm_runner::vectors::file("head-last-run-error.json").unwrap();
+    let recorded: Value = serde_json::from_str(file).unwrap();
+    for (case, name) in [
+        ("a person's no before anything ran", "declined-first"),
+        ("a person's no in the middle of a turn", "declined-later"),
+    ] {
+        let answers = recorded["answers"].as_array().unwrap();
+        let named = answers.iter().find(|answer| answer["name"] == case);
+        let mut head = named.unwrap()["answer"].clone();
+        let last_run = ended_run(&head).await;
+        let error = &last_run["error"];
+        assert_eq!(error["providerCode"], "spend_limit_reached");
+        assert_eq!(error["detail"]["limit"]["reason"], "declined");
+        assert_eq!(error["detail"]["limit"]["limitNanos"], 200_000_000);
+        let nothing_ran = (name == "declined-first").then_some(json!(true));
+        assert_eq!(error.get("nothingRan"), nothing_ran.as_ref(), "{case}");
+        super::chat_list_samples::keep_in("chat-list-declined-v1", name, &last_run);
+
+        head["last_run_error"]["spend_limit"]["limit"]["limit_nanos"] = json!("a lot");
+        let error = ended_run(&head).await["error"].clone();
+        assert_eq!(error["providerCode"], "spend_limit_reached", "{case}");
+        assert_eq!(error.get("detail"), None, "{case}");
+        assert_eq!(error.get("nothingRan"), nothing_ran.as_ref(), "{case}");
+    }
+}
+
+/// The app's `lastRun` for a head whose last run ended in an error.
+async fn ended_run(head: &Value) -> Value {
+    let route = FakeRoute::new();
+    *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+    route
+        .head_extra
+        .lock()
+        .unwrap()
+        .insert("last_run_error".into(), head["last_run_error"].clone());
+    let app = super::session_facts::read_only(&route);
+    super::session_facts::details(&app).await["lastRun"].clone()
+}

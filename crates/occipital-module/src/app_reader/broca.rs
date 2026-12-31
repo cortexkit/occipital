@@ -2576,7 +2576,10 @@ impl BrocaSource {
                 .map(json_of)
                 .transpose()?,
             sender,
-            last_run_spend_limit: meta.last_run_spend_limit.as_ref().map(spend_limit_value),
+            last_run_spend_limit: meta
+                .last_run_spend_limit
+                .as_ref()
+                .map(occipital_app_reader::source::spend_limit_value),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
         })
@@ -3285,13 +3288,16 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
                     Scope::Alfonso | Scope::Project | Scope::Overall | Scope::SignIn
                 ) && matches!(reached.limit.period, Period::Day | Period::Month)
             });
+    let ended_at = &head["last_run_error"]["spend_limit"];
+    let ended_at_reads = ended_at.is_null()
+        || cortexkit_role_budget::SpendLimitReached::deserialize(ended_at).is_ok();
     let fallback = &head["fallback"];
     let fallback_reads = fallback.is_null()
         || serde_json::from_value::<cortexkit_role_llm_runner::read::HeadFallback>(
             fallback.clone(),
         )
         .is_ok_and(|round| round.check().is_ok());
-    if oldest_reads && wait_reads && limit_reads && fallback_reads {
+    if oldest_reads && wait_reads && limit_reads && ended_at_reads && fallback_reads {
         return std::borrow::Cow::Borrowed(head);
     }
     let mut head = head.clone();
@@ -3309,6 +3315,13 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
             run.remove("awaits");
         }
     }
+    if !ended_at_reads {
+        tracing::debug!("the spend limit of a runner's ended run didn't decode; it is left out");
+        let error = head.get_mut("last_run_error");
+        if let Some(error) = error.and_then(Value::as_object_mut) {
+            error.remove("spend_limit");
+        }
+    }
     if !limit_reads {
         tracing::debug!("a runner's last-run spend limit didn't decode; it is left out");
         if let Some(head) = head.as_object_mut() {
@@ -3322,38 +3335,6 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
         }
     }
     std::borrow::Cow::Owned(head)
-}
-
-/// A paused run's spend limit as the apps read it: which limit (`scope`, and
-/// `id`, the agent, project or sign-in it covers, absent for the overall
-/// one), its `period`, the limit and what was spent in US nanodollars, when it
-/// resets, and `cardId` while the person's approval card for it is open. Its
-/// `reason` is there when the Spending Tracker gave one, unchanged: with
-/// `totals_unsynced` the other computers' spending can't be read, so the limit
-/// may not have been reached at all.
-fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Value {
-    let limit = &reached.limit;
-    let mut value = json!({
-        "scope": limit.scope.as_str(),
-        "period": limit.period.as_str(),
-        "limitNanos": limit.limit_nanos,
-        "spentNanos": limit.spent_nanos,
-        "resetsAtMs": limit.resets_at_ms,
-    });
-    // The total includes reservations. Absent means the split is unknown, not zero.
-    if let Some(held) = limit.held_nanos {
-        value["heldNanos"] = json!(held);
-    }
-    if let Some(id) = &limit.id {
-        value["id"] = json!(id);
-    }
-    if let Some(card) = &reached.card_id {
-        value["cardId"] = json!(card);
-    }
-    if let Some(reason) = &limit.reason {
-        value["reason"] = json!(reason.as_str());
-    }
-    value
 }
 
 /// The fallback round in force as the apps read it: the plan's model

@@ -589,7 +589,10 @@ fn refused_run(detail: Option<&Value>) -> Option<EndedRun> {
     Some(EndedRun {
         runner_code: detail["runnerCode"].as_str()?.to_owned(),
         retry_after_ms: detail["retryAfterMs"].as_i64(),
-        cause: detail["cause"].as_str().map(str::to_owned),
+        cause: detail["limit"]["reason"]
+            .as_str()
+            .or_else(|| detail["cause"].as_str())
+            .map(str::to_owned),
         path: detail["path"]
             .as_str()
             .filter(|_| detail["cause"] == "workdir_missing")
