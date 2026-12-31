@@ -409,6 +409,11 @@ pub trait BrocaRoute: Send + Sync {
     async fn voice_fronts(&self) -> HashSet<String> {
         HashSet::new()
     }
+
+    /// The daemon-verified modules that provide [`RECORDS_EACH`].
+    async fn card_writers(&self) -> HashSet<String> {
+        HashSet::new()
+    }
     /// Prefrontal's `artifact.stat` answer for `artifact`, a file a `say`
     /// message in this chat names: `{size, sealed, mime, …}`. The caller checks
     /// that this chat names it; prefrontal lets this module read any sealed
@@ -472,6 +477,10 @@ pub const ARTIFACT_RANGE_MAX: u64 = 1 << 20;
 /// shared crate names it; prefrontal finds the module it lets read and message
 /// a head during a call by the same name.
 const VOICE_FRONT: &str = "head-session-voice-front/v1";
+
+/// The capability a module provides when it writes a notice record for every
+/// notice it sends. A record of such a module that isn't here yet is on its way.
+const RECORDS_EACH: &str = "notice-record-each/v1";
 
 #[async_trait]
 pub trait BrocaRoutes: Send + Sync {
@@ -816,6 +825,8 @@ struct BuildsState {
     checked: Option<crate::catalog_generation::Checked>,
     builds: HashMap<String, String>,
     voice_fronts: HashSet<String>,
+    /// The daemon-verified modules that provide [`RECORDS_EACH`].
+    card_writers: HashSet<String>,
     /// Each module's last `running` entry, standing in while it drains, so a
     /// runner's build and the voice module's mark hold through its restart.
     drains: crate::catalog_drains::Drains,
@@ -844,6 +855,11 @@ impl RunnerBuilds {
         self.read(calls).await.voice_fronts.clone()
     }
 
+    /// As [`Self::voice_fronts`], of the modules that record each notice.
+    async fn card_writers(&self, calls: &SubcConsumer) -> HashSet<String> {
+        self.read(calls).await.card_writers.clone()
+    }
+
     /// The state, read again from the catalog when the last read is no longer
     /// fresh. A failed read keeps what was read before, so a daemon hiccup
     /// doesn't make every cache look stale.
@@ -855,6 +871,7 @@ impl RunnerBuilds {
                 Ok(listed) => {
                     let modules = state.drains.standing(listed.modules);
                     state.voice_fronts = voice_fronts(&modules);
+                    state.card_writers = verified_providers(&modules, RECORDS_EACH);
                     state.builds = modules
                         .into_iter()
                         .filter_map(|module| {
@@ -883,13 +900,21 @@ impl RunnerBuilds {
 /// verified by their launch nonce, since any module may claim a capability
 /// and a hand-off is shown to the person as a line from their call.
 fn voice_fronts(modules: &[subc_client_rs::CatalogEntry]) -> HashSet<String> {
+    verified_providers(modules, VOICE_FRONT)
+}
+
+fn verified_providers(
+    modules: &[subc_client_rs::CatalogEntry],
+    capability: &str,
+) -> HashSet<String> {
     modules
         .iter()
         .filter(|module| {
             module.nonce_verified
-                && module.capabilities.as_ref().is_some_and(|declared| {
-                    declared.provides.iter().any(|name| name == VOICE_FRONT)
-                })
+                && module
+                    .capabilities
+                    .as_ref()
+                    .is_some_and(|declared| declared.provides.iter().any(|name| name == capability))
         })
         .map(|module| module.module_id.clone())
         .collect()
@@ -1247,6 +1272,10 @@ impl BrocaRoute for DaemonRoute {
 
     async fn voice_fronts(&self) -> HashSet<String> {
         self.builds.voice_fronts(&self.calls).await
+    }
+
+    async fn card_writers(&self) -> HashSet<String> {
+        self.builds.card_writers(&self.calls).await
     }
 
     async fn artifact_stat(&self, artifact: &str) -> Result<Value, ReadError> {
@@ -1950,6 +1979,16 @@ impl BrocaSource {
             cortexkit_role_llm_runner::attachments::MediaReadRequest::new(sha256, offset, length);
         self.remote_read(ReadOp::MediaRead, json_of(&request)?)
             .await
+    }
+
+    /// Tells the notices which modules record each notice they send. Called before
+    /// what is kept beside a page's rows is read.
+    pub(crate) async fn learn_card_writers(&self) {
+        let writers = self.route.card_writers().await;
+        let notices = self.notices.guard().clone();
+        if let Some(notices) = notices.get() {
+            notices.records_each(writers);
+        }
     }
 
     /// Mark `handOff: true` on each row a voice front sent (`sentBy` naming a

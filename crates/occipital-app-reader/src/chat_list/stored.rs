@@ -35,6 +35,16 @@ pub fn joined_id(mid: &str, slot: usize) -> String {
     format!("{mid}#s{slot}")
 }
 
+/// The member of a notice without a record whose module promises one for each:
+/// `true` while it can still come, `false` once it isn't expected any more. The
+/// apps draw both as they draw a notice with its record, so that only words
+/// change when it arrives or doesn't.
+pub const AWAITS_RECORD: &str = "awaitsRecord";
+
+/// How long a record is waited for. A notice older than this when it was first
+/// seen, or that has stood longer, isn't expected to get one any more.
+pub const RECORD_WAIT_MS: u64 = 60_000;
+
 /// The member that holds a notice record, as its writer's view draws it.
 pub const NOTICE_RECORD: &str = "noticeRecord";
 /// The member that names the entries a voice call handed the agent.
@@ -357,6 +367,12 @@ pub(super) fn riders(entries: &mut Vec<Entry>) {
                 if let Some(value) = notice.get(member) {
                     content.insert(member.into(), value.clone());
                 }
+            }
+            if let Some(awaits) = notice[AWAITS_RECORD].as_bool() {
+                // One that rode long before this module first saw it is old.
+                let seen = notice["seenAtMs"].as_u64().unwrap_or(u64::MAX);
+                let awaits = awaits && seen.saturating_sub(ended) < RECORD_WAIT_MS;
+                content.insert(AWAITS_RECORD.into(), json!(awaits));
             }
             entry.content = content;
             arrivals.push(entry);

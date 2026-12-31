@@ -69,6 +69,7 @@ struct FakeRoute {
     build: Mutex<Option<String>>,
     /// The modules the catalog lists as fronting voice calls.
     voice_fronts: Mutex<HashSet<String>>,
+    card_writers: Mutex<HashSet<String>>,
 }
 
 /// A runner's one chat, session `s`, with one message in it. Any other session
@@ -320,6 +321,7 @@ impl FakeRoute {
             plan_view_stalls: AtomicBool::new(false),
             build: Mutex::new(None),
             voice_fronts: Mutex::new(HashSet::new()),
+            card_writers: Mutex::default(),
         })
     }
 
@@ -372,6 +374,10 @@ impl BrocaRoute for FakeRoute {
 
     async fn voice_fronts(&self) -> HashSet<String> {
         self.voice_fronts.lock().unwrap().clone()
+    }
+
+    async fn card_writers(&self) -> HashSet<String> {
+        self.card_writers.lock().unwrap().clone()
     }
 
     async fn artifact_stat(&self, artifact: &str) -> Result<Value, ReadError> {

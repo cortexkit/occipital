@@ -370,3 +370,119 @@ async fn aft_s_notices_reach_the_apps_with_aft_s_own_views() {
 
     served_set.check();
 }
+
+/// AFT writes a record for every notice it sends, and one can come after its
+/// notice. Until then the notice says that its record is on its way, so an app
+/// draws it at once as it will stand. Its name and place stay when the record
+/// comes. An old notice without one says that none came, so that it stands the
+/// same after a restart. One of a module that promises no records says nothing.
+#[tokio::test]
+async fn a_notice_says_that_its_record_is_still_to_come() {
+    use super::chat_list_samples::keep_in;
+    use super::simple_samples::{chat, entry};
+    use crate::app_reader::chat_list;
+    use occipital_chat_list::{Answer, Entry};
+    let now = crate::now_ms();
+    let said = |name: &str| format!("<system-reminder>\n{name}\n</system-reminder>");
+    let row = |ordinal: u64, written_at: i64, send: &str, name: &str| {
+        let content = json!([{"type": "text", "text": said(name)}]);
+        let mut row = entry(ordinal, json!({"role": "user", "content": content}));
+        row["written_at"] = json!(written_at);
+        row["sender"] = json!(AFT);
+        row["send_id"] = json!(send);
+        row["notice"] = json!(true);
+        row
+    };
+    let rode = |call: &str, at: i64, send: &str| {
+        json!({"times": {"tool_call_id": call, "started_at": at, "finished_at": at,
+                "call_key": format!("ck_{call}")},
+            "notice": {"part": 0, "call_key": format!("ck_{call}"), "send_id": send,
+                "sender": AFT, "text": said("A command ended."), "delivered_as": "tool_result"}})
+    };
+    let step = |ordinal: u64, at: i64, call: &str, send: &str| {
+        let rode = rode(call, at, send);
+        let mut step = entry(
+            ordinal,
+            json!({"role": "assistant", "content": [{"type": "tool_call",
+                "tool_call_id": call, "tool_name": "read", "input": {"path": "README.md"}}]}),
+        );
+        step["written_at"] = json!(at);
+        step["tool_times"] = json!([rode["times"]]);
+        step["notices"] = json!([rode["notice"]]);
+        step
+    };
+    let old = now - 3_600_000;
+    let c = chat(
+        true,
+        vec![
+            step(1, old, "old", "aft:bash:old-ride"),
+            row(2, old, "aft:bash:old", "An old command ended."),
+            step(3, now, "new", "aft:bash:ride"),
+            row(4, now, "aft:bash:own", "Another command ended."),
+        ],
+    )
+    .await;
+    let (_, _fetching) = keep_aft_views(&c.store).await;
+    let ask = json!({"session": "alfonso:head", "harness": "broca", "count": 200});
+    let notices = async |app: &Arc<super::super::super::AppReader>| -> Vec<Entry> {
+        let answer = chat_list::read(app, &ask).await.unwrap();
+        let answer: Answer = serde_json::from_value(answer).unwrap();
+        let all = answer.entries.into_iter();
+        all.filter(|entry| entry.text().is_some_and(|text| text.contains("ended.")))
+            .collect()
+    };
+    let waits = |all: &[Entry]| -> Vec<Option<bool>> {
+        let waits = all.iter().map(|entry| entry.content.get("awaitsRecord"));
+        waits.map(|waits| waits.and_then(Value::as_bool)).collect()
+    };
+    let until = async |app: &Arc<super::super::super::AppReader>, expected: [Option<bool>; 4]| {
+        let mut all = Vec::new();
+        for _ in 0..500 {
+            all = notices(app).await;
+            if waits(&all) == expected {
+                return all;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{expected:?}: {all:#?}");
+    };
+    until(&c.app, [None; 4]).await;
+
+    c.route.card_writers.lock().unwrap().insert(AFT.to_owned());
+    let app = c.reader();
+    let before = until(&app, [Some(false), Some(false), Some(true), Some(true)]).await;
+    for send in ["aft:bash:ride", "aft:bash:own"] {
+        let mut record = write("finished");
+        record["session"] = json!("alfonso:head");
+        record["send_id"] = json!(send);
+        record["runner"] = json!({"kind": "reserved", "module_id": "broca"});
+        let writer = Some(Principal::Reserved {
+            module_id: AFT.into(),
+        });
+        let outcome =
+            crate::notices::notice_records::write(Some(&c.notices), None, writer, &record).await;
+        let written = matches!(outcome, subc_client_rs::HandlerOutcome::Response(_));
+        assert!(written, "{outcome:?}");
+    }
+    let after = until(&app, [Some(false), Some(false), None, None]).await;
+    for (at, (was, is)) in before.iter().zip(&after).enumerate() {
+        assert_eq!((&was.id, &was.place), (&is.id, &is.place));
+        assert_eq!(is.content.contains_key("noticeRecord"), at >= 2, "{is:?}");
+    }
+
+    // The sample's times are made up: the test needs those of this moment.
+    let steady = |entries: &[Entry]| -> Value {
+        let mut entries = json!(entries);
+        for (n, entry) in entries.as_array_mut().unwrap().iter_mut().enumerate() {
+            entry["rev"] = json!(n + 1);
+        }
+        let text = entries
+            .to_string()
+            .replace(&now.to_string(), "1797940800000")
+            .replace(&old.to_string(), "1797937200000");
+        serde_json::from_str(&text).unwrap()
+    };
+    let told = json!({"notices": steady(&before[2..]),
+        "withTheirRecords": steady(&after[2..]), "withoutRecords": steady(&after[..2])});
+    keep_in("chat-list-awaits-record-v1", "awaits-record", &told);
+}

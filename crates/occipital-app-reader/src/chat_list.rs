@@ -516,6 +516,18 @@ impl ChatList {
         ridden.map(|(key, _)| key.clone()).collect()
     }
 
+    /// Whether a notice here still waits for its record.
+    pub fn awaits_records(&self) -> bool {
+        let waits =
+            |facts: &Facts| facts.record.get(stored::AWAITS_RECORD) == Some(&Value::Bool(true));
+        self.messages
+            .values()
+            .any(|message| waits(&message.facts) || message.facts.joined.iter().any(waits))
+            || !self
+                .calls_ridden(|notice| notice[stored::AWAITS_RECORD] == true)
+                .is_empty()
+    }
+
     /// The number of the stored message that the agent said with the call `key`.
     /// What is kept about such a call is part of its row.
     pub fn said_with(&self, key: &str) -> Option<u64> {

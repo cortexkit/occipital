@@ -22,6 +22,8 @@ What decides a row's height comes with the entry's first form: its kind, whether
 
 A withdrawn entry is a version like any other: `id`, `rev` and `state: withdrawn`, without content.
 
+A module's notice whose card is still coming has `content.awaitsRecord: true`. Draw it at once as it will stand with its card, so that nothing moves when that arrives. The member goes when the card comes. If none came within about a minute, it becomes `false` and stays: the notice keeps its form, and opening it shows its `text`.
+
 The entry `chat` is the chat's own state: what it is doing or waiting for, how the last run ended, its model, the running call.
 
 `content.model` is the selection for the next turn. While a change waits, `content.modelChange.running` names the selection still in use, including `variant` and `serviceTier` when supplied. `from` says when the new choice applies (`next_step` or `next_run`), and `sinceMs` says when it was accepted. If the switch failed, `failed` names `atMs` and `causes`. The old model continues and the new choice waits for the next turn. The change disappears once applied, withdrawn or the turn ends.

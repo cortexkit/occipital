@@ -34,6 +34,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cortexkit_store::{Migration, SqliteStore, StorageDescriptor, StoreError};
+use occipital_app_reader::chat_list::stored::RECORD_WAIT_MS;
 use occipital_app_reader::source::ReadError;
 use serde_json::{json, Map, Value};
 use tokio::sync::{broadcast, mpsc};
@@ -221,6 +222,8 @@ pub struct Kept {
     pub speaks_for: Option<String>,
     /// The send that delivered it, whose wake record the read serves beside it.
     pub send_id: String,
+    /// When this module first saw it.
+    pub seen_at_ms: i64,
 }
 
 /// `notices.db`.
@@ -396,7 +399,7 @@ impl NoticeStore {
     ) -> Result<Vec<Kept>, StoreError> {
         let found: Vec<(String, Kept)> = self.file.with_conn(|conn| {
             let mut statement = conn.prepare_cached(
-                "SELECT runner, sender, text, delivered_as, speaks_for, send_id FROM notices
+                "SELECT runner, sender, text, delivered_as, speaks_for, send_id, seen_at_ms FROM notices
                  WHERE session = ?1 AND call_key = ?2
                  ORDER BY position IS NULL, position, seen_at_ms, send_id, sender",
             )?;
@@ -410,6 +413,7 @@ impl NoticeStore {
                             delivered_as: row.get(3)?,
                             speaks_for: row.get(4)?,
                             send_id: row.get(5)?,
+                            seen_at_ms: row.get(6)?,
                         },
                     ))
                 })?
@@ -498,6 +502,8 @@ pub struct Notices {
     sends: Mutex<wakes::Remembered>,
     arrivals: broadcast::Sender<Arrived>,
     records: broadcast::Sender<RecordKept>,
+    /// The modules that write a record for every notice they send.
+    card_writers: Mutex<Arc<HashSet<String>>>,
 }
 
 impl Notices {
@@ -513,6 +519,7 @@ impl Notices {
             sends: Mutex::new(HashMap::new()),
             arrivals: arrivals.clone(),
             records: broadcast::channel(ARRIVALS).0,
+            card_writers: Mutex::default(),
         });
         let reporter = Arc::downgrade(&notices);
         let task = tokio::spawn(async move {
@@ -719,6 +726,15 @@ impl Notices {
         self.store.kept.guard().clone()
     }
 
+    /// Report the modules that write a record for every notice they send. One that
+    /// is off later still counts, since its notices stand as they were drawn.
+    pub fn records_each(&self, writers: HashSet<String>) {
+        let mut known = self.card_writers.guard();
+        if !writers.is_subset(&known) {
+            *known = Arc::new(known.union(&writers).cloned().collect());
+        }
+    }
+
     /// Each wake and notice record kept from now on.
     pub fn records(&self) -> broadcast::Receiver<RecordKept> {
         self.records.subscribe()
@@ -743,8 +759,10 @@ impl Notices {
     /// `speaksFor: {agentId}` on one that carries another agent's words, `wake`
     /// on one whose send has a wake record, and `noticeRecord` on one whose send
     /// has a record its writer's view serves, as `serves` tells, or whose wake
-    /// points at one that qualifies (tool-display §8.4). A call no notice rode
-    /// is left out.
+    /// points at one that qualifies (tool-display §8.4). One of a module
+    /// that records each notice, and whose record isn't here, has `awaitsRecord`,
+    /// `true` while it can still come, and `seenAtMs`, when it was first seen
+    /// here. A call no notice rode is left out.
     pub(crate) async fn of_calls(
         &self,
         runner: &str,
@@ -753,6 +771,7 @@ impl Notices {
         serves: Option<notice_records::ServesView>,
     ) -> Result<Value, ReadError> {
         let (store, runner, session) = (self.store.clone(), runner.to_owned(), session.to_owned());
+        let writers = self.card_writers.guard().clone();
         let read = tokio::task::spawn_blocking(move || {
             let mut calls = Map::new();
             for call_key in call_keys {
@@ -785,6 +804,15 @@ impl Notices {
                         "text": kept.text,
                         "deliveredAs": kept.delivered_as,
                     });
+                    let awaits = writers.contains(&kept.sender)
+                        && store
+                            .awaits_record(&session, &kept.sender, &kept.send_id, wake.is_some())
+                            .map_err(unavailable)?;
+                    if awaits {
+                        let stood = now_ms().saturating_sub(kept.seen_at_ms);
+                        notice["awaitsRecord"] = json!(stood < RECORD_WAIT_MS as i64);
+                        notice["seenAtMs"] = json!(kept.seen_at_ms);
+                    }
                     if let Some(agent) = kept.speaks_for {
                         notice["speaksFor"] = json!({ "agentId": agent });
                     }
