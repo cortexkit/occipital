@@ -954,6 +954,14 @@ fn live_words_end_by_the_word_of_their_run() {
     assert_eq!(shown(&mut live, "m2"), "");
 }
 
+/// The runner says that it stored the newest message, and that was read, so the
+/// next step shows from its first word on.
+fn hears_of_the_newest(list: &mut ChatList) {
+    list.take(&json!({"kind": "control", "event": {"type": "message_finished", "mid": "m1"}}));
+    let newest = list.newest();
+    list.live_mut().caught_up(newest);
+}
+
 fn display(event: Value) -> Value {
     json!({"kind": "display", "event": event})
 }
@@ -975,6 +983,7 @@ fn what_does_not_stay_is_noted() {
     assert_eq!(noted(&mut list), [above]);
     assert_eq!(noted(&mut list), []);
 
+    hears_of_the_newest(&mut list);
     let words = json!({"type": "text_delta", "mid": "m3", "part": "0", "delta": "Third."});
     list.take(&display(words));
     assert_eq!(noted(&mut list), []);
@@ -989,6 +998,7 @@ fn what_does_not_stay_is_noted() {
 fn saved_empty_thinking_does_not_move_a_call_but_late_words_do() {
     let mut list = ChatList::new("log".into(), 1);
     list.read(1, 1, vec![passage(1, "m1", "Earlier.")], true);
+    hears_of_the_newest(&mut list);
     list.change();
     for event in [
         json!({"type":"block_started","mid":"m2","order":0,"part":"0","kind":"reasoning"}),
@@ -1188,17 +1198,17 @@ fn messages_stored_in_one_wait_no_more() {
     }
 }
 
-/// The agent is idle and the person writes. The first words of the answer can
-/// come before the runner says that it stored the message, and the host may
-/// have put a line of its own before it. The answer stands below the message
-/// from its first word on, and the two never change places.
+/// The first words of an answer can come before the runner says that it stored
+/// the message they answer, and the host may have put a line of its own before
+/// it. The answer shows once the history was read, below its message, and never
+/// changes its place. So it is whether the turn is known from its start, from
+/// the runner's head because the list was made while it ran, or not yet.
 #[test]
-fn an_idle_agents_answer_stands_below_its_question() {
+fn an_answer_comes_in_below_its_question() {
     let sent = |id: &str, at: u64| {
         let mut entry = Entry::new(id, Kind::Person);
         entry.place = format!("~{at:015}");
         entry.state = State::Waiting;
-        entry.content.insert("state".into(), json!("queued"));
         entry
     };
     let entry = json!({"mid": "m12", "ordinal": 12, "written_at": 1, "client_message_id": "c-1",
@@ -1212,50 +1222,83 @@ fn an_idle_agents_answer_stands_below_its_question() {
         display(json!({"type": "text_delta", "mid": "m13", "part": "0", "delta": words}))
     };
     let control = |event: Value| json!({"kind": "control", "event": event});
+    let started = control(json!({"type": "run_started", "run_id": "r1"}));
     let shown = |list: &mut ChatList| -> Vec<String> {
         list.change();
+        // The host's own line does come in above the message that waited.
+        let noted = list.unsteady();
+        assert!(noted.iter().all(|entry| entry.id == "m11#k0"), "{noted:?}");
         let entries = screen(&opened(list)).into_iter().map(|entry| entry.id);
         entries.filter(|id| id != "chat").collect()
     };
-    for was_delivered in [false, true] {
-        let mut list = ChatList::new("log".into(), 1);
-        list.read(10, 10, vec![passage(10, "m10", "Before.")], true);
-        list.waiting(vec![sent("c-1", 5), sent("c-2", 6)]);
-        assert_eq!(shown(&mut list), ["m10#k0", "c-1", "c-2"]);
-        if was_delivered {
-            assert!(list.waiting(vec![sent("c-2", 6)]));
+    for turn in ["started", "joined", "unknown"] {
+        for waits in ["queued", "delivered", "of a module"] {
+            let mut list = ChatList::new("log".into(), 1);
+            if turn == "joined" {
+                list.live_mut().forget();
+                list.live_mut().join(Some("r1".into()), None, None);
+            }
+            list.read(10, 10, vec![passage(10, "m10", "Before.")], true);
+            let before: &[&str] = match waits {
+                "of a module" => &["m10#k0"],
+                _ => {
+                    list.waiting(vec![sent("c-1", 5), sent("c-2", 6)]);
+                    &["m10#k0", "c-1", "c-2"]
+                }
+            };
+            assert_eq!(shown(&mut list), before);
+            if waits == "delivered" {
+                assert!(list.waiting(vec![sent("c-2", 6)]));
+            }
+            if turn == "started" {
+                list.take(&started);
+            }
+
+            assert_eq!(list.take(&delta("The")), Next::Read, "{turn}, {waits}");
+            assert_eq!(shown(&mut list), before, "{turn}, {waits}");
+            list.take(&delta(" second"));
+            assert_eq!(shown(&mut list), before, "{turn}, {waits}");
+            list.read(11, 12, vec![filler.clone(), asked.clone()], false);
+            let after: &[&str] = match waits {
+                "of a module" => &["m10#k0", "m11#k0", "c-1", "m13#k0"],
+                _ => &["m10#k0", "m11#k0", "c-1", "m13#k0", "c-2"],
+            };
+            assert_eq!(shown(&mut list), after, "{turn}, {waits}");
+
+            // The runner's word of the message comes late, and the answer goes on.
+            list.take(&started);
+            let ended = json!({"type": "message_finished", "mid": "m12"});
+            assert_eq!(list.take(&control(ended)), Next::Read);
+            list.read(12, 12, vec![asked.clone()], false);
+            assert_eq!(list.take(&delta(" one.")), Next::Words);
+            assert_eq!(shown(&mut list), after, "{turn}, {waits}");
+            let answer = passage(13, "m13", "The second one.");
+            list.read(13, 13, vec![answer], false);
+            assert_eq!(shown(&mut list), after, "{turn}, {waits}");
+            assert!(list.is_whole());
         }
-
-        assert_eq!(list.take(&delta("The")), Next::Answers);
-        let order = ["m10#k0", "c-1", "m13#k0", "c-2"];
-        assert_eq!(shown(&mut list), order, "{was_delivered}");
-        let entries = screen(&opened(&list));
-        assert_eq!(entries[1].state, State::Settled);
-        assert_eq!(entries[3].state, State::Waiting);
-        // A read that came too early says nothing about the message.
-        list.read(10, 10, vec![passage(10, "m10", "Before.")], true);
-        list.take(&delta(" second"));
-        assert_eq!(shown(&mut list), order, "{was_delivered}");
-
-        // What the runner said of it comes late, and the answer goes on.
-        let ended = json!({"type": "message_finished", "mid": "m12"});
-        assert_eq!(list.take(&control(ended)), Next::Read);
-        list.take(&control(json!({"type": "run_started", "run_id": "r1"})));
-        list.read(11, 12, vec![filler.clone(), asked.clone()], false);
-        list.waiting(vec![sent("c-2", 6)]);
-        list.take(&delta(" one."));
-        let numbered = ["m10#k0", "m11#k0", "c-1", "m13#k0", "c-2"];
-        assert_eq!(shown(&mut list), numbered, "{was_delivered}");
-        let answer = passage(13, "m13", "The second one.");
-        list.read(13, 13, vec![answer], false);
-        list.arrived(&["c-1".to_owned()]);
-        assert_eq!(shown(&mut list), numbered, "{was_delivered}");
-        // Whoever opens the chat later sees the numbers the runner gave.
-        let entries = screen(&opened(&list));
-        assert!(entries[2].place.starts_with("0000000012."), "{entries:?}");
-        assert!(entries[3].place.starts_with("0000000013."), "{entries:?}");
-        assert!(list.is_whole());
     }
+}
+
+/// Where the runner's word of the message comes first, as it should, the answer
+/// shows from its first word on, without another read.
+#[test]
+fn an_answer_whose_question_was_read_shows_at_once() {
+    let control = |event: Value| json!({"kind": "control", "event": event});
+    let mut list = ChatList::new("log".into(), 1);
+    list.read(10, 10, vec![passage(10, "m10", "Before.")], true);
+    let ended = json!({"type": "message_finished", "mid": "m11"});
+    assert_eq!(list.take(&control(ended)), Next::Read);
+    list.read(11, 11, vec![passage(11, "m11", "A notice.")], false);
+    list.take(&control(json!({"type": "run_started", "run_id": "r1"})));
+    let words = json!({"type": "text_delta", "mid": "m12", "part": "0", "delta": "Seen."});
+    assert_eq!(list.take(&display(words)), Next::Words);
+    list.change();
+    let entries = screen(&opened(&list));
+    assert!(entries.iter().any(|entry| entry.id == "m12#k0"));
+    // A later step of the same turn doesn't wait either.
+    let words = json!({"type": "text_delta", "mid": "m13", "part": "0", "delta": "More."});
+    assert_eq!(list.take(&display(words)), Next::Words);
 }
 
 /// Long messages that wait come cut, so that they fit into one answer together,
@@ -1354,6 +1397,7 @@ fn a_copied_message_number_never_shows_in_live_words() {
         let mut list = ChatList::new("log".into(), 1);
         list.live_mut().closing_word = Some("sent".into());
         list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+        hears_of_the_newest(&mut list);
         for (delta, expected) in deltas.iter().zip(expected) {
             list.take(&display(
                 json!({"type": "text_delta", "mid": "m2", "part": "0", "delta": delta}),
@@ -1375,6 +1419,7 @@ fn the_reset_that_begins_a_subscription_withdraws_nothing() {
         let mut list = ChatList::new("log".into(), 1);
         list.live_mut().shows_stopped = shows_stopped;
         list.read(1, 1, vec![passage(1, "m1", "Here.")], true);
+        hears_of_the_newest(&mut list);
         let delta =
             |words: &str| json!({"type": "text_delta", "mid": "m2", "part": "0", "delta": words});
         list.take(&display(delta("All ")));

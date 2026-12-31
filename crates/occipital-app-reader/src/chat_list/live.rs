@@ -30,9 +30,6 @@ pub enum Next {
     Words,
     /// A message was stored: read what the history holds now.
     Read,
-    /// The answer to a message that wasn't read yet began. Draw it, and then
-    /// read what the history holds, which usually has that message already.
-    Answers,
     /// The chat's state changed: read the head.
     Head,
     /// Events were lost: read the newest page and follow from there.
@@ -74,8 +71,13 @@ pub struct Live {
     /// so a step that begins now has no place until the read says what stands
     /// above it.
     behind: bool,
-    /// The step just heard of began while no turn was known to run.
-    began_idle: bool,
+    /// The turn whose first step began last.
+    begun: Option<String>,
+    /// The runner said that it stored a message since the last turn ended, so
+    /// the one that the next turn answers is probably read.
+    heard: bool,
+    /// See [`Self::began_turn`].
+    began_turn: Option<bool>,
 }
 
 #[derive(Debug)]
@@ -85,8 +87,6 @@ struct Step {
     /// The number its message is going to have, once that is known. The step
     /// isn't shown before.
     ordinal: Option<u64>,
-    /// The person's message it answers, while that one's own number isn't known.
-    answers: Option<Asked>,
     turn: Option<String>,
     stamps: Map<String, Value>,
     blocks: BTreeMap<u32, Block>,
@@ -97,14 +97,6 @@ struct Step {
     /// had time to tell of it again.
     old: bool,
     end: StepEnd,
-}
-
-/// A message of the person that wasn't read from the history yet.
-#[derive(Clone, Debug)]
-pub struct Asked {
-    pub id: String,
-    /// Where it stands among the waiting messages.
-    pub place: String,
 }
 
 /// Whether the run of a step that isn't stored has ended.
@@ -190,39 +182,9 @@ impl Live {
         });
         let mut last = newest;
         for step in self.steps.iter_mut().filter(|step| !step.old) {
-            // The message it answers still has no number, so neither has this
-            // step, nor one after it.
-            if step.answers.is_some() {
-                break;
-            }
             last = step.ordinal.unwrap_or(last.max(newest) + 1);
             step.ordinal = Some(last);
         }
-    }
-
-    /// Whether a turn began with only its first words to report it, since this
-    /// method was last called. A runner may send those words before it says that
-    /// it stored the message they answer.
-    pub fn began_idle(&mut self) -> bool {
-        std::mem::take(&mut self.began_idle)
-    }
-
-    /// The newest step answers this message, so it stands right below it.
-    pub fn answers(&mut self, asked: Asked) {
-        if let Some(step) = self.steps.last_mut() {
-            step.ordinal = None;
-            step.answers = Some(asked);
-        }
-    }
-
-    /// The message without a number that a step here answers.
-    pub fn answered(&self) -> Option<&Asked> {
-        self.steps.iter().find_map(|step| step.answers.as_ref())
-    }
-
-    /// That message has its number now, or left the chat.
-    pub fn numbered(&mut self) {
-        self.steps.iter_mut().for_each(|step| step.answers = None);
     }
 
     fn event(&mut self, envelope: &Value, newest: u64) -> Next {
@@ -320,7 +282,10 @@ impl Live {
                 }
                 Next::Nothing
             }
-            (Some("control"), Some("message_finished")) => Next::Read,
+            (Some("control"), Some("message_finished")) => {
+                self.heard = true;
+                Next::Read
+            }
             (Some("control"), Some("tool_started")) => {
                 let (Some(message), Some(call)) = (text("mid"), text("tool_call_id")) else {
                     return Next::Nothing;
@@ -415,6 +380,7 @@ impl Live {
                 if self.turn.as_deref() == text("run_id") {
                     self.turn = None;
                 }
+                self.heard = false;
                 Next::Read
             }
             // The module keeps what a notice says, and that shows with its call.
@@ -474,24 +440,31 @@ impl Live {
             .map_or(message, String::as_str)
             .to_owned();
         // What it was before comes again from its beginning.
+        let before = self.steps.len();
         self.steps.retain(|step| !step.old || step.name != name);
+        let comes_again = self.steps.len() < before;
         let at = self.steps.iter().position(|step| step.name == name);
         if at.is_none() {
             self.go_on();
         }
         let at = at.unwrap_or_else(|| {
+            let is_first = match &self.turn {
+                Some(_) => self.begun != self.turn,
+                None => self.steps.iter().all(|step| step.old),
+            };
+            // One that comes again is on the screen, and stays there.
+            let asks = is_first && !comes_again && !self.behind;
+            self.began_turn = asks.then_some(self.heard);
+            self.begun.clone_from(&self.turn);
             let last = match self.steps.iter().rfind(|step| !step.old) {
                 Some(step) => step.ordinal,
                 None => Some(newest),
             };
-            let is_first = self.steps.iter().all(|step| step.old);
-            self.began_idle = is_first && !self.behind && self.turn.is_none();
             self.steps.push(Step {
                 name,
                 ordinal: last
                     .filter(|_| !self.behind)
                     .map(|last| last.max(newest) + 1),
-                answers: None,
                 turn: self.turn.clone(),
                 stamps: self.stamps.clone(),
                 blocks: BTreeMap::new(),
@@ -502,6 +475,22 @@ impl Live {
             self.steps.len() - 1
         });
         &mut self.steps[at]
+    }
+
+    /// Whether the event taken last began the first step of a turn that has its
+    /// place, and if so, whether the runner had said that it stored a message
+    /// since the turn before.
+    pub fn began_turn(&mut self) -> Option<bool> {
+        self.began_turn.take()
+    }
+
+    /// The step that just began gets its place, and shows, only once the history
+    /// was read. [`Self::caught_up`] has to follow.
+    pub fn look_first(&mut self) {
+        self.behind = true;
+        if let Some(step) = self.steps.last_mut() {
+            step.ordinal = None;
+        }
     }
 
     /// The runner seeds a reader that joins a running turn from its head.
@@ -550,6 +539,7 @@ impl Live {
     /// screen stands until [`Self::replayed`], or as long as there is trouble.
     pub fn forget(&mut self) {
         self.behind = true;
+        self.heard = false;
         let comes_again = |step: &&mut Step| step.end != StepEnd::Stopped;
         self.steps
             .iter_mut()
@@ -647,9 +637,8 @@ impl Live {
     /// The step's entries. `passed` says that a later step is being written.
     fn step_entries(&self, step: &Step, passed: bool) -> Vec<Entry> {
         let mut out = Vec::new();
-        let place_of = |order: u32| match (&step.answers, step.ordinal) {
-            (Some(asked), _) => Some(format!("{}.{order:05}", asked.place)),
-            (None, ordinal) => ordinal.map(|ordinal| place(ordinal, order)),
+        let Some(ordinal) = step.ordinal else {
+            return out;
         };
         let stopped = step.end == StepEnd::Stopped;
         // A block is finished once the one behind it is being written.
@@ -670,9 +659,6 @@ impl Live {
         let speaks = method.map_or(self.speaks_in_text, |method| method == "text");
         let mut next = 0;
         for (order, block) in &step.blocks {
-            let Some(place) = place_of(*order) else {
-                break;
-            };
             // What stands behind a block that isn't known yet waits for it.
             if step.ordered && *order != next {
                 break;
@@ -757,7 +743,7 @@ impl Live {
             );
             let mut entry = Entry::new(id, kind);
             entry.state = state;
-            entry.place = place;
+            entry.place = place(ordinal, *order);
             entry.turn = step.turn.clone();
             entry.message = Some(step.name.clone());
             if !block.part.is_empty() {

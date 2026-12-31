@@ -469,36 +469,24 @@ fn keep_told(set: &str, name: &str, told: Heard) {
             _ => {}
         }
     }
-    let is_version = |name: &str| ["rev", "asOf", "after", "onto"].contains(&name);
+    let is_version = |name: &str| ["rev", "asOf", "after"].contains(&name);
     let mut told: Value = told
         .into_iter()
         .map(|(name, answers)| (name.to_owned(), json!(answers)))
         .collect::<serde_json::Map<_, _>>()
         .into();
     let mut versions = std::collections::BTreeSet::new();
-    // The times that messages were accepted at, in their order.
-    let mut accepted = std::collections::BTreeSet::new();
-    let waits = |name: &str, value: &Value| -> Option<(String, String)> {
-        let place = value
-            .as_str()
-            .filter(|at| name == "place" && at.starts_with("~0"))?;
-        let (at, below) = place.split_at(place.find('.').unwrap_or(place.len()));
-        Some((at.to_owned(), below.to_owned()))
-    };
     walk(&mut told, &mut |name, value| {
         versions.extend(value.as_u64().filter(|_| is_version(name)));
-        accepted.extend(waits(name, value).map(|(at, _)| at));
     });
     walk(&mut told, &mut |name, value| match (name, value.as_u64()) {
         (_, Some(n)) if is_version(name) => *value = json!(versions.range(..=n).count()),
         ("atMs" | "acceptedAtMs" | "sinceMs", Some(_)) => *value = json!(AT),
         ("untilMs" | "endedAtMs", Some(_)) => *value = json!(AT + 600_000),
-        _ => {
-            if let Some((at, below)) = waits(name, value) {
-                let at = AT + accepted.range(..at).count() as u64;
-                *value = json!(format!("~{at:015}{below}"));
-            }
+        ("place", _) if value.as_str().is_some_and(|at| at.starts_with("~0")) => {
+            *value = json!(format!("~{AT:015}"));
         }
+        _ => {}
     });
     super::chat_list_samples::keep_in(set, name, &told);
 }
@@ -578,112 +566,47 @@ async fn a_runner_that_goes_away_and_comes_back() {
     assert_eq!(ids[3..], ["m5#k0", "c-1"], "{ids:?}");
 }
 
-/// The agent is idle and the person writes. The first words of the answer come
-/// before the runner says that it stored the message, so for a moment neither has
-/// a number. The answer stands below the message all the same, and both stay in
-/// that order. The answers are the sample set `chat-list-answer-first-v1`.
+/// A chat is opened when its turn runs already, as right after its agent changed
+/// the harness. The first words of the answer come before the runner says that it
+/// stored the message. The answer comes in below the message and stays there.
 #[tokio::test(start_paused = true)]
-async fn an_answer_that_comes_before_its_question_was_stored() {
+async fn an_answer_comes_in_below_the_question_it_overtook() {
     let mut app = App::new("chat-list");
     let route = app.places.here.route.clone();
-    app.write("c-refused", "Never mind.").await;
-    let queue = app.receipts.queue().clone();
-    queue
-        .unsent(HERE, "c-refused", "not_sent", None, since_epoch_ms())
-        .unwrap();
-    app.now.fetch_add(60_000, Ordering::SeqCst);
-    let mut screen = Screen::open(&mut app, json!({})).await;
-    let mut told: Heard = Vec::new();
-    let arrived = app.settle().await;
-    screen.take(&arrived);
-    told.push(("opened", heard(&arrived, screen.corr)));
-
     let send = json!({"clientMessageId": "c-1", "text": "Which hour?", "mode": "queue"});
     let send = app.request(crate::app_reader::SEND, send);
     app.send(send).await;
-    let arrived = app.settle().await;
-    screen.take(&arrived);
-    told.push(("written", heard(&arrived, screen.corr)));
+    app.settle().await;
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
     let ids = |screen: &Screen| -> Vec<String> {
         let entries = screen.entries().into_iter().skip(3);
         entries.map(|entry| entry.id).collect()
     };
-    assert_eq!(ids(&screen), ["c-refused", "c-1"]);
-
-    route.emit(words("m6", "The ")).await;
-    let arrived = app.settle().await;
-    screen.take(&arrived);
-    told.push(("answerBegins", heard(&arrived, screen.corr)));
-    let order = ["c-refused", "c-1", "m6#k0"];
-    assert_eq!(ids(&screen), order);
-    let states = |screen: &Screen| -> Vec<State> {
-        let entries = screen.entries().into_iter().skip(3);
-        entries.map(|entry| entry.state).collect()
-    };
-    let begun = [State::Refused, State::Settled, State::Writing];
-    assert_eq!(states(&screen), begun);
-    route.emit(words("m6", "last ")).await;
-    let arrived = app.settle().await;
-    screen.take(&arrived);
-    told.push(("answerGrows", heard(&arrived, screen.corr)));
-    assert_eq!(ids(&screen), order);
+    assert_eq!(ids(&screen), ["c-1"]);
 
     // The host put a line of its own before the message.
     store(&app, message(4, "assistant", "No response requested."));
     let mut asked = message(5, "user", "Which hour?");
     asked["client_message_id"] = json!("c-1");
     store(&app, asked);
+    route.emit(words("m6", "The last ")).await;
+    screen.take(&app.settle().await);
+    let order = ["m4#k0", "c-1", "m6#k0"];
+    assert_eq!(ids(&screen), order);
     route
         .emit(control(json!({"type": "message_finished", "mid": "m5"})))
         .await;
-    route
-        .emit(control(json!({"type": "run_started", "run_id": "r1"})))
-        .await;
     route.emit(words("m6", "one.")).await;
-    let arrived = app.settle().await;
-    screen.take(&arrived);
-    told.push(("questionStored", heard(&arrived, screen.corr)));
-    let numbered = ["m4#k0", "c-1", "m6#k0", "c-refused"];
-    assert_eq!(ids(&screen), numbered);
-
+    screen.take(&app.settle().await);
     store(&app, message(6, "assistant", "The last one."));
     route
         .emit(control(json!({"type": "message_finished", "mid": "m6"})))
         .await;
-    let arrived = app.settle().await;
-    screen.take(&arrived);
-    told.push(("answerStored", heard(&arrived, screen.corr)));
-    assert_eq!(ids(&screen), numbered);
-    keep_told("chat-list-answer-first-v1", "answer-first", told);
-}
-
-/// The message is stored already when the answer begins, and only the word of it
-/// is late. The first words make the reader look, so that both have their
-/// numbers at once.
-#[tokio::test(start_paused = true)]
-async fn an_answer_that_begins_has_its_question_read() {
-    let mut app = App::new("chat-list");
-    let route = app.places.here.route.clone();
-    let mut screen = Screen::open(&mut app, json!({})).await;
     screen.take(&app.settle().await);
-    let send = json!({"clientMessageId": "c-1", "text": "Which hour?", "mode": "queue"});
-    let send = app.request(crate::app_reader::SEND, send);
-    app.send(send).await;
-    screen.take(&app.settle().await);
-    let mut asked = message(4, "user", "Which hour?");
-    asked["client_message_id"] = json!("c-1");
-    store(&app, asked);
-    route.emit(words("m5", "The last one.")).await;
-    screen.take(&app.settle().await);
-    let entries = screen.entries();
-    let last: Vec<(&str, &str)> = entries[3..]
-        .iter()
-        .map(|entry| (entry.id.as_str(), entry.place.as_str()))
-        .collect();
-    assert_eq!(last[0].0, "c-1");
-    assert_eq!(last[1].0, "m5#k0");
-    assert!(last[0].1.starts_with("0000000004."), "{last:?}");
-    assert!(last[1].1.starts_with("0000000005."), "{last:?}");
+    assert_eq!(ids(&screen), order);
+    assert_eq!(screen.places["m6#k0"], ["0000000006.00001"]);
 }
 
 /// The runner is switched off while the chat is open: the chat says which one

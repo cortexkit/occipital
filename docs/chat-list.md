@@ -12,7 +12,7 @@ An entry is one thing on screen: a passage, a thought, a call, a message, a noti
 |---|---|
 | `id` | Given when the entry begins, never changed. A block of a reply is named by its message and its position in it, a person's message by the app's `clientMessageId`, and a message without one by its stored name. When a harness writes several messages into one stored message, each is an entry of its own. |
 | `kind` | What it is (`Kind` in the crate). A chat draws nothing for two of them: `closing`, a step that only ended its turn, and `instructions`, what a run was told before its first message. An app keys its views by `id` and `kind`, because a repeated attempt can put another kind under the same `id`. |
-| `place` | A word of at most 40 letters, digits and dots. Entries sort by it, byte by byte. It is given once. **A waiting message has none,** and gets one when its runner takes it. Until then it stands below everything stored. If the agent was idle and its answer begins before that message has a place, the answer stands right below it, and the message is no longer `waiting`. Both get their places together, and their order stays. |
+| `place` | A word of at most 40 letters, digits and dots. Entries sort by it, byte by byte. It is given once. **A waiting message has none,** and gets one when its runner takes it. |
 | `rev` | A number that rises with every change. It counts over the whole chat. |
 | `simple` | Whether the apps' Simple view shows the entry. |
 | `turn`, `step`, `message` | What the entry belongs to. `message` is the stored name, which search and links use. |

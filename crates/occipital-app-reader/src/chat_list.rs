@@ -17,7 +17,7 @@ use crate::source::Row;
 pub mod live;
 pub mod stored;
 
-use live::{Asked, Live, Next};
+use live::{Live, Next};
 use stored::{first_place, Facts};
 
 /// The most entries and bytes one answer holds.
@@ -191,35 +191,28 @@ impl ChatList {
     pub fn take(&mut self, envelope: &Value) -> Next {
         let next = self.live.take(envelope, self.last);
         self.only_words &= matches!(next, Next::Words | Next::Nothing);
-        if self.live.began_idle() {
-            // The agent was idle, so the message that waits is the one it
-            // answers, whether or not the runner said yet that it stored it.
-            if let Some(asked) = self.next_asked() {
-                self.only_words = false;
-                self.live.answers(asked);
-                return Next::Answers;
+        // A turn's first words can overtake the event that says that the message
+        // they answer was stored. Runners store it before they ask the model, so
+        // reading now finds it, and the answer comes in below it at once.
+        // Placed without looking, it would stand above it for good.
+        if let Some(heard) = self.live.began_turn() {
+            if !heard || self.waits_unread() {
+                self.live.look_first();
+                return Next::Read;
             }
         }
         next
     }
 
-    /// The person's message that an idle agent reads next: the oldest that
-    /// reached the runner and can't be read in the chat yet.
-    fn next_asked(&self) -> Option<Asked> {
-        let unread = self.delivered.iter().chain(&self.waiting);
-        let unread: Vec<Entry> = unread
+    /// Whether a message of the person that reached the runner can't be read in
+    /// the chat yet.
+    fn waits_unread(&self) -> bool {
+        let sent = self.waiting.iter().chain(&self.delivered);
+        let sent: Vec<Entry> = sent
             .filter(|entry| entry.state == State::Waiting && !entry.content.contains_key("held"))
             .cloned()
             .collect();
-        let stored = self.stored(&unread);
-        let next = unread
-            .into_iter()
-            .filter(|entry| !stored.contains(&entry.id))
-            .min_by(|a, b| a.place.cmp(&b.place))?;
-        Some(Asked {
-            id: next.id,
-            place: next.place,
-        })
+        self.stored(&sent).len() < sent.len()
     }
 
     pub fn n(&self) -> u64 {
@@ -331,13 +324,6 @@ impl ChatList {
             self.hold(ordinal, message);
         }
         self.last = last;
-        if let Some(asked) = self.live.answered() {
-            let mut unread = self.delivered.iter().chain(&self.waiting);
-            let waits = unread.find(|entry| entry.id == asked.id).cloned();
-            if waits.is_none_or(|entry| !self.stored(&[entry]).is_empty()) {
-                self.live.numbered();
-            }
-        }
         self.live.caught_up(last);
         if self.messages.len() > HELD {
             self.cut_to(CUT_TO);
@@ -687,15 +673,6 @@ impl ChatList {
                     .filter(|entry| !stored.contains(entry.id.as_str()))
                     .cloned(),
             );
-            if let Some(asked) = self.live.answered() {
-                // Its answer is being written, so it waits no more.
-                let answered = waiting.iter_mut().find(|entry| entry.id == asked.id);
-                if let Some(entry) = answered {
-                    entry.state = State::Settled;
-                    entry.content.remove("state");
-                    entry.content.remove("awaits");
-                }
-            }
             fit_waiting(&mut waiting);
         }
         let live = self.with_kept(self.live.entries());
@@ -772,7 +749,7 @@ impl ChatList {
         let told = self.told.get(id)?;
         let whole = match told.ordinal.and_then(|at| self.messages.get(&at)) {
             Some(message) => self.message_entries(message),
-            None if told.kind == Kind::Person => self.waiting.clone(),
+            None if told.place.starts_with('~') => self.waiting.clone(),
             None => self.live.entries(),
         };
         words_of(whole, id, from)
