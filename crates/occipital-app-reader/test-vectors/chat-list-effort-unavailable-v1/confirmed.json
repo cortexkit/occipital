@@ -1,0 +1,42 @@
+{
+  "live": {
+    "lastRun": {
+      "awaits": {
+        "party": "nobody",
+        "sinceMs": 1000000
+      },
+      "error": {
+        "cause": "effort_unavailable",
+        "class": "permanent",
+        "detail": {
+          "effort": "xhigh",
+          "model": "claude-opus-5-6",
+          "program": "opencode2",
+          "provider": "anthropic-platform"
+        }
+      },
+      "runId": "run_4eadc185837a6391d6034336",
+      "state": "error"
+    }
+  },
+  "reopened": {
+    "lastRun": {
+      "awaits": {
+        "party": "nobody",
+        "sinceMs": 1000000
+      },
+      "error": {
+        "cause": "effort_unavailable",
+        "class": "permanent",
+        "detail": {
+          "effort": "xhigh",
+          "model": "claude-opus-5-6",
+          "program": "opencode2",
+          "provider": "anthropic-platform"
+        }
+      },
+      "runId": "run_4eadc185837a6391d6034336",
+      "state": "error"
+    }
+  }
+}

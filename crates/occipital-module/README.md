@@ -100,7 +100,7 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | `session.chat_read` | read |
 | `session.transcript_page`, `session.details`, `session.media`, `session.request_context` | read |
 | `display.views`, `display.template`, `session.tool_detail`, `session.view_read` | read |
-| `session.enqueue_user_message`, `session.stop`, `session.stop_all`, `session.promote_send`, `session.chat_take_back` | send |
+| `session.enqueue_user_message`, `session.retry_unsent`, `session.stop`, `session.stop_all`, `session.promote_send`, `session.chat_take_back` | send |
 | `upload.begin`, `upload.chunk`, `upload.status`, `upload.finish`, `upload.abort`, `upload.place` | upload |
 | `commands.list`, `commands.preview` | read |
 | `commands.run` | send |
@@ -249,7 +249,7 @@ carries `takeBack: true` when a waiting message can be taken back, and
 `stopAll`, which says whether "Stop everything" (`session.stop_all`) can be
 offered: the session's runner serves it and the grant includes `interrupt`. The
 member is missing while the runner's description can't be read.
-`phone-chat-take-back-v2` and `chat-list-stop-all-v1` show every answer.
+The sample sets `phone-chat-take-back-v3` and `chat-list-stop-all-v2` show every answer.
 
 `session.enqueue_user_message` takes `ageMs` beside the message: how many
 milliseconds ago the person wrote it, for one that waited in the app before it
@@ -259,6 +259,23 @@ wrote; one written before that Sleep waits until the agent wakes
 message (`agent.person_wrote`), so an app needn't wake the agent itself where
 Occipital provides `wakes-sleeping/v1` and prefrontal `person-wrote/v1`. A repeat
 under the same `clientMessageId` may name another age.
+
+`session.retry_unsent` is “Send again” for an unsent message on the waiting list.
+Only use it with a fresh chat entry that says `sender.retryUnsent: true` and
+permission to call the operation. False means unavailable. Older versions
+omit the field. Never substitute an ordinary send or withdraw the original.
+
+Send `session`, `harness`, `previousClientMessageId` and a new `clientMessageId`.
+For a manual retry the server reads the current model. An automatic retry after
+a model change also names `model: {provider, model, variant?, serviceTier?}`
+and requires an `account_limit_exhausted` refusal. Neither accepts text or files.
+Chat Views needs the original receipt (kept for 48 hours), words and every
+committed file in that same runner session. Missing files (including after a
+move) return `retry_incomplete` without sending. An ineligible original returns
+`retry_stale`, a competing claim `retry_claimed`. After an unanswered attempt,
+repeat the exact request with both IDs unchanged to read back its receipt.
+The first success says `held: true`, not that the runner delivered it. Only
+the runner can prove the earlier message never reached a model or host.
 
 `session.promote_send` is "Send now": a message the person sent, still waiting
 for the running turn to end, joins that turn instead. The app names it by its

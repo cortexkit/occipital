@@ -436,6 +436,8 @@ async fn a_worker_retry_with_a_later_deadline_replays_the_first_send() {
     assert_eq!(f.runner.written(), recorded);
 }
 
+mod retry_unsent;
+
 const START: i64 = 1_767_225_600_000;
 
 fn fixture(kind: Kind) -> Fixture {
@@ -1358,6 +1360,7 @@ fn thalamus_spending_placement_recordings() {
         let details =
             occipital_app_reader::details::described(&occipital_app_reader::source::Head {
                 last_run: head.last_run_state,
+                rejected_effort: None,
                 last_run_error: head.last_run_error,
                 ..Default::default()
             });
@@ -1434,6 +1437,7 @@ async fn broca_spending_placement_recordings() {
     assert!(head.snapshot_consistent());
     let details = occipital_app_reader::details::described(&occipital_app_reader::source::Head {
         last_run: head.last_run_state,
+        rejected_effort: None,
         last_run_error: head.last_run_error,
         ..Default::default()
     });
@@ -2155,6 +2159,25 @@ async fn refused_before_start_is_unsent_with_either_receipt() {
 }
 
 #[test]
+fn pool_reset_is_not_a_retry_hint() {
+    for (snapshot, shown) in [
+        (
+            json!({"accounts":7,"resets_at_ms":1798480800000_i64,"limit_window":"seven_day"}),
+            json!({"accounts":7,"resetsAtMs":1798480800000_i64,"limitWindow":"seven_day"}),
+        ),
+        (json!({"accounts":2}), json!({"accounts":2})),
+        (json!({"accounts":0}), Value::Null),
+        (json!({"accounts":2,"resets_at_ms":500}), Value::Null),
+        (json!({"accounts":2,"limit_window":"credit"}), Value::Null),
+    ] {
+        let details = json!({"pool_reset":snapshot,"retry_after_ms":12,"resets_at_ms":123456});
+        let out = runner_refused_detail("account_limit_exhausted", Some(&details), 0);
+        assert_eq!(out["poolReset"], shown);
+        assert_eq!(out["retryAfterMs"], 12);
+    }
+}
+
+#[test]
 fn spending_unsettled_is_retryable_without_routing_details() {
     let code = "spending_unsettled";
     let detail = json!({"choice":"private-example"});
@@ -2212,6 +2235,22 @@ async fn a_send_first_answered_not_delivered_is_final_for_its_id() {
     assert_eq!(receipt["reason"], "routing_refused");
     assert_eq!(receipt["terminal"], true);
     assert!(f.receipts.queue().list("s").unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn pool_reset_survives_a_terminal_send_receipt() {
+    let f = fixture(Kind::Head);
+    f.runner.scripted.lock().unwrap().push_back(Ok(
+        json!({"state":"not_delivered","reason":"routing_refused","run_id":"r1"}),
+    ));
+    f.runner.captured.lock().unwrap().insert("run.status",json!({"result":{"state":"error","error":{"provider_code":"account_selection_refused","retry_after_secs":120,"pool_reset":{"accounts":3,"resets_at_ms":1900000300000_i64,"limit_window":"seven_day"}}}}));
+    let receipt = f.sender.send(message("nd", "words")).await.unwrap();
+    assert_eq!(receipt["terminal"], true);
+    assert_eq!(receipt["retryAfterMs"], 120000);
+    assert_eq!(
+        receipt["poolReset"],
+        json!({"accounts":3,"resetsAtMs":1900000300000_i64,"limitWindow":"seven_day"})
+    );
 }
 
 /// Thalamus's not-delivered step 2, every ending's recorded send replies

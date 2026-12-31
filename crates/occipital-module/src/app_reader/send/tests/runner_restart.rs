@@ -472,6 +472,63 @@ async fn a_chat_that_comes_back_from_the_backup_takes_the_message_later() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn restored_send_is_terminal_unknown() {
+    let error = || FakeRunner::refuse("outcome_unknown", None);
+    assert_eq!(head_fate(error().as_ref()), Fate::Unconfirmed);
+    for past in [true, false] {
+        assert_eq!(steer_fate(error(), past), Fate::Unconfirmed);
+    }
+    let f = granted_fixture(Kind::Head);
+    f.runner.scripted.lock().unwrap().push_back(error());
+    let direct = f.sender.send(message("direct", "words")).await.unwrap_err();
+    assert_eq!(direct.code, "runner_refused");
+    assert_eq!(
+        direct.detail.unwrap(),
+        json!({"runnerCode":"outcome_unknown","class":"final"})
+    );
+    for stage in ["send", "expired", "sleeping"] {
+        let f = granted_fixture(Kind::Head);
+        f.runner.unreachable.store(true, Ordering::SeqCst);
+        assert_eq!(
+            f.sender.send(message("held", "words")).await.unwrap()["held"],
+            true
+        );
+        f.runner.unreachable.store(false, Ordering::SeqCst);
+        if stage == "expired" {
+            f.now.fetch_add(
+                crate::app_reader::send_retry::RESEND_LIMIT_MS,
+                Ordering::SeqCst,
+            );
+        }
+        if stage == "sleeping" {
+            f.sender
+                .note_unanswered(&SendRequest::parse(&message("held", "words")).unwrap());
+            *f.runner.sleep.lock().unwrap() = Ok(Some(crate::app_reader::sleep::Sleep {
+                asleep: true,
+                since_ms: Some(START + 10),
+            }));
+        }
+        f.runner.captured.lock().unwrap().insert(
+            SESSION_SEND_STATUS,
+            json!({"code":"outcome_unknown","message":"the receipt is not available"}),
+        );
+        f.runner.scripted.lock().unwrap().push_back(error());
+        assert!(f.sender.resend_kept_now("s").await, "{stage}");
+        let (list, _) = f.sender.queued("s").await.unwrap();
+        assert_eq!(list[0]["state"], "unknown", "{stage}: {list}");
+        assert!(f.receipts.followed(10).unwrap().is_empty());
+        assert_eq!(
+            f.runner
+                .calls()
+                .iter()
+                .filter(|(method, _)| method == "session.send")
+                .count(),
+            usize::from(stage == "send")
+        );
+    }
+}
+
 /// The runner took the message, its answer was lost, and then it went away for good.
 /// Nobody can say whether the agent got it, so the person decides about sending it
 /// again. The same after a restart of this module, which forgot how far it had come.

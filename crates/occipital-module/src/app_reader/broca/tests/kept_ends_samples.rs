@@ -350,6 +350,114 @@ async fn spend_check_end_entries() {
     kept.served.check();
 }
 
+#[tokio::test(start_paused = true)]
+async fn pool_reset_entries() {
+    let set = "chat-list-pool-reset-v2";
+    let mut kept = App::new(set);
+    let examples: Value =
+        serde_json::from_str(cortexkit_role_llm_runner::vectors::file("pool-reset.json").unwrap())
+            .unwrap();
+    let cases = examples["answers"].as_array().unwrap();
+    assert_eq!(cases.len(), 4);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let expected = match name {
+            "first_known_reset" => {
+                json!({"accounts":2,"resetsAtMs":1900000300000_i64,"limitWindow":"five_hour"})
+            }
+            "multiple_accounts_no_time" => json!({"accounts":2}),
+            "one_account_no_time" => json!({"accounts":1}),
+            _ => Value::Null,
+        };
+        let raw = &case["refusal"];
+        let refusal = crate::app_reader::send::refused(
+            raw["code"].as_str().unwrap(),
+            raw["message"].as_str().unwrap(),
+            raw.get("detail"),
+        );
+        let direct = json!({"code":refusal.code,"detail":refusal.detail,"message":refusal.message});
+        assert_eq!(direct["detail"]["poolReset"], expected);
+        assert_eq!(
+            direct["detail"]["retryAfterMs"].as_u64(),
+            (name == "first_known_reset").then_some(5000)
+        );
+        let mut sample = json!({"direct":direct});
+        for paused in [true, false] {
+            let mut app = App::new(set);
+            let here = app.places.here.clone();
+            here.sends_here.store(true, Ordering::SeqCst);
+            app.now.store(1900000000000, Ordering::SeqCst);
+            let pending = json!({"state":"pending","submission_id":"sub-1","send_awaits":case["send_awaits"]});
+            *here.accepted.lock().unwrap() = Some(pending.clone());
+            *here.status.lock().unwrap() = pending;
+            let (_, receipt) = app.write("c-1", "Please check the logs.").await;
+            assert_eq!(receipt["result"]["ok"], true);
+            if paused {
+                *here.route.run_state.lock().unwrap() = json!({"run_id":"r0","state":"paused","reason":"account_limit","awaits":case["awaits"]});
+            } else {
+                *here.route.run_state.lock().unwrap() =
+                    json!({"run_id":"r1","state":"error","reason":"error"});
+                super::session_facts::set_head(
+                    &here.route,
+                    "last_run_error",
+                    case["last_run_error"].clone(),
+                );
+                *here.run_status.lock().unwrap() =
+                    Some(json!({"state":"error","error":case["error"]}));
+                *here.status.lock().unwrap() =
+                    json!({"state":"not_delivered","reason":"routing_refused","run_id":"r1"});
+                assert!(app
+                    .sender
+                    .nudge(receipt["result"]["effectId"].as_str().unwrap()));
+            }
+            let shown = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                loop {
+                    let (_, reply) = app.ask(app.request(chat_list::READ, json!({}))).await;
+                    let shown = super::chat_list_samples::steady(reply["result"].clone());
+                    if shown["entries"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|e| e["id"] == "c-1" && (paused || e["state"] == "refused"))
+                    {
+                        break shown;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let content = |id: &str| {
+                &shown["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["id"] == id)
+                    .unwrap()["content"]
+            };
+            let run = &content("chat")["lastRun"];
+            let send = content("c-1");
+            if paused {
+                for wait in [&run["awaits"], &send["awaits"]] {
+                    assert_eq!(wait["poolReset"], expected, "{name}: {shown}");
+                    assert_eq!(wait["nextMs"], case["awaits"]["next_ms"]);
+                }
+            } else {
+                assert_eq!(run["error"]["poolReset"], expected, "{name}: {shown}");
+                assert_eq!(run["error"]["resetsAtMs"], case["error"]["resets_at_ms"]);
+                assert_eq!(send["poolReset"], expected);
+                assert_eq!(send["retryAfterMs"], 86400000);
+            }
+            sample[if paused { "waiting" } else { "ended" }] = shown;
+        }
+        kept.served.keep_file(
+            &format!("{name}.json"),
+            serde_json::to_vec_pretty(&sample).unwrap(),
+        );
+    }
+    kept.served.check();
+}
+
 fn refusal(code: &str, detail: Option<Value>) -> Option<RunnerError> {
     Some(RunnerError::Refused {
         code: code.into(),

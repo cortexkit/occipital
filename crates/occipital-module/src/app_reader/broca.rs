@@ -712,10 +712,7 @@ impl SendTarget for DaemonSender {
                 json!({"method": method, "params": params})
                     .to_string()
                     .into_bytes(),
-                CallOptions {
-                    role_versions: versions(),
-                    ..Default::default()
-                },
+                runner_options().map_err(RunnerError::Unreachable)?,
             )
             .await
             .map_err(|error| match error {
@@ -924,6 +921,28 @@ fn target(resolved: &Resolved) -> RouteTarget {
     RouteTarget::ManagementSurface {
         module_id: resolved.reference.runner.clone(),
     }
+}
+
+/// A session's reads and sends share a cached route. The client keys it by
+/// the declared capabilities, even for calls that return no messages.
+fn runner_options() -> Result<CallOptions, String> {
+    CallOptions {
+        role_versions: versions(),
+        ..Default::default()
+    }
+    .with_consumer_capability("session-neutral-roles/v1")
+    .map_err(|error| format!("runner reader capability: {error}"))
+}
+
+#[test]
+fn runner_routes_request_neutral_speakers() {
+    let options = runner_options().unwrap();
+    assert!(options
+        .consumer_capabilities()
+        .iter()
+        .any(|name| name == "session-neutral-roles/v1"));
+    assert_eq!(options.role_versions, versions());
+    assert!(options.scope.is_none());
 }
 
 fn versions() -> Option<BTreeMap<String, String>> {
@@ -1211,20 +1230,17 @@ const HEAD_OPEN: std::time::Duration = std::time::Duration::from_secs(8);
 #[async_trait]
 impl BrocaRoute for DaemonRoute {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
+        let mut options = runner_options().map_err(invalid)?;
+        if matches!(op, ReadOp::Head) {
+            options.route_retry_deadline = HEAD_OPEN;
+        }
         let bytes = self
             .calls
             .call(
                 target(&self.resolved),
                 self.resolved.identity(),
                 body(op, params),
-                CallOptions {
-                    role_versions: versions(),
-                    route_retry_deadline: match op {
-                        ReadOp::Head => HEAD_OPEN,
-                        _ => CallOptions::default().route_retry_deadline,
-                    },
-                    ..Default::default()
-                },
+                options,
             )
             .await
             .map_err(|error| {
@@ -2619,6 +2635,17 @@ impl BrocaSource {
                 .last_run_spend_limit
                 .as_ref()
                 .map(occipital_app_reader::source::spend_limit_value),
+            rejected_effort: meta.last_run_causes.as_ref().and_then(|causes| {
+                let error = meta.last_run_error.as_ref()?;
+                if error.class != "permanent"
+                    || error.provider_code.as_deref() != Some("provider.no-route")
+                    || meta.last_run_state.as_ref()?.state != "error"
+                    || self.runner() != "thalamus-harness"
+                {
+                    return None;
+                }
+                rejected_effort(causes)
+            }),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
         })
@@ -3269,7 +3296,33 @@ fn reply_method_name(
     }
 }
 
-fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
+// A selection may have changed since the failed turn. Only use the IDs
+// the runner confirmed together, never the current picker or error text.
+fn rejected_effort(causes: &Value) -> Option<Value> {
+    let cause = causes.as_array()?.first()?;
+    if cause["module"] != "thalamus-harness" || cause["code"] != "effort_unavailable" {
+        return None;
+    }
+    let values = &cause["values"];
+    let mut detail = json!({});
+    for key in ["program", "provider", "model", "effort"] {
+        let value = if key == "effort" {
+            &values[key]
+        } else {
+            &values[key]["id"]
+        };
+        let id = value.as_str()?;
+        if id.trim().is_empty() || id.chars().count() > 400 || id.chars().any(char::is_control) {
+            return None;
+        }
+        detail[key] = json!(id);
+    }
+    Some(detail)
+}
+
+pub(super) fn head_meta(
+    value: &Value,
+) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
     let meta: cortexkit_role_llm_runner::read::HeadMeta =
         serde_json::from_value(without_malformed_facts(value).into_owned())
             .map_err(|error| invalid(error.to_string()))?;

@@ -244,6 +244,11 @@ pub fn manifest() -> Result<ModuleManifest, String> {
         // one piece of C it carries, the video frame decoder, runs only in a
         // separate short-lived process (`media::video`), never in this one.
         .hosts_third_party_code(false)
+        .operation_requires(
+            crate::app_reader::RETRY_UNSENT,
+            vec![crate::app_reader::SEND.to_owned()],
+        )
+        .map_err(|error| format!("retry permission: {error}"))?
         .provider_declarations(Some(provider_declarations()));
     for group in crate::operation_words::GROUPS {
         for (name, title, _) in group.operations {
@@ -409,13 +414,14 @@ mod tests {
         let value = manifest_value();
         assert_eq!(value["hosts_third_party_code"], json!(false));
         let file: Value = serde_json::from_str(include_str!(
-            "../tests/data/callosum-phone-declarations-1224/occipital.json"
+            "../tests/data/callosum-phone-declarations-retry-v1/occipital.json"
         ))
         .unwrap();
         assert_eq!(
             value["provider_declarations"],
             file["provider_declarations"]
         );
+        assert_eq!(value["operation_requires"], file["operation_requires"]);
         subc_protocol::manifest::validate_hello_provider_declarations(
             &json!({ "manifest": value }),
         )
@@ -465,6 +471,7 @@ mod tests {
                 ("session.media", "query"),
                 ("session.promote_send", "mutate"),
                 ("session.request_context", "query"),
+                ("session.retry_unsent", "mutate"),
                 ("session.stop", "mutate"),
                 ("session.stop_all", "mutate"),
                 ("session.tool_detail", "query"),

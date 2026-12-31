@@ -1085,6 +1085,13 @@ impl<'a> Reader<'a> {
         if let Some((activity, at)) = self.source.activity_now() {
             state["activity"] = json!({ "state": activity, "atMs": at });
         }
+        // An older Chat Views omits this member. A missing grant or runner
+        // capability must not make a new reader look like an older one.
+        if state["sender"].is_object() {
+            let allowed = super::send::retry_unsent::permits(&state["sender"])
+                && self.source.declares(super::send::retry_unsent::GROUP).await;
+            state["sender"]["retryUnsent"] = json!(allowed);
+        }
         if state["sender"].is_object() && self.source.takes_back().await {
             state["sender"]["takeBack"] = json!(true);
         }

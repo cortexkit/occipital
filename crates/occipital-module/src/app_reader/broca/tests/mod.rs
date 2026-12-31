@@ -157,7 +157,9 @@ fn describe_with(groups: &[&str]) -> Value {
     if groups.contains(&"send_promote") {
         served.push(ops::SESSION_PROMOTE.into());
     }
-    if (groups.contains(&"steer") || groups.contains(&"delivery_order"))
+    if (groups.contains(&"steer")
+        || groups.contains(&"delivery_order")
+        || groups.contains(&"queue"))
         && !served.iter().any(|op| op == ops::SESSION_SEND)
     {
         served.push(ops::SESSION_SEND.into());

@@ -824,6 +824,7 @@ impl Sender {
                     head_id.clone(),
                     admitted,
                     false,
+                    None,
                 )
                 .await?
             {
@@ -967,6 +968,7 @@ impl Sender {
         head_id: String,
         admitted: Option<crate::moves::state::Admitted>,
         resend: bool,
+        selected: Option<&retry_unsent::Selected>,
     ) -> Result<Delivered, SendRefusal> {
         let deadline = (!resend).then(|| tokio::time::Instant::now() + SEND_ANSWER_WAIT);
         let head = match within(deadline, target.call("session.head", json!({}))).await {
@@ -1004,7 +1006,7 @@ impl Sender {
         // again, like one that can't answer the head: not knowing whether it takes
         // them is not a refusal.
         let describe: Option<RoleDescribe> =
-            if meta.sender.is_none() || !request.attachments().is_empty() {
+            if selected.is_some() || meta.sender.is_none() || !request.attachments().is_empty() {
                 match within(deadline, target.call("role.describe", json!({}))).await {
                     Ok(value) => serde_json::from_value(value).ok(),
                     Err(RunnerError::Unreachable(message)) if !request.attachments().is_empty() => {
@@ -1026,6 +1028,9 @@ impl Sender {
             ));
         }
         let grant = super::broca::send_grant(&meta, describe.as_ref(), false);
+        if selected.is_some() {
+            retry_unsent::check_grant(describe.as_ref(), &grant)?;
+        }
         let trial = matches!(&grant, SendGrant::Unknown);
         // A worker's grant lacks idle_start. Choose its steer before sending:
         // runners may reject a missing model before checking a forbidden delivery.
@@ -1064,8 +1069,14 @@ impl Sender {
         if resend && worker {
             return Err(too_late());
         }
-        let content =
-            self.prompt_content(target.as_ref(), request, &meta, describe.as_ref(), device);
+        let content = self.prompt_content(
+            target.as_ref(),
+            request,
+            &meta,
+            describe.as_ref(),
+            device,
+            selected,
+        );
         // Copying a file counts too; the resender goes on with it.
         let content = match deadline.filter(|_| !worker) {
             None => content.await?,
@@ -1122,7 +1133,10 @@ impl Sender {
             } else {
                 false
             };
-            let body = runner_body(request, &head_id, &delivery, &content, wait)?;
+            let mut body = runner_body(request, &head_id, &delivery, &content, wait)?;
+            if let Some(selected) = selected {
+                selected.apply(&mut body);
+            }
             let outcome = within(deadline, target.call("session.send", body)).await;
             let worker = trial
                 && matches!(&outcome, Err(RunnerError::Refused { code, detail, .. })
@@ -1147,6 +1161,26 @@ impl Sender {
             } else {
                 match outcome {
                     Ok(reply) => (head_id, reply, None),
+                    Err(RunnerError::Refused { code, .. })
+                        if selected.is_some() && code == "selection_changed" =>
+                    {
+                        return Err(SendRefusal::new(
+                            "selection_changed",
+                            "the chosen model changed before the retry",
+                        ));
+                    }
+                    Err(RunnerError::Refused { code, .. })
+                        if selected.is_some()
+                            && matches!(
+                                code.as_str(),
+                                "replaced_send_unproven" | "send_id_reuse"
+                            ) =>
+                    {
+                        return Err(SendRefusal::new(
+                            "retry_unproven",
+                            "delivery of the previous message cannot be ruled out",
+                        ));
+                    }
                     // Never sent, or no answer: the caller keeps it and resends it
                     // under the same send id, which the runner answers with the
                     // send it already has if this one did reach it.
@@ -1207,6 +1241,7 @@ impl Sender {
             receipt["runnerCode"] = json!(run.runner_code);
             for (name, value) in [
                 ("retryAfterMs", run.retry_after_ms.map(|wait| json!(wait))),
+                ("poolReset", run.pool_reset.clone()),
                 ("cause", run.cause.as_ref().map(|cause| json!(cause))),
                 ("path", run.path.as_ref().map(|path| json!(path))),
             ] {
@@ -1384,7 +1419,7 @@ impl Sender {
             }
         }
         // A repeat of a send that isn't noted has to find its files.
-        if receipt["ok"] == true && is_noted {
+        if receipt["ok"] == true && is_noted && selected.is_none() {
             self.mark_sent(request.attachments()).await;
         }
         if let Some(follow) = follow {
@@ -1412,49 +1447,11 @@ impl Sender {
             .map_err(|error| store_error(error.to_string()))
     }
 
-    /// The send's `content`: each file the message names, copied into the runner
-    /// session in the message's order. A file already copied for this runner
-    /// session is reused while the runner still holds it committed, so a resent
-    /// message never uploads twice. Every refusal comes before the send writes
-    /// anything. The inner `Err` is a call that did not reach the runner.
-    async fn prompt_content(
+    async fn validate_prompt_files(
         &self,
-        target: &dyn SendTarget,
-        request: &SendRequest,
         meta: &HeadMeta,
-        describe: Option<&RoleDescribe>,
-        device: Option<&str>,
-    ) -> Result<Result<Vec<ContentPart>, String>, SendRefusal> {
-        if request.attachments().is_empty() {
-            return Ok(Ok(Vec::new()));
-        }
-        let Some(uploads) = self.uploads.clone() else {
-            return Err(SendRefusal::new(
-                "provider_unavailable",
-                "upload storage is unavailable",
-            ));
-        };
-        // A runner without the group ignores `content` and would drop the files.
-        let Some(describe) = describe.filter(|describe| describe.declares("attachments")) else {
-            return Err(SendRefusal::new(
-                MEDIA_UNSUPPORTED,
-                "this session's runner takes no files in the prompt; place them in the project",
-            ));
-        };
-        // Only a runner declaring `media_only_send` stores a message of files
-        // alone. Elsewhere the app's own words are needed, and none are made up.
-        if request.text.trim().is_empty() && !describe.declares("media_only_send") {
-            return Err(SendRefusal::new(
-                FILES_NEED_TEXT,
-                "a message with files needs text too",
-            ));
-        }
-        let Some(device) = device else {
-            return Err(SendRefusal::new(
-                super::uploads::codes::UPLOAD_NOT_YOURS,
-                "only the device that uploaded a file may send it",
-            ));
-        };
+        files: &[super::uploads::PromptFile],
+    ) -> Result<(), SendRefusal> {
         let input = meta.input.as_ref().map(|input| InputCapability {
             attachments: match input.carries_attachments() {
                 Some(true) => Attachments::Yes,
@@ -1465,23 +1462,7 @@ impl Sender {
             modalities: input.modalities.clone(),
             ..InputCapability::default()
         });
-        let mut files = Vec::with_capacity(request.attachments().len());
-        for id in request.attachments() {
-            let (uploads, device, session, id) = (
-                uploads.clone(),
-                device.to_owned(),
-                request.session.clone(),
-                id.clone(),
-            );
-            let file =
-                tokio::task::spawn_blocking(move || uploads.prompt_file(&device, &session, &id))
-                    .await
-                    .map_err(|error| store_error(error.to_string()))?
-                    .map_err(|error| SendRefusal {
-                        code: error.code,
-                        message: error.message,
-                        detail: error.detail,
-                    })?;
+        for file in files {
             if input.as_ref().and_then(|input| input.accepts(&file.mime)) == Some(false) {
                 return Err(SendRefusal {
                     detail: Some(json!({"attachment_id": file.upload_id, "mime": file.mime})),
@@ -1491,7 +1472,6 @@ impl Sender {
                     )
                 });
             }
-            files.push(file);
         }
         // Counted over the files this send names, all of them already uploaded,
         // before anything is copied to the runner.
@@ -1543,6 +1523,94 @@ impl Sender {
                 )
             });
         }
+        Ok(())
+    }
+
+    /// The send's `content`: each file the message names, copied into the runner
+    /// session in the message's order. A file already copied for this runner
+    /// session is reused while the runner still holds it committed, so a resent
+    /// message never uploads twice. Every refusal comes before the send writes
+    /// anything. The inner `Err` is a call that did not reach the runner.
+    async fn prompt_content(
+        &self,
+        target: &dyn SendTarget,
+        request: &SendRequest,
+        meta: &HeadMeta,
+        describe: Option<&RoleDescribe>,
+        device: Option<&str>,
+        selected: Option<&retry_unsent::Selected>,
+    ) -> Result<Result<Vec<ContentPart>, String>, SendRefusal> {
+        if let Some(selected) = selected {
+            if selected.uploads.len() != request.attachments().len() {
+                return Err(retry_unsent::incomplete());
+            }
+            if !selected.uploads.is_empty()
+                && !describe.is_some_and(|d| {
+                    d.declares("attachments")
+                        && (!request.text.trim().is_empty() || d.declares("media_only_send"))
+                })
+            {
+                return Err(retry_unsent::incomplete());
+            }
+            // Idempotent receipt lookup compares upload IDs, even if the files
+            // have expired since dispatch. Never allocate new IDs on a replay.
+            return Ok(Ok(selected
+                .uploads
+                .iter()
+                .cloned()
+                .map(ContentPart::upload)
+                .collect()));
+        }
+        if request.attachments().is_empty() {
+            return Ok(Ok(Vec::new()));
+        }
+        let Some(uploads) = self.uploads.clone() else {
+            return Err(SendRefusal::new(
+                "provider_unavailable",
+                "upload storage is unavailable",
+            ));
+        };
+        // A runner without the group ignores `content` and would drop the files.
+        let Some(describe) = describe.filter(|describe| describe.declares("attachments")) else {
+            return Err(SendRefusal::new(
+                MEDIA_UNSUPPORTED,
+                "this session's runner takes no files in the prompt; place them in the project",
+            ));
+        };
+        // Only a runner declaring `media_only_send` stores a message of files
+        // alone. Elsewhere the app's own words are needed, and none are made up.
+        if request.text.trim().is_empty() && !describe.declares("media_only_send") {
+            return Err(SendRefusal::new(
+                FILES_NEED_TEXT,
+                "a message with files needs text too",
+            ));
+        }
+        let Some(device) = device else {
+            return Err(SendRefusal::new(
+                super::uploads::codes::UPLOAD_NOT_YOURS,
+                "only the device that uploaded a file may send it",
+            ));
+        };
+        let mut files = Vec::with_capacity(request.attachments().len());
+        for id in request.attachments() {
+            let (uploads, device, session, id) = (
+                uploads.clone(),
+                device.to_owned(),
+                request.session.clone(),
+                id.clone(),
+            );
+            let file =
+                tokio::task::spawn_blocking(move || uploads.prompt_file(&device, &session, &id))
+                    .await
+                    .map_err(|error| store_error(error.to_string()))?
+                    .map_err(|error| SendRefusal {
+                        code: error.code,
+                        message: error.message,
+                        detail: error.detail,
+                    })?;
+            files.push(file);
+        }
+        self.validate_prompt_files(meta, &files).await?;
         let reference = target.reference();
         let runner = format!("{}/{}", reference.runner, reference.session);
         let mut content = Vec::with_capacity(files.len());
@@ -2090,6 +2158,10 @@ enum Fate {
 
 use super::send_queue::End;
 
+// After restoring a runner's store, only its record of acceptance may remain.
+// Unlike an unreachable runner, it has answered for good.
+const OUTCOME_UNKNOWN: &str = "outcome_unknown";
+
 /// What an answer of `session.send_status` says, for the log: the send's state,
 /// with where it was delivered, or why there is none. `false` when the answer
 /// leaves open what became of a send the runner took.
@@ -2116,6 +2188,7 @@ fn told_of(answer: &Result<Value, RunnerError>) -> (bool, String) {
 /// answer of `pending` or an unknown send settles it as expired.
 fn steer_fate(answer: Result<Value, RunnerError>, past: bool) -> Fate {
     match answer {
+        Err(RunnerError::Refused { code, .. }) if code == OUTCOME_UNKNOWN => Fate::Unconfirmed,
         Ok(reply) => match serde_json::from_value::<SendReply>(reply) {
             Ok(reply) if reply.state == states::EXPIRED => Fate::Expired,
             Ok(reply)
@@ -2256,7 +2329,10 @@ fn head_fate(answer: Result<&Value, &RunnerError>) -> Fate {
         // nobody knows, and offering to send the words again could run them
         // twice.
         Err(RunnerError::Refused { code, .. })
-            if code == cortexkit_role_llm_runner::errors::UNKNOWN_SEND =>
+            if matches!(
+                code.as_str(),
+                cortexkit_role_llm_runner::errors::UNKNOWN_SEND | OUTCOME_UNKNOWN
+            ) =>
         {
             Fate::Unconfirmed
         }
@@ -2706,6 +2782,14 @@ fn runner_refused_detail(code: &str, detail: Option<&Value>, now_ms: i64) -> Val
     if is_declined(code, detail) {
         out["limit"] = json!({"reason": DECLINED});
     }
+    if matches!(
+        code,
+        "account_limit_exhausted" | "account_selection_refused"
+    ) {
+        if let Some(reset) = detail.and_then(occipital_app_reader::source::pool_reset) {
+            out["poolReset"] = reset;
+        }
+    }
     if let Some(cause) = super::broca::refusal_cause(detail) {
         out["cause"] = json!(cause);
     }
@@ -2810,6 +2894,7 @@ async fn ended_run(
         retry_after_ms: None,
         cause: Some(DECLINED.to_owned()),
         path: None,
+        pool_reset: None,
     };
     let reason = reply.reason.as_deref().unwrap_or_default();
     if is_declined(reason, reply.detail.as_ref()) {
@@ -2840,6 +2925,7 @@ async fn ended_run(
     .then(|| WorkdirMissingDetail::read(&error["detail"]))
     .flatten();
     Some(super::send_queue::EndedRun {
+        pool_reset: occipital_app_reader::source::pool_reset(error),
         runner_code: code.to_owned(),
         retry_after_ms,
         cause: missing
@@ -2878,6 +2964,7 @@ fn refusal_cause(error: &Value) -> Option<String> {
 
 pub mod promote;
 mod resend;
+pub(super) mod retry_unsent;
 pub mod stop;
 pub mod stop_all;
 pub mod take_back;

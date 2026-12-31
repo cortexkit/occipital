@@ -172,6 +172,8 @@ pub struct Head {
     pub last_run: Option<LastRunState>,
     /// Absent means the runner did not report an error classification.
     pub last_run_error: Option<LastRunError>,
+    /// Only the four confirmed selection IDs, never the provider's diagnostic.
+    pub rejected_effort: Option<Value>,
     /// While the last run is paused at a spend limit, that limit as the apps
     /// read it (`lastRun.spendLimit`).
     pub last_run_spend_limit: Option<Value>,
@@ -233,6 +235,9 @@ fn last_run_value(run: &LastRunState, error: Option<&LastRunError>) -> Value {
         if error.nothing_ran {
             error_value["nothingRan"] = json!(true);
         }
+        if let Some(snapshot) = &error.pool_reset {
+            error_value["poolReset"] = reset_value(snapshot);
+        }
         value["error"] = error_value;
     }
     value
@@ -268,6 +273,25 @@ pub fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> 
         value["reason"] = json!(reason.as_str());
     }
     value
+}
+
+/// A date needs both a reset time and its window. It is never a retry deadline.
+pub fn pool_reset(answer: &Value) -> Option<Value> {
+    cortexkit_role_llm_runner::pool_reset::PoolReset::from_answer(answer)
+        .as_ref()
+        .map(reset_value)
+}
+
+fn reset_value(snapshot: &cortexkit_role_llm_runner::pool_reset::PoolReset) -> Value {
+    let mut out = json!({"accounts":snapshot.accounts()});
+    if let (Some(at), Some(window)) = (
+        snapshot.resets_at_ms(),
+        snapshot.limit_window().filter(|w| limit_window(w)),
+    ) {
+        out["resetsAtMs"] = json!(at);
+        out["limitWindow"] = json!(window);
+    }
+    out
 }
 
 /// A stopped run and its undelivered message need the same explanation.
@@ -313,6 +337,9 @@ pub fn limit_window(window: &str) -> bool {
 pub fn awaits_value(wait: &cortexkit_role_llm_runner::awaits::RunAwaits) -> Value {
     use cortexkit_role_llm_runner::awaits::{AwaitAction, AwaitCause, AwaitMessageFrom};
     let mut value = json!({"party": String::from(wait.party.clone()), "sinceMs": wait.since_ms});
+    if let Some(snapshot) = &wait.pool_reset {
+        value["poolReset"] = reset_value(snapshot);
+    }
     if let Some(reason) = &wait.reason {
         value["reason"] = json!(reason);
     }
@@ -374,6 +401,10 @@ impl Head {
         self.sender.write(reply);
         if let Some(run) = &self.last_run {
             reply["lastRun"] = last_run_value(run, self.last_run_error.as_ref());
+            if let Some(detail) = &self.rejected_effort {
+                reply["lastRun"]["error"]["cause"] = json!("effort_unavailable");
+                reply["lastRun"]["error"]["detail"] = detail.clone();
+            }
             if let Some(limit) = &self.last_run_spend_limit {
                 reply["lastRun"]["spendLimit"] = limit.clone();
             }

@@ -187,6 +187,9 @@ impl Sender {
                 .call(SESSION_SEND_STATUS, json!({"send_id": listed.send_id}))
                 .await;
             if let Err(RunnerError::Refused { code, .. }) = &status {
+                if code == super::OUTCOME_UNKNOWN {
+                    return Some(UNKNOWN);
+                }
                 if code == errors::UNKNOWN_SEND {
                     let on_its_way = unanswered.is_some_and(|at| at.elapsed() < IN_FLIGHT);
                     return match listed.kept_at {
