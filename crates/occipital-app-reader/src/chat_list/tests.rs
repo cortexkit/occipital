@@ -1188,6 +1188,76 @@ fn messages_stored_in_one_wait_no_more() {
     }
 }
 
+/// The agent is idle and the person writes. The first words of the answer can
+/// come before the runner says that it stored the message, and the host may
+/// have put a line of its own before it. The answer stands below the message
+/// from its first word on, and the two never change places.
+#[test]
+fn an_idle_agents_answer_stands_below_its_question() {
+    let sent = |id: &str, at: u64| {
+        let mut entry = Entry::new(id, Kind::Person);
+        entry.place = format!("~{at:015}");
+        entry.state = State::Waiting;
+        entry.content.insert("state".into(), json!("queued"));
+        entry
+    };
+    let entry = json!({"mid": "m12", "ordinal": 12, "written_at": 1, "client_message_id": "c-1",
+        "message": {"role": "user", "content": [{"type": "text", "text": "Which one?"}]}});
+    let asked = Message {
+        row: rows(&[entry], false).unwrap().remove(0),
+        facts: Facts::default(),
+    };
+    let filler = passage(11, "m11", "No response requested.");
+    let delta = |words: &str| {
+        display(json!({"type": "text_delta", "mid": "m13", "part": "0", "delta": words}))
+    };
+    let control = |event: Value| json!({"kind": "control", "event": event});
+    let shown = |list: &mut ChatList| -> Vec<String> {
+        list.change();
+        let entries = screen(&opened(list)).into_iter().map(|entry| entry.id);
+        entries.filter(|id| id != "chat").collect()
+    };
+    for was_delivered in [false, true] {
+        let mut list = ChatList::new("log".into(), 1);
+        list.read(10, 10, vec![passage(10, "m10", "Before.")], true);
+        list.waiting(vec![sent("c-1", 5), sent("c-2", 6)]);
+        assert_eq!(shown(&mut list), ["m10#k0", "c-1", "c-2"]);
+        if was_delivered {
+            assert!(list.waiting(vec![sent("c-2", 6)]));
+        }
+
+        list.take(&delta("The"));
+        let order = ["m10#k0", "c-1", "m13#k0", "c-2"];
+        assert_eq!(shown(&mut list), order, "{was_delivered}");
+        let entries = screen(&opened(&list));
+        assert_eq!(entries[1].state, State::Settled);
+        assert_eq!(entries[3].state, State::Waiting);
+        // A read that came too early says nothing about the message.
+        list.read(10, 10, vec![passage(10, "m10", "Before.")], true);
+        list.take(&delta(" second"));
+        assert_eq!(shown(&mut list), order, "{was_delivered}");
+
+        // What the runner said of it comes late, and the answer goes on.
+        let ended = json!({"type": "message_finished", "mid": "m12"});
+        assert_eq!(list.take(&control(ended)), Next::Read);
+        list.take(&control(json!({"type": "run_started", "run_id": "r1"})));
+        list.read(11, 12, vec![filler.clone(), asked.clone()], false);
+        list.waiting(vec![sent("c-2", 6)]);
+        list.take(&delta(" one."));
+        let numbered = ["m10#k0", "m11#k0", "c-1", "m13#k0", "c-2"];
+        assert_eq!(shown(&mut list), numbered, "{was_delivered}");
+        let answer = passage(13, "m13", "The second one.");
+        list.read(13, 13, vec![answer], false);
+        list.arrived(&["c-1".to_owned()]);
+        assert_eq!(shown(&mut list), numbered, "{was_delivered}");
+        // Whoever opens the chat later sees the numbers the runner gave.
+        let entries = screen(&opened(&list));
+        assert!(entries[2].place.starts_with("0000000012."), "{entries:?}");
+        assert!(entries[3].place.starts_with("0000000013."), "{entries:?}");
+        assert!(list.is_whole());
+    }
+}
+
 /// Long messages that wait come cut, so that they fit into one answer together,
 /// however many bytes their letters take.
 #[test]
