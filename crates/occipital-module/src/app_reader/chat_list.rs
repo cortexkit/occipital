@@ -682,6 +682,11 @@ impl<'a> Reader<'a> {
             Next::Read => {
                 self.reads.get_or_insert(Instant::now() + GATHER);
             }
+            // The loop tells what is new before it reads.
+            Next::Answers => {
+                self.soon();
+                self.reads.get_or_insert(Instant::now() + GATHER);
+            }
             Next::Head => self.heads = Instant::now() + GATHER,
             Next::Follow => return Some(End::Again),
         }

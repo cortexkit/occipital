@@ -30,6 +30,9 @@ pub enum Next {
     Words,
     /// A message was stored: read what the history holds now.
     Read,
+    /// The answer to a message that wasn't read yet began. Draw it, and then
+    /// read what the history holds, which usually has that message already.
+    Answers,
     /// The chat's state changed: read the head.
     Head,
     /// Events were lost: read the newest page and follow from there.

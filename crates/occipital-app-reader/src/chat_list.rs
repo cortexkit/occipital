@@ -197,6 +197,7 @@ impl ChatList {
             if let Some(asked) = self.next_asked() {
                 self.only_words = false;
                 self.live.answers(asked);
+                return Next::Answers;
             }
         }
         next

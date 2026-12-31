@@ -1226,7 +1226,7 @@ fn an_idle_agents_answer_stands_below_its_question() {
             assert!(list.waiting(vec![sent("c-2", 6)]));
         }
 
-        list.take(&delta("The"));
+        assert_eq!(list.take(&delta("The")), Next::Answers);
         let order = ["m10#k0", "c-1", "m13#k0", "c-2"];
         assert_eq!(shown(&mut list), order, "{was_delivered}");
         let entries = screen(&opened(&list));
