@@ -683,6 +683,29 @@ async fn block_order_is_asked_for_only_when_declared() {
     assert_eq!(*route.block_orders.lock().unwrap(), [true]);
 }
 
+/// A runner that just started doesn't answer yet what it offers. The chat isn't
+/// followed as if it offered nothing, which would last until the next restart.
+#[tokio::test]
+async fn a_chat_is_followed_only_once_its_runner_says_what_it_offers() {
+    let route = FakeRoute::new();
+    let offers = describe_with(&[
+        "live_events",
+        "live_ids",
+        "read_display_facts",
+        "block_order",
+    ]);
+    *route.describe.lock().unwrap() = None;
+    let source = BrocaSource::new(resolved(), route.clone());
+    let error = source.follow().await.err().unwrap();
+    assert_eq!(error.code, "provider_unavailable");
+    assert_eq!(*route.block_orders.lock().unwrap(), [] as [bool; 0]);
+
+    *route.describe.lock().unwrap() = Some(offers);
+    source.follow().await.unwrap();
+    assert_eq!(*route.block_orders.lock().unwrap(), [true]);
+    assert_eq!(*route.live_ids.lock().unwrap(), [true]);
+}
+
 #[tokio::test]
 async fn the_head_names_the_running_run_and_its_stamp() {
     // The list follows from the live tail, so a run already going replays no

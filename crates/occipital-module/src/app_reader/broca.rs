@@ -2613,19 +2613,29 @@ impl BrocaSource {
     /// malformed answer isn't kept, so the next read asks again; until then it
     /// reads as `None`, even when an answer from an earlier build is held.
     async fn describe(&self) -> Option<Arc<RoleDescribe>> {
+        self.asked_describe().await.ok()?
+    }
+
+    /// As [`Self::describe`], but says when the runner couldn't be asked, which
+    /// isn't the same as a runner that declares nothing. `None` is a malformed
+    /// answer.
+    async fn asked_describe(&self) -> Result<Option<Arc<RoleDescribe>>, ReadError> {
         let build = self.route.runner_build().await;
         if let Some(kept) = self.describe.guard().clone() {
             if kept.build == build {
-                return Some(kept.describe);
+                return Ok(Some(kept.describe));
             }
         }
-        let value = self.remote_read(ReadOp::Describe, json!({})).await.ok()?;
-        let describe = Arc::new(check_describe(&value).ok()?);
+        let value = self.remote_read(ReadOp::Describe, json!({})).await?;
+        let Ok(describe) = check_describe(&value) else {
+            return Ok(None);
+        };
+        let describe = Arc::new(describe);
         *self.describe.guard() = Some(KeptDescribe {
             describe: describe.clone(),
             build,
         });
-        Some(describe)
+        Ok(Some(describe))
     }
 
     async fn echo_client_message_ids(&self, entries: &mut [Value]) {
