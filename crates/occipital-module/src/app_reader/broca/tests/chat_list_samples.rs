@@ -1,4 +1,4 @@
-//! `chat-list-draft-14`: one chat with every kind of entry, as
+//! `chat-list-draft-13`: one chat with every kind of entry, as
 //! `session.chat_read` answers it in both views, and the chat's own state in
 //! each case an app draws. Synthetic throughout.
 
@@ -16,7 +16,7 @@ use subc_protocol::Principal;
 
 /// Compares with the kept file, or writes it when asked to.
 fn keep(name: &str, value: &Value) {
-    keep_in("chat-list-draft-14", name, value);
+    keep_in("chat-list-draft-13", name, value);
 }
 
 pub(crate) fn keep_in(set: &str, name: &str, value: &Value) {

@@ -28,7 +28,6 @@
           "modes": [
             "idle_start"
           ],
-          "retryUnsent": false,
           "stopAll": false
         }
       },

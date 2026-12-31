@@ -1,16 +1,16 @@
-# phone-chat-take-back-v3
+# phone-chat-take-back-v2
 
 Taking back a message that still waits while the agent works, so the person can
 edit or delete it: `session.chat_take_back {session, harness?, ids}`. `ids` are
-the `clientMessageId`s of the messages. Chat Views handles each request as it
-would for a paired phone, using a test runner.
+the `clientMessageId`s of the messages. Each request is served through Chat
+Views' own frame loop on a paired phone's route, against a test runner.
 `NN-*.request.json` is what the app sends, `NN-*.json` the reply it gets.
 
 - `01-chat`: two entries of the chat's list (`session.chat_read`). The message
   `c-1` waits, and the chat's own entry has `sender.takeBack: true`. Offer "Edit"
   and "Delete" on a waiting message only while it is there. Whether it is depends
   on the harness and can change while the chat is open. New since v1 is
-  `sender.stopAll`, which `chat-list-stop-all-v2` explains.
+  `sender.stopAll`, which `chat-list-stop-all-v1` explains.
 - `02-gone`: the message never runs, and its entry is withdrawn on every watch.
 - `03-asked-again`: the same request once more, as after a lost reply. It gets the
   same answer, also after a restart of Chat Views, for 48 hours.

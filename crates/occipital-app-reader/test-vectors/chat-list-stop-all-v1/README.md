@@ -1,4 +1,4 @@
-# chat-list-stop-all-v2
+# chat-list-stop-all-v1
 
 Whether an app may offer "Stop everything" (`session.stop_all`) in a chat: the
 chat's own entry (`kind: "chat"`), as `session.chat_read` answers it, with
@@ -11,5 +11,5 @@ chat's own entry (`kind: "chat"`), as `session.chat_read` answers it, with
   the app stop anything (`interrupt: false`).
 
 Without the member, nobody knows: Chat Views is older than the member, or the
-harness hasn't said yet what it can do. If the harness's capabilities change
-while the chat is open, Chat Views sends the entry again.
+harness hasn't said yet what it can do. It can change while the chat is open, and
+then the entry comes again.

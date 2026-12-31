@@ -67,7 +67,6 @@
         "steer",
         "idle_start"
       ],
-      "retryUnsent": false,
       "stopAll": false
     },
     "serviceTier": "fast"

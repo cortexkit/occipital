@@ -24,12 +24,11 @@
           "state": "completed"
         },
         "sender": {
-          "interrupt": true,
+          "interrupt": false,
           "modes": [
             "idle_start"
           ],
-          "retryUnsent": false,
-          "stopAll": true
+          "stopAll": false
         }
       },
       "id": "chat",

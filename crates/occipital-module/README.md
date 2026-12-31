@@ -249,7 +249,7 @@ carries `takeBack: true` when a waiting message can be taken back, and
 `stopAll`, which says whether "Stop everything" (`session.stop_all`) can be
 offered: the session's runner serves it and the grant includes `interrupt`. The
 member is missing while the runner's description can't be read.
-The sample sets `phone-chat-take-back-v3` and `chat-list-stop-all-v2` show every answer.
+The sample sets `phone-chat-take-back-v2` and `chat-list-stop-all-v1` show every answer.
 
 `session.enqueue_user_message` takes `ageMs` beside the message: how many
 milliseconds ago the person wrote it, for one that waited in the app before it
@@ -262,8 +262,11 @@ under the same `clientMessageId` may name another age.
 
 `session.retry_unsent` is “Send again” for an unsent message on the waiting list.
 Only use it with a fresh chat entry that says `sender.retryUnsent: true` and
-permission to call the operation. False means unavailable. Older versions
-omit the field. Never substitute an ordinary send or withdraw the original.
+permission to call the operation. `false` means that the runner can check a
+retry but this chat can't start one now: offer nothing then, neither an ordinary
+send of the same words nor withdrawing the original. The member is missing where
+the runner can't check a retry (it doesn't declare `selected_turn`), as with an
+older Chat Views. An app may then offer the words as a new message.
 
 Send `session`, `harness`, `previousClientMessageId` and a new `clientMessageId`.
 For a manual retry the server reads the current model. An automatic retry after

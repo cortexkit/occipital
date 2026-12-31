@@ -1,5 +1,5 @@
 //! The sample set for taking back a message that waits,
-//! `phone-chat-take-back-v3`: the chat that offers it, and each answer of
+//! `phone-chat-take-back-v2`: the chat that offers it, and each answer of
 //! `session.chat_take_back`, served through the reader's frame loop on a
 //! paired phone's route. Its README says what each file shows.
 
@@ -20,7 +20,7 @@ async fn keep(app: &mut App, name: &str, request: Value) -> Value {
 
 #[tokio::test(start_paused = true)]
 async fn the_take_back_samples_are_what_the_reader_serves() {
-    let mut app = App::new("phone-chat-take-back-v3");
+    let mut app = App::new("phone-chat-take-back-v2");
     let here = app.places.here.clone();
     here.sends_here.store(true, Ordering::SeqCst);
     let grant = json!({"sender": {"modes": ["steer", "idle_start"], "interrupt": true,
@@ -86,7 +86,7 @@ async fn the_take_back_samples_are_what_the_reader_serves() {
     assert_eq!(reply["result"], stays("delivered"));
 
     // A runner that can't isn't offered.
-    let mut other = App::new("phone-chat-take-back-v3");
+    let mut other = App::new("phone-chat-take-back-v2");
     let there = other.places.here.clone();
     there.sends_here.store(true, Ordering::SeqCst);
     *there.route.head_extra.lock().unwrap() = grant.as_object().unwrap().clone();
@@ -108,10 +108,10 @@ async fn the_take_back_samples_are_what_the_reader_serves() {
 
 /// The chat says whether "Stop everything" can be offered: its runner serves it,
 /// and the session's plan lets the app stop a turn. The three answers are the
-/// sample set `chat-list-stop-all-v2`.
+/// sample set `chat-list-stop-all-v1`.
 #[tokio::test(start_paused = true)]
 async fn a_chat_offers_stop_everything_only_where_its_runner_can() {
-    const SET: &str = "chat-list-stop-all-v2";
+    const SET: &str = "chat-list-stop-all-v1";
     let mut kept = App::new(SET);
     for (name, served, granted) in [
         ("offered.json", true, true),

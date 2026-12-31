@@ -1085,11 +1085,13 @@ impl<'a> Reader<'a> {
         if let Some((activity, at)) = self.source.activity_now() {
             state["activity"] = json!({ "state": activity, "atMs": at });
         }
-        // An older Chat Views omits this member. A missing grant or runner
-        // capability must not make a new reader look like an older one.
-        if state["sender"].is_object() {
-            let allowed = super::send::retry_unsent::permits(&state["sender"])
-                && self.source.declares(super::send::retry_unsent::GROUP).await;
+        // Left out for a runner that can't check a retry, as an older Chat Views
+        // leaves it out: the apps then offer to send the words as a new message.
+        // On `false` they offer nothing.
+        if state["sender"].is_object()
+            && self.source.declares(super::send::retry_unsent::GROUP).await
+        {
+            let allowed = super::send::retry_unsent::permits(&state["sender"]);
             state["sender"]["retryUnsent"] = json!(allowed);
         }
         if state["sender"].is_object() && self.source.takes_back().await {
