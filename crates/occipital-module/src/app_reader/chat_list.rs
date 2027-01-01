@@ -21,6 +21,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use cortexkit_role_llm_runner::capabilities::SUBSCRIBE_LANES;
 use futures_util::FutureExt as _;
 use occipital_app_reader::broca_entries::JOINED;
 use occipital_app_reader::chat_list::{
@@ -39,7 +40,6 @@ use subc_client_rs::HandlerOutcome;
 use tokio::sync::{broadcast, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
-use super::broca::list::QUIET;
 use super::broca::{BrocaSource, REATTACH};
 use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
@@ -378,7 +378,7 @@ pub(super) async fn keep(
     let reference = app.resolver.reference(session, harness).await?;
     let key = (reference.runner, reference.session);
     let source = app.resolver.list_source(session, harness).await?;
-    if !source.declares(QUIET).await {
+    if !source.declares(SUBSCRIBE_LANES).await {
         // Every word of every reply would come here for nobody.
         return Ok(());
     }
@@ -683,7 +683,7 @@ impl<'a> Reader<'a> {
         let mut users = chat.users.subscribe();
         let mut kept = chat.kept.subscribe();
         // Nobody reads the words of a chat that only stays ready.
-        let words = *users.borrow() > 0 || !source.declares(QUIET).await;
+        let words = *users.borrow() > 0 || !source.declares(SUBSCRIBE_LANES).await;
         let opening = app.chats.1.place(&chat.key.0).await;
         let mut stream = source.follow(words).await?;
         // The runner sends the running step again from its beginning.
@@ -730,7 +730,7 @@ impl<'a> Reader<'a> {
                 changed = users.changed() => if changed.is_err() { return Ok(End::Idle) },
                 changed = kept.changed() => if changed.is_err() { return Ok(End::Idle) },
                 _ = due(idle_since) => {
-                    let quiet = chat.stays() && reader.source.declares(QUIET).await;
+                    let quiet = chat.stays() && reader.source.declares(SUBSCRIBE_LANES).await;
                     return Ok(if quiet { End::Turn } else { End::Idle });
                 }
                 event = stream.next() => match event {

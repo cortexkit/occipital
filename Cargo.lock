@@ -735,9 +735,9 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-role-llm-runner"
-version = "0.10.126"
+version = "0.10.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b51da99531bb692b78672fdddc187c8b3fe2b8b4bb1d489f1e3904a3266f68"
+checksum = "ba68c7c30babbb62e933c784f5eb601dc1b2dd192ec449cf586d2a143db4e9aa"
 dependencies = [
  "base64 0.22.1",
  "cortexkit-causes",
@@ -1789,7 +1789,7 @@ dependencies = [
 
 [[package]]
 name = "occipital-module"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "async-nats",
  "async-trait",
