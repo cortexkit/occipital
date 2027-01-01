@@ -217,6 +217,23 @@ async fn a_chat_says_while_its_backup_stands_still() {
     for refused in recorded["refusals"].as_array().unwrap() {
         heads.push((None, refused["backup"].clone()));
     }
+    // One chat of Third-Party Harnesses whose backup stops and goes on three times.
+    let folder = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/thalamus-head-backup-v1"
+    );
+    let mut files: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "json"))
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 8);
+    for file in files {
+        let head: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        super::super::head_meta(&head).unwrap();
+        heads.push((None, head["backup"].clone()));
+    }
     let mut app = App::new("chat-list-backup-v1");
     let here = app.places.here.clone();
     let mut screen = Screen::open(&mut app, json!({})).await;
