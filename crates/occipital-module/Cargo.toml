@@ -64,7 +64,7 @@ cortexkit-role-tool-display = "=0.1.19"
 cortexkit-role-tool-provider = "=0.15.50"
 # The person's commands: their declarations, previews, runs and facts.
 cortexkit-role-user-commands = "=0.1.8"
-cortexkit-store = "=0.5.15"
+cortexkit-store = "=0.5.19"
 cortexkit-store-types = "0.2.4"
 futures-util = "0.3"
 # Record ids come from 128 OS-random bits.
