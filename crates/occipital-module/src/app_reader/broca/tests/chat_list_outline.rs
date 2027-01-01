@@ -67,6 +67,12 @@ const LOOKED: usize = 90;
 pub(super) fn outline(entries: &[Value], params: &Value) -> Result<Value, ReadError> {
     let request: OutlineRequest = serde_json::from_value(params.clone()).unwrap();
     let end = request.before_ordinal.unwrap_or(u64::MAX);
+    if request
+        .before_ordinal
+        .is_some_and(|end| end > entries.len() as u64)
+    {
+        return Err(ReadError::new("unknown_ordinal", "no such message yet"));
+    }
     let number = |entry: &Value| entry["ordinal"].as_u64().unwrap();
     let facts = entries.iter().rev().filter(|entry| number(entry) < end);
     let facts = facts.map(|entry| Fact::Message(fact(entry)));

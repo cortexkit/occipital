@@ -33,31 +33,3 @@ panic = "unwind"
 
 [profile.release]
 panic = "unwind"
-
-# Only until 0.10.132 is published.
-[patch.crates-io]
-cortexkit-role-llm-runner = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-role-llm-runner" }
-cortexkit-causes = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-causes" }
-cortexkit-lease = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-lease" }
-cortexkit-rich-ui-syntax = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-rich-ui-syntax" }
-cortexkit-role-budget = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-role-budget" }
-cortexkit-role-tool-provider = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-role-tool-provider" }
-cortexkit-agent-identity = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-agent-identity" }
-cortexkit-bus-client = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-bus-client" }
-cortexkit-bus-naming = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-bus-naming" }
-cortexkit-bus-nats = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-bus-nats" }
-cortexkit-bus-trait = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-bus-trait" }
-cortexkit-cli-output = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-cli-output" }
-cortexkit-doctor = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-doctor" }
-cortexkit-doctor-conformance = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-doctor-conformance" }
-cortexkit-log = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-log" }
-cortexkit-log-manifest = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-log-manifest" }
-cortexkit-project-identity = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-project-identity" }
-cortexkit-restore = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-restore" }
-cortexkit-role-agent-data = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-role-agent-data" }
-cortexkit-role-tool-display = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-role-tool-display" }
-cortexkit-role-user-commands = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-role-user-commands" }
-cortexkit-store = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-store" }
-cortexkit-store-types = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-store-types" }
-cortexkit-test-support = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-test-support" }
-cortexkit-windows-program-info = { path = "/Users/ufukaltinok/Work/Projects/CortexKit-scratch/commons-next1323/crates/cortexkit-windows-program-info" }

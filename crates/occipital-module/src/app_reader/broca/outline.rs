@@ -435,7 +435,12 @@ impl BrocaSource {
         before: u64,
         with_words: bool,
     ) -> Result<Option<(Vec<Entry>, u64)>, ReadError> {
-        let request = OutlineRequest::before_ordinal(before)
+        // A number that no message has had yet is refused.
+        let request = match head.last_ordinal {
+            Some(last) if before <= last => OutlineRequest::before_ordinal(before),
+            _ => OutlineRequest::newest(),
+        };
+        let request = request
             .with_select(patterns(with_words))
             .with_stretches(true)
             .with_limit(LISTED);
