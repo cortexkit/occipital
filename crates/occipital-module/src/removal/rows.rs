@@ -309,6 +309,7 @@ pub(crate) fn delete_display(
                 let mut cards = 0u64;
                 for (runner, writer, call_key) in &keys {
                     writes.execute(params![writer, call_key, cutoff])?;
+                    crate::display::cards::delete_call(tx, writer, call_key, cutoff)?;
                     cards += pins.execute(params![json, runner, call_key, cutoff])? as u64;
                 }
                 Ok(cards)

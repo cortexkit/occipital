@@ -1741,7 +1741,7 @@ dependencies = [
 
 [[package]]
 name = "occipital-module"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -1775,6 +1775,7 @@ dependencies = [
  "hmac-sha256",
  "image",
  "libc",
+ "lz4_flex",
  "occipital-app-reader",
  "occipital-files",
  "occipital-video",

@@ -7,6 +7,7 @@
 
 pub mod app;
 pub mod call_pins;
+pub(crate) mod cards;
 pub mod daemon;
 pub mod model_names;
 pub mod pull;

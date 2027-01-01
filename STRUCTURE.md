@@ -47,7 +47,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `app_reader/ready.rs`: keeps every agent's chat ready in memory, from Entorhinal's list of them.
 - `app_reader/send.rs`, `send/`: sends, Stop and Stop everything. `send_store.rs` keeps the receipts that answer a repeated send; `send_queue.rs` the sends a runner accepted but hasn't stored, or didn't deliver; `send_retry.rs` the sends kept for a runner that couldn't take them, which `send/resend.rs` sends again.
 - `app_reader/uploads.rs`, `uploads/`: uploads, their store, and placing files in a project.
-- `display.rs`, `display/`: `display.write` and the records pulled after a provider's bus event (`display/pull.rs`), the display stores, view fetching, call pins, the apps' tool reads, model names, and `display/daemon.rs`, the connection those view fetches and name lookups call other modules on (the app reader connects on its own to call runners and Entorhinal, in `app_reader/broca.rs`).
+- `display.rs`, `display/`: `display.write` and the records pulled after a provider's bus event (`display/pull.rs`), the display stores (`display/store.rs`, and `display/cards.rs` for the compact form of cards), view fetching, call pins, the apps' tool reads, model names, and `display/daemon.rs`, the connection those view fetches and name lookups call other modules on (the app reader connects on its own to call runners and Entorhinal, in `app_reader/broca.rs`).
 - `notices.rs`: riding notices and their store.
 - `notices/wakes.rs`: wake records in the same file: the `display.write` wake kind, and the sends page reads name.
 - `notices/notice_records.rs`: notice records in the same file: the `display.write` notice kind, and which record a message or a riding notice gets.

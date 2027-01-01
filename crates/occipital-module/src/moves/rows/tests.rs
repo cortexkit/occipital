@@ -53,20 +53,31 @@ fn text(text: &str) -> Sql {
 
 /// One row in every table for `session`, with a call minted by `runner`.
 pub(crate) fn seed(files: &Files<'_>, session: &str, runner: &str, call: &str) {
+    let aft = Principal::Reserved {
+        module_id: "aft".into(),
+    };
+    let kind = cortexkit_role_tool_display::DisplayKind::Record;
+    let card = cards::key(&aft, &runner_json(runner), call, &kind).unwrap();
+    seed_with(files, session, runner, call, card);
+}
+
+/// [`seed`] with any key for the tool record. The samples in
+/// `test-vectors/agent-data-v5` were recorded with keys that no real write has.
+pub(crate) fn seed_with(files: &Files<'_>, session: &str, runner: &str, call: &str, card: Vec<u8>) {
     write(
         files.records,
         "INSERT INTO display_call_pins (runner, call_key, session, pin, seen_at_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
         vec![text(runner), text(call), text(session), text("tp1:bash:0123:1"), Sql::Integer(1)],
     );
     for (file, key) in [
-        (files.records, format!("{call}-record")),
-        (files.details, format!("{call}-detail")),
+        (files.records, card),
+        (files.details, format!("{call}-detail").into_bytes()),
     ] {
         write(
             file,
             "INSERT INTO display_writes (key, writer, runner, call_key, kind, schema_pin, body, stored_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             vec![
-                Sql::Blob(key.into_bytes()),
+                Sql::Blob(key),
                 text(&runner_json("aft")),
                 text(&runner_json(runner)),
                 text(call),
