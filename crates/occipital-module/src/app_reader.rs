@@ -887,6 +887,7 @@ impl AppReader {
         }
         if method == STOP {
             return self.sends.stop(params).await.map_err(|refusal| ReadError {
+                is_busy: false,
                 code: refusal.code,
                 message: refusal.message,
                 detail: refusal.detail,
@@ -898,6 +899,7 @@ impl AppReader {
                 .stop_all(params)
                 .await
                 .map_err(|refusal| ReadError {
+                    is_busy: false,
                     code: refusal.code,
                     message: refusal.message,
                     detail: refusal.detail,
@@ -912,6 +914,7 @@ impl AppReader {
                 .promote(params)
                 .await
                 .map_err(|refusal| ReadError {
+                    is_busy: false,
                     code: refusal.code,
                     message: refusal.message,
                     detail: refusal.detail,
@@ -928,6 +931,7 @@ impl AppReader {
                 self.sends.send_from(device, params).await
             }
             .map_err(|refusal| ReadError {
+                is_busy: false,
                 code: refusal.code,
                 message: refusal.message,
                 detail: refusal.detail,

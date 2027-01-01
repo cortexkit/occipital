@@ -116,14 +116,6 @@ pub(crate) const KEPT_MIGRATIONS: &[Migration] = &[Migration {
 CREATE TABLE notice_records_kept (sender TEXT PRIMARY KEY NOT NULL) WITHOUT ROWID;",
 }];
 
-/// The index that finds the message a send became. Without it each look reads all
-/// sends of the chat. It has a chain of its own, too, for the same reason.
-pub(crate) const BY_SEND_NAMESPACE: &str = "sends_by_send";
-pub(crate) const BY_SEND_MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    statements: "CREATE INDEX sends_send ON sends (sender, send_id);",
-}];
-
 /// How long a notice, a wake or notice record and a message's send are kept:
 /// as long as a tool display record. A voice module's notice records stay
 /// ([`KEPT_MIGRATIONS`]).
@@ -247,7 +239,6 @@ impl NoticeStore {
     pub fn open(main: &StorageDescriptor, data_root: &Path) -> Result<Self, OpenError> {
         let file = crate::display::store::open_file(main, data_root, NAMESPACE, FILE, STEPS)?;
         let kept = file.migrate(KEPT_NAMESPACE, KEPT_MIGRATIONS)?;
-        file.migrate(BY_SEND_NAMESPACE, BY_SEND_MIGRATIONS)?;
         if kept.store_ahead() {
             return Err(OpenError::VersionUnsupported {
                 found: kept.recorded.into(),
