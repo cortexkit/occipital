@@ -286,13 +286,10 @@ fn known_namespaces(file: &str) -> Vec<(&'static str, i64)> {
         i64::try_from(migrations.len()).unwrap_or(i64::MAX)
     };
     if file == crate::notices::FILE {
-        use crate::notices::{
-            BY_SEND_MIGRATIONS, BY_SEND_NAMESPACE, KEPT_MIGRATIONS, KEPT_NAMESPACE,
-        };
-        return vec![
-            (KEPT_NAMESPACE, length(KEPT_MIGRATIONS)),
-            (BY_SEND_NAMESPACE, length(BY_SEND_MIGRATIONS)),
-        ];
+        return vec![(
+            crate::notices::KEPT_NAMESPACE,
+            length(crate::notices::KEPT_MIGRATIONS),
+        )];
     }
     if file != STORE_FILE {
         return Vec::new();

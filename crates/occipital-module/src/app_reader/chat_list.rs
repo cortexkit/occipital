@@ -40,7 +40,7 @@ use tokio::sync::{broadcast, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 use super::broca::list::QUIET;
-use super::broca::{BrocaSource, REATTACH, RUNNER_BUSY};
+use super::broca::{BrocaSource, REATTACH};
 use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
 
@@ -354,7 +354,7 @@ async fn opened(app: &Arc<AppReader>, chat: &Arc<Chat>) -> Result<(), ReadError>
         let now = standing.borrow_and_update().clone();
         match now {
             Standing::Open => return Ok(()),
-            Standing::Refused(error) => return Err(copy(&error)),
+            Standing::Refused(error) => return Err(ReadError::clone(&error)),
             Standing::Opening => {}
         }
         if standing.changed().await.is_err() {
@@ -419,14 +419,6 @@ pub(super) fn bytes(app: &AppReader) -> usize {
     sizes.flatten().sum()
 }
 
-fn copy(error: &ReadError) -> ReadError {
-    ReadError {
-        code: error.code,
-        message: error.message.clone(),
-        detail: error.detail.clone(),
-    }
-}
-
 /// Whether a chat refused with this code can't come back by itself.
 fn is_final(error: &ReadError) -> bool {
     matches!(
@@ -438,12 +430,6 @@ fn is_final(error: &ReadError) -> bool {
             | "session_held_elsewhere"
             | "session_address_ambiguous"
     )
-}
-
-/// Whether the runner only had too much to do.
-fn is_busy(error: &ReadError) -> bool {
-    let cause = error.detail.as_ref().map(|detail| &detail["cause"]);
-    cause.is_some_and(|cause| *cause == RUNNER_BUSY)
 }
 
 /// The pauses grow up to this step, two seconds, while the subscription only
@@ -477,7 +463,7 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
                 failed = failed.min(MOST_CLEAN);
             }
             Err(error)
-                if is_busy(&error) && chat.list.guard().is_none() && began.elapsed() < BUSY =>
+                if error.is_busy && chat.list.guard().is_none() && began.elapsed() < BUSY =>
             {
                 tracing::debug!(target: "app_reader", session = %chat.session,
                     reason = %error.message, "the runner is too busy to open a chat");
@@ -964,7 +950,7 @@ impl<'a> Reader<'a> {
                 }
                 self.chat.change_silently(|list| {
                     let is_held = list.has_call(&call_key);
-                    is_held.then(|| vec![call_key]).unwrap_or_default()
+                    Vec::from_iter(is_held.then_some(call_key))
                 })
             }
             Some(Hint::Pin(pin)) if pin.starts_with("nv1:") => {
@@ -2323,7 +2309,7 @@ async fn watch_chat(
         let list = list
             .as_mut()
             .ok_or_else(|| match &*chat.standing.borrow() {
-                Standing::Refused(error) => copy(error),
+                Standing::Refused(error) => ReadError::clone(error),
                 _ => stopped(),
             })?;
         if let Some((_, n)) = resume.filter(|(log, _)| *log == list.log()) {
@@ -2361,7 +2347,7 @@ async fn watch_chat(
                 notice
             }
             Ok(Told::Now) => Answer::told(&log, asked.view, after, as_of),
-            Ok(Told::Refused(error)) => return Err(copy(&error)),
+            Ok(Told::Refused(error)) => return Err(ReadError::clone(&error)),
             Ok(Told::Anew) => return Ok(()),
             // Too far behind, or the chat is gone: the app opens it again.
             Err(_) => return Ok(()),

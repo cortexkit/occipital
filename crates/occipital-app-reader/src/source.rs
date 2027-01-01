@@ -13,6 +13,9 @@ pub struct ReadError {
     pub code: &'static str,
     pub message: String,
     pub detail: Option<Value>,
+    /// The runner gave no reason and may answer in a moment, such as when it was
+    /// asked too much at once. For this module alone; an app isn't told.
+    pub is_busy: bool,
 }
 
 /// In a refusal's detail: the number of the last message of the sealed part of
@@ -31,6 +34,7 @@ impl ReadError {
             code,
             message: message.into(),
             detail: None,
+            is_busy: false,
         }
     }
 
