@@ -357,15 +357,18 @@ impl BrocaSource {
     }
 
     /// Of the messages before number `end` the newest that the Simple view may
-    /// show, about `many`. `None` when the history changed below them, and they
-    /// have to be read whole.
+    /// show, about `many`, or fewer once it took longer than `patience`: the app goes
+    /// on above them. `None` when the history changed below them, and they have to be
+    /// read whole.
     pub(crate) async fn shown_before(
         &self,
         end: u64,
         many: usize,
         shown: &Shown,
         no_say: bool,
+        patience: Duration,
     ) -> Result<Option<HistoryPage>, ReadError> {
+        let started = tokio::time::Instant::now();
         let head = self.window_head().await?;
         let mut found = Found::default();
         let mut turns = Turns::default();
@@ -379,7 +382,8 @@ impl BrocaSource {
         let is_split = |found: &Found, from: u64| found.riding.contains(&from);
         let mut no_runs = false;
         let is_enough = |found: &Found, from: u64| {
-            from < end && (end - from >= LOOK || found.ordinals.len() >= many)
+            let looked = end.saturating_sub(from) >= LOOK || started.elapsed() > patience;
+            from < end && (looked || found.ordinals.len() >= many)
         };
         while from > FIRST_ORDINAL && (is_split(&found, from) || !is_enough(&found, from)) {
             let Some((entries, next)) = self.outline(&head, from, no_runs).await? else {

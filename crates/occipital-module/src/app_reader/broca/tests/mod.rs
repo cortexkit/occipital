@@ -72,7 +72,7 @@ struct FakeRoute {
     /// The modules the catalog lists as fronting voice calls.
     voice_fronts: Mutex<HashSet<String>>,
     card_writers: Mutex<HashSet<String>>,
-    /// How long each `session.read` takes.
+    /// How long each `session.read` and `session.outline` takes.
     read_takes: Mutex<Duration>,
 }
 
@@ -440,7 +440,7 @@ impl BrocaRoute for FakeRoute {
             ));
         }
         let takes = *self.read_takes.lock().unwrap();
-        if matches!(op, ReadOp::Read) && !takes.is_zero() {
+        if matches!(op, ReadOp::Read | ReadOp::Exactly | ReadOp::Outline) && !takes.is_zero() {
             tokio::time::sleep(takes).await;
         }
         match request["method"].as_str().unwrap() {

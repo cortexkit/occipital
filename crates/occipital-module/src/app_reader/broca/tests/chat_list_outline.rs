@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cortexkit_role_llm_runner::outline::{self, Covered, Fact, Message, OutlineRequest};
 use serde_json::{json, Value};
@@ -341,4 +342,45 @@ async fn a_page_reads_only_what_it_shows() {
         .filter(|call| call["method"] == "session.outline")
         .count();
     assert!(pages <= (23 * 200_usize).div_ceil(LOOKED) + 1, "{pages}");
+}
+
+/// A runner that looks slowly through a chat doesn't keep a page waiting: it brings
+/// what was found, and the app goes on above it until it has everything.
+#[tokio::test(start_paused = true)]
+async fn a_slow_look_back_answers_with_what_it_has() {
+    let entries = (1..=4_000).map(|at| match at % 500 {
+        0 => person(at, &format!("Question {at}")),
+        _ => {
+            let mut step = entry(at, json!({"role": "assistant", "content": []}));
+            step["run"] = json!({"run_id": "run_1", "episode": "1", "final": false});
+            step
+        }
+    });
+    let c = chat(true, entries.collect()).await;
+    let groups = [&GROUPS[..], &["session_outline"]].concat();
+    *c.route.describe.lock().unwrap() = Some(describe_with(&groups));
+    *c.route.read_takes.lock().unwrap() = Duration::from_millis(400);
+    let mut before = json!("0000003900.00000");
+    let mut found = Vec::new();
+    for page in 0.. {
+        let ask = json!({"session": "alfonso:head", "harness": "broca", "view": "simple",
+            "count": 20, "before": before});
+        let begun = tokio::time::Instant::now();
+        let answer = chat_list::read(&c.app, &ask).await.unwrap();
+        // The first one opens the chat, too.
+        assert!(
+            page == 0 || begun.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            begun.elapsed()
+        );
+        // An answer that found nothing yet has no such member.
+        let entries = answer["entries"].as_array().into_iter().flatten().rev();
+        found.extend(entries.filter_map(|entry| entry["ordinal"].as_u64()));
+        before = answer["stretches"][0]["from"].clone();
+        if before.is_null() {
+            assert!(page > 2, "{page}");
+            break;
+        }
+    }
+    assert_eq!(found, [3_500, 3_000, 2_500, 2_000, 1_500, 1_000, 500]);
 }

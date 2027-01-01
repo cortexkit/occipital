@@ -1821,9 +1821,13 @@ async fn chosen(
     let mut rows = Vec::new();
     let mut calls = Vec::new();
     loop {
+        let patience = PATIENCE.saturating_sub(started.elapsed());
         // Some that are read turn out not to be shown.
         let many = missing + missing / 10 + 1;
-        let Some(page) = source.shown_before(from, many, &shown, no_say).await? else {
+        let Some(page) = source
+            .shown_before(from, many, &shown, no_say, patience)
+            .await?
+        else {
             return Ok(None);
         };
         same_history(log, &page)?;
@@ -1838,7 +1842,7 @@ async fn chosen(
                 list.above(&rows, from, start, asked.view, before, asked.count)
             })
         })?;
-        let late = !answer.entries.is_empty() && started.elapsed() > PATIENCE;
+        let late = started.elapsed() > PATIENCE;
         if !more || start || late {
             return Ok(Some(answer));
         }
