@@ -279,6 +279,22 @@ impl SourceResolver for LazyBrocaSources {
         self.connected().await?.plan_view(session, harness).await
     }
 
+    async fn kept_before(&self, session: &str, harness: Option<&str>) -> Result<u64, ReadError> {
+        let sources = self.connected().await?;
+        SourceResolver::kept_before(sources.as_ref(), session, harness).await
+    }
+
+    async fn kept_parts(
+        &self,
+        ask: super::Kept,
+        session: &str,
+        harness: Option<&str>,
+        params: &Value,
+    ) -> Result<Value, ReadError> {
+        let sources = self.connected().await?;
+        SourceResolver::kept_parts(sources.as_ref(), ask, session, harness, params).await
+    }
+
     async fn message_tool(&self, session: &str, harness: Option<&str>) -> Option<&'static str> {
         self.connected()
             .await
@@ -366,6 +382,10 @@ pub enum ReadOp {
     MediaRead,
     /// The system text and tools of the plan in force.
     PlanView,
+    /// Earlier messages that are kept aside (`kept_parts`).
+    KeptParts,
+    KeptPartFile,
+    KeptPartRead,
 }
 
 impl ReadOp {
@@ -379,6 +399,9 @@ impl ReadOp {
             Self::Describe => "role.describe",
             Self::MediaRead => "session.media_read",
             Self::PlanView => "session.plan_view",
+            Self::KeptParts => "session.kept_parts",
+            Self::KeptPartFile => "session.kept_part_file",
+            Self::KeptPartRead => "session.kept_part_read",
         }
     }
 }
@@ -521,6 +544,16 @@ pub trait BrocaRoutes: Send + Sync {
     async fn switches(&self, _agent: &str) -> Result<Vec<super::switches::Switch>, ReadError> {
         Ok(Vec::new())
     }
+
+    /// Whether prefrontal deletes a kept part when this module passes on that the
+    /// person asked for it.
+    async fn drops_kept_parts(&self) -> bool {
+        false
+    }
+
+    async fn drop_kept_part(&self, _request: &Value) -> Result<Value, ReadError> {
+        Err(ReadError::new("unsupported", "no deletion is offered yet"))
+    }
 }
 
 /// Prefrontal's answer to [`BrocaRoutes::quick_folder`]'s question: the folder,
@@ -630,6 +663,28 @@ impl BrocaRoutes for DaemonRoutes {
             )
             .await;
         super::switches::of(answer)
+    }
+
+    async fn drops_kept_parts(&self) -> bool {
+        let offers = self.calls.resolve_providers(kept_parts::DROP_CAPABILITY);
+        offers
+            .await
+            .is_ok_and(|modules| modules.iter().any(|module| module == PREFRONTAL))
+    }
+
+    async fn drop_kept_part(&self, request: &Value) -> Result<Value, ReadError> {
+        let answer = self
+            .calls
+            .call(
+                RouteTarget::ManagementSurface {
+                    module_id: PREFRONTAL.into(),
+                },
+                subc_protocol::BindIdentity::new(crate::MODULE_ID, "kept messages"),
+                request.to_string().into_bytes(),
+                CallOptions::default(),
+            )
+            .await;
+        kept_parts::dropped(answer)
     }
 }
 
@@ -1156,7 +1211,7 @@ fn sealed_unreadable(code: &str, detail: Option<&Value>) -> Option<ReadError> {
 fn final_refusal(op: ReadOp, code: Option<&str>) -> Option<&'static str> {
     match (op, code?) {
         (ReadOp::MediaRead, "unknown_media") => Some("unknown_media"),
-        (ReadOp::MediaRead, "invalid_params") => Some("invalid_params"),
+        (ReadOp::MediaRead | ReadOp::KeptPartRead, "invalid_params") => Some("invalid_params"),
         (ReadOp::PlanView, "no_plan") => Some("no_plan"),
         (ReadOp::Exactly | ReadOp::Outline, UNKNOWN_ORDINAL) => Some(UNKNOWN_ORDINAL),
         (ReadOp::PlanView, "too_large") => Some("too_large"),
@@ -1198,6 +1253,12 @@ fn read_call_error(op: ReadOp, runner: &str, error: CallError) -> ReadError {
     if let Some(moved) = held_elsewhere(error.code(), detail) {
         return moved;
     }
+    let about_a_part = error
+        .code()
+        .and_then(|code| kept_parts::refusal(code, &format!("{runner}: {error}"), detail));
+    if let Some(refused) = about_a_part {
+        return refused;
+    }
     if let Some(gap) = error
         .code()
         .and_then(|code| sealed_unreadable(code, detail))
@@ -1235,6 +1296,10 @@ fn result(value: Value) -> Result<Value, ReadError> {
         }
         if let Some(unreadable) = sealed_unreadable(code, value.get("detail")) {
             return Err(unreadable);
+        }
+        let message = value["message"].as_str().unwrap_or_default();
+        if let Some(refused) = kept_parts::refusal(code, message, value.get("detail")) {
+            return Err(refused);
         }
         return Err(with_cause(
             ReadError::new(
@@ -1776,6 +1841,31 @@ impl SourceResolver for BrocaSources {
         Ok(self.source_at(&address).await?.held_prompt_answer(mime))
     }
 
+    async fn kept_before(&self, session: &str, harness: Option<&str>) -> Result<u64, ReadError> {
+        self.count_kept_before(session, harness).await
+    }
+
+    async fn kept_parts(
+        &self,
+        ask: super::Kept,
+        session: &str,
+        harness: Option<&str>,
+        params: &Value,
+    ) -> Result<Value, ReadError> {
+        match ask {
+            super::Kept::List => self.list_kept(session, harness).await,
+            super::Kept::File => {
+                self.read_kept(ReadOp::KeptPartFile, session, harness, params)
+                    .await
+            }
+            super::Kept::Read => {
+                self.read_kept(ReadOp::KeptPartRead, session, harness, params)
+                    .await
+            }
+            super::Kept::Drop(caller) => self.drop_kept(session, harness, params, caller).await,
+        }
+    }
+
     async fn media_read(
         &self,
         session: &str,
@@ -1883,6 +1973,10 @@ pub struct BrocaSource {
     /// Where the pins of the calls this source's pages carry are kept.
     call_pins: Mutex<CallPinSlot>,
     earlier: old_calls::Earlier,
+    /// How many kept parts the chat's earlier sessions hold, and when that or
+    /// this session's own number may have changed (`kept_parts`).
+    kept_before: Mutex<u64>,
+    kept_changed: tokio::sync::Notify,
     /// Where the notices that rode this session's calls are reported.
     notices: Mutex<NoticeSlot>,
     /// The sizes of images this source's pages show.
@@ -1904,6 +1998,7 @@ pub struct BrocaSource {
 }
 
 mod calls;
+mod kept_parts;
 pub(crate) mod list;
 mod old_calls;
 pub(crate) mod outline;
@@ -2519,6 +2614,8 @@ impl BrocaSource {
             message_tool: Mutex::new(kept.tool),
             plan_reply: Mutex::default(),
             plan_missed: Mutex::default(),
+            kept_before: Mutex::default(),
+            kept_changed: tokio::sync::Notify::new(),
             held_input: Mutex::default(),
             turns_said: kept.turns,
         })
@@ -2678,6 +2775,7 @@ impl BrocaSource {
             history_intake: meta.history_intake_running(),
             host: meta.host.clone().map(String::from),
             backup: meta.backup.as_ref().map(app_backup),
+            kept_parts: meta.kept_parts.unwrap_or_default() + *self.kept_before.guard(),
             // Counts past 2^53 - 1 can't reach the phone exactly, so such a total is
             // left out as unknown rather than shown rounded.
             usage: meta

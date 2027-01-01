@@ -74,6 +74,8 @@ struct FakeRoute {
     card_writers: Mutex<HashSet<String>>,
     /// How long each `session.read` and `session.outline` takes.
     read_takes: Mutex<Duration>,
+    /// What it answers about kept parts, by operation.
+    kept: Mutex<HashMap<&'static str, Result<Value, subc_protocol::ErrorBody>>>,
 }
 
 /// A runner's one chat, session `s`, with one message in it. Any other session
@@ -131,6 +133,16 @@ fn describe_with(groups: &[&str]) -> Value {
     }
     if groups.contains(&"session_outline") {
         served.push(ops::SESSION_OUTLINE.into());
+    }
+    if groups.contains(&"kept_parts") {
+        for op in [
+            ops::SESSION_KEPT_PARTS,
+            ops::SESSION_KEPT_PART_FILE,
+            ops::SESSION_KEPT_PART_READ,
+            ops::SESSION_KEPT_PART_DROP,
+        ] {
+            served.push(op.into());
+        }
     }
     if groups.contains(&"stop_all") {
         served.push(ops::SESSION_STOP_ALL.into());
@@ -333,6 +345,7 @@ impl FakeRoute {
             voice_fronts: Mutex::new(HashSet::new()),
             card_writers: Mutex::default(),
             read_takes: Mutex::default(),
+            kept: Mutex::default(),
         })
     }
 
@@ -354,7 +367,7 @@ impl FakeRoute {
 /// A runner decodes these requests with the contract's types, which refuse
 /// unknown members, so every read this module sends must decode under them.
 fn runner_accepts(op: ReadOp, params: &Value) {
-    use cortexkit_role_llm_runner::{history::HistoryRequest, read};
+    use cortexkit_role_llm_runner::{history::HistoryRequest, kept_parts, read};
     let decoded = match op {
         ReadOp::Head => serde_json::from_value::<read::HeadRequest>(params.clone()).map(drop),
         ReadOp::Read | ReadOp::Exactly => {
@@ -373,6 +386,15 @@ fn runner_accepts(op: ReadOp, params: &Value) {
             cortexkit_role_llm_runner::plan_view::PlanViewRequest,
         >(params.clone())
         .map(drop),
+        ReadOp::KeptParts => {
+            serde_json::from_value::<kept_parts::KeptPartsRequest>(params.clone()).map(drop)
+        }
+        ReadOp::KeptPartFile => {
+            serde_json::from_value::<kept_parts::KeptPartRequest>(params.clone()).map(drop)
+        }
+        ReadOp::KeptPartRead => {
+            serde_json::from_value::<kept_parts::KeptPartReadRequest>(params.clone()).map(drop)
+        }
         ReadOp::Status | ReadOp::Describe => Ok(()),
     };
     if let Err(error) = decoded {
@@ -598,6 +620,17 @@ impl BrocaRoute for FakeRoute {
                     Ok(
                         json!({"messages":messages, "history_version":self.history.load(Ordering::Relaxed), "incarnation":*self.incarnation.lock().unwrap()}),
                     )
+                }
+            }
+            "session.kept_parts" | "session.kept_part_file" | "session.kept_part_read" => {
+                let kept = self.kept.lock().unwrap();
+                match &kept[op.method()] {
+                    Ok(answer) => Ok(answer.clone()),
+                    Err(body) => Err(super::read_call_error(
+                        op,
+                        BROCA_RUNNER_MODULE_ID,
+                        CallError::Module(body.clone()),
+                    )),
                 }
             }
             "session.media_read" => {
@@ -1957,6 +1990,7 @@ mod head_selection_samples;
 mod host_refused_samples;
 mod imported_heads_1110;
 mod input_cap_withdrawn_1116;
+mod kept_parts;
 mod limit_window_samples;
 mod media_limit_error_1203;
 mod model_fallback_1113;

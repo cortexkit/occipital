@@ -99,6 +99,8 @@ The apps reach these operations through Callosum, and the desktop app directly:
 | `session.chat_watch` | watch |
 | `session.chat_read` | read |
 | `session.transcript_page`, `session.details`, `session.media`, `session.request_context` | read |
+| `session.kept_parts`, `session.kept_part_file`, `session.kept_part_read` | read |
+| `session.kept_part_drop` | write |
 | `display.views`, `display.template`, `session.tool_detail`, `session.view_read` | read |
 | `session.enqueue_user_message`, `session.retry_unsent`, `session.stop`, `session.stop_all`, `session.promote_send`, `session.chat_take_back` | send |
 | `upload.begin`, `upload.chunk`, `upload.status`, `upload.finish`, `upload.abort`, `upload.place` | upload |

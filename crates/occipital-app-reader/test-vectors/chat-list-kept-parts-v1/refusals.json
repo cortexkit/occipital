@@ -1,0 +1,38 @@
+[
+  {
+    "code": "kept_part_gone",
+    "detail": {
+      "part": "WyJicm9jYSIsImFsZm9uc286aGVhZCIsImtwX2V4YW1wbGVfMSJd"
+    },
+    "message": "broca: module error kept_part_gone: no"
+  },
+  {
+    "code": "kept_part_unreadable",
+    "detail": {
+      "code": "deletion_unknown"
+    },
+    "message": "broca: module error kept_part_unreadable: no"
+  },
+  {
+    "code": "kept_part_not_ready",
+    "detail": {
+      "retry_after_ms": 1000
+    },
+    "message": "broca: module error kept_part_not_ready: no"
+  },
+  {
+    "code": "kept_part_changed",
+    "detail": {
+      "part": "WyJicm9jYSIsImFsZm9uc286aGVhZCIsImtwX2V4YW1wbGVfMSJd"
+    },
+    "message": "broca: module error kept_part_changed: no"
+  },
+  {
+    "code": "kept_part_no_space",
+    "detail": {
+      "free_bytes": 400000,
+      "needed_bytes": 1468006
+    },
+    "message": "broca: module error kept_part_no_space: no"
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "session.kept_part_file",
+    "params": {
+      "harness": "opencode2",
+      "part": "WyJicm9jYSIsImFsZm9uc286aGVhZCIsImtwX2V4YW1wbGVfMSJd",
+      "session": "ses_after_switch"
+    }
+  },
+  "result": {
+    "name": "Chat in Pi, 3 to 5 May 2026.md",
+    "sha256": "825f3b38944aae4ca2d17bcbe2f04791f87a05b798394cfdafae865db6d7a1e6",
+    "size": 70,
+    "state": "ready"
+  }
+}

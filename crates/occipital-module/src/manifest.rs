@@ -414,7 +414,7 @@ mod tests {
         let value = manifest_value();
         assert_eq!(value["hosts_third_party_code"], json!(false));
         let file: Value = serde_json::from_str(include_str!(
-            "../tests/data/callosum-phone-declarations-retry-v1/occipital.json"
+            "../tests/data/callosum-phone-declarations-kept-v1/occipital.json"
         ))
         .unwrap();
         assert_eq!(
@@ -469,6 +469,10 @@ mod tests {
                 ("session.chat_watch", "query"),
                 ("session.details", "query"),
                 ("session.enqueue_user_message", "mutate"),
+                ("session.kept_part_drop", "mutate"),
+                ("session.kept_part_file", "query"),
+                ("session.kept_part_read", "query"),
+                ("session.kept_parts", "query"),
                 ("session.media", "query"),
                 ("session.promote_send", "mutate"),
                 ("session.request_context", "query"),

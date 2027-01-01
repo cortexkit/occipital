@@ -52,6 +52,21 @@ pub const GROUPS: &[Group] = &[
                 "Shows the instructions and tools that a chat's model works with.",
             ),
             (
+                "session.kept_parts",
+                "See what was kept aside from a chat",
+                "Lists earlier messages that couldn't be joined with a chat again.",
+            ),
+            (
+                "session.kept_part_file",
+                "Prepare kept messages as a file",
+                "Makes one readable file of earlier messages that were kept aside.",
+            ),
+            (
+                "session.kept_part_read",
+                "Save kept messages",
+                "Loads the file made of earlier messages that were kept aside.",
+            ),
+            (
                 "session.tool_detail",
                 "Open a tool card",
                 "Shows everything a tool did, such as a command's whole output.",
@@ -102,6 +117,11 @@ pub const GROUPS: &[Group] = &[
                 "session.chat_take_back",
                 "Take back a message",
                 "Removes your message that a Fonso hasn't read yet, such as one that waits.",
+            ),
+            (
+                "session.kept_part_drop",
+                "Delete kept messages",
+                "Deletes earlier messages that were kept aside. Nothing brings them back.",
             ),
             (
                 "session.stop",

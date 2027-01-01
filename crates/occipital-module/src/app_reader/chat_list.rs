@@ -618,6 +618,26 @@ async fn bring_along(app: Arc<AppReader>, chat: Arc<Chat>) {
     }
 }
 
+/// Counts the earlier messages kept aside with the sessions this chat went on
+/// from, which its own head doesn't count. Asked once each time an app opens
+/// the chat; while nobody can say, the chat says nothing of them.
+async fn count_kept(app: Arc<AppReader>, chat: Arc<Chat>, source: std::sync::Weak<BrocaSource>) {
+    for pause in [0, 10, 60] {
+        tokio::time::sleep(Duration::from_secs(pause)).await;
+        let harness = chat.harness.as_deref();
+        let counted = app.resolver.kept_before(&chat.session, harness).await;
+        let Some(source) = source.upgrade() else {
+            return;
+        };
+        match counted {
+            Ok(0) => return,
+            Ok(count) => return source.set_kept_before(count),
+            Err(error) => tracing::debug!(target: "app_reader", session = %chat.session,
+                code = %error.code, "earlier messages kept aside aren't counted yet"),
+        }
+    }
+}
+
 /// One subscription's reader.
 struct Reader<'a> {
     /// Nobody has the chat open; it only stays ready.
@@ -723,6 +743,11 @@ impl<'a> Reader<'a> {
         // missing from both; the head says so.
         reader.heads = Instant::now() + Duration::from_secs(1);
         tokio::spawn(bring_along(app.clone(), chat.clone()));
+        let source = reader.source.clone();
+        if *users.borrow() > 0 {
+            let here = Arc::downgrade(&source);
+            tokio::spawn(count_kept(app.clone(), chat.clone(), here));
+        }
         let mut idle_since = None;
         loop {
             let used = *users.borrow_and_update() > 0;
@@ -770,6 +795,7 @@ impl<'a> Reader<'a> {
                         reader.compares = Some(Instant::now() + COMPARE_AGAIN);
                     }
                 }
+                _ = source.kept_changed() => reader.heads = Instant::now(),
                 _ = tokio::time::sleep_until(reader.heads) => reader.read_head().await?,
                 changed = heard(queue) => {
                     let is_before = changed.as_ref().is_none_or(|session| {

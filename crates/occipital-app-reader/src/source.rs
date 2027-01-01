@@ -177,6 +177,9 @@ pub struct Head {
     /// why, as the apps read it (`{state, sinceMs, causes?}`). `None` means
     /// nothing to say, or a runner that doesn't say.
     pub backup: Option<Value>,
+    /// How many earlier parts of the chat the computer keeps aside, because
+    /// messages between them and the chat are missing. 0 also while nobody knows.
+    pub kept_parts: u64,
     /// The session's durable spend in the runner's own shape. `None` means unknown.
     pub usage: Option<Value>,
     pub sender: SendGrant,
@@ -389,7 +392,8 @@ impl Head {
     /// whether the app may send, the most recent run's outcome,
     /// `historyIntake: "running"` while the runner is still taking in history,
     /// `host` while the runner can't show the session's host program is alive,
-    /// and `backup` while new messages aren't backed up from this computer.
+    /// `backup` while new messages aren't backed up from this computer, and
+    /// `keptParts` when earlier messages are kept aside.
     pub(crate) fn describe_session(&self, reply: &mut Value) {
         if self.history_intake {
             reply["historyIntake"] = json!("running");
@@ -399,6 +403,9 @@ impl Head {
         }
         if let Some(backup) = &self.backup {
             reply["backup"] = backup.clone();
+        }
+        if self.kept_parts > 0 {
+            reply["keptParts"] = json!(self.kept_parts);
         }
         if let Some(model) = &self.model {
             reply["model"] = model.clone();

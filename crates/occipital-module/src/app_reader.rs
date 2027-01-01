@@ -50,7 +50,29 @@ pub const DETAILS: &str = occipital_app_reader::details::OPERATION;
 pub const MEDIA: &str = crate::media::OPERATION;
 /// The system text and tools the session's model is given (`crate::request_context`).
 pub const REQUEST_CONTEXT: &str = crate::request_context::OPERATION;
-pub const METHODS: [&str; 4] = [TRANSCRIPT_PAGE, DETAILS, MEDIA, REQUEST_CONTEXT];
+/// Earlier messages of a chat that are kept aside (`broca::kept_parts`).
+pub const KEPT_PARTS: &str = "session.kept_parts";
+pub const KEPT_PART_FILE: &str = "session.kept_part_file";
+pub const KEPT_PART_READ: &str = "session.kept_part_read";
+pub const KEPT_PART_DROP: &str = "session.kept_part_drop";
+pub const METHODS: [&str; 7] = [
+    TRANSCRIPT_PAGE,
+    DETAILS,
+    MEDIA,
+    REQUEST_CONTEXT,
+    KEPT_PARTS,
+    KEPT_PART_FILE,
+    KEPT_PART_READ,
+];
+
+/// What an app asks about the earlier messages of a chat that are kept aside.
+pub enum Kept {
+    List,
+    File,
+    Read,
+    /// Delete one for good, for the person in the app this describes.
+    Drop(Value),
+}
 /// The apps' send keeps prefrontal's operation name, so the apps change only the module
 /// they address.
 pub const SEND: &str = occipital_app_reader::send::OPERATION;
@@ -96,6 +118,7 @@ pub fn operations() -> Vec<ManagementOperation> {
                 STOP_ALL,
                 PROMOTE,
                 TAKE_BACK,
+                KEPT_PART_DROP,
                 crate::commands::RUN,
             ]
             .map(|name| ManagementOperation {
@@ -228,6 +251,7 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
         && (METHODS.contains(&method)
             || DISPLAY_METHODS.contains(&method)
             || chat_list::METHODS.contains(&method)
+            || method == KEPT_PART_DROP
             || crate::commands::METHODS.contains(&method)
             || crate::removal::METHODS.contains(&method))
     {
@@ -417,6 +441,24 @@ pub trait SourceResolver: Send + Sync {
         Err(ReadError::new(
             "provider_unavailable",
             "no session resolver is configured for uploads",
+        ))
+    }
+
+    /// How many kept parts the sessions hold that this chat went on from.
+    async fn kept_before(&self, _session: &str, _harness: Option<&str>) -> Result<u64, ReadError> {
+        Ok(0)
+    }
+
+    async fn kept_parts(
+        &self,
+        _ask: Kept,
+        _session: &str,
+        _harness: Option<&str>,
+        _params: &Value,
+    ) -> Result<Value, ReadError> {
+        Err(ReadError::new(
+            "provider_unavailable",
+            "no session resolver is configured",
         ))
     }
 
@@ -787,15 +829,7 @@ impl AppReader {
     /// The runner and runner-side session for a request's `session` and
     /// optional `harness`.
     async fn session_reference(&self, params: &Value) -> Result<resolve::SessionRef, ReadError> {
-        let session = params["session"]
-            .as_str()
-            .filter(|session| !session.is_empty())
-            .ok_or_else(|| {
-                ReadError::new("invalid_params", "session is missing or malformed")
-                    .with_detail(serde_json::json!({"field": "session"}))
-            })?;
-        let harness = occipital_app_reader::page::optional_transcript_harness(params)
-            .map_err(|error| ReadError::new(error.code, error.message))?;
+        let (session, harness) = named_session(params)?;
         observe::step("resolution", self.resolver.reference(session, harness)).await
     }
 
@@ -803,6 +837,22 @@ impl AppReader {
         if self.commands.set(commands).is_err() {
             tracing::warn!("commands were set twice; the first stays");
         }
+    }
+
+    /// Deletes earlier messages that are kept aside, for the person in the app on
+    /// `binding`. Prefrontal logs who asked.
+    async fn drop_kept_part(
+        &self,
+        binding: Option<&RouteBinding>,
+        params: Value,
+    ) -> Result<Value, ReadError> {
+        let (session, harness) = named_session(&params)?;
+        let caller = serde_json::to_value(person(binding, KEPT_PART_DROP)?)
+            .map_err(|error| ReadError::new("invalid_params", error.to_string()))?;
+        let dropped = self
+            .resolver
+            .kept_parts(Kept::Drop(caller), session, harness, &params);
+        observe::step("kept_parts", dropped).await
     }
 
     /// One of the person's commands (`crate::commands`), for the app on
@@ -822,12 +872,7 @@ impl AppReader {
         if method == crate::commands::LIST {
             return commands.list(params).await;
         }
-        let caller = command_caller(binding).ok_or_else(|| {
-            ReadError::new(
-                "carrier_op_not_permitted",
-                format!("{method} needs the desktop app or a paired device"),
-            )
-        })?;
+        let caller = person(binding, method)?;
         if method == crate::commands::PREVIEW {
             observe::step("preview", commands.preview(caller, params)).await
         } else {
@@ -945,6 +990,17 @@ impl AppReader {
             )
             .await;
         }
+        let kept = match method {
+            KEPT_PARTS => Some(Kept::List),
+            KEPT_PART_FILE => Some(Kept::File),
+            KEPT_PART_READ => Some(Kept::Read),
+            _ => None,
+        };
+        if let Some(ask) = kept {
+            let (session, harness) = named_session(&params)?;
+            let answer = self.resolver.kept_parts(ask, session, harness, &params);
+            return observe::step("kept_parts", answer).await;
+        }
         if method == REQUEST_CONTEXT {
             return observe::step(
                 "request_context",
@@ -1030,6 +1086,33 @@ impl AppReader {
     }
 }
 
+/// The session an app names, and its harness.
+fn named_session(params: &Value) -> Result<(&str, Option<&str>), ReadError> {
+    let session = params["session"]
+        .as_str()
+        .filter(|session| !session.is_empty())
+        .ok_or_else(|| {
+            ReadError::new("invalid_params", "session is missing or malformed")
+                .with_detail(serde_json::json!({"field": "session"}))
+        })?;
+    let harness = occipital_app_reader::page::optional_transcript_harness(params)
+        .map_err(|error| ReadError::new(error.code, error.message))?;
+    Ok((session, harness))
+}
+
+/// The app on `binding`, for what only a person may ask for.
+fn person(
+    binding: Option<&RouteBinding>,
+    method: &str,
+) -> Result<cortexkit_role_user_commands::Caller, ReadError> {
+    command_caller(binding).ok_or_else(|| {
+        ReadError::new(
+            "carrier_op_not_permitted",
+            format!("{method} needs the desktop app or a paired device"),
+        )
+    })
+}
+
 fn served(method: &str) -> bool {
     METHODS.contains(&method)
         || DISPLAY_METHODS.contains(&method)
@@ -1040,6 +1123,7 @@ fn served(method: &str) -> bool {
         || method == STOP_ALL
         || method == PROMOTE
         || method == TAKE_BACK
+        || method == KEPT_PART_DROP
         || uploads::METHODS.contains(&method)
         || crate::commands::METHODS.contains(&method)
         || crate::removal::METHODS.contains(&method)
@@ -1277,6 +1361,23 @@ impl AppReader {
         };
         if body_len > most {
             return too_large(body_len, most);
+        }
+        if method == KEPT_PART_DROP {
+            let session = params["session"].as_str().unwrap_or_default().to_owned();
+            return Box::pin(observe::request(&method, &session, correlation, async {
+                match self.drop_kept_part(binding.as_ref(), params).await {
+                    Ok(value) => {
+                        observe::answer(format!("dropped={}", value["dropped"]));
+                        route::result_outcome(value)
+                    }
+                    Err(error) => {
+                        observe::refused(error.code, &error.message);
+                        observe::outcome(error.code);
+                        route::error_outcome(&error)
+                    }
+                }
+            }))
+            .await;
         }
         if crate::commands::METHODS.contains(&method.as_str()) {
             return Box::pin(observe::request(&method, "", correlation, async {

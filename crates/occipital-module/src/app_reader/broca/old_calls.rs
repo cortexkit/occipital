@@ -120,13 +120,23 @@ pub(super) async fn chats_before(
     harness: &str,
     session: &str,
 ) -> Result<Vec<String>, ReadError> {
-    use crate::app_reader::switches::{before, Place};
-    let Some(agent) = resolver.agent(harness, session).await? else {
-        return Ok(Vec::new());
-    };
-    let now = Place {
+    let now = crate::app_reader::switches::Place {
         harness: harness.into(),
         session: session.into(),
     };
-    Ok(before(&routes.switches(&agent).await?, &now))
+    let earlier = places_before(resolver, routes, &now).await?;
+    Ok(earlier.into_iter().map(|chat| chat.session).collect())
+}
+
+/// The chats whose history went on in `now`, newest first.
+pub(super) async fn places_before(
+    resolver: &Resolver,
+    routes: &dyn BrocaRoutes,
+    now: &crate::app_reader::switches::Place,
+) -> Result<Vec<crate::app_reader::switches::Place>, ReadError> {
+    let Some(agent) = resolver.agent(&now.harness, &now.session).await? else {
+        return Ok(Vec::new());
+    };
+    let switches = routes.switches(&agent).await?;
+    Ok(crate::app_reader::switches::places_before(&switches, now))
 }

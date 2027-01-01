@@ -45,6 +45,11 @@ pub(super) struct Places {
     there: Arc<Place>,
     /// Whether prefrontal can be asked for the switch between the two.
     pub(super) tells_the_switch: AtomicBool,
+    /// Whether prefrontal deletes kept parts, what it was asked to delete, and
+    /// what it answers.
+    pub(super) drops: AtomicBool,
+    pub(super) dropped: Mutex<Vec<Value>>,
+    pub(super) drop_answer: Mutex<Value>,
 }
 
 pub(super) struct Place {
@@ -208,6 +213,16 @@ impl BrocaRoutes for Places {
         sends.then(|| place.clone() as Arc<dyn SendTarget>)
     }
 
+    async fn drops_kept_parts(&self) -> bool {
+        self.drops.load(Ordering::SeqCst)
+    }
+
+    async fn drop_kept_part(&self, request: &Value) -> Result<Value, ReadError> {
+        self.dropped.lock().unwrap().push(request.clone());
+        let answer = self.drop_answer.lock().unwrap().to_string().into_bytes();
+        super::super::kept_parts::dropped(Ok(answer))
+    }
+
     async fn switches(&self, agent: &str) -> Result<Vec<Switch>, ReadError> {
         assert_eq!(agent, "agent-test");
         if !self.tells_the_switch.load(Ordering::SeqCst) {
@@ -303,6 +318,9 @@ impl App {
             here: Place::new(BROCA_RUNNER_MODULE_ID, HERE),
             there: Place::new(THALAMUS_RUNNER_MODULE_ID, THERE),
             tells_the_switch: AtomicBool::new(true),
+            drops: AtomicBool::new(true),
+            dropped: Mutex::default(),
+            drop_answer: Mutex::new(json!({"result": {"dropped": true}})),
         });
         let now = Arc::new(AtomicI64::new(NOW));
         let sender = Arc::new(Sender::with_clock(

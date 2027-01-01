@@ -158,13 +158,14 @@ impl Drop for RequestLog {
 /// placed in a project, an upload discarded or a command run. Each one
 /// that succeeds is logged at INFO, so the log can always answer whether an
 /// app did it, where a successful read is logged only when slow.
-const CONSEQUENTIAL: [&str; 10] = [
+const CONSEQUENTIAL: [&str; 11] = [
     super::SEND,
     super::RETRY_UNSENT,
     super::STOP,
     super::STOP_ALL,
     super::PROMOTE,
     super::TAKE_BACK,
+    super::KEPT_PART_DROP,
     super::uploads::FINISH,
     super::uploads::ABORT,
     super::uploads::PLACE,

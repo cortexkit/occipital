@@ -1,0 +1,269 @@
+{
+  "provider_declarations": {
+    "callosum": {
+      "phone_operations": [
+        {
+          "audience": [
+            "app"
+          ],
+          "name": "chats.removal_preview",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app"
+          ],
+          "name": "chats.removal_status",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "commands.list",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "commands.preview",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "commands.run",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "display.model_names",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "display.template",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "display.views",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.chat_read",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.chat_take_back",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.chat_watch",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.details",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.enqueue_user_message",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.kept_part_drop",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.kept_part_file",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.kept_part_read",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.kept_parts",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.media",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.promote_send",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.request_context",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.retry_unsent",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.stop",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.stop_all",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.tool_detail",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.transcript_page",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "session.view_read",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "upload.abort",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "upload.begin",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "upload.chunk",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "upload.finish",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "upload.place",
+          "surface": "management"
+        },
+        {
+          "audience": [
+            "app",
+            "phone"
+          ],
+          "name": "upload.status",
+          "surface": "management"
+        }
+      ],
+      "version": 1
+    }
+  },
+  "hosts_third_party_code": false,
+  "operation_requires": {
+    "session.retry_unsent": [
+      "session.enqueue_user_message"
+    ]
+  }
+}

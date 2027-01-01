@@ -135,6 +135,16 @@ impl SourceResolver for FakeResolver {
     }
 
     /// Session `s` has a one-line plan with no tools.
+    async fn kept_parts(
+        &self,
+        _ask: super::Kept,
+        _session: &str,
+        _harness: Option<&str>,
+        _params: &Value,
+    ) -> Result<Value, ReadError> {
+        Ok(json!({"parts": [], "can_drop": false}))
+    }
+
     async fn plan_view(
         &self,
         session: &str,

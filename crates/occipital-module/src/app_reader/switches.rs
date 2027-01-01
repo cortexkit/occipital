@@ -49,21 +49,26 @@ pub(super) fn of(answer: Result<Vec<u8>, CallError>) -> Result<Vec<Switch>, Read
         .map_err(|error| unclear(error.to_string()))
 }
 
-/// The sessions whose history went on in `now`, through any number of switches.
-pub(super) fn before(switches: &[Switch], now: &Place) -> Vec<String> {
+/// The chats whose history went on in `now`, through any number of switches,
+/// newest first.
+pub(super) fn places_before(switches: &[Switch], now: &Place) -> Vec<Place> {
     let mut chats = vec![now];
     for switch in switches.iter().rev() {
         if chats.contains(&&switch.to) && !chats.contains(&&switch.from) {
             chats.push(&switch.from);
         }
     }
-    let earlier = chats.into_iter().skip(1);
-    earlier.map(|chat| chat.session.clone()).collect()
+    chats.into_iter().skip(1).cloned().collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn before(switches: &[Switch], now: &Place) -> Vec<String> {
+        let earlier = places_before(switches, now).into_iter();
+        earlier.map(|chat| chat.session).collect()
+    }
 
     fn place(harness: &str, session: &str) -> Place {
         Place {

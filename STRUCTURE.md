@@ -38,7 +38,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `serve.rs`: the module handler on `subc-client-rs`: opening the stores at HELLO_ACK, routing requests, watch pools, health, and the tool-provider route.
 - `manifest.rs`: the module manifest, capabilities and catalog.
 - `app_reader.rs`: the app operations' names, admission and dispatch.
-- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, windows of messages, live events, display facts). Despite the name it serves every runner. `broca/outline.rs` reads only what the Simple view shows of older history, `broca/turns.rs` reads a turn back to decide whether it sent a message and `broca/calls.rs` files every call of a chat under it for a move.
+- `app_reader/broca.rs`: reading any runner through the llm-runner contract (heads, windows of messages, live events, display facts). Despite the name it serves every runner. `broca/outline.rs` reads only what the Simple view shows of older history, `broca/turns.rs` reads a turn back to decide whether it sent a message `broca/calls.rs` files every call of a chat under it for a move, and `broca/kept_parts.rs` lists, saves and deletes earlier messages that are kept aside.
 - `app_reader/resolve.rs`: Entorhinal lookups and which harnesses each runner hosts.
 - `app_reader/switches.rs`: the sessions a chat went on from when its agent changed its harness.
 - `app_reader/route.rs`: each app request's path back to the app (the `Exchange`), and reads and watches run over it.

@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "session.kept_parts",
+    "params": {
+      "harness": "opencode2",
+      "session": "ses_after_switch"
+    }
+  },
+  "result": {
+    "can_drop": true,
+    "parts": [
+      {
+        "bytes": 734003,
+        "kept_since_ms": 1789990000000,
+        "part": "WyJicm9jYSIsImFsZm9uc286aGVhZCIsImtwX2V4YW1wbGVfMSJd",
+        "readable": true
+      },
+      {
+        "bytes": 10,
+        "kept_since_ms": 1789992000000,
+        "part": "WyJvcGVuY29kZTIiLCJzZXNfYWZ0ZXJfc3dpdGNoIiwia3Bfb3duIl0",
+        "readable": true
+      },
+      {
+        "bytes": 52110,
+        "code": "deletion_unknown",
+        "kept_since_ms": 1789995000000,
+        "part": "WyJicm9jYSIsImFsZm9uc286aGVhZCIsImtwX2V4YW1wbGVfMiJd",
+        "readable": false
+      }
+    ]
+  }
+}

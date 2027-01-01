@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "session.kept_part_drop",
+    "params": {
+      "harness": "opencode2",
+      "part": "WyJicm9jYSIsImFsZm9uc286aGVhZCIsImtwX2V4YW1wbGVfMSJd",
+      "session": "ses_after_switch"
+    }
+  },
+  "result": {
+    "dropped": true
+  }
+}
