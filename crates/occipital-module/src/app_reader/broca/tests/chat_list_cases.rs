@@ -1897,3 +1897,32 @@ async fn a_turn_whose_scope_ended_says_why() {
         assert_eq!(call.state, State::Failed, "{case}: {call:?}");
     }
 }
+
+/// After a restart a runner is asked for dozens of chats at once and turns most
+/// away. Their apps aren't refused for it, since the chat asks again by itself;
+/// only when that takes too long do they hear why.
+#[tokio::test(start_paused = true)]
+async fn a_busy_runner_is_asked_again_before_an_app_is_refused() {
+    let busy = subc_protocol::ErrorBody {
+        code: "transient".into(),
+        message: "bounded runner queue full".into(),
+        detail: None,
+    };
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.refusal.lock().unwrap() = Some(busy.clone());
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    let arrived = app.quiet(Duration::from_secs(3)).await;
+    assert!(arrived.is_empty(), "{arrived:?}");
+    *route.refusal.lock().unwrap() = None;
+    screen.take(&app.quiet(Duration::from_secs(3)).await);
+    assert!(!screen.entries().is_empty());
+
+    let mut app = App::new("chat-list");
+    *app.places.here.route.refusal.lock().unwrap() = Some(busy);
+    Screen::open(&mut app, json!({})).await;
+    let arrived = app.quiet(Duration::from_secs(30)).await;
+    let (_, end, refused) = arrived.last().unwrap();
+    assert_eq!(*end, FrameType::Error, "{arrived:?}");
+    assert_eq!(refused["code"], "provider_unavailable");
+}

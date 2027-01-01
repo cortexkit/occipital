@@ -19,7 +19,7 @@
 //! replaces, until the call's detail arrives and takes its place. It lives
 //! with the details, which it is a draft of.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -155,8 +155,8 @@ pub struct Retention {
     pub record_age_ms: i64,
     /// Details: large, and only a tapped row reads one.
     pub detail_age_ms: i64,
-    /// The most detail bytes kept; the oldest go first beyond it. A safety
-    /// limit only: the age decides how long a detail is kept.
+    /// The most room the details may take in their file; the oldest go first
+    /// beyond it. A safety limit only: the age decides how long a detail is kept.
     pub detail_total_bytes: i64,
 }
 
@@ -164,17 +164,17 @@ impl Retention {
     pub const DEFAULT: Self = Self {
         record_age_ms: 180 * DAY_MS,
         detail_age_ms: 14 * DAY_MS,
-        // Details arrived at about 200 MB a day in December 2026, mostly
-        // command output, so 14 days take about 3 GB. The earlier limit of
-        // 512 MiB dropped a diff after about two and a half days.
-        detail_total_bytes: 4 * 1024 * 1024 * 1024,
+        // Details took about 500 MB of the file a day at the end of December
+        // 2026, mostly command output, so 14 days take about 7 GB. An earlier
+        // limit of 512 MiB dropped a diff after about two and a half days.
+        detail_total_bytes: 8 * 1024 * 1024 * 1024,
     };
 }
 
-/// The detail bytes a day of real writes measured, for checking that
+/// The room in the file a day of real details took, for checking that
 /// [`Retention::DEFAULT`]'s limit leaves its age to decide.
 #[cfg(test)]
-pub const MEASURED_DETAIL_BYTES_PER_DAY: i64 = 200 * 1000 * 1000;
+pub const MEASURED_DETAIL_BYTES_PER_DAY: i64 = 500 * 1000 * 1000;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -440,12 +440,20 @@ impl DisplayStore {
         let runner =
             principal_json(runner).map_err(|error| StoreError::Backend(error.to_string()))?;
         self.details.with_read(|conn| {
-            let mut q = conn.prepare_cached("SELECT DISTINCT writer FROM display_writes WHERE runner=?1 AND call_key=?2 AND kind='detail'")?;
-            let mut writers = Vec::new();
-            for value in q.query_map([&runner,call_key], |row| row.get::<_,String>(0))? {
-                if let Ok(Principal::Reserved { module_id }) = serde_json::from_str(&value?) { writers.push(module_id); }
+            // The key names the writer and the kind, and the index has it. The
+            // row itself lies among bodies of up to megabytes.
+            let mut statement = conn.prepare_cached(
+                "SELECT key FROM display_writes WHERE runner = ?1 AND call_key = ?2",
+            )?;
+            let mut writers = BTreeSet::new();
+            for key in statement.query_map([&runner, call_key], |row| row.get::<_, Vec<u8>>(0))? {
+                let key: Result<(Principal, Principal, String, DisplayKind), _> =
+                    serde_json::from_slice(&key?);
+                if let Ok((Principal::Reserved { module_id }, .., DisplayKind::Detail)) = key {
+                    writers.insert(module_id);
+                }
             }
-            Ok(writers)
+            Ok(writers.into_iter().collect())
         })
     }
 
@@ -798,49 +806,40 @@ impl DisplayStore {
         Ok(removed)
     }
 
-    /// Drop the oldest details beyond `limit` bytes. The newest details whose
-    /// running total stays within it stay.
+    /// Drop the oldest details while all of them take more than `limit` bytes in
+    /// their file. The index leads to the oldest, so nothing is added up.
     fn prune_details_beyond(&self, limit: i64) -> Result<usize, StoreError> {
-        // Every byte of a body is in one of the file's used pages, so while they
-        // take no more than the limit, the bodies don't either. Totalling the
-        // bodies reads every row, which takes seconds, so it is done only
-        // past the limit, and on a reader, which no one else waits on.
-        let file_bytes: i64 = self.details.with_read(|conn| {
-            conn.query_row(
-                "SELECT (page_count - freelist_count) * page_size
-                 FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()",
-                [],
-                |row| row.get(0),
-            )
-        })?;
-        if file_bytes <= limit {
-            return Ok(0);
-        }
-        let beyond: Vec<Vec<u8>> = self.details.with_read(|conn| {
-            let mut statement = conn.prepare(
-                "SELECT key FROM (
-                   SELECT key, SUM(length(body)) OVER (
-                     ORDER BY stored_at_ms DESC, key DESC) AS total
-                   FROM display_writes)
-                 WHERE total > ?1",
-            )?;
-            let keys = statement.query_map([limit], |row| row.get(0))?;
-            keys.collect()
-        })?;
         let mut removed = 0;
-        for chunk in beyond.chunks(PRUNE_CHUNK) {
-            removed += self.details.with_conn_fenced(|tx| {
-                let mut delete = tx.prepare("DELETE FROM display_writes WHERE key = ?1")?;
-                let mut removed = 0;
-                for key in chunk {
-                    removed += delete.execute([key])?;
-                }
-                Ok(removed)
+        loop {
+            let used: i64 = self.details.with_read(|conn| {
+                conn.query_row(
+                    "SELECT (page_count - freelist_count) * page_size
+                     FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()",
+                    [],
+                    |row| row.get(0),
+                )
             })?;
+            if used <= limit {
+                return Ok(removed);
+            }
+            let gone = self.details.with_conn_fenced(|tx| {
+                tx.execute(
+                    "DELETE FROM display_writes WHERE key IN (
+                       SELECT key FROM display_writes WHERE kind = 'detail'
+                       ORDER BY stored_at_ms LIMIT ?1)",
+                    [PRUNE_DETAILS],
+                )
+            })?;
+            if gone == 0 {
+                return Ok(removed);
+            }
+            removed += gone;
         }
-        Ok(removed)
     }
 }
+
+/// How many details one transaction drops. They can be large.
+const PRUNE_DETAILS: i64 = 100;
 
 /// The writes for one call in one file, each with its key for ordering.
 fn writes_in(
@@ -984,15 +983,18 @@ fn prune_kinds(
     Ok(removed)
 }
 
-/// How often the pruning task runs. The first run is at startup.
+/// How often the pruning task runs, and when first: after a start the apps open
+/// their chats, which shouldn't wait for it.
 const PRUNE_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+const PRUNE_FIRST: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-/// Prune now and then every [`PRUNE_EVERY`], for the module's whole life. A
+/// Prune soon and then every [`PRUNE_EVERY`], for the module's whole life. A
 /// failed run is logged and the next one tries again, so the task never ends:
 /// health reports a finished background task as stopped work.
 pub fn start_pruning(store: Arc<DisplayStore>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut every = tokio::time::interval(PRUNE_EVERY);
+        let first = tokio::time::Instant::now() + PRUNE_FIRST;
+        let mut every = tokio::time::interval_at(first, PRUNE_EVERY);
         loop {
             every.tick().await;
             let store = store.clone();
@@ -1557,20 +1559,38 @@ mod tests {
         let retention = Retention {
             record_age_ms: 500,
             detail_age_ms: 350,
-            detail_total_bytes: 250,
+            ..Retention::DEFAULT
         };
-        // At 1,000: "old" is past the record age, d1 past the detail age, and of
-        // d2 and d3 (about 111 bytes each) only the newest two fit 250 bytes.
+        // At 1,000: "old" is past the record age and d1 past the detail age.
         assert_eq!(store.prune(1_000, &retention).unwrap(), 2);
         let kept = |call: &str| !store.writes(&reserved("broca"), call).unwrap().is_empty();
         assert!(!kept("old") && kept("new"));
         assert!(!kept("d1") && kept("d2") && kept("d3"));
-        let tight = Retention {
-            detail_total_bytes: 150,
-            ..retention
+    }
+
+    /// Beyond the limit the oldest go, and only as many as it takes.
+    #[test]
+    fn the_oldest_details_go_while_they_take_too_much_room() {
+        let dir = ScratchDir::new("occipital-display-prune-room");
+        let (_main, store) = opened(&dir);
+        for at in 0..250 {
+            let write = DisplayWrite::new(
+                reserved("broca"),
+                format!("d{at}"),
+                DisplayKind::Detail,
+                "tp1:edit:0123:1",
+                body(json!({"diff": "d".repeat(20_000)})),
+            );
+            store.write(&reserved("aft"), &write, at).unwrap();
+        }
+        let roomy = Retention {
+            detail_total_bytes: 4_000_000,
+            ..Retention::DEFAULT
         };
-        assert_eq!(store.prune(1_000, &tight).unwrap(), 1);
-        assert!(!kept("d2") && kept("d3"));
+        assert_eq!(store.prune(1_000, &roomy).unwrap(), 100);
+        let kept = |call: &str| !store.writes(&reserved("broca"), call).unwrap().is_empty();
+        assert!(!kept("d99") && kept("d100") && kept("d249"));
+        assert_eq!(store.prune(1_000, &roomy).unwrap(), 0);
     }
 
     /// Pruning finds the old writes of each kind through the age index and

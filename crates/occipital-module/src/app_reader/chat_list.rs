@@ -36,10 +36,10 @@ use occipital_app_reader::watches::WatchSlot;
 use occipital_chat_list::{Answer, Entry, Kind, State, View};
 use serde_json::{json, Map, Value};
 use subc_client_rs::HandlerOutcome;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
-use super::broca::{BrocaSource, REATTACH};
+use super::broca::{BrocaSource, REATTACH, RUNNER_BUSY};
 use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
 
@@ -87,6 +87,14 @@ const ALIVE: Duration = Duration::from_secs(20);
 /// How long the words of a running step may take to come again after the
 /// subscription was opened anew, before the list is told without them.
 const RESUME: Duration = Duration::from_millis(500);
+/// How many chats of one runner are opened at once. After a restart the apps
+/// open all of theirs in the same moment, and a runner turns away what it can't
+/// take. One that takes long keeps the others waiting for so long at most.
+const OPENINGS: usize = 4;
+const OPENING: Duration = Duration::from_secs(5);
+/// For how long a chat that isn't open yet is asked for again when its runner is
+/// too busy, before its apps are refused.
+const BUSY: Duration = Duration::from_secs(10);
 /// How many chats without a watcher are remembered.
 const REMEMBERED: usize = 32;
 /// How many notices a slow watch can be behind.
@@ -143,7 +151,25 @@ struct Chat {
 
 /// By runner, session and harness: a runner hosts several harnesses.
 #[derive(Default)]
-pub struct Chats(Mutex<HashMap<(Key, String), Arc<Chat>>>);
+pub struct Chats(Mutex<HashMap<(Key, String), Arc<Chat>>>, Openings);
+
+/// The places for chats being opened, by runner.
+#[derive(Default)]
+struct Openings(Mutex<HashMap<String, Arc<Semaphore>>>);
+
+impl Openings {
+    async fn place(&self, runner: &str) -> Option<OwnedSemaphorePermit> {
+        let places = {
+            let mut runners = self.0.guard();
+            let places = runners.entry(runner.to_owned());
+            places
+                .or_insert_with(|| Arc::new(Semaphore::new(OPENINGS)))
+                .clone()
+        };
+        let place = tokio::time::timeout(OPENING, places.acquire_owned()).await;
+        place.ok()?.ok()
+    }
+}
 
 /// An app that has the chat open.
 struct User(Arc<Chat>);
@@ -336,6 +362,12 @@ fn is_final(error: &ReadError) -> bool {
     )
 }
 
+/// Whether the runner only had too much to do.
+fn is_busy(error: &ReadError) -> bool {
+    let cause = error.detail.as_ref().map(|detail| &detail["cause"]);
+    cause.is_some_and(|cause| *cause == RUNNER_BUSY)
+}
+
 /// The pauses grow up to this step, two seconds, while the subscription only
 /// ends too soon and nothing is wrong.
 const MOST_CLEAN: u32 = 3;
@@ -345,6 +377,7 @@ const MOST_AGAIN: usize = 20;
 
 /// Follows the chat for as long as an app has it open, and a little longer.
 async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
+    let began = Instant::now();
     let mut failed = 0_u32;
     let mut queue = Some(app.sends.queue_changes());
     loop {
@@ -363,6 +396,12 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
             Ok(End::Again) => {
                 chat.publish(|_| ());
                 failed = failed.min(MOST_CLEAN);
+            }
+            Err(error)
+                if is_busy(&error) && chat.list.guard().is_none() && began.elapsed() < BUSY =>
+            {
+                tracing::debug!(target: "app_reader", session = %chat.session,
+                    reason = %error.message, "the runner is too busy to open a chat");
             }
             Err(error) if is_final(&error) || chat.list.guard().is_none() => {
                 tracing::warn!(target: "app_reader", session = %chat.session, code = %error.code,
@@ -566,6 +605,7 @@ impl<'a> Reader<'a> {
         let mut arrivals = app.notices.get().map(|notices| notices.arrivals());
         let mut records = app.notices.get().map(|notices| notices.records());
         let mut users = chat.users.subscribe();
+        let opening = app.chats.1.place(&chat.key.0).await;
         let mut stream = source.follow().await?;
         // The runner sends the running step again from its beginning.
         chat.change_silently(|list| list.live_mut().forget());
@@ -590,6 +630,7 @@ impl<'a> Reader<'a> {
             is_renumbered: false,
         };
         reader.read().await?;
+        drop(opening);
         // A step that ended while the subscription was being opened can be
         // missing from both; the head says so.
         reader.heads = Instant::now() + Duration::from_secs(1);

@@ -330,7 +330,7 @@ impl NoticeStore {
     ) -> Result<Option<String>, StoreError> {
         self.file.with_read(|conn| {
             conn.query_row(
-                "SELECT mid FROM sends
+                "SELECT mid FROM sends INDEXED BY sends_send
                  WHERE runner = ?1 AND session = ?2 AND sender = ?3 AND send_id = ?4
                  ORDER BY length(mid) DESC LIMIT 1",
                 rusqlite::params![runner, session, sender, send_id],

@@ -1007,8 +1007,14 @@ fn call_error(runner: &str, error: CallError) -> ReadError {
     if error.route_open_refusal().is_some_and(is_away) {
         return away(runner, refused.message);
     }
-    with_cause(refused, refusal_detail(code, detail))
+    let why = refusal_detail(code, detail);
+    let busy = || (code == Some("transient")).then(|| json!({ "cause": RUNNER_BUSY }));
+    with_cause(refused, why.or_else(busy))
 }
+
+/// Why a runner refused a read that it gave no reason for and that may pass in a
+/// moment, such as when it was asked too much at once.
+pub(super) const RUNNER_BUSY: &str = "runner_busy";
 
 /// A read refused because the runner itself isn't there: it is stopped, or it
 /// starts at the moment. The runner's name stands beside the cause, so the app
