@@ -1,6 +1,6 @@
 [package]
 name = "cortexkit-occipital-call-view"
-version = "0.1.0"
+version = "0.1.1"
 # Later than the rest of the workspace, for `if let` chains.
 edition = "2024"
 license.workspace = true

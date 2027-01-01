@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-call-view"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "regex",
@@ -644,7 +644,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-occipital-chat-list"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
