@@ -33,6 +33,12 @@ pub(super) fn range_request(describe: Option<&RoleDescribe>, next: u64, limit: u
     }
 }
 
+/// The fewest messages worth a question of their own beside others about the
+/// same stretch, and the most such questions at once. A harness can have one
+/// server for all its chats, and more questions would hold up their turns.
+const PART: u64 = 150;
+const PARTS: u64 = 2;
+
 /// Where a window may start when the chat's sealed history can't be read up to
 /// the message it was asked from. The messages after that part still can be.
 #[derive(Clone, Copy)]
@@ -181,9 +187,6 @@ impl BrocaSource {
         let mut entries = Vec::new();
         let mut pruned_reasoning = Vec::new();
         let describe = self.describe().await;
-        let display_facts = describe
-            .as_ref()
-            .is_some_and(|describe| describe.declares("read_display_facts"));
         // Results immediately after the page can complete calls on its last row.
         let read_end = if from < end {
             end.saturating_add(8)
@@ -191,10 +194,33 @@ impl BrocaSource {
         } else {
             end
         };
+        let stretch = Stretch {
+            describe: describe.as_deref(),
+            head,
+            from,
+            end,
+        };
+        let parts = stretch.parts(read_end);
+        if parts.len() > 1 {
+            let reads = parts
+                .into_iter()
+                .map(|(from, until)| self.read_part(&stretch, from, until));
+            match futures_util::future::try_join_all(reads).await {
+                Ok(read) => {
+                    for (some, pruned) in read {
+                        entries.extend(some);
+                        pruned_reasoning.extend(pruned);
+                    }
+                    next = read_end;
+                }
+                // A part that can't be read decides where the window begins,
+                // which reading on from there finds out below.
+                Err(error) if error.sealed_through().is_some() => {}
+                Err(error) => return Err(error),
+            }
+        }
         while next < read_end {
-            let request =
-                range_request(describe.as_deref(), next, (read_end - next).min(READ_LIMIT));
-            let value = match self.remote_read(ReadOp::Read, json_of(&request)?).await {
+            let page = match self.read_page(&stretch, next, read_end).await {
                 Err(error) => {
                     let first = error.sealed_through().map(|last| last.saturating_add(1));
                     let Some(first) =
@@ -210,32 +236,8 @@ impl BrocaSource {
                     next = first;
                     continue;
                 }
-                Ok(value) => value,
+                Ok(page) => page,
             };
-            let mut page = RawPage::read(value)?;
-            if !page.agrees_with(head) {
-                return Err(unstable());
-            }
-            // The requested ordinal window, not total transcript length, bounds the work.
-            if page.next_from_ordinal.is_some_and(|cursor| cursor <= next) {
-                return Err(invalid("Broca session.read repeated its cursor"));
-            }
-            page.messages.retain(|entry| {
-                entry["ordinal"]
-                    .as_u64()
-                    .is_some_and(|ordinal| ordinal >= next && ordinal >= from && ordinal < read_end)
-            });
-            // With display facts the read already carries each message's client
-            // id; without them a separate runner read fetches the ids, but only
-            // for the entries this page serves, not the look-ahead ones.
-            if !display_facts {
-                let served = page
-                    .messages
-                    .partition_point(|entry| entry["ordinal"].as_u64().is_some_and(|at| at < end));
-                self.echo_client_message_ids(&mut page.messages[..served])
-                    .await;
-            }
-            self.name_old_calls(&mut page.messages).await;
             entries.extend(page.messages);
             pruned_reasoning.extend(page.pruned_reasoning);
             let Some(cursor) = page.next_from_ordinal else {
@@ -252,5 +254,89 @@ impl BrocaSource {
             served,
             from,
         })
+    }
+
+    /// All messages of a stretch from `next` up to `until`.
+    async fn read_part(
+        &self,
+        stretch: &Stretch<'_>,
+        mut next: u64,
+        until: u64,
+    ) -> Result<(Vec<Value>, Vec<PrunedReasoning>), ReadError> {
+        let (mut entries, mut pruned_reasoning) = (Vec::new(), Vec::new());
+        while next < until {
+            let page = self.read_page(stretch, next, until).await?;
+            entries.extend(page.messages);
+            pruned_reasoning.extend(page.pruned_reasoning);
+            let Some(cursor) = page.next_from_ordinal else {
+                break;
+            };
+            next = cursor;
+        }
+        Ok((entries, pruned_reasoning))
+    }
+
+    /// One answer of the runner: the messages of a stretch from `next` on, none
+    /// at or after `until`.
+    async fn read_page(
+        &self,
+        stretch: &Stretch<'_>,
+        next: u64,
+        until: u64,
+    ) -> Result<RawPage, ReadError> {
+        let request = range_request(stretch.describe, next, (until - next).min(READ_LIMIT));
+        let value = self.remote_read(ReadOp::Read, json_of(&request)?).await?;
+        let mut page = RawPage::read(value)?;
+        if !page.agrees_with(stretch.head) {
+            return Err(unstable());
+        }
+        // The requested ordinal window, not total transcript length, bounds the work.
+        if page.next_from_ordinal.is_some_and(|cursor| cursor <= next) {
+            return Err(invalid("Broca session.read repeated its cursor"));
+        }
+        page.messages.retain(|entry| {
+            entry["ordinal"]
+                .as_u64()
+                .is_some_and(|ordinal| ordinal >= next && ordinal < until)
+        });
+        // With display facts the read already carries each message's client
+        // id; without them a separate runner read fetches the ids, but only
+        // for the entries this page serves, not the look-ahead ones.
+        let display_facts = stretch
+            .describe
+            .is_some_and(|describe| describe.declares("read_display_facts"));
+        if !display_facts {
+            let served = page.messages.partition_point(|entry| {
+                entry["ordinal"].as_u64().is_some_and(|at| at < stretch.end)
+            });
+            self.echo_client_message_ids(&mut page.messages[..served])
+                .await;
+        }
+        self.name_old_calls(&mut page.messages).await;
+        Ok(page)
+    }
+}
+
+/// The messages `from` up to `end` of the history `head` names.
+struct Stretch<'a> {
+    describe: Option<&'a RoleDescribe>,
+    head: &'a Head,
+    from: u64,
+    end: u64,
+}
+
+impl Stretch<'_> {
+    /// The parts a stretch is read in at the same time, each `(from, until)`,
+    /// which reach up to `read_end`. A runner takes longer the more messages it
+    /// is asked for, and answers several questions about a chat at once.
+    fn parts(&self, read_end: u64) -> Vec<(u64, u64)> {
+        let count = read_end.saturating_sub(self.from);
+        let many = count.div_ceil(PART).clamp(1, PARTS);
+        let size = count.div_ceil(many).max(1);
+        (0..many)
+            .map(|part| self.from + part * size)
+            .map(|from| (from, (from + size).min(read_end)))
+            .filter(|(from, until)| from < until)
+            .collect()
     }
 }

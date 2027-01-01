@@ -236,7 +236,7 @@ impl NoticeStore {
         send_id: &str,
     ) -> Result<Option<Vec<u8>>, StoreError> {
         let name = table.name();
-        self.file.with_conn(|conn| {
+        self.file.with_read(|conn| {
             conn.query_row(
                 &format!(
                     "SELECT body FROM {name} WHERE session = ?1 AND sender = ?2 AND send_id = ?3"
@@ -257,8 +257,8 @@ impl NoticeStore {
         send_id: &str,
     ) -> Result<Option<(String, Vec<u8>)>, StoreError> {
         let name = table.name();
-        let mut found: Vec<(String, Vec<u8>)> = self.file.with_conn(|conn| {
-            let mut statement = conn.prepare(&format!(
+        let mut found: Vec<(String, Vec<u8>)> = self.file.with_read(|conn| {
+            let mut statement = conn.prepare_cached(&format!(
                 "SELECT session, body FROM {name} WHERE sender = ?1 AND send_id = ?2"
             ))?;
             let found = statement
@@ -308,7 +308,7 @@ impl NoticeStore {
         session: &str,
         mid: &str,
     ) -> Result<Option<(String, String)>, StoreError> {
-        self.file.with_conn(|conn| {
+        self.file.with_read(|conn| {
             conn.query_row(
                 "SELECT sender, send_id FROM sends WHERE runner = ?1 AND session = ?2 AND mid = ?3",
                 rusqlite::params![runner, session, mid],
@@ -328,7 +328,7 @@ impl NoticeStore {
         sender: &str,
         send_id: &str,
     ) -> Result<Option<String>, StoreError> {
-        self.file.with_conn(|conn| {
+        self.file.with_read(|conn| {
             conn.query_row(
                 "SELECT mid FROM sends
                  WHERE runner = ?1 AND session = ?2 AND sender = ?3 AND send_id = ?4

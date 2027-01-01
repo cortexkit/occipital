@@ -414,11 +414,11 @@ impl DisplayStore {
             principal_json(runner).map_err(|error| StoreError::Backend(error.to_string()))?;
         let mut keyed = self
             .records
-            .with_conn(|conn| writes_in(conn, &runner, call_key))?;
+            .with_read(|conn| writes_in(conn, &runner, call_key))?;
         if with_details {
             keyed.extend(
                 self.details
-                    .with_conn(|conn| writes_in(conn, &runner, call_key))?,
+                    .with_read(|conn| writes_in(conn, &runner, call_key))?,
             );
         }
         keyed.sort_by(|(a_key, a), (b_key, b)| {
@@ -426,6 +426,9 @@ impl DisplayStore {
         });
         Ok(keyed.into_iter().map(|(_, stored)| stored).collect())
     }
+
+    // Everything an app waits for is read beside the writer. Each commit waits for
+    // the disk, and providers write all day.
 
     /// A summary needs to authorize detail-only writers too, but never needs
     /// their detail bodies.
@@ -436,7 +439,7 @@ impl DisplayStore {
     ) -> Result<Vec<String>, StoreError> {
         let runner =
             principal_json(runner).map_err(|error| StoreError::Backend(error.to_string()))?;
-        self.details.with_conn(|conn| {
+        self.details.with_read(|conn| {
             let mut q = conn.prepare_cached("SELECT DISTINCT writer FROM display_writes WHERE runner=?1 AND call_key=?2 AND kind='detail'")?;
             let mut writers = Vec::new();
             for value in q.query_map([&runner,call_key], |row| row.get::<_,String>(0))? {
@@ -475,7 +478,7 @@ impl DisplayStore {
 
     /// When the oldest record, completion or message kept was stored, in ms.
     pub fn oldest_record_ms(&self) -> Result<Option<i64>, StoreError> {
-        self.records.with_conn(|conn| {
+        self.records.with_read(|conn| {
             conn.query_row(
                 "SELECT MIN(at) FROM (
                    SELECT MIN(stored_at_ms) AS at FROM display_writes WHERE kind = 'record'
@@ -513,7 +516,7 @@ impl DisplayStore {
         runner: &str,
         call_key: &str,
     ) -> Result<Option<(String, String)>, StoreError> {
-        self.records.with_conn(|conn| {
+        self.records.with_read(|conn| {
             conn.query_row(
                 "SELECT session, pin FROM display_call_pins WHERE runner = ?1 AND call_key = ?2",
                 rusqlite::params![runner, call_key],
@@ -534,7 +537,7 @@ impl DisplayStore {
         session: &str,
         call_key: &str,
     ) -> Result<Option<(String, String)>, StoreError> {
-        let found: Vec<(String, String)> = self.records.with_conn(|conn| {
+        let found: Vec<(String, String)> = self.records.with_read(|conn| {
             let mut statement = conn.prepare_cached(
                 "SELECT runner, pin FROM display_call_pins WHERE session = ?1 AND call_key = ?2",
             )?;
@@ -561,7 +564,7 @@ impl DisplayStore {
         ids: &HashSet<String>,
     ) -> Result<HashMap<String, CallIdentity>, StoreError> {
         let mut calls: HashMap<String, Option<CallIdentity>> = HashMap::new();
-        self.records.with_conn(|conn| {
+        self.records.with_read(|conn| {
             let mut statement = conn.prepare_cached(
                 "SELECT runner, call_key, pin FROM display_call_pins WHERE session = ?1",
             )?;
@@ -591,7 +594,7 @@ impl DisplayStore {
 
     /// Every writer's kept answer for `pin`, by writer.
     pub fn views_for_pin(&self, pin: &str) -> Result<Vec<(String, KeptView)>, StoreError> {
-        let writers: Vec<String> = self.records.with_conn(|conn| {
+        let writers: Vec<String> = self.records.with_read(|conn| {
             let mut statement =
                 conn.prepare("SELECT writer FROM display_views WHERE pin = ?1 ORDER BY writer")?;
             let writers = statement
@@ -610,7 +613,7 @@ impl DisplayStore {
 
     /// Every kept view, by writer and pin, for finding a template by digest.
     pub fn all_views(&self) -> Result<Vec<(String, String, Vec<u8>)>, StoreError> {
-        self.records.with_conn(|conn| {
+        self.records.with_read(|conn| {
             let mut statement = conn.prepare(
                 "SELECT writer, pin, manifest FROM display_views
                  WHERE state = 'view' AND manifest IS NOT NULL ORDER BY writer, pin",
@@ -631,7 +634,7 @@ impl DisplayStore {
     /// The answer kept for `pin` with the writer's version it was fetched
     /// under, or `None` when it hasn't been asked or the asking failed.
     pub fn kept_view(&self, writer: &str, pin: &str) -> Result<Option<KeptView>, StoreError> {
-        self.records.with_conn(|conn| {
+        self.records.with_read(|conn| {
             let kept = conn
                 .query_row(
                     "SELECT state, manifest, input_schema, module_version, fetched_at_ms
@@ -1396,7 +1399,7 @@ mod tests {
             tokio::sync::broadcast::channel(4).0,
         ));
         let result = display
-            .records("broca", "chat", vec!["call".into()])
+            .records("broca", "chat", vec![CallIdentity::named("call".into())])
             .await
             .unwrap();
         assert_eq!(result["calls"]["call"], json!({"detail":true}));
@@ -1479,7 +1482,7 @@ mod tests {
                 "broca",
                 "chat",
                 ["undeclared", "wrong-kind", "no-outcome", "completion"]
-                    .map(str::to_owned)
+                    .map(|key| CallIdentity::named(key.to_owned()))
                     .to_vec(),
             )
             .await

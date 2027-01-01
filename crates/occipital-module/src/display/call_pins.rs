@@ -22,6 +22,7 @@
 //! page itself (`occipital_app_reader::say`).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use occipital_app_reader::tool_times::CallIdentity;
@@ -59,6 +60,8 @@ pub struct CallPins {
     /// The display store, also read while a page is built for the message
     /// records of its `say` calls ([`CallPins::message_record`]).
     store: Arc<DisplayStore>,
+    /// How many reports aren't dealt with yet.
+    waiting: Arc<AtomicUsize>,
     /// Last session queued for each (minting runner, call key).
     kept: Arc<Mutex<HashMap<KeyDigest, KeyDigest>>>,
 }
@@ -101,8 +104,11 @@ impl CallPins {
             calls: fresh,
             kept: None,
         };
+        self.waiting.fetch_add(1, Ordering::AcqRel);
         if self.queue.try_send(sighting).is_ok() {
             kept.extend(remembered);
+        } else {
+            self.waiting.fetch_sub(1, Ordering::AcqRel);
         }
     }
 
@@ -110,6 +116,9 @@ impl CallPins {
     /// passed. A call's record joins it only through its kept pin, so a record
     /// read before that would be missed.
     pub async fn kept(&self) {
+        if self.waiting.load(Ordering::Acquire) == 0 {
+            return;
+        }
         let (told, kept) = oneshot::channel();
         let sighting = Sighting {
             session: String::new(),
@@ -177,6 +186,8 @@ pub fn start(
     let store_for_reads = store.clone();
     let kept = Arc::new(Mutex::new(HashMap::new()));
     let remembered = kept.clone();
+    let waiting = Arc::new(AtomicUsize::new(0));
+    let reported = waiting.clone();
     let task = tokio::spawn(async move {
         let mut wanted: HashSet<String> = HashSet::new();
         while let Some(first) = sightings.recv().await {
@@ -212,6 +223,8 @@ pub fn start(
                 store.follow_calls(&moved)
             });
             let kept = kept.await;
+            let reports = batch.iter().filter(|sighting| !sighting.calls.is_empty());
+            reported.fetch_sub(reports.count(), Ordering::AcqRel);
             for sighting in &mut batch {
                 if let Some(told) = sighting.kept.take() {
                     let _ = told.send(());
@@ -235,6 +248,7 @@ pub fn start(
         CallPins {
             queue,
             store: store_for_reads,
+            waiting,
             kept,
         },
         task,

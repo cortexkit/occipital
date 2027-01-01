@@ -1326,7 +1326,11 @@ impl AppReader {
         let views = self.notice_views();
         if method == RECORDS {
             let tool = self.tool_display.get().unwrap();
-            return tool.records(runner, session, names("callKeys")).await;
+            return {
+                let calls = names("callKeys").into_iter();
+                let calls = calls.map(occipital_app_reader::tool_times::CallIdentity::named);
+                tool.records(runner, session, calls.collect()).await
+            };
         }
         let notices = self.notices.get().unwrap();
         let with_records = params["acceptNoticeRecords"] == true;

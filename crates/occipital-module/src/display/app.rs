@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use cortexkit_role_tool_display::{DisplayKind, RecordSchema};
 use cortexkit_role_tool_provider::views::{NoticeView, ViewManifest};
 use occipital_app_reader::source::ReadError;
+use occipital_app_reader::tool_times::CallIdentity;
 use serde_json::{json, Map, Value};
 use subc_protocol::Principal;
 use tokio::sync::broadcast;
@@ -426,14 +427,21 @@ impl ToolDisplay {
         self: &Arc<Self>,
         runner: &str,
         session: &str,
-        call_keys: Vec<String>,
+        named: Vec<CallIdentity>,
     ) -> Result<Value, ReadError> {
         let (this, runner, session) = (self.clone(), runner.to_owned(), session.to_owned());
         blocking(move || {
             let mut calls = Map::new();
             let mut views = Views::default();
-            for call_key in call_keys {
-                let joined = this.join(&runner, &session, &call_key, false, &mut views)?;
+            for call in named {
+                let CallIdentity {
+                    call_key, carrier, ..
+                } = call;
+                // The runner itself named the version beside the call, so this
+                // needn't wait until that is kept.
+                let minted_by = || carrier.unwrap_or_else(|| runner.clone());
+                let pin = call.schema_pin.map(|pin| (minted_by(), pin));
+                let joined = this.join_as(pin, &runner, &session, &call_key, false, &mut views)?;
                 let Some(joined) = joined else {
                     continue;
                 };
@@ -500,11 +508,28 @@ impl ToolDisplay {
         with_detail: bool,
         views: &mut Views,
     ) -> Result<Option<Joined>, ReadError> {
-        let Some((minted_by, pin)) = self
-            .store
-            .session_call_pin(runner, session, call_key)
-            .map_err(unavailable)?
-        else {
+        self.join_as(None, runner, session, call_key, with_detail, views)
+    }
+
+    /// As [`Self::join`], with the runner that minted the call's key and its pin
+    /// where the session's runner has just named them.
+    fn join_as(
+        &self,
+        named: Option<(String, String)>,
+        runner: &str,
+        session: &str,
+        call_key: &str,
+        with_detail: bool,
+        views: &mut Views,
+    ) -> Result<Option<Joined>, ReadError> {
+        let kept = match named {
+            Some(named) => Some(named),
+            None => self
+                .store
+                .session_call_pin(runner, session, call_key)
+                .map_err(unavailable)?,
+        };
+        let Some((minted_by, pin)) = kept else {
             return Ok(None);
         };
         let runner_principal = Principal::Reserved {

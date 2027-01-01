@@ -1601,7 +1601,7 @@ async fn an_old_message_that_was_rewritten() {
 }
 
 /// Where the Simple view shows little, a page looks through a thousand messages
-/// in a few reads that get longer. And a chat that nobody has open keeps only
+/// in two long reads. And a chat that nobody has open keeps only
 /// its newest messages, without anyone losing what is on screen.
 #[tokio::test(start_paused = true)]
 async fn a_long_chat_with_little_to_show() {
@@ -1622,9 +1622,9 @@ async fn a_long_chat_with_little_to_show() {
     let before = heads();
     let above = json!({"view": "simple", "before": first_place(1_500), "count": 50});
     let page = read(&mut app, above).await;
-    assert_eq!(page.stretches[0].from, Some(first_place(500)));
+    assert_eq!(page.stretches[0].from, Some(first_place(501)));
     let asked = heads() - before;
-    assert!(asked <= 10, "{asked}");
+    assert!(asked <= 6, "{asked}");
 
     let mut whole = Screen::open(&mut app, json!({"count": 200})).await;
     whole.take(&app.settle().await);
@@ -1649,6 +1649,43 @@ async fn a_long_chat_with_little_to_show() {
     let mut after = words;
     after.push("Line 3001".to_owned());
     assert_eq!(whole.words(), after);
+}
+
+/// Two apps that ask for the same older entries at the same moment cost the
+/// runner no more than one does.
+#[tokio::test(start_paused = true)]
+async fn two_apps_ask_for_the_same_older_entries() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    super::say_samples::talks_by_say(&route);
+    *route.entries.lock().unwrap() = lines(1, 1_200);
+    let mut screen = Screen::open(&mut app, json!({"view": "simple", "count": 50})).await;
+    screen.take(&app.settle().await);
+    let reads = || {
+        let calls = route.calls.lock().unwrap();
+        let reads = calls.iter().filter(|call| call["method"] == "session.read");
+        reads
+            .map(|call| call["params"]["from_ordinal"].as_u64())
+            .collect::<Vec<_>>()
+    };
+    let before = reads().len();
+    let above = json!({"view": "simple", "before": first_place(1_101), "count": 50});
+    let asked = [
+        app.send(app.request(READ, above.clone())).await,
+        app.send(app.request(READ, above)).await,
+    ];
+    let answers = app.settle().await;
+    let from = |corr: u64| {
+        let of = answers.iter().find(|(of, ..)| *of == corr);
+        of.unwrap().2["result"]["stretches"][0]["from"].clone()
+    };
+    assert_eq!(from(asked[0]), from(asked[1]));
+    let mut read = reads().split_off(before);
+    let many = read.len();
+    read.sort();
+    read.dedup();
+    assert_eq!(read.len(), many, "{read:?}");
+    assert!(many >= 4, "{read:?}");
 }
 
 /// Nobody has a long chat open when the runner changes one of its old messages,

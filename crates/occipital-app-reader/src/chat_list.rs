@@ -1084,6 +1084,16 @@ impl ChatList {
         cut(self.answer(view), entries, start, before, count)
     }
 
+    /// How many messages `missing` more entries of this view probably lie in,
+    /// going by how many of them the messages held here brought.
+    pub fn reach(&self, view: View, missing: usize) -> u64 {
+        let shown =
+            |entry: &&Entry| (view == View::Full || entry.simple) && !entry.place.starts_with('~');
+        let found = self.told.values().filter(shown).count().max(1);
+        // A quarter more, since a second read costs far more than that.
+        (self.messages.len() * missing * 5 / (found * 4)) as u64
+    }
+
     /// The `count` entries from the place `after` on, or `None` when it stands
     /// above the messages held here.
     pub fn below(&self, view: View, after: &str, count: usize) -> Option<Answer> {

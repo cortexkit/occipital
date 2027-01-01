@@ -31,6 +31,7 @@ use occipital_app_reader::chat_list::{
 use occipital_app_reader::source::{
     Head, HistoryPage, Positioned, ReadError, Row, TranscriptSource,
 };
+use occipital_app_reader::tool_times::CallIdentity;
 use occipital_app_reader::watches::WatchSlot;
 use occipital_chat_list::{Answer, Entry, Kind, State, View};
 use serde_json::{json, Map, Value};
@@ -54,6 +55,9 @@ const CATCH_UP: u64 = 500;
 /// How many messages a read further back looks through at most for the entries
 /// it was asked for. The Simple view shows few of a busy chat's.
 const LOOK_BACK: u64 = 1_000;
+/// A read further back that took this long answers with the entries it found so
+/// far. Its stretch says where it stopped, and the app goes on from there.
+const PATIENCE: Duration = Duration::from_millis(700);
 /// Late records are often of messages close to each other, which are read at
 /// once when they are at most so far apart.
 const NEARBY: u64 = 50;
@@ -132,6 +136,9 @@ struct Chat {
     before: Mutex<Vec<String>>,
     /// Held by the task that asks for them.
     asks_before: tokio::sync::Mutex<()>,
+    /// Held while messages further back are read, so that an app that asks for
+    /// the same ones meanwhile gets what was found instead of reading again.
+    reads_back: tokio::sync::Mutex<()>,
 }
 
 /// By runner, session and harness: a runner hosts several harnesses.
@@ -197,6 +204,7 @@ impl Chats {
                     runs: Mutex::new((false, None)),
                     before: Mutex::default(),
                     asks_before: Default::default(),
+                    reads_back: Default::default(),
                 })
             })
             .clone();
@@ -1162,7 +1170,8 @@ impl<'a> Reader<'a> {
                 }
             });
         }
-        let calls: Vec<String> = std::mem::take(&mut self.calls).into_iter().collect();
+        let calls = std::mem::take(&mut self.calls).into_iter();
+        let calls: Vec<_> = calls.map(CallIdentity::named).collect();
         let kept = call_facts(self.app, &self.chat.key, &calls).await;
         self.chat.change_silently(|list| {
             for (key, facts) in kept {
@@ -1331,13 +1340,14 @@ async fn messages(
         .iter()
         .filter_map(|row| row.display["parts"].as_array())
     {
-        let keys = part.iter().filter_map(|part| part["callKey"].as_str());
-        calls.extend(keys.map(str::to_owned));
+        calls.extend(part.iter().filter_map(CallIdentity::of_part));
     }
-    if !calls.is_empty() {
+    // A call that names its version can be looked up as it is.
+    if calls.iter().any(|call| call.schema_pin.is_none()) {
         source.calls_kept().await;
     }
-    let kept = call_facts(app, &(runner.clone(), session.clone()), &calls).await;
+    let key = (runner.clone(), session.clone());
+    let kept = super::observe::step("call_facts", call_facts(app, &key, &calls)).await;
     let messages = rows
         .into_iter()
         .map(|row| {
@@ -1426,28 +1436,36 @@ fn passed_on(display: &Value, facts: &Map<String, Value>) -> Option<(String, Vec
 
 /// What is kept for each call: its record or start record, its completion,
 /// whether it has a detail, and the notices that rode its result.
-async fn call_facts(app: &AppReader, (runner, session): &Key, calls: &[String]) -> Kept {
+async fn call_facts(app: &AppReader, (runner, session): &Key, calls: &[CallIdentity]) -> Kept {
     let mut kept: HashMap<String, Map<String, Value>> = HashMap::new();
     for some in calls.chunks(crate::display::app::MAX_CALLS) {
-        if let Some(tool) = app.tool_display.get() {
-            if let Ok(reply) = tool.records(runner, session, some.to_vec()).await {
-                for (key, facts) in reply["calls"].as_object().into_iter().flatten() {
-                    let facts = facts.as_object().cloned().unwrap_or_default();
-                    kept.entry(key.clone()).or_default().extend(facts);
-                }
-            }
+        let records = async {
+            let tool = app.tool_display.get()?;
+            tool.records(runner, session, some.to_vec()).await.ok()
+        };
+        let rode = async {
+            let (notices, views) = (app.notices.get()?, app.notice_views());
+            let keys = some.iter().map(|call| call.call_key.clone()).collect();
+            let read = notices.of_calls(runner, session, keys, views);
+            read.await.ok()
+        };
+        // Two files, so neither waits for the other.
+        let (records, rode) = futures_util::join!(records, rode);
+        for (key, facts) in records
+            .iter()
+            .filter_map(|reply| reply["calls"].as_object())
+            .flatten()
+        {
+            let facts = facts.as_object().cloned().unwrap_or_default();
+            kept.entry(key.clone()).or_default().extend(facts);
         }
-        if let Some(notices) = app.notices.get() {
-            let views = app.notice_views();
-            if let Ok(reply) = notices
-                .of_calls(runner, session, some.to_vec(), views)
-                .await
-            {
-                for (key, facts) in reply["calls"].as_object().into_iter().flatten() {
-                    let of = kept.entry(key.clone()).or_default();
-                    of.insert("notices".into(), facts.clone());
-                }
-            }
+        for (key, facts) in rode
+            .iter()
+            .filter_map(|reply| reply["calls"].as_object())
+            .flatten()
+        {
+            let of = kept.entry(key.clone()).or_default();
+            of.insert("notices".into(), facts.clone());
         }
     }
     kept.into_iter().collect()
@@ -1498,6 +1516,12 @@ pub(super) async fn read(app: &Arc<AppReader>, params: &Value) -> Result<Value, 
     } else {
         page(app, chat, &asked, params["before"].as_str()).await?
     };
+    super::observe::answer(format!(
+        "view={} asked={} entries={}",
+        params["view"].as_str().unwrap_or("full"),
+        asked.count,
+        answer.entries.len()
+    ));
     // A page never says more than the watches were told, so none has to wait.
     let _ = chat.told.send(Told::Now);
     serde_json::to_value(stamped(answer))
@@ -1537,8 +1561,9 @@ async fn source_of(app: &Arc<AppReader>, chat: &Chat) -> Result<Arc<BrocaSource>
 /// What a page asks of the list before it can answer.
 enum Reads {
     Nothing(Answer),
-    /// The messages before this one, to go on with what is held.
-    Before(u64),
+    /// The messages before this one, to go on with what is held, and how many
+    /// to read of them.
+    Before(u64, u32),
     /// The place stands above what is held.
     Apart,
 }
@@ -1549,7 +1574,8 @@ async fn page(
     asked: &Asked,
     before: Option<&str>,
 ) -> Result<Answer, ReadError> {
-    let mut looked = 0;
+    let started = Instant::now();
+    let mut began = None;
     loop {
         let (reads, log) = chat
             .change_silently(|list| {
@@ -1564,21 +1590,35 @@ async fn page(
                     return (Reads::Apart, log);
                 }
                 let (answer, more) = list.page(asked.view, before, asked.count);
-                let goes_on = more && looked < LOOK_BACK && !list.is_full();
+                // Another read may have looked through some of it meanwhile.
+                let began = *began.get_or_insert(list.oldest());
+                let looked = began.zip(list.oldest());
+                let looked = looked.map_or(0, |(began, now)| began.saturating_sub(now));
+                let some = looked > 0 && !answer.entries.is_empty();
+                let enough = looked >= LOOK_BACK || (some && started.elapsed() > PATIENCE);
+                let goes_on = more && !enough && !list.is_full();
                 let reads = match oldest.filter(|_| goes_on) {
-                    Some(oldest) => Reads::Before(oldest),
+                    Some(oldest) => {
+                        let missing = asked.count.saturating_sub(answer.entries.len());
+                        let reach = list.reach(asked.view, missing);
+                        Reads::Before(oldest, further(looked, reach))
+                    }
                     None => Reads::Nothing(answer),
                 };
                 (reads, log)
             })
             .ok_or_else(stopped)?;
-        let oldest = match reads {
+        let (oldest, many) = match reads {
             Reads::Nothing(answer) => return Ok(answer),
-            Reads::Before(oldest) => oldest,
+            Reads::Before(oldest, many) => (oldest, many),
             Reads::Apart => return above(app, chat, asked, before.unwrap_or_default(), &log).await,
         };
+        let _one_at_a_time = chat.reads_back.lock().await;
+        let found = same_list(chat, &log, |list| list.oldest() != Some(oldest))?;
+        if found {
+            continue;
+        }
         let source = source_of(app, chat).await?;
-        let many = further(looked);
         let page = match source.older(oldest, many).await {
             Ok(page) => page,
             Err(error) if error.sealed_through() == oldest.checked_sub(1) => {
@@ -1598,7 +1638,6 @@ async fn page(
         };
         same_history(&log, &page)?;
         let from = begins(&page, oldest, many);
-        looked += oldest - from;
         let found_gap = page.older_unavailable.is_some();
         let start = from == 1 && !page.older;
         let (messages, calls) = messages(app, &source, &chat.key, page.rows).await;
@@ -1621,12 +1660,14 @@ async fn page(
 }
 
 /// How many messages to read next, further back, when `looked` were looked
-/// through without finding enough. Each read costs the runner two looks at the
-/// chat's state besides, so where little is to be found they get longer.
-fn further(looked: u64) -> u32 {
+/// through without finding enough, and the rest probably lies in the next
+/// `reach`. One long read is much faster than several short ones, since each
+/// waits for the one before it and costs the runner two looks at the chat's
+/// state besides.
+fn further(looked: u64, reach: u64) -> u32 {
     let page = u64::from(PAGE);
     let most = LOOK_BACK.saturating_sub(looked).clamp(page, CATCH_UP);
-    (2 * looked).clamp(page, most) as u32
+    reach.max(2 * looked).clamp(page, most) as u32
 }
 
 /// The number a page back from `before` begins at. While what stands above
@@ -1649,11 +1690,15 @@ async fn above(
         .ok_or_else(|| malformed("before"))?;
     let source = source_of(app, chat).await?;
     // The place can stand in the middle of its message.
-    let mut from = at + 1;
+    let end = at + 1;
+    let mut from = end;
+    let started = Instant::now();
+    let mut missing = asked.count;
     let mut rows = Vec::new();
     let mut calls = Vec::new();
     loop {
-        let many = further(at - from.min(at));
+        let reach = same_list(chat, log, |list| list.reach(asked.view, missing))?;
+        let many = further(end - from, reach);
         let page = match source.older(from, many).await {
             Ok(page) => page,
             Err(error) if from <= at && error.sealed_through() == Some(from - 1) => {
@@ -1697,9 +1742,11 @@ async fn above(
                 list.above(&rows, from, start, asked.view, before, asked.count)
             })
         })?;
-        if !more || from == 1 || at - from.min(at) >= LOOK_BACK {
+        let late = !answer.entries.is_empty() && started.elapsed() > PATIENCE;
+        if !more || from == 1 || end - from >= LOOK_BACK || late {
             return Ok(answer);
         }
+        missing = asked.count.saturating_sub(answer.entries.len());
     }
 }
 

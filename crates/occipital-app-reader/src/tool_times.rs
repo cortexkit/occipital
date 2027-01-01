@@ -132,6 +132,27 @@ pub struct CallIdentity {
     pub carrier: Option<String>,
 }
 
+impl CallIdentity {
+    /// A call of which only the key is known.
+    pub fn named(call_key: String) -> Self {
+        Self {
+            call_key,
+            schema_pin: None,
+            carrier: None,
+        }
+    }
+
+    /// What a part of a row says about its call, if it is one.
+    pub fn of_part(part: &Value) -> Option<Self> {
+        let member = |name: &str| part[name].as_str().map(str::to_owned);
+        Some(Self {
+            call_key: member("callKey")?,
+            schema_pin: member("schemaPin"),
+            carrier: member(CALL_CARRIER),
+        })
+    }
+}
+
 /// The identity of every tool part in a row's display form that carries a key,
 /// in part order.
 pub fn call_identities(display: &Value) -> Vec<CallIdentity> {
