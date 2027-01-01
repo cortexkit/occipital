@@ -70,6 +70,8 @@ struct FakeRoute {
     /// The modules the catalog lists as fronting voice calls.
     voice_fronts: Mutex<HashSet<String>>,
     card_writers: Mutex<HashSet<String>>,
+    /// How long each `session.read` takes.
+    read_takes: Mutex<Duration>,
 }
 
 /// A runner's one chat, session `s`, with one message in it. Any other session
@@ -324,6 +326,7 @@ impl FakeRoute {
             build: Mutex::new(None),
             voice_fronts: Mutex::new(HashSet::new()),
             card_writers: Mutex::default(),
+            read_takes: Mutex::default(),
         })
     }
 
@@ -423,6 +426,10 @@ impl BrocaRoute for FakeRoute {
                 BROCA_RUNNER_MODULE_ID,
                 CallError::Module(body),
             ));
+        }
+        let takes = *self.read_takes.lock().unwrap();
+        if matches!(op, ReadOp::Read) && !takes.is_zero() {
+            tokio::time::sleep(takes).await;
         }
         match request["method"].as_str().unwrap() {
             "session.head" => {
@@ -1285,6 +1292,26 @@ fn a_chat_that_comes_back_from_the_backup_says_what_it_waits_for() {
     let error = super::result(missing).unwrap_err();
     assert_eq!(error.code, "session_not_backed_up");
     assert!(error.detail.is_none());
+}
+
+/// An app never asks again for the name of a chat that went on with another
+/// harness, so it hears that from an unknown chat's refusal.
+#[test]
+fn a_chat_that_left_is_told_from_an_unknown_one() {
+    for (code, detail) in [
+        ("session_left", Some(json!({"cause": "session_left"}))),
+        ("session_unknown", None),
+    ] {
+        let body = json!({"code": code, "message": "For the person."});
+        let call = CallError::Module(serde_json::from_value(body.clone()).unwrap());
+        for error in [
+            super::call_error("thalamus-harness", call),
+            super::result(body).unwrap_err(),
+        ] {
+            assert_eq!(error.code, "session_unknown");
+            assert_eq!(error.detail, detail);
+        }
+    }
 }
 
 struct Routes(Arc<FakeRoute>);

@@ -181,6 +181,12 @@ impl SourceConnector for Unavailable {
 
 #[async_trait]
 impl SourceResolver for LazyBrocaSources {
+    async fn calls_kept(&self) {
+        if let Ok(sources) = self.connected().await {
+            sources.calls_kept().await;
+        }
+    }
+
     async fn validate_session(
         &self,
         session: &str,
@@ -1070,6 +1076,9 @@ pub(super) fn refusal_reason(detail: Option<&Value>) -> Option<&str> {
 /// [`SESSION_RESTORING`], with what it waits for as `reason` and its folder as
 /// `path`.
 fn refusal_detail(code: Option<&str>, detail: Option<&Value>) -> Option<Value> {
+    if code == Some(SESSION_LEFT) {
+        return Some(json!({ "cause": SESSION_LEFT }));
+    }
     if code != Some(SESSION_RESTORING) {
         return refusal_cause(detail).map(|cause| json!({ "cause": cause }));
     }
@@ -1087,10 +1096,16 @@ fn refusal_detail(code: Option<&str>, detail: Option<&Value>) -> Option<Value> {
 /// reason in its `detail`, so the app can say why it waits (chats unlocking
 /// after a restart) rather than that the computer can't be reached. The app
 /// keys on the codes it knows and treats any other as the runner being away.
-/// Other refusals keep their own detail, or none.
+/// A chat that left this name for another harness says so, since the app then
+/// never asks for it again, while another unknown one may be recorded a moment
+/// later. Other refusals keep their own detail, or none.
 fn with_cause(error: ReadError, detail: Option<Value>) -> ReadError {
+    let has_left = |detail: &Value| detail["cause"] == SESSION_LEFT;
     match detail {
-        Some(detail) if error.code == "provider_unavailable" && error.detail.is_none() => {
+        Some(detail)
+            if error.detail.is_none()
+                && (error.code == "provider_unavailable" || has_left(&detail)) =>
+        {
             error.with_detail(detail)
         }
         _ => error,
@@ -1658,6 +1673,12 @@ impl BrocaSources {
 
 #[async_trait]
 impl SourceResolver for BrocaSources {
+    async fn calls_kept(&self) {
+        if let Some(pins) = self.call_pins.get() {
+            pins.kept().await;
+        }
+    }
+
     async fn validate_session(
         &self,
         session: &str,

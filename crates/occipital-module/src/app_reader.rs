@@ -419,6 +419,10 @@ pub trait SourceResolver: Send + Sync {
         ))
     }
 
+    /// Waits until the calls of the pages read so far can be looked up by key. A
+    /// page doesn't wait for that itself, and an app can open a call right away.
+    async fn calls_kept(&self) {}
+
     /// The sessions this chat went on from when its agent changed its harness.
     /// None for a chat no agent owns.
     async fn chats_before(
@@ -763,6 +767,7 @@ impl AppReader {
                     .with_detail(serde_json::json!({ "retryable": true })),
                     _ => error,
                 })?;
+                self.resolver.calls_kept().await;
                 observe::step(
                     "provider read",
                     tool.view_read(&reference.runner, &reference.session, call_key, read, part),
@@ -771,6 +776,7 @@ impl AppReader {
             }
             _ => {
                 let reference = self.session_reference(&params).await?;
+                self.resolver.calls_kept().await;
                 tool.detail(&reference.runner, &reference.session, &params)
                     .await
             }

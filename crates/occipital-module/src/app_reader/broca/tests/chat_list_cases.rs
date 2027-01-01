@@ -1669,12 +1669,13 @@ async fn two_apps_ask_for_the_same_older_entries() {
             .collect::<Vec<_>>()
     };
     let before = reads().len();
+    *route.read_takes.lock().unwrap() = Duration::from_millis(10);
     let above = json!({"view": "simple", "before": first_place(1_101), "count": 50});
     let asked = [
         app.send(app.request(READ, above.clone())).await,
         app.send(app.request(READ, above)).await,
     ];
-    let answers = app.settle().await;
+    let answers = app.quiet(Duration::from_secs(5)).await;
     let from = |corr: u64| {
         let of = answers.iter().find(|(of, ..)| *of == corr);
         of.unwrap().2["result"]["stretches"][0]["from"].clone()
@@ -1684,8 +1685,9 @@ async fn two_apps_ask_for_the_same_older_entries() {
     let many = read.len();
     read.sort();
     read.dedup();
-    assert_eq!(read.len(), many, "{read:?}");
-    assert!(many >= 4, "{read:?}");
+    // Each round also reads the few messages behind it, for calls that end there.
+    assert!(many - read.len() < 10, "{many} {}", read.len());
+    assert!(read.len() > 400, "{}", read.len());
 }
 
 /// Nobody has a long chat open when the runner changes one of its old messages,
