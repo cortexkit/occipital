@@ -309,10 +309,13 @@ impl Sender {
         let model = match model {
             Some(model) => model,
             None => {
-                let mut current = head["model"].clone();
-                if !current.is_object() {
-                    return Err(stale());
-                }
+                // The head says more than a selection, such as the effort the
+                // runner sends by default, which no send may name as chosen.
+                let named = head["model"].as_object().ok_or_else(stale)?;
+                let chosen = ["provider", "model", "variant"]
+                    .into_iter()
+                    .filter_map(|name| Some((name.to_owned(), named.get(name)?.clone())));
+                let mut current = Value::Object(chosen.collect());
                 if let Some(tier) = head.get("service_tier").filter(|v| !v.is_null()) {
                     current["serviceTier"] = tier.clone();
                 }
