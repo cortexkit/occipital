@@ -1,0 +1,12 @@
+{
+  "backup": {
+    "causes": [
+      {
+        "code": "storage_full",
+        "message": "The backup storage is full."
+      }
+    ],
+    "sinceMs": 1790000000000,
+    "state": "stopped"
+  }
+}

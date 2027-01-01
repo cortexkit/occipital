@@ -2622,6 +2622,7 @@ impl BrocaSource {
             service_tier: meta.service_tier.clone(),
             history_intake: meta.history_intake_running(),
             host: meta.host.clone().map(String::from),
+            backup: meta.backup.as_ref().map(app_backup),
             // Counts past 2^53 - 1 can't reach the phone exactly, so such a total is
             // left out as unknown rather than shown rounded.
             usage: meta
@@ -3353,7 +3354,7 @@ pub(super) fn head_meta(
 /// `head` without the facts that can't be read: the last run's `awaits` when it
 /// doesn't decode, such as an `attempt` of 0 or an overlong message, its spend
 /// limit when it doesn't decode or names a scope or period the apps aren't
-/// told of, and a fallback round the
+/// told of, a `backup` that doesn't decode, and a fallback round the
 /// contract's check refuses, such as an `idle` round without its deadline or
 /// one naming the same model twice.
 /// The contract reads an absent wait as no information, an absent spend limit
@@ -3389,7 +3390,12 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
             fallback.clone(),
         )
         .is_ok_and(|round| round.check().is_ok());
-    if oldest_reads && wait_reads && limit_reads && ended_at_reads && fallback_reads {
+    let backup = &head["backup"];
+    let backup_reads = backup.is_null()
+        || cortexkit_role_llm_runner::head_backup::HeadBackup::deserialize(backup)
+            .is_ok_and(|backup| backup.check().is_ok());
+    let rest_reads = ended_at_reads && fallback_reads && backup_reads;
+    if oldest_reads && wait_reads && limit_reads && rest_reads {
         return std::borrow::Cow::Borrowed(head);
     }
     let mut head = head.clone();
@@ -3420,6 +3426,12 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
             head.remove("last_run_spend_limit");
         }
     }
+    if !backup_reads {
+        tracing::debug!("a runner's word on a chat's backup didn't decode; it is left out");
+        if let Some(head) = head.as_object_mut() {
+            head.remove("backup");
+        }
+    }
     if !fallback_reads {
         tracing::debug!("a runner's fallback round failed the contract's check; it is left out");
         if let Some(head) = head.as_object_mut() {
@@ -3427,6 +3439,16 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
         }
     }
     std::borrow::Cow::Owned(head)
+}
+
+/// A chat's `backup` as the apps read it. `state` is an open string: a value
+/// nobody knows yet still says that new messages aren't backed up.
+fn app_backup(backup: &cortexkit_role_llm_runner::head_backup::HeadBackup) -> Value {
+    let mut value = json!({"state": backup.state, "sinceMs": backup.since_ms});
+    if let Some(causes) = &backup.causes {
+        value["causes"] = causes.clone();
+    }
+    value
 }
 
 /// The fallback round in force as the apps read it: the plan's model

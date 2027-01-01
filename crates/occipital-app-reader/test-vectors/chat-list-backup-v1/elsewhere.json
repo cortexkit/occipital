@@ -1,0 +1,12 @@
+{
+  "backup": {
+    "causes": [
+      {
+        "code": "lease_held_elsewhere",
+        "message": "Another computer backs this chat up."
+      }
+    ],
+    "sinceMs": 1790000000000,
+    "state": "elsewhere"
+  }
+}

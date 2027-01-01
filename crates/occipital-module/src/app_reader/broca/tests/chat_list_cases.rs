@@ -196,6 +196,59 @@ async fn retry_unsent_watch() {
     app.served.check();
 }
 
+/// An open chat says that its new messages aren't backed up from this computer,
+/// and stops saying it once the runner does. A value that can't be read costs
+/// only itself, and one from a later version is passed on.
+#[tokio::test(start_paused = true)]
+async fn a_chat_says_while_its_backup_stands_still() {
+    use super::{chat_list_samples::keep_in, session_facts::set_head};
+    let file = cortexkit_role_llm_runner::vectors::file("head-backup.json").unwrap();
+    let recorded: Value = serde_json::from_str(file).unwrap();
+    let mut heads: Vec<(Option<&str>, Value)> = Vec::new();
+    for answer in recorded["answers"].as_array().unwrap() {
+        let backup = answer["answer"]["backup"].clone();
+        let name = ["elsewhere", "stopped", "behind"]
+            .into_iter()
+            .find(|name| backup["state"] == *name);
+        heads.push((name, backup));
+    }
+    assert_eq!(heads.iter().filter(|(name, _)| name.is_some()).count(), 3);
+    heads.push((None, json!({"state": "a_later_state", "since_ms": 5})));
+    for refused in recorded["refusals"].as_array().unwrap() {
+        heads.push((None, refused["backup"].clone()));
+    }
+    let mut app = App::new("chat-list-backup-v1");
+    let here = app.places.here.clone();
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    for (name, backup) in heads {
+        match backup.is_null() {
+            true => drop(here.route.head_extra.lock().unwrap().remove("backup")),
+            false => set_head(&here.route, "backup", backup.clone()),
+        }
+        here.route.updated_at.fetch_add(10, Ordering::Relaxed);
+        tokio::time::advance(std::time::Duration::from_secs(31)).await;
+        screen.take(&app.settle().await);
+        let chat = screen.held.chat().unwrap();
+        let shown = chat.content.get("backup").cloned();
+        let since = backup["since_ms"].as_u64().filter(|since| *since > 0);
+        let expected = match (backup["state"].as_str(), since) {
+            (Some(state), Some(since)) if !state.is_empty() => {
+                let mut expected = json!({"state": state, "sinceMs": since});
+                if let Some(causes) = backup.get("causes") {
+                    expected["causes"] = causes.clone();
+                }
+                Some(expected)
+            }
+            _ => None,
+        };
+        assert_eq!(shown, expected, "{backup}");
+        if let Some(name) = name {
+            keep_in("chat-list-backup-v1", name, &json!({"backup": shown}));
+        }
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn effort_refusal_live_and_reopened() {
     use super::{chat_list_samples::keep_in, session_facts::set_head};

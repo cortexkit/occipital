@@ -166,6 +166,10 @@ pub struct Head {
     /// later spellings mean the same: never that the host is alive. `None` when
     /// the head names none.
     pub host: Option<String>,
+    /// That this computer doesn't back the chat's new messages up, since when and
+    /// why, as the apps read it (`{state, sinceMs, causes?}`). `None` means
+    /// nothing to say, or a runner that doesn't say.
+    pub backup: Option<Value>,
     /// The session's durable spend in the runner's own shape. `None` means unknown.
     pub usage: Option<Value>,
     pub sender: SendGrant,
@@ -377,14 +381,17 @@ impl Head {
     /// send's model, the fallback model answering for it now, the service tier,
     /// whether the app may send, the most recent run's outcome,
     /// `historyIntake: "running"` while the runner is still taking in history,
-    /// and `host` while the runner can't show the session's host program is
-    /// alive.
+    /// `host` while the runner can't show the session's host program is alive,
+    /// and `backup` while new messages aren't backed up from this computer.
     pub(crate) fn describe_session(&self, reply: &mut Value) {
         if self.history_intake {
             reply["historyIntake"] = json!("running");
         }
         if let Some(host) = &self.host {
             reply["host"] = json!(host);
+        }
+        if let Some(backup) = &self.backup {
+            reply["backup"] = backup.clone();
         }
         if let Some(model) = &self.model {
             reply["model"] = model.clone();
