@@ -226,7 +226,10 @@ fn release_format(file: &str) -> i64 {
                 // Older readers ignore these separate tables. Their triggers
                 // still move and remove the extra facts with the refusal.
                 crate::app_reader::send_queue::PATH_NAMESPACE
-                | crate::app_reader::send_queue::RESET_NAMESPACE => version - 1,
+                | crate::app_reader::send_queue::RESET_NAMESPACE
+                // Cards kept since the update are missing after an undo, and a copy
+                // from before it wouldn't have them either.
+                | crate::display::cards::NAMESPACE => version - 1,
                 _ => *version,
             })
             .sum::<i64>()

@@ -32,6 +32,7 @@ use occipital_app_reader::tool_times::CallIdentity;
 use rusqlite::{params, OptionalExtension};
 use subc_protocol::ErrorBody;
 
+use super::cards::{self, Card};
 use crate::store::OpenError;
 
 /// The records file's name, in the module's data folder: records,
@@ -48,7 +49,8 @@ const NAMESPACE: &str = "display";
 const DETAILS_NAMESPACE: &str = "display-details";
 
 /// Writes, keyed by their idempotency key. Both files hold this table: the
-/// records file the records and completions, the details file the details.
+/// details file the details, and the records file those records and completions
+/// that were kept before the compact form ([`cards`]).
 const WRITES: &str = "CREATE TABLE display_writes (
   key BLOB PRIMARY KEY NOT NULL, writer TEXT NOT NULL, runner TEXT NOT NULL,
   call_key TEXT NOT NULL, kind TEXT NOT NULL, schema_pin TEXT NOT NULL,
@@ -241,6 +243,12 @@ impl DisplayStore {
     /// beside it.
     pub fn open(main: &StorageDescriptor, data_root: &Path) -> Result<Self, OpenError> {
         let records = open_file(main, data_root, NAMESPACE, FILE, RECORDS_STEPS)?;
+        let cards = records.migrate(cards::NAMESPACE, cards::MIGRATIONS)?;
+        if cards.store_ahead() {
+            return Err(OpenError::VersionUnsupported {
+                found: cards.recorded.into(),
+            });
+        }
         let details = open_file(
             main,
             data_root,
@@ -296,19 +304,44 @@ impl DisplayStore {
             DisplayKind::Detail => Some(sibling_key(writer, write, DisplayKind::Live)?),
             _ => None,
         };
+        let card = match write.kind {
+            DisplayKind::Detail => None,
+            _ => Some(Card {
+                runner: runner_text.clone(),
+                call_key: write.call_key.clone(),
+                stored: Stored {
+                    writer: writer.clone(),
+                    kind: write.kind.clone(),
+                    schema_pin: write.schema_pin.clone(),
+                    body: body.clone(),
+                    stored_at_ms: now_ms,
+                },
+            }),
+        };
         self.file_for(&write.kind)
             .with_conn_fenced(|tx| {
-                let previous: Option<Vec<u8>> = tx
+                let mut previous: Option<Vec<u8>> = tx
                     .query_row(
                         "SELECT body FROM display_writes WHERE key = ?1",
                         [&key],
                         |row| row.get(0),
                     )
                     .optional()?;
+                if card.is_some() && previous.is_none() {
+                    let kept = cards::of_call(tx, &runner_text, &write.call_key)?;
+                    let mut kept = kept.into_iter();
+                    let same = kept.find(|card| card.key().as_ref() == Some(&key));
+                    previous = same.map(|card| card.stored.body);
+                }
                 // A message record that differs from the one kept is refused
                 // as a conflict, never silently kept as the first.
                 let decided = write.write_outcome(previous.as_deref(), &body);
-                if matches!(decided, Ok(WriteReply::Stored)) {
+                if !matches!(decided, Ok(WriteReply::Stored)) {
+                    return Ok(decided);
+                }
+                if let Some(card) = &card {
+                    cards::insert(tx, card)?;
+                } else {
                     tx.execute(
                         "INSERT INTO display_writes
                          (key, writer, runner, call_key, kind, schema_pin, body, stored_at_ms)
@@ -412,9 +445,16 @@ impl DisplayStore {
     ) -> Result<Vec<Stored>, StoreError> {
         let runner =
             principal_json(runner).map_err(|error| StoreError::Backend(error.to_string()))?;
-        let mut keyed = self
-            .records
-            .with_read(|conn| writes_in(conn, &runner, call_key))?;
+        let mut keyed = self.records.with_read(|conn| {
+            let mut keyed = writes_in(conn, &runner, call_key)?;
+            let cards = cards::of_call(conn, &runner, call_key)?;
+            keyed.extend(
+                cards
+                    .into_iter()
+                    .filter_map(|card| Some((card.key()?, card.stored))),
+            );
+            Ok(keyed)
+        })?;
         if with_details {
             keyed.extend(
                 self.details
@@ -487,7 +527,8 @@ impl DisplayStore {
     /// When the oldest record, completion or message kept was stored, in ms.
     pub fn oldest_record_ms(&self) -> Result<Option<i64>, StoreError> {
         self.records.with_read(|conn| {
-            conn.query_row(
+            let cards = cards::oldest_ms(conn)?;
+            let older: Option<i64> = conn.query_row(
                 "SELECT MIN(at) FROM (
                    SELECT MIN(stored_at_ms) AS at FROM display_writes WHERE kind = 'record'
                    UNION ALL
@@ -496,7 +537,8 @@ impl DisplayStore {
                    SELECT MIN(stored_at_ms) FROM display_writes WHERE kind = 'message')",
                 [],
                 |row| row.get(0),
-            )
+            )?;
+            Ok(older.into_iter().chain(cards).min())
         })
     }
 
@@ -798,6 +840,19 @@ impl DisplayStore {
             }
         }
         removed += prune_older(&self.records, cutoff)?;
+        let mut cards = 0;
+        loop {
+            let prune = |tx: &rusqlite::Transaction<'_>| cards::prune(tx, cutoff, PRUNE_LIMIT);
+            let chunk = self.records.with_conn_fenced(prune)?;
+            cards += chunk;
+            if chunk < PRUNE_CHUNK {
+                break;
+            }
+        }
+        if cards > 0 {
+            self.records.with_conn_fenced(|tx| cards::prune_chats(tx))?;
+        }
+        removed += cards;
         removed += prune_older(
             &self.details,
             now_ms.saturating_sub(retention.detail_age_ms),
@@ -1153,6 +1208,64 @@ mod tests {
         assert_eq!(stored[0].schema_pin, "tp1:bash:0123:1");
     }
 
+    /// A card from before the compact form is found with the new ones of its call,
+    /// counts when it's written again, and goes when it's too old.
+    #[test]
+    fn cards_from_before_the_compact_form_are_kept_in_place() {
+        let dir = ScratchDir::new("occipital-display-before");
+        let (_main, store) = opened(&dir);
+        let aft = reserved("aft");
+        let write = record("call-1", json!({"durationMs": 5, "outcome": "success"}));
+        let old = (
+            idempotency_key(&aft, &write).unwrap(),
+            principal_json(&aft).unwrap(),
+            principal_json(&write.runner).unwrap(),
+        );
+        let keep = |tx: &rusqlite::Transaction<'_>| {
+            tx.execute(
+                "INSERT INTO display_writes VALUES (?1, ?2, ?3, 'call-1', 'record', ?4, ?5, 100)",
+                params![
+                    old.0,
+                    old.1,
+                    old.2,
+                    write.schema_pin,
+                    br#"{"durationMs":5,"outcome":"success"}"#
+                ],
+            )
+        };
+        store.records.with_conn_fenced(keep).unwrap();
+        assert_eq!(
+            store.write(&aft, &write, 200),
+            Ok(WriteReply::AlreadyStored)
+        );
+        let other = record("call-1", json!({"durationMs": 6, "outcome": "success"}));
+        let refused = store.write(&aft, &other, 300).unwrap_err();
+        assert_eq!(refused.code, "display_write_conflict");
+        let done = DisplayWrite::new(
+            reserved("broca"),
+            "call-1",
+            DisplayKind::Completion,
+            "tp1:bash:0123:1",
+            body(json!({"exitCode": 0})),
+        );
+        assert_eq!(store.write(&aft, &done, 400), Ok(WriteReply::Stored));
+        let at = |store: &DisplayStore| -> Vec<i64> {
+            let writes = store.writes(&reserved("broca"), "call-1").unwrap();
+            writes.iter().map(|stored| stored.stored_at_ms).collect()
+        };
+        assert_eq!(at(&store), [100, 400]);
+        assert_eq!(store.oldest_record_ms().unwrap(), Some(100));
+        let retention = Retention {
+            record_age_ms: 500,
+            ..Retention::DEFAULT
+        };
+        assert_eq!(store.prune(700, &retention).unwrap(), 1);
+        assert_eq!(at(&store), [400]);
+        assert_eq!(store.oldest_record_ms().unwrap(), Some(400));
+        assert_eq!(store.prune(1_000, &retention).unwrap(), 1);
+        assert_eq!(store.oldest_record_ms().unwrap(), None);
+    }
+
     /// Another module's write for the same call takes its own slot, so it can't
     /// block the real provider's write; the join picks the writer later.
     #[test]
@@ -1252,9 +1365,11 @@ mod tests {
         }
         let kinds_in = |file: &str| {
             let conn = rusqlite::Connection::open(main.data_root().join(file)).unwrap();
-            let mut statement = conn
-                .prepare("SELECT kind FROM display_writes ORDER BY kind")
-                .unwrap();
+            let kinds = match file {
+                FILE => "SELECT kind FROM cards JOIN card_names ON id = name ORDER BY kind",
+                _ => "SELECT kind FROM display_writes ORDER BY kind",
+            };
+            let mut statement = conn.prepare(kinds).unwrap();
             statement
                 .query_map([], |row| row.get::<_, String>(0))
                 .unwrap()

@@ -1823,6 +1823,7 @@ dependencies = [
  "hmac-sha256",
  "image",
  "libc",
+ "lz4_flex",
  "occipital-app-reader",
  "occipital-files",
  "occipital-video",

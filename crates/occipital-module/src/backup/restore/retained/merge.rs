@@ -3,7 +3,8 @@
 
 use super::{Outgoing, Pending, FILES};
 use crate::{
-    moves::rows::{Files, Row, TABLES},
+    display::cards,
+    moves::rows::{card_values, Files, Row, TABLES},
     Error,
 };
 use rusqlite::Connection;
@@ -186,14 +187,16 @@ impl Outgoing {
         let mut calls = Vec::new();
         for file in [FILES[1], FILES[2], FILES[3], FILES[0]] {
             self.read(home,file,now,|conn| {
+                // The other computer's build may be from before them.
+                let has_cards=file==FILES[1]&&cards::are_there(conn)?;
                 for table in tables(file) {
                     let (name,mut columns)=table.restore_columns();
                     if table.name=="queued_sends" {
                         columns="session,client_message_id,harness,send_id,accepted_at,NULL,CASE WHEN state='queued' THEN 'unknown' ELSE state END,CASE WHEN state='queued' THEN NULL ELSE reason END,coalesce(ended_at,accepted_at)".into();
                     }
                     let mut batch=Vec::<Row>::new();
-                    let mut emit=|row:&rusqlite::Row<'_>|->Result<(),Error>{
-                        let values=(0..table.columns()).map(|i|row.get(i)).collect::<rusqlite::Result<Vec<_>>>()?;
+                    let values=|row:&rusqlite::Row<'_>|(0..table.columns()).map(|i|row.get(i)).collect::<rusqlite::Result<Vec<_>>>();
+                    let mut emit=|values|->Result<(),Error>{
                         batch.push((table,values));
                         if batch.len()==32 {files.import(&batch)?;batch.clear();}
                         Ok(())
@@ -206,13 +209,18 @@ impl Outgoing {
                                 let runner=subc_protocol::Principal::Reserved{module_id:row.get(0)?};
                                 calls.push((crate::display::store::principal_json(&runner)?,row.get::<_,String>(1)?));
                             }
-                            emit(row)?;
+                            emit(values(row)?)?;
                         }
                     } else {
                         let mut stmt=conn.prepare(&format!("SELECT {columns} FROM {name} WHERE runner=?1 AND call_key=?2"))?;
                         for (runner,key) in &calls {
                             let mut rows=stmt.query([runner,key])?;
-                            while let Some(row)=rows.next()? {emit(row)?;}
+                            while let Some(row)=rows.next()? {emit(values(row)?)?;}
+                            if has_cards {
+                                for card in cards::of_call(conn,runner,key)? {
+                                    if let Some(values)=card_values(card) {emit(values)?;}
+                                }
+                            }
                         }
                     }
                     files.import(&batch)?;

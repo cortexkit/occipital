@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use subc_client_rs::HandlerOutcome;
 use subc_protocol::Principal;
 
-use super::rows::tests::{exported, opened, seed, Opened};
+use super::rows::tests::{exported, opened, seed, seed_with, Opened};
 use super::*;
 use crate::chat_calls::{tests::Histories, READ_TRIES};
 
@@ -930,8 +930,20 @@ async fn the_participant_samples_are_what_it_serves() {
     let fleet = Arc::new(Fleet::default());
     let source = computer("moves-samples-source", &fleet);
     let receiver = computer("moves-samples-receiver", &fleet);
-    seed(&source.files(), "ses_moved", "broca", "moved-call");
-    seed(&source.files(), "ses_stays", "broca", "stays-call");
+    seed_with(
+        &source.files(),
+        "ses_moved",
+        "broca",
+        "moved-call",
+        "moved-call-record".into(),
+    );
+    seed_with(
+        &source.files(),
+        "ses_stays",
+        "broca",
+        "stays-call",
+        "stays-call-record".into(),
+    );
     let cut = cut_id(9);
     fleet.moves(&cut, &[session("ses_moved")]);
     let ento = entorhinal();
@@ -1032,7 +1044,13 @@ async fn the_participant_samples_are_what_it_serves() {
 
     let archiving = computer("moves-samples-archiving", &fleet);
     let restoring = computer("moves-samples-restoring", &fleet);
-    seed(&archiving.files(), "ses_archived", "broca", "archived-call");
+    seed_with(
+        &archiving.files(),
+        "ses_archived",
+        "broca",
+        "archived-call",
+        "archived-call-record".into(),
+    );
     let archived = cut_id(12);
     fleet.moves(&archived, &[session("ses_archived")]);
     let at_archive = || json!({"refs": refs(), "cutId": archived});

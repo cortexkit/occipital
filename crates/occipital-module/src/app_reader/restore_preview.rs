@@ -131,6 +131,7 @@ fn count(files: Files<'_>, since: i64, salt: &[u8; 32]) -> Result<Vec<HereNow>, 
         })?;
     }
     files.records.with_read(|conn| {
+        crate::display::cards::calls_since(conn, since, &mut calls)?;
         let mut stmt =
             conn.prepare("SELECT runner,call_key,session,seen_at_ms FROM display_call_pins")?;
         let mut pins = stmt.query([])?;

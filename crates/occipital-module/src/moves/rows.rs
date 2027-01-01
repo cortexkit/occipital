@@ -16,6 +16,9 @@ use cortexkit_store::SqliteStore;
 use rusqlite::types::Value as Sql;
 use subc_protocol::Principal;
 
+use crate::display::cards::{self, Card};
+use crate::display::store::Stored;
+
 /// The four files, as a move reads and writes them.
 pub(crate) struct Files<'a> {
     pub records: &'a SqliteStore,
@@ -234,6 +237,59 @@ impl Table {
 /// One row: its table and its column values.
 pub(crate) type Row = (&'static Table, Vec<Sql>);
 
+/// A card as the row of `records` that a stream carries, in [`WRITE_COLUMNS`]'
+/// order.
+pub(crate) fn card_values(card: Card) -> Option<Vec<Sql>> {
+    let key = card.key()?;
+    let writer = crate::display::store::principal_json(&card.stored.writer).ok()?;
+    let Card {
+        runner,
+        call_key,
+        stored,
+    } = card;
+    Some(vec![
+        Sql::Blob(key),
+        Sql::Text(writer),
+        Sql::Text(runner),
+        Sql::Text(call_key),
+        Sql::Text(stored.kind.as_str().to_owned()),
+        Sql::Text(stored.schema_pin),
+        Sql::Blob(stored.body),
+        Sql::Integer(stored.stored_at_ms),
+    ])
+}
+
+/// Keeps a carried row of `records`, unless a write with its key is here. Returns
+/// whether it was kept.
+fn import_card(conn: &rusqlite::Connection, values: &[Sql]) -> rusqlite::Result<bool> {
+    let [Sql::Blob(key), Sql::Text(writer), Sql::Text(runner), Sql::Text(call_key), Sql::Text(kind), Sql::Text(schema_pin), Sql::Blob(body), Sql::Integer(at)] =
+        values
+    else {
+        return Err(rusqlite::Error::InvalidQuery);
+    };
+    let failed = |error: serde_json::Error| rusqlite::Error::ToSqlConversionFailure(error.into());
+    let card = Card {
+        runner: runner.clone(),
+        call_key: call_key.clone(),
+        stored: Stored {
+            writer: serde_json::from_str(writer).map_err(failed)?,
+            kind: serde_json::from_value(kind.clone().into()).map_err(failed)?,
+            schema_pin: schema_pin.clone(),
+            body: body.clone(),
+            stored_at_ms: *at,
+        },
+    };
+    let older: bool = conn
+        .prepare_cached("SELECT EXISTS (SELECT 1 FROM display_writes WHERE key = ?1)")?
+        .query_row([key], |row| row.get(0))?;
+    let same = |kept: &Card| kept.key().as_ref() == Some(key);
+    if older || cards::of_call(conn, runner, call_key)?.iter().any(same) {
+        return Ok(false);
+    }
+    cards::insert(conn, &card)?;
+    Ok(true)
+}
+
 /// A message that this module keeps for a runner that couldn't take it goes
 /// along as one that wasn't delivered because of the move, which it is: only this
 /// computer would send it again, and it goes on doing so when the move is broken
@@ -275,15 +331,15 @@ impl Files<'_> {
         let mut counts = BTreeMap::new();
         for table in TABLES {
             let mut count = 0;
-            let mut emit = |row: &rusqlite::Row<'_>| -> rusqlite::Result<()> {
-                let values = (0..table.columns())
-                    .map(|i| row.get(i))
-                    .collect::<rusqlite::Result<_>>()?;
+            let mut emit = |values: Vec<Sql>| -> rusqlite::Result<()> {
                 each((table, values)).map_err(|e| {
                     rusqlite::Error::ToSqlConversionFailure(std::io::Error::other(e).into())
                 })?;
                 count += 1;
                 Ok(())
+            };
+            let values = |row: &rusqlite::Row<'_>| -> rusqlite::Result<Vec<Sql>> {
+                (0..table.columns()).map(|i| row.get(i)).collect()
             };
             let columns = table.columns.iter();
             let columns: Vec<String> = columns.map(|column| read_as(table, column)).collect();
@@ -299,7 +355,12 @@ impl Files<'_> {
                         let mut take = |conn: &rusqlite::Connection| {
                             let mut stmt = conn.prepare_cached(&by_call)?;
                             let mut rows = stmt.query([&runner,&call])?;
-                            while let Some(row) = rows.next()? { emit(row)?; }
+                            while let Some(row) = rows.next()? { emit(values(row)?)?; }
+                            if table.file == File::Records {
+                                for card in cards::of_call(conn, &runner, &call)? {
+                                    if let Some(values) = card_values(card) { emit(values)?; }
+                                }
+                            }
                             Ok(())
                         };
                         if table.file == File::Records { take(conn)?; } else {
@@ -339,7 +400,7 @@ impl Files<'_> {
                         let mut stmt = conn.prepare(&select)?;
                         let mut rows = stmt.query([&sessions])?;
                         while let Some(row) = rows.next()? {
-                            emit(row)?;
+                            emit(values(row)?)?;
                         }
                         Ok(())
                     })
@@ -390,6 +451,10 @@ impl Files<'_> {
                 .with_conn_fenced(|tx| {
                     let mut n = 0;
                     for (table, values) in rows {
+                        if table.name == "records" {
+                            n += u64::from(import_card(tx, values)?);
+                            continue;
+                        }
                         let mut insert = format!(
                             "INSERT OR IGNORE INTO {} ({}) VALUES ({})",
                             table.sql_name,
