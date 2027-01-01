@@ -218,3 +218,53 @@ async fn no_plain_send_after_a_refusal_or_downgrade() {
         );
     }
 }
+
+/// Without a picked model the retry takes the chat's own, as the runner's head
+/// names it. That names more than a selection: the effort the runner sends by
+/// default, which no send may name as chosen, and later perhaps others.
+#[tokio::test(start_paused = true)]
+async fn a_retry_without_a_model_takes_the_chats_own() {
+    let recorded = "tests/data/broca-persistent-reasoning-v1.2/chatgpt.session_head.json";
+    let recorded: Value = serde_json::from_slice(&std::fs::read(recorded).unwrap()).unwrap();
+    let recorded = recorded.get("result").unwrap_or(&recorded)["model"].clone();
+    assert!(recorded["default_variant"].is_string(), "{recorded}");
+    let own = json!({"provider": recorded["provider"], "model": recorded["model"]});
+    let with = |name: &str, value: &str| {
+        let mut model = own.clone();
+        model[name] = json!(value);
+        model
+    };
+    for (model, tier, sent, sent_tier) in [
+        (own.clone(), None, own.clone(), None),
+        (recorded.clone(), None, own.clone(), None),
+        (recorded.clone(), Some("fast"), own.clone(), Some("fast")),
+        (recorded.clone(), Some("standard"), own.clone(), None),
+        (with("variant", "high"), None, with("variant", "high"), None),
+        (with("added_later", "x"), None, own.clone(), None),
+    ] {
+        let (f, _) = refused().await;
+        {
+            let mut captured = f.runner.captured.lock().unwrap();
+            let head = captured.get_mut("session.head").unwrap();
+            head["result"]["model"] = model.clone();
+            if let Some(tier) = tier {
+                head["result"]["service_tier"] = json!(tier);
+            }
+        }
+        let mut params = retry("next");
+        params.as_object_mut().unwrap().remove("model");
+        let receipt = f.sender.retry_unsent(None, params).await;
+        assert_eq!(receipt.unwrap()["held"], true, "{model}");
+        f.runner
+            .scripted
+            .lock()
+            .unwrap()
+            .push_back(Ok(json!({"state": "pending", "submission_id": "held"})));
+        f.sender.resend_kept_now("s").await;
+        let writes = sends(&f.runner);
+        let write = writes.last().unwrap();
+        assert_eq!(write["client_message_id"], "next", "{model}");
+        assert_eq!(write["model"], sent, "{model}");
+        assert_eq!(write["service_tier"].as_str(), sent_tier, "{model}");
+    }
+}
