@@ -2063,3 +2063,54 @@ async fn an_older_page_shows_its_notices_at_once() {
         .collect();
     assert!(texts.contains(&&json!("A command ended.")), "{texts:?}");
 }
+
+/// A runner tells a reader that joins while a tool runs the step's words again,
+/// though their reply is stored by then. They show once, as they are stored.
+#[tokio::test(start_paused = true)]
+async fn the_words_of_a_stored_reply_told_again_show_once() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    store(&app, message(4, "assistant", "I look at the page."));
+    {
+        let mut entries = route.entries.lock().unwrap();
+        let reply = entries.last_mut().unwrap();
+        let content = reply["message"]["content"].as_array_mut().unwrap();
+        content.insert(0, json!({"type": "reasoning", "text": "Where is it?"}));
+        content.push(
+            json!({"type": "tool_call", "tool_call_id": "c1", "tool_name": "bash",
+            "input": {"command": "make"}}),
+        );
+        reply["tool_times"] = json!([{"tool_call_id": "c1", "call_key": "k1",
+            "started_at": 4_000}]);
+    }
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let delta = |kind: &str, part: &str, words: &str| {
+        let event = json!({"type": kind, "mid": "m4", "part": part, "delta": words});
+        json!({"kind": "display", "event": event})
+    };
+    for event in [
+        reset(),
+        delta("reasoning_delta", "0", "Where is it?"),
+        delta("text_delta", "1", "I look at the page."),
+    ] {
+        route.emit(event).await;
+    }
+    screen.take(&app.settle().await);
+    let of_reply = |screen: &Screen| -> Vec<(Kind, State)> {
+        let entries = screen.entries();
+        let own = entries
+            .iter()
+            .filter(|entry| entry.message.as_deref() == Some("m4"));
+        own.map(|entry| (entry.kind, entry.state)).collect()
+    };
+    let once = [
+        (Kind::Thinking, State::Settled),
+        (Kind::Passage, State::Settled),
+        (Kind::Call, State::Running),
+    ];
+    assert_eq!(of_reply(&screen), once);
+    screen.take(&app.quiet(Duration::from_secs(5)).await);
+    assert_eq!(of_reply(&screen), once);
+}
