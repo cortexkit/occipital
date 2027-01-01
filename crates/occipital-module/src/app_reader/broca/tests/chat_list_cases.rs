@@ -2028,3 +2028,38 @@ async fn a_chat_is_not_kept_ready_where_every_word_would_come() {
     assert_eq!(app.places.here.route.attaches.load(Ordering::Relaxed), 0);
     keeper.abort();
 }
+
+/// A notice that rode a call's result stands on an older page from its first read,
+/// although the page itself brings it here. Nobody is told of it later: the page
+/// isn't among the messages held.
+#[tokio::test]
+async fn an_older_page_shows_its_notices_at_once() {
+    use super::simple_samples::{call, chat, entry, person};
+    let mut entries = vec![entry(
+        1,
+        json!({"role": "assistant", "content": [call("c1", "bash", json!({"command": "make"}))]}),
+    )];
+    entries[0]["tool_times"] = json!([{"tool_call_id": "c1", "call_key": "k1",
+        "started_at": 1_000, "finished_at": 1_001, "outcome": "ok", "output_bytes": 4}]);
+    let output = json!({"kind": "text", "text": "done"});
+    entries.push(entry(
+        2,
+        json!({"role": "tool", "content": [
+            {"type": "tool_result", "tool_call_id": "c1", "is_error": false, "output": output}]}),
+    ));
+    entries[1]["notices"] = json!([{"part": 0, "call_key": "k1", "send_id": "bash-1",
+        "sender": "aft", "text": "A command ended.", "delivered_as": "tool_result"}]);
+    entries.extend((3..=3_000).map(|at| person(at, "Go on.")));
+    let c = chat(true, entries).await;
+    let ask = json!({"session": "alfonso:head", "harness": "broca", "count": 20,
+        "before": first_place(10)});
+    let page = crate::app_reader::chat_list::read(&c.app, &ask)
+        .await
+        .unwrap();
+    let entries = page["entries"].as_array().unwrap();
+    let texts: Vec<&Value> = entries
+        .iter()
+        .map(|entry| &entry["content"]["text"])
+        .collect();
+    assert!(texts.contains(&&json!("A command ended.")), "{texts:?}");
+}

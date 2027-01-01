@@ -1488,6 +1488,9 @@ async fn messages(
         source.calls_kept().await;
     }
     let key = (runner.clone(), session.clone());
+    if let Some(notices) = app.notices.get() {
+        super::observe::step("notices_written", notices.written()).await;
+    }
     let kept = super::observe::step("call_facts", call_facts(app, &key, &calls)).await;
     let messages = rows
         .into_iter()
