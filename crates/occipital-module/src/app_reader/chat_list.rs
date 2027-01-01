@@ -181,7 +181,7 @@ impl Chats {
     #[cfg(test)]
     pub(super) fn held(&self) -> Vec<usize> {
         let chats = self.0.guard();
-        let held = |chat: &Arc<Chat>| chat.change_silently(|list| list.messages().count());
+        let held = |chat: &Arc<Chat>| chat.change_silently(|list| list.count());
         chats.values().filter_map(held).collect()
     }
 
@@ -743,15 +743,15 @@ impl<'a> Reader<'a> {
         self.want(ridden.unwrap_or_default());
         let kept = &kept;
         let held = self.chat.change_silently(|list| {
-            let sent = list.messages().filter_map(|message| {
+            let sent = list.of_modules().filter_map(|message| {
                 let ordinal = message.row.ordinal?;
-                let own = of_modules(message).into_iter().map(move |own| {
+                let own = of_modules(&message).into_iter().map(|own| {
                     let wake = own.facts.and_then(|facts| facts.record.get("wake"));
                     let points =
                         wake.is_some_and(|wake| points_at(wake, &kept.sender, Some(&kept.send_id)));
                     (own.name, ordinal, points)
                 });
-                Some(own)
+                Some(own.collect::<Vec<_>>())
             });
             sent.flatten().collect::<Vec<_>>()
         });
@@ -794,7 +794,7 @@ impl<'a> Reader<'a> {
                 kept(NOTICE_RECORD).is_none() && of(sender, kept("wake").unwrap_or(&Value::Null))
             };
             let bare = list
-                .messages()
+                .of_modules()
                 .filter(|message| of_modules(message).into_iter().any(is_bare));
             let mut bare: Vec<u64> = bare.filter_map(|message| message.row.ordinal).collect();
             bare.sort_unstable();
@@ -822,7 +822,8 @@ impl<'a> Reader<'a> {
                     self.calls_at.get_or_insert(Instant::now() + GATHER);
                 }
                 self.chat.change_silently(|list| {
-                    list.calls(|call| call.get("callKey").is_some_and(|key| *key == call_key))
+                    let is_held = list.has_call(&call_key);
+                    is_held.then(|| vec![call_key]).unwrap_or_default()
                 })
             }
             Some(Hint::Pin(pin)) if pin.starts_with("nv1:") => {

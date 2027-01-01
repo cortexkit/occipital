@@ -1008,15 +1008,15 @@ fn saved_empty_thinking_does_not_move_a_call_but_late_words_do() {
         list.take(&display(event));
         list.change();
     }
-    assert!(list.told.contains_key("m2#1"));
-    assert!(!list.told.contains_key("m2#0"));
+    assert!(list.name(print("m2#1")).is_some());
+    assert!(!list.name(print("m2#0")).is_some());
     assert!(list.unsteady().is_empty());
     let mut message = passage(2, "m2", "");
     message.row.display["parts"] = json!([{"type":"reasoning","text":"","order":0,"partKey":"0"},{"type":"tool","tool":"read","callId":"a","order":1,"partKey":"1"}]);
     list.read(2, 2, vec![message.clone()], true);
     list.change();
-    assert!(list.told.contains_key("m2#1"));
-    assert!(list.told.contains_key("m2#0"));
+    assert!(list.name(print("m2#1")).is_some());
+    assert!(list.name(print("m2#0")).is_some());
     assert!(list.unsteady().is_empty());
     message.row.display["parts"][0]["text"] = json!("Late words");
     list.rewrite(2, 2, &HashSet::from([2]), vec![message]);

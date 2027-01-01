@@ -26,6 +26,7 @@ tracing = "0.1"
 
 # Bounded riding-notice identities and the recordings' checksums.
 sha2 = "0.10"
+lz4_flex = { version = "=1.0.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "test-util"] }
