@@ -1065,7 +1065,12 @@ fn rule_9_a_final_refusal_ends_everything() {
         detail: Some(json!({ "archive": "a1" })),
     };
     let missing = refused("session_not_backed_up");
-    for failure in [refused("chat_not_readable"), missing, archived] {
+    let left = Failure::Refused {
+        code: "session_unknown".into(),
+        message: "no".into(),
+        detail: Some(json!({ "cause": "session_left" })),
+    };
+    for failure in [refused("chat_not_readable"), missing, archived, left] {
         for by_a_read in [false, true] {
             let mut bench = Bench::shown(30, LIMITS);
             bench.app.give(Event::Shows(ONE, sees("e21", "e23")));
@@ -1087,6 +1092,10 @@ fn rule_9_a_final_refusal_ends_everything() {
     // The chat went to another computer, from which it may come back.
     let mut bench = Bench::shown(30, LIMITS);
     bench.ends(Err(refused("session_moved")));
+    assert!(bench.app.follow.refused().is_none());
+    // A new chat may be recorded a moment after it was opened.
+    let mut bench = Bench::shown(30, LIMITS);
+    bench.ends(Err(refused("session_unknown")));
     assert!(bench.app.follow.refused().is_none());
 }
 

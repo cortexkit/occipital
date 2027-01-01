@@ -45,9 +45,10 @@
 //! 8. **Letting go.** Above [`Limits::held`] entries the stretch farthest from
 //!    every screen goes, never the newest ones and never what is within
 //!    [`Limits::ahead`] of a screen.
-//! 9. **A refusal** that says no app may read the chat ends everything
-//!    ([`Follow::refused`]) for as long as the same screens show it. An archived
-//!    chat can come back, so it's asked again when a screen begins to show it.
+//! 9. **A refusal** that says no app may read the chat, or that it went on under
+//!    another name, ends everything ([`Follow::refused`]) for as long as the same
+//!    screens show it. An archived chat can come back, so it's asked again when a
+//!    screen begins to show it.
 //!    Any other failure is asked again after a pause that doubles, from one
 //!    second to a minute, or as soon as a screen begins to show the chat. A
 //!    watch that stood for ten seconds or sent anything after its first answer
@@ -381,14 +382,16 @@ fn next_id() -> AskId {
 }
 
 /// Whether the service says that no app may read the chat, that its messages are
-/// missing and in no backup, or that the chat is archived. None of it changes by
-/// asking again.
+/// missing and in no backup, that the chat is archived, or that it went on with
+/// another chat program under another name. None of it changes by asking again.
 fn is_final(failure: &Failure) -> bool {
     let Failure::Refused { code, detail, .. } = failure else {
         return false;
     };
-    let archive = || detail.as_ref()?.get("archive")?.as_str();
+    let told = |name: &str| detail.as_ref()?.get(name)?.as_str();
+    let archive = || told("archive");
     match code.as_str() {
+        "session_unknown" => told("cause") == Some("session_left"),
         "chat_not_readable" | "session_not_backed_up" => true,
         "session_held_elsewhere" | "session_moved" => archive().is_some_and(|id| !id.is_empty()),
         _ => false,
