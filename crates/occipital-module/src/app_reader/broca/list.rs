@@ -9,6 +9,10 @@ use super::{BrocaSource, EventStream, LiveOptIns};
 use crate::app_reader::Guard as _;
 use occipital_app_reader::source::ReadError;
 
+/// The group of a runner that can tell a chat's events without the words of a
+/// reply as it is written (`session.subscribe {lanes}`, runner contract 0.10.130).
+pub(crate) const QUIET: &str = "subscribe_lanes";
+
 /// What a session's agent is set up with, as last read from its plan.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Manner {
@@ -29,8 +33,9 @@ pub(crate) struct RunNow {
 impl BrocaSource {
     /// The session's live events for the list alone. A page read after this
     /// returns holds everything that ended before them, so nothing falls
-    /// between the two.
-    pub(crate) async fn follow(&self) -> Result<Box<dyn EventStream>, ReadError> {
+    /// between the two. Without `words` only what was stored, began or ended is
+    /// told, if the runner can leave them out ([`QUIET`]).
+    pub(crate) async fn follow(&self, words: bool) -> Result<Box<dyn EventStream>, ReadError> {
         // The last subscription may have ended with the runner, and the same
         // build can offer something else after a restart with other settings.
         *self.describe.guard() = None;
@@ -43,6 +48,7 @@ impl BrocaSource {
         let opt_ins = LiveOptIns {
             live_ids: declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS),
             block_order: declares(cortexkit_role_llm_runner::capabilities::BLOCK_ORDER),
+            words: words || !declares(QUIET),
         };
         let runner = self.runner();
         crate::app_reader::observe::remote(

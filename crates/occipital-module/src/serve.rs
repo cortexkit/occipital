@@ -764,6 +764,7 @@ impl ModuleHandler for OccipitalHandler {
         self.open_moves(&opened, cuts);
         self.open_removal(&opened);
         self.start_bus();
+        self.keep_chats_ready();
         // Without the catalog, Engram skips the store; serving goes on.
         let display = match self.display.get() {
             Some(crate::display::State::Open(store)) => crate::backup::wal(store.files().0),
@@ -1070,6 +1071,19 @@ impl OccipitalHandler {
         app.set_removal(removal.clone());
         if let Ok(mut tasks) = self.background.lock() {
             tasks.push(("project removal", removal.start()));
+        }
+    }
+
+    /// Keep every agent's chat ready, once the files that its cards and notices
+    /// come from are open.
+    fn keep_chats_ready(&self) {
+        let (Some(app), Some(calls)) = (self.app.get(), self.daemon_calls()) else {
+            return;
+        };
+        let agents = Arc::new(app_reader::ready::DaemonAgents(calls));
+        let task = app_reader::ready::start(app.clone(), agents);
+        if let Ok(mut tasks) = self.background.lock() {
+            tasks.push(("keeping chats ready", task));
         }
     }
 

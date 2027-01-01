@@ -2,7 +2,11 @@
 //! reader, kept by the app's rule.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use async_trait::async_trait;
+use tokio::sync::watch;
 
 use occipital_chat_list::{Answer, Entry, Held, Kind, State, Taken, View};
 use serde_json::{json, Value};
@@ -11,8 +15,10 @@ use subc_protocol::FrameType;
 use occipital_app_reader::chat_list::stored::first_place;
 
 use super::phone_app::{control, message, words, App, HERE};
-use super::BROCA_RUNNER_MODULE_ID;
+use super::{describe_with, BROCA_RUNNER_MODULE_ID};
 use crate::app_reader::chat_list::{READ, WATCH};
+use crate::app_reader::ready::{self, Agents, Changes, Current};
+use crate::display::daemon::CallFailure;
 use std::sync::atomic::Ordering;
 
 /// An app's screen with its watch.
@@ -1925,4 +1931,100 @@ async fn a_busy_runner_is_asked_again_before_an_app_is_refused() {
     let (_, end, refused) = arrived.last().unwrap();
     assert_eq!(*end, FrameType::Error, "{arrived:?}");
     assert_eq!(refused["code"], "provider_unavailable");
+}
+
+/// The agents of this computer: one list, and a word when it changed.
+struct OneAgent(Mutex<Vec<Current>>, watch::Sender<u64>);
+
+struct Said(watch::Receiver<u64>, bool);
+
+#[async_trait]
+impl Agents for OneAgent {
+    async fn current(&self) -> Result<Vec<Current>, CallFailure> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+
+    async fn changes(&self) -> Result<Box<dyn Changes>, CallFailure> {
+        Ok(Box::new(Said(self.1.subscribe(), false)))
+    }
+}
+
+#[async_trait]
+impl Changes for Said {
+    async fn next(&mut self) -> Option<()> {
+        if std::mem::replace(&mut self.1, true) {
+            self.0.changed().await.ok()?;
+        }
+        Some(())
+    }
+}
+
+fn one_agent() -> Arc<OneAgent> {
+    let chat = serde_json::from_value(json!({"harness": "broca", "session": HERE})).unwrap();
+    Arc::new(OneAgent(Mutex::new(vec![chat]), watch::channel(0).0))
+}
+
+/// An agent's chat is read in before anybody opens it, without the words of a
+/// reply. An app that opens it gets it from memory, while the runner can't even
+/// be asked, and hears a reply's words from then on.
+#[tokio::test(start_paused = true)]
+async fn an_agents_chat_is_ready_before_anybody_opens_it() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.entries.lock().unwrap() = lines(1, 1_200);
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "transcript_reads",
+        "read_display_facts",
+        "live_events",
+        "subscribe_lanes",
+    ]));
+    let agents = one_agent();
+    let keeper = ready::start(app.reader.clone(), agents.clone());
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(*route.words.lock().unwrap(), [false]);
+    let held = app.reader.chats.held();
+    assert!(held[0] >= 1_000, "{held:?}");
+
+    let more = message(1_201, "assistant", "Done meanwhile.");
+    route.entries.lock().unwrap().push(more);
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m1201"})))
+        .await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    app.places.here.away(true);
+    let mut screen = Screen::open(&mut app, json!({"count": 50})).await;
+    screen.take(&app.settle().await);
+    assert_eq!(screen.words().len(), 50);
+    assert_eq!(screen.words().last().unwrap(), "Done meanwhile.");
+    let first = screen.entries()[0].place.clone();
+    let page = app.request(READ, json!({"before": first, "count": 200}));
+    let (_, page) = app.ask(page).await;
+    assert_eq!(page["result"]["entries"].as_array().unwrap().len(), 200);
+    app.places.here.away(false);
+    screen.take(&app.quiet(Duration::from_secs(5)).await);
+    assert_eq!(*route.words.lock().unwrap(), [false, true]);
+
+    // A minute after the last app closed it, it is followed without words again.
+    app.served.cancel(screen.corr);
+    app.quiet(Duration::from_secs(70)).await;
+    assert_eq!(*route.words.lock().unwrap(), [false, true, false]);
+    assert!(app.reader.chats.held()[0] >= 1_000);
+
+    // An agent that is gone has its chat rest, as every other one.
+    agents.0.lock().unwrap().clear();
+    agents.1.send_replace(1);
+    app.quiet(Duration::from_secs(70)).await;
+    assert_eq!(app.reader.chats.held(), [200]);
+    keeper.abort();
+}
+
+/// A runner that can't leave out the words isn't followed for nobody.
+#[tokio::test(start_paused = true)]
+async fn a_chat_is_not_kept_ready_where_every_word_would_come() {
+    let app = App::new("chat-list");
+    let keeper = ready::start(app.reader.clone(), one_agent());
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(app.places.here.route.attaches.load(Ordering::Relaxed), 0);
+    keeper.abort();
 }

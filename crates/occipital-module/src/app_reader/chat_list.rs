@@ -39,6 +39,7 @@ use subc_client_rs::HandlerOutcome;
 use tokio::sync::{broadcast, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
+use super::broca::list::QUIET;
 use super::broca::{BrocaSource, REATTACH, RUNNER_BUSY};
 use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
@@ -82,6 +83,7 @@ const COMPARE_AGAIN: Duration = Duration::from_secs(30);
 const LINGER: Duration = Duration::from_secs(60);
 /// How often the head is read when nothing says that it changed.
 const RECHECK: Duration = Duration::from_secs(30);
+const RECHECK_RESTING: Duration = Duration::from_secs(600);
 /// A watch says at least this often up to where it has told everything.
 const ALIVE: Duration = Duration::from_secs(20);
 /// How long the words of a running step may take to come again after the
@@ -97,6 +99,8 @@ const OPENING: Duration = Duration::from_secs(5);
 const BUSY: Duration = Duration::from_secs(10);
 /// How many chats without a watcher are remembered.
 const REMEMBERED: usize = 32;
+/// How many of its newest messages a chat that stays ready holds, if as many fit.
+const ACTIVE: usize = 1_000;
 /// How many notices a slow watch can be behind.
 const BEHIND: usize = 1_024;
 /// How many entries of one change are logged that didn't stay as they were.
@@ -134,6 +138,8 @@ struct Chat {
     list: Mutex<Option<ChatList>>,
     told: broadcast::Sender<Told>,
     users: watch::Sender<usize>,
+    /// Whether it stays ready while no app has it open ([`super::ready`]).
+    kept: watch::Sender<bool>,
     standing: watch::Sender<Standing>,
     /// The history version the list was last known to agree with, once it is
     /// known.
@@ -214,8 +220,27 @@ impl Chats {
     /// The chat, counted as open before anyone can let it go.
     fn open(&self, key: Key, session: &str, harness: Option<&str>) -> User {
         let mut chats = self.0.guard();
+        let chat = Self::chat(&mut chats, key, session, harness);
+        chat.users.send_modify(|users| *users += 1);
+        let_go(&mut chats);
+        User(chat)
+    }
+
+    /// The chat, which stays ready from now on.
+    fn keep(&self, key: Key, session: &str, harness: Option<&str>) -> Arc<Chat> {
+        let chat = Self::chat(&mut self.0.guard(), key, session, harness);
+        chat.kept.send_replace(true);
+        chat
+    }
+
+    fn chat(
+        chats: &mut HashMap<(Key, String), Arc<Chat>>,
+        key: Key,
+        session: &str,
+        harness: Option<&str>,
+    ) -> Arc<Chat> {
         let name = (key.clone(), harness.unwrap_or("broca").to_owned());
-        let chat = chats
+        chats
             .entry(name)
             .or_insert_with(|| {
                 Arc::new(Chat {
@@ -225,6 +250,7 @@ impl Chats {
                     list: Mutex::new(None),
                     told: broadcast::channel(BEHIND).0,
                     users: watch::channel(0).0,
+                    kept: watch::channel(false).0,
                     standing: watch::channel(Standing::Opening).0,
                     version: Mutex::new(None),
                     runs: Mutex::new((false, None)),
@@ -233,10 +259,7 @@ impl Chats {
                     reads_back: Default::default(),
                 })
             })
-            .clone();
-        chat.users.send_modify(|users| *users += 1);
-        let_go(&mut chats);
-        User(chat)
+            .clone()
     }
 }
 
@@ -245,7 +268,7 @@ impl Chats {
 fn let_go(chats: &mut HashMap<(Key, String), Arc<Chat>>) {
     let mut idle: Vec<(Option<Instant>, (Key, String))> = chats
         .iter()
-        .filter(|(_, chat)| *chat.users.borrow() == 0)
+        .filter(|(_, chat)| !chat.stays())
         .filter_map(|(name, chat)| {
             let runs = chat.runs.guard();
             (!runs.0).then(|| (runs.1, name.clone()))
@@ -310,7 +333,12 @@ async fn open(app: &Arc<AppReader>, asked: &Asked) -> Result<User, ReadError> {
     let user = app
         .chats
         .open(key, &asked.session, asked.harness.as_deref());
-    let chat = user.0.clone();
+    super::observe::step("chat_open", opened(app, &user.0)).await?;
+    Ok(user)
+}
+
+/// Has the chat followed, and waits until its list can be read.
+async fn opened(app: &Arc<AppReader>, chat: &Arc<Chat>) -> Result<(), ReadError> {
     let mut standing = chat.standing.subscribe();
     {
         let mut runs = chat.runs.guard();
@@ -322,23 +350,73 @@ async fn open(app: &Arc<AppReader>, asked: &Asked) -> Result<User, ReadError> {
             tokio::spawn(follow(app.clone(), chat.clone()));
         }
     }
-    super::observe::step("chat_open", async {
-        loop {
-            let now = standing.borrow_and_update().clone();
-            match now {
-                Standing::Open => return Ok(user),
-                Standing::Refused(error) => return Err(copy(&error)),
-                Standing::Opening => {}
-            }
-            if standing.changed().await.is_err() {
-                return Err(ReadError::new(
-                    "provider_unavailable",
-                    "the chat's reader stopped",
-                ));
-            }
+    loop {
+        let now = standing.borrow_and_update().clone();
+        match now {
+            Standing::Open => return Ok(()),
+            Standing::Refused(error) => return Err(copy(&error)),
+            Standing::Opening => {}
         }
-    })
-    .await
+        if standing.changed().await.is_err() {
+            return Err(ReadError::new(
+                "provider_unavailable",
+                "the chat's reader stopped",
+            ));
+        }
+    }
+}
+
+/// Has the chat of an agent ready from now on, so that it opens without asking
+/// anybody. With `further` it holds its active conversation, as far as that
+/// fits, and otherwise only its newest messages.
+pub(super) async fn keep(
+    app: &Arc<AppReader>,
+    session: &str,
+    harness: Option<&str>,
+    further: bool,
+) -> Result<(), ReadError> {
+    let reference = app.resolver.reference(session, harness).await?;
+    let key = (reference.runner, reference.session);
+    let source = app.resolver.list_source(session, harness).await?;
+    if !source.declares(QUIET).await {
+        // Every word of every reply would come here for nobody.
+        return Ok(());
+    }
+    let chat = app.chats.keep(key, session, harness);
+    opened(app, &chat).await?;
+    while further {
+        let wants = chat.change_silently(|list| {
+            let oldest = list.oldest().filter(|_| !list.from_start())?;
+            let goes_on =
+                list.count() < ACTIVE && !list.is_full() && list.sealed_through().is_none();
+            goes_on.then(|| (list.log().to_owned(), oldest))
+        });
+        let Some((log, oldest)) = wants.flatten() else {
+            break;
+        };
+        read_back(app, &chat, &log, oldest, CATCH_UP as u32).await?;
+    }
+    Ok(())
+}
+
+/// Has only the chats of these sessions stay ready. The others rest, as chats do
+/// that no app has open.
+pub(super) fn keep_only(app: &AppReader, sessions: &HashSet<(String, String)>) {
+    for chat in app.chats.0.guard().values() {
+        let harness = chat.harness.as_deref().unwrap_or("broca");
+        let stays = sessions.contains(&(harness.to_owned(), chat.session.clone()));
+        chat.kept
+            .send_if_modified(|kept| !stays && std::mem::take(kept));
+    }
+}
+
+/// How many bytes the messages of all chats take.
+pub(super) fn bytes(app: &AppReader) -> usize {
+    let chats: Vec<Arc<Chat>> = app.chats.0.guard().values().cloned().collect();
+    let sizes = chats
+        .iter()
+        .map(|chat| chat.change_silently(|list| list.bytes()));
+    sizes.flatten().sum()
 }
 
 fn copy(error: &ReadError) -> ReadError {
@@ -392,6 +470,7 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
         });
         match ended {
             Ok(End::Idle) => break,
+            Ok(End::Turn) => continue,
             // What was read is told, though the next try may end as soon.
             Ok(End::Again) => {
                 chat.publish(|_| ());
@@ -441,14 +520,14 @@ async fn follow(app: Arc<AppReader>, chat: Arc<Chat>) {
                 }
             }
         }
-        if *chat.users.borrow() == 0 {
+        if !chat.stays() {
             break;
         }
     }
     let mut runs = chat.runs.guard();
     // An app that came while this ended needs a reader after all.
     let refused = matches!(*chat.standing.borrow(), Standing::Refused(_));
-    if *chat.users.borrow() > 0 && !refused {
+    if chat.stays() && !refused {
         tokio::spawn(boxed_follow(app.clone(), chat.clone()));
         return;
     }
@@ -478,9 +557,16 @@ enum End {
     Idle,
     /// The live events broke off; follow anew.
     Again,
+    /// Follow with the words of a reply from now on, or without them.
+    Turn,
 }
 
 impl Chat {
+    /// Whether an app has it open, or it stays ready.
+    fn stays(&self) -> bool {
+        *self.users.borrow() > 0 || *self.kept.borrow()
+    }
+
     /// Changes the list and tells the watches what became different. Both
     /// under one lock, so an answer never names a number they weren't told.
     fn publish<T>(&self, change: impl FnOnce(&mut ChatList) -> T) -> Option<T> {
@@ -538,6 +624,8 @@ async fn bring_along(app: Arc<AppReader>, chat: Arc<Chat>) {
 
 /// One subscription's reader.
 struct Reader<'a> {
+    /// Nobody has the chat open; it only stays ready.
+    resting: bool,
     /// Old messages arrive in batches, oldest first. A turn can't begin
     /// until all are in, so only the first page and waiting sends matter.
     importing: bool,
@@ -605,8 +693,11 @@ impl<'a> Reader<'a> {
         let mut arrivals = app.notices.get().map(|notices| notices.arrivals());
         let mut records = app.notices.get().map(|notices| notices.records());
         let mut users = chat.users.subscribe();
+        let mut kept = chat.kept.subscribe();
+        // Nobody reads the words of a chat that only stays ready.
+        let words = *users.borrow() > 0 || !source.declares(QUIET).await;
         let opening = app.chats.1.place(&chat.key.0).await;
-        let mut stream = source.follow().await?;
+        let mut stream = source.follow(words).await?;
         // The runner sends the running step again from its beginning.
         chat.change_silently(|list| list.live_mut().forget());
         let now = Instant::now();
@@ -615,6 +706,7 @@ impl<'a> Reader<'a> {
             app,
             chat,
             source,
+            resting: !words,
             holds: Some(now + RESUME),
             words: None,
             reads: None,
@@ -637,14 +729,22 @@ impl<'a> Reader<'a> {
         tokio::spawn(bring_along(app.clone(), chat.clone()));
         let mut idle_since = None;
         loop {
-            match *users.borrow_and_update() {
-                0 => idle_since = idle_since.or_else(|| Some(Instant::now() + LINGER)),
-                _ => idle_since = None,
+            let used = *users.borrow_and_update() > 0;
+            if used && !words {
+                return Ok(End::Turn);
             }
+            idle_since = match used || (*kept.borrow_and_update() && !words) {
+                true => None,
+                false => idle_since.or_else(|| Some(Instant::now() + LINGER)),
+            };
             tokio::select! {
                 biased;
                 changed = users.changed() => if changed.is_err() { return Ok(End::Idle) },
-                _ = due(idle_since) => return Ok(End::Idle),
+                changed = kept.changed() => if changed.is_err() { return Ok(End::Idle) },
+                _ = due(idle_since) => {
+                    let quiet = chat.stays() && reader.source.declares(QUIET).await;
+                    return Ok(if quiet { End::Turn } else { End::Idle });
+                }
                 event = stream.next() => match event {
                     Ok(Some(event)) => if let Some(end) = reader.take(&event) { return Ok(end) },
                     Ok(None) => return Ok(End::Again),
@@ -1005,7 +1105,7 @@ impl<'a> Reader<'a> {
             self.rewritten(&head);
         }
         self.watch_for_records();
-        self.heads = Instant::now() + RECHECK;
+        self.heads = self.recheck();
         if matches!(*self.chat.standing.borrow(), Standing::Open) {
             self.tell();
         } else {
@@ -1014,6 +1114,17 @@ impl<'a> Reader<'a> {
             self.chat.standing.send_replace(Standing::Open);
         }
         Ok(())
+    }
+
+    /// When to look at the head next, if nothing happens before. A chat that
+    /// nobody has open is told of everything that changes its messages.
+    fn recheck(&self) -> Instant {
+        Instant::now()
+            + if self.resting {
+                RECHECK_RESTING
+            } else {
+                RECHECK
+            }
     }
 
     /// Has the older messages compared when the runner changed a stored one.
@@ -1083,7 +1194,7 @@ impl<'a> Reader<'a> {
     /// version of them.
     async fn read_head(&mut self) -> Result<(), ReadError> {
         let head = self.source.head().await?;
-        self.heads = Instant::now() + RECHECK;
+        self.heads = self.recheck();
         // A runner upgrade or a key becoming available need not change the
         // history counter. Probe just the missing edge, never on a word update.
         let boundary = self
@@ -1655,50 +1766,63 @@ async fn page(
             Reads::Before(oldest, many) => (oldest, many),
             Reads::Apart => return above(app, chat, asked, before.unwrap_or_default(), &log).await,
         };
-        let _one_at_a_time = chat.reads_back.lock().await;
-        let found = same_list(chat, &log, |list| list.oldest() != Some(oldest))?;
-        if found {
-            continue;
-        }
-        let source = source_of(app, chat).await?;
-        let page = match source.older(oldest, many).await {
-            Ok(page) => page,
-            Err(error) if error.sealed_through() == oldest.checked_sub(1) => {
-                // The preceding window can be entirely unreadable even when
-                // the current page has messages. Never discard that page.
-                let Some(detail) = error.detail.clone() else {
-                    return Err(error);
-                };
-                chat.publish(|list| {
-                    if list.log() == log && list.oldest() == Some(oldest) {
-                        list.mark_gap(detail);
-                    }
-                });
-                continue;
-            }
-            Err(error) => return Err(error),
-        };
-        same_history(&log, &page)?;
-        let from = begins(&page, oldest, many);
-        let found_gap = page.older_unavailable.is_some();
-        let start = from == 1 && !page.older;
-        let (messages, calls) = messages(app, &source, &chat.key, page.rows).await;
-        same_list(chat, &log, |list| {
-            for (key, facts) in calls {
-                list.call(key, facts);
-            }
-            // Another read may have gone further back meanwhile.
-            if list.oldest() == Some(oldest) {
-                list.extend(from, messages, start);
-                if let Some(detail) = page.older_unavailable {
+        read_back(app, chat, &log, oldest, many).await?;
+    }
+}
+
+/// Reads `many` messages before `oldest`, where what is held begins, unless
+/// another read did so meanwhile.
+async fn read_back(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    log: &str,
+    oldest: u64,
+    many: u32,
+) -> Result<(), ReadError> {
+    let _one_at_a_time = chat.reads_back.lock().await;
+    let found = same_list(chat, log, |list| list.oldest() != Some(oldest))?;
+    if found {
+        return Ok(());
+    }
+    let source = source_of(app, chat).await?;
+    let page = match source.older(oldest, many).await {
+        Ok(page) => page,
+        Err(error) if error.sealed_through() == oldest.checked_sub(1) => {
+            // The preceding window can be entirely unreadable even when
+            // the current page has messages. Never discard that page.
+            let Some(detail) = error.detail.clone() else {
+                return Err(error);
+            };
+            chat.publish(|list| {
+                if list.log() == log && list.oldest() == Some(oldest) {
                     list.mark_gap(detail);
                 }
-            }
-        })?;
-        if found_gap {
-            chat.publish(|_| ());
+            });
+            return Ok(());
         }
+        Err(error) => return Err(error),
+    };
+    same_history(log, &page)?;
+    let from = begins(&page, oldest, many);
+    let found_gap = page.older_unavailable.is_some();
+    let start = from == 1 && !page.older;
+    let (messages, calls) = messages(app, &source, &chat.key, page.rows).await;
+    same_list(chat, log, |list| {
+        for (key, facts) in calls {
+            list.call(key, facts);
+        }
+        // Another read may have gone further back meanwhile.
+        if list.oldest() == Some(oldest) {
+            list.extend(from, messages, start);
+            if let Some(detail) = page.older_unavailable {
+                list.mark_gap(detail);
+            }
+        }
+    })?;
+    if found_gap {
+        chat.publish(|_| ());
     }
+    Ok(())
 }
 
 /// How many messages to read next, further back, when `looked` were looked

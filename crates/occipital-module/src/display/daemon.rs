@@ -185,6 +185,36 @@ impl DaemonCalls {
         .await
     }
 
+    /// Subscribes at `target` with `body`. The subscription ends with the
+    /// returned value.
+    pub async fn watch(
+        &self,
+        target: RouteTarget,
+        purpose: &str,
+        body: &Value,
+    ) -> Result<subc_client_rs::Subscription, CallFailure> {
+        let consumer = self.consumer().await?;
+        let opened = consumer
+            .subscribe(
+                target,
+                BindIdentity::new(crate::MODULE_ID, purpose),
+                body.to_string().into_bytes(),
+                Default::default(),
+            )
+            .await;
+        match opened {
+            Ok(subscription) => Ok(subscription),
+            Err(error) => {
+                let code = error.code().map(str::to_owned);
+                self.failed(code.as_deref()).await;
+                Err(CallFailure {
+                    code,
+                    message: error.to_string(),
+                })
+            }
+        }
+    }
+
     async fn call_with(
         &self,
         target: RouteTarget,

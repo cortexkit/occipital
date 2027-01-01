@@ -1361,7 +1361,7 @@ impl BrocaRoute for DaemonRoute {
 }
 
 /// What a subscription asks of its runner.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LiveOptIns {
     /// A message its host names only when storing it streams under a
     /// `live_id` until then, rather than being held (`live_ids`).
@@ -1370,6 +1370,19 @@ pub struct LiveOptIns {
     /// its content carries its order (`block_order`, runner contract 0.10.24),
     /// for the apps' ordered feed.
     pub block_order: bool,
+    /// The words of a reply while it is written, and not only what was stored,
+    /// began or ended.
+    pub words: bool,
+}
+
+impl Default for LiveOptIns {
+    fn default() -> Self {
+        Self {
+            live_ids: false,
+            block_order: false,
+            words: true,
+        }
+    }
 }
 
 /// `session.subscribe`'s params: from the live edge, and each opt-in only when asked.
@@ -1380,6 +1393,9 @@ fn subscribe_params(opt_ins: LiveOptIns) -> Value {
     }
     if opt_ins.block_order {
         params["block_order"] = json!(true);
+    }
+    if !opt_ins.words {
+        params["lanes"] = json!(["control"]);
     }
     params
 }

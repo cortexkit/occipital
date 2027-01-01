@@ -506,7 +506,7 @@ async fn role_describe_is_read_once_per_session_and_again_when_it_is_followed_an
         session: "alfonso:s1".into(),
     };
     let source = sources.source(&reference).await.unwrap();
-    drop(source.follow().await.unwrap());
+    drop(source.follow(true).await.unwrap());
     details(&app).await;
     page(&app, params()).await;
     assert_eq!(calls(&route, "role.describe"), 2);

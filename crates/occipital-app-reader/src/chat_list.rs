@@ -70,6 +70,8 @@ pub struct ChatList {
     messages: BTreeMap<u64, Held>,
     /// How many bytes they take.
     bytes: usize,
+    /// The messages that hold each call, by the print of its key.
+    keys: HashMap<u64, u64>,
     /// What the messages are held against in few bytes.
     packer: Packer,
     /// The number the messages held here begin at, and that of the runner's
@@ -151,6 +153,7 @@ impl ChatList {
             since: first,
             messages: BTreeMap::new(),
             bytes: 0,
+            keys: HashMap::new(),
             packer: Packer::default(),
             first: 0,
             last: 0,
@@ -281,13 +284,19 @@ impl ChatList {
         };
         let held = Held::new(message, &mut self.packer);
         self.bytes += held.size();
-        if let Some(before) = self.messages.insert(ordinal, held) {
+        if let Some(before) = self.messages.remove(&ordinal) {
             self.lose(before);
         }
+        self.keys
+            .extend(held.keys.iter().map(|key| (*key, ordinal)));
+        self.messages.insert(ordinal, held);
     }
 
     fn lose(&mut self, held: Held) {
         self.bytes -= held.size();
+        for key in &held.keys {
+            self.keys.remove(key);
+        }
         let settled = held.settled.into_iter();
         self.lost.extend(settled.flat_map(|settled| settled.ids));
     }
@@ -537,8 +546,7 @@ impl ChatList {
     /// Whether the call `key` is in the list.
     pub fn has_call(&self, key: &str) -> bool {
         let key = print(key);
-        self.told.values().any(|drawn| drawn.call == key)
-            || self.whole.values().any(|entry| key_print(entry) == key)
+        self.keys.contains_key(&key) || self.whole.values().any(|entry| key_print(entry) == key)
     }
 
     /// The keys of the calls held here with a notice that rode one's result and
@@ -566,11 +574,18 @@ impl ChatList {
     /// What is kept about such a call is part of its row.
     pub fn said_with(&self, key: &str) -> Option<u64> {
         let key = print(key);
-        let mut drawn = self.told.values();
-        let said = drawn.find(|drawn| {
+        let ordinal = *self.keys.get(&key)?;
+        let settled = self.messages.get(&ordinal)?.settled.as_ref()?;
+        let drawn = settled.ids.iter().filter_map(|id| self.told.get(id));
+        let mut said = drawn.filter(|drawn| {
             drawn.call == key && drawn.kind == Kind::Say && drawn.state == State::Settled
         });
-        said.map(|drawn| drawn.ordinal)
+        said.next().map(|_| ordinal)
+    }
+
+    /// How many bytes its messages take.
+    pub fn bytes(&self) -> usize {
+        self.bytes
     }
 
     /// Counts on from above `n`, which an app was given before this list was

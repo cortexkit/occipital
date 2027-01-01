@@ -30,6 +30,8 @@ struct FakeRoute {
     live_ids: Mutex<Vec<bool>>,
     /// Whether each subscribe asked for `block_order`, in order.
     block_orders: Mutex<Vec<bool>>,
+    /// Whether each subscribe asked for a reply's words, in order.
+    words: Mutex<Vec<bool>>,
     detaches: Arc<AtomicUsize>,
     history: AtomicU64,
     /// The log identity on every head and page.
@@ -304,6 +306,7 @@ impl FakeRoute {
             attaches: AtomicUsize::new(0),
             live_ids: Mutex::new(Vec::new()),
             block_orders: Mutex::new(Vec::new()),
+            words: Mutex::new(Vec::new()),
             detaches: Arc::new(AtomicUsize::new(0)),
             history: AtomicU64::new(7),
             incarnation: Mutex::new("inc-a".into()),
@@ -613,6 +616,7 @@ impl BrocaRoute for FakeRoute {
         self.attaches.fetch_add(1, Ordering::Relaxed);
         self.live_ids.lock().unwrap().push(opt_ins.live_ids);
         self.block_orders.lock().unwrap().push(opt_ins.block_order);
+        self.words.lock().unwrap().push(opt_ins.words);
         let (sender, receiver) = mpsc::channel(16);
         self.senders.lock().unwrap().push(sender);
         Ok(Box::new(FakeEvents {
@@ -645,13 +649,13 @@ impl Drop for FakeEvents {
 async fn live_ids_are_asked_for_only_when_declared() {
     let plain = FakeRoute::new();
     let source = BrocaSource::new(resolved(), plain.clone());
-    source.follow().await.unwrap();
+    source.follow(true).await.unwrap();
     assert_eq!(*plain.live_ids.lock().unwrap(), [false]);
 
     let route = FakeRoute::new();
     *route.describe.lock().unwrap() = Some(describe_with(&["live_events", "live_ids"]));
     let source = BrocaSource::new(resolved(), route.clone());
-    source.follow().await.unwrap();
+    source.follow(true).await.unwrap();
     assert_eq!(*route.live_ids.lock().unwrap(), [true]);
 }
 
@@ -664,16 +668,23 @@ fn subscribe_params_carry_each_opt_in_only_when_asked() {
     assert_eq!(
         subscribe_params(LiveOptIns {
             live_ids: true,
-            block_order: false
+            ..LiveOptIns::default()
         }),
         json!({"from": "live", "live_ids": true})
     );
     assert_eq!(
         subscribe_params(LiveOptIns {
-            live_ids: false,
-            block_order: true
+            block_order: true,
+            ..LiveOptIns::default()
         }),
         json!({"from": "live", "block_order": true})
+    );
+    assert_eq!(
+        subscribe_params(LiveOptIns {
+            words: false,
+            ..LiveOptIns::default()
+        }),
+        json!({"from": "live", "lanes": ["control"]})
     );
 }
 
@@ -684,7 +695,7 @@ async fn block_order_is_asked_for_only_when_declared() {
     let plain = FakeRoute::new();
     *plain.describe.lock().unwrap() = Some(describe_with(&["live_events"]));
     let source = BrocaSource::new(resolved(), plain.clone());
-    source.follow().await.unwrap();
+    source.follow(true).await.unwrap();
     assert_eq!(*plain.block_orders.lock().unwrap(), [false]);
 
     let route = FakeRoute::new();
@@ -694,7 +705,7 @@ async fn block_order_is_asked_for_only_when_declared() {
         "block_order",
     ]));
     let source = BrocaSource::new(resolved(), route.clone());
-    source.follow().await.unwrap();
+    source.follow(true).await.unwrap();
     assert_eq!(*route.block_orders.lock().unwrap(), [true]);
 }
 
@@ -711,12 +722,12 @@ async fn a_chat_is_followed_only_once_its_runner_says_what_it_offers() {
     ]);
     *route.describe.lock().unwrap() = None;
     let source = BrocaSource::new(resolved(), route.clone());
-    let error = source.follow().await.err().unwrap();
+    let error = source.follow(true).await.err().unwrap();
     assert_eq!(error.code, "provider_unavailable");
     assert_eq!(*route.block_orders.lock().unwrap(), [] as [bool; 0]);
 
     *route.describe.lock().unwrap() = Some(offers);
-    source.follow().await.unwrap();
+    source.follow(true).await.unwrap();
     assert_eq!(*route.block_orders.lock().unwrap(), [true]);
     assert_eq!(*route.live_ids.lock().unwrap(), [true]);
 }
@@ -752,7 +763,7 @@ async fn owner_free_reads_never_open_or_acquire_the_session() {
     source.head().await.unwrap();
     newest(&source, 10).await.unwrap();
     source.exact(&Anchor::Mid("m20".into())).await.unwrap();
-    source.follow().await.unwrap();
+    source.follow(true).await.unwrap();
     for request in route.calls.lock().unwrap().iter() {
         // `role.describe` is the one non-session read: it only tells what a
         // head without `sender` means.

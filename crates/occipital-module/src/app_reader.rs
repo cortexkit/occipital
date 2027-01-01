@@ -4,6 +4,7 @@ pub mod broca;
 pub mod chat_list;
 mod message_tool;
 mod observe;
+pub(crate) mod ready;
 pub mod resolve;
 pub(crate) mod restore_preview;
 mod route;
