@@ -1918,6 +1918,7 @@ mod basal_tool_views_v12_samples;
 mod bounded_reads;
 mod broca_call_outcomes;
 mod broca_reply_method_samples;
+mod broca_waits_samples;
 mod cache_write_split_1113;
 mod call_pins;
 mod calls;
