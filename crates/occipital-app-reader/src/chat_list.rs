@@ -91,7 +91,8 @@ pub struct ChatList {
     /// The names of entries whose message was let go, replaced or drawn anew
     /// since the last change. They are gone unless another one has them now.
     lost: HashSet<u64>,
-    /// The keys of calls about which something else is kept now.
+    /// The keys of calls whose record or notices changed since the last change
+    /// of the list.
     fresh: HashSet<u64>,
     /// The stored messages with a call whose end isn't stored.
     open: BTreeSet<u64>,
