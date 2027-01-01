@@ -517,7 +517,7 @@ pub struct Notices {
     /// The modules that write a record for every notice they send.
     card_writers: Mutex<Arc<HashSet<String>>>,
     /// Whether the file was looked through for the wakes the Simple view shows.
-    learned: watch::Sender<bool>,
+    learned: Arc<watch::Sender<bool>>,
     /// How many batches of notices aren't written yet.
     unwritten: Arc<AtomicUsize>,
 }
@@ -536,19 +536,23 @@ impl Notices {
             arrivals: arrivals.clone(),
             records: broadcast::channel(ARRIVALS).0,
             card_writers: Mutex::default(),
-            learned: watch::Sender::new(false),
+            learned: Arc::new(watch::Sender::new(false)),
             unwritten: Arc::default(),
         });
         let unwritten = notices.unwritten.clone();
-        let learner = Arc::downgrade(&notices);
-        let file = store.clone();
+        let (learner, learned) = (Arc::downgrade(&notices), notices.learned.clone());
         tokio::task::spawn_blocking(move || {
-            if let Err(error) = file.learn_shown() {
-                tracing::warn!(%error, "cannot read which wakes hold an answer");
+            let mut next = Some(Default::default());
+            // The file is let go between two steps, so that no stop waits for it.
+            while let (Some(last), Some(notices)) = (next.take(), learner.upgrade()) {
+                match notices.store.learn_shown_after(last) {
+                    Ok(more) => next = more,
+                    Err(error) => {
+                        tracing::warn!(%error, "cannot read which wakes hold an answer");
+                    }
+                }
             }
-            if let Some(learner) = learner.upgrade() {
-                learner.learned.send_replace(true);
-            }
+            learned.send_replace(true);
         });
         let reporter = Arc::downgrade(&notices);
         let task = tokio::spawn(async move {

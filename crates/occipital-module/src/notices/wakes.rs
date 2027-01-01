@@ -403,35 +403,42 @@ impl NoticeStore {
     /// Finds the sends that the Simple view shows ([`Self::shows`]) in the whole
     /// file. Few are, and only their words say so.
     pub(crate) fn learn_shown(&self) -> Result<(), StoreError> {
-        let mut last = [String::new(), String::new(), String::new()];
-        loop {
-            let (count, shown) = self.file.with_read(|conn| {
-                let mut statement = conn.prepare_cached(
-                    "SELECT session, sender, send_id, body FROM wake_records
-                     WHERE (session, sender, send_id) > (?1, ?2, ?3)
-                     ORDER BY session, sender, send_id LIMIT ?4",
-                )?;
-                let [session, sender, send] = &last;
-                let mut rows =
-                    statement.query(rusqlite::params![session, sender, send, LEARNED as i64])?;
-                let (mut count, mut shown, mut at) = (0, Vec::new(), last.clone());
-                while let Some(row) = rows.next()? {
-                    count += 1;
-                    if row.get_ref(3)?.as_blob().is_ok_and(is_shown) {
-                        shown.push(outline::mark(row.get_ref(2)?.as_str()?));
-                    }
-                    if count == LEARNED {
-                        at = [row.get(0)?, row.get(1)?, row.get(2)?];
-                    }
-                }
-                last = at;
-                Ok((count, shown))
-            })?;
-            self.shown.guard().extend(shown);
-            if count < LEARNED {
-                return Ok(());
-            }
+        let mut next = Some(Default::default());
+        while let Some(last) = next {
+            next = self.learn_shown_after(last)?;
         }
+        Ok(())
+    }
+
+    /// Looks through some records after the one that `last` names, by session,
+    /// sender and send. Returns the last of them when more may follow.
+    pub(super) fn learn_shown_after(
+        &self,
+        last: [String; 3],
+    ) -> Result<Option<[String; 3]>, StoreError> {
+        let (next, shown) = self.file.with_read(|conn| {
+            let mut statement = conn.prepare_cached(
+                "SELECT session, sender, send_id, body FROM wake_records
+                 WHERE (session, sender, send_id) > (?1, ?2, ?3)
+                 ORDER BY session, sender, send_id LIMIT ?4",
+            )?;
+            let [session, sender, send] = &last;
+            let mut rows =
+                statement.query(rusqlite::params![session, sender, send, LEARNED as i64])?;
+            let (mut count, mut shown, mut next) = (0, Vec::new(), None);
+            while let Some(row) = rows.next()? {
+                count += 1;
+                if row.get_ref(3)?.as_blob().is_ok_and(is_shown) {
+                    shown.push(outline::mark(row.get_ref(2)?.as_str()?));
+                }
+                if count == LEARNED {
+                    next = Some([row.get(0)?, row.get(1)?, row.get(2)?]);
+                }
+            }
+            Ok((next, shown))
+        })?;
+        self.shown.guard().extend(shown);
+        Ok(next)
     }
 
     /// Whether the send with this mark brought the person's answer to a question, or
@@ -1136,6 +1143,7 @@ mod tests {
         })
         .await
         .expect("the module is marked in the file");
+        drop(notices.knows_shown().await);
         drop(notices);
         task.await.unwrap();
         drop(store);
