@@ -40,6 +40,7 @@ use subc_client_rs::HandlerOutcome;
 use tokio::sync::{broadcast, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
+use super::broca::outline::Shown;
 use super::broca::{BrocaSource, REATTACH};
 use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
@@ -99,7 +100,8 @@ const OPENING: Duration = Duration::from_secs(5);
 const BUSY: Duration = Duration::from_secs(10);
 /// How many chats without a watcher are remembered.
 const REMEMBERED: usize = 32;
-/// How many of its newest messages a chat that stays ready holds, if as many fit.
+/// How many of its newest messages a chat that stays ready holds, if as many fit
+/// and its runner doesn't say which of them are sealed.
 const ACTIVE: usize = 1_000;
 /// How many notices a slow watch can be behind.
 const BEHIND: usize = 1_024;
@@ -368,7 +370,8 @@ async fn opened(app: &Arc<AppReader>, chat: &Arc<Chat>) -> Result<(), ReadError>
 
 /// Has the chat of an agent ready from now on, so that it opens without asking
 /// anybody. With `further` it holds its active conversation, as far as that
-/// fits, and otherwise only its newest messages.
+/// fits: everything after the last sealed message, since the sealed ones are read
+/// fast. Otherwise it holds only its newest messages.
 pub(super) async fn keep(
     app: &Arc<AppReader>,
     session: &str,
@@ -387,17 +390,22 @@ pub(super) async fn keep(
     if !further {
         return Ok(());
     }
+    let sealed = source.head().await?.sealed_through;
     loop {
         let wants = chat.change_silently(|list| {
             let oldest = list.oldest().filter(|_| !list.from_start())?;
-            let goes_on =
-                list.count() < ACTIVE && !list.is_full() && list.sealed_through().is_none();
-            goes_on.then(|| (list.log().to_owned(), oldest))
+            let is_active = match sealed {
+                Some(sealed) => oldest > sealed + 1,
+                None => list.count() < ACTIVE,
+            };
+            let goes_on = is_active && !list.is_full() && list.sealed_through().is_none();
+            let many = sealed.map_or(CATCH_UP, |sealed| (oldest - sealed - 1).min(CATCH_UP));
+            goes_on.then(|| (list.log().to_owned(), oldest, many as u32))
         });
-        let Some((log, oldest)) = wants.flatten() else {
+        let Some((log, oldest, many)) = wants.flatten() else {
             return Ok(());
         };
-        read_back(app, &chat, &log, oldest, CATCH_UP as u32).await?;
+        read_back(app, &chat, &log, oldest, many).await?;
     }
 }
 
@@ -1488,6 +1496,9 @@ async fn messages(
         source.calls_kept().await;
     }
     let key = (runner.clone(), session.clone());
+    if let Some(notices) = app.notices.get() {
+        super::observe::step("notices_written", notices.written()).await;
+    }
     let kept = super::observe::step("call_facts", call_facts(app, &key, &calls)).await;
     let messages = rows
         .into_iter()
@@ -1717,6 +1728,8 @@ async fn page(
 ) -> Result<Answer, ReadError> {
     let started = Instant::now();
     let mut began = None;
+    // Where the runner can tell what the view shows, nothing else is read.
+    let skips = asked.view == View::Simple && source_of(app, chat).await?.has_outline().await;
     loop {
         let (reads, log) = chat
             .change_silently(|list| {
@@ -1725,12 +1738,19 @@ async fn page(
                 let held = oldest.map(occipital_app_reader::chat_list::stored::first_place);
                 let is_apart = |before: &str| {
                     let held = held.as_deref().unwrap_or("");
-                    before < held || (before == held && list.is_full())
+                    before < held || (before == held && (skips || list.is_full()))
                 };
                 if !list.from_start() && before.is_some_and(is_apart) {
                     return (Reads::Apart, log);
                 }
                 let (answer, more) = list.page(asked.view, before, asked.count);
+                if skips && more {
+                    return match answer.entries.is_empty() {
+                        true => (Reads::Apart, log),
+                        // The app goes on above it with its next question.
+                        false => (Reads::Nothing(answer), log),
+                    };
+                }
                 // Another read may have looked through some of it meanwhile.
                 let began = *began.get_or_insert(list.oldest());
                 let looked = began.zip(list.oldest());
@@ -1752,9 +1772,77 @@ async fn page(
         let (oldest, many) = match reads {
             Reads::Nothing(answer) => return Ok(answer),
             Reads::Before(oldest, many) => (oldest, many),
-            Reads::Apart => return above(app, chat, asked, before.unwrap_or_default(), &log).await,
+            Reads::Apart => {
+                if skips {
+                    if let Some(answer) = chosen(app, chat, asked, before, &log).await? {
+                        return Ok(answer);
+                    }
+                }
+                let held = same_list(chat, &log, |list| list.oldest())?;
+                let held = held.map(occipital_app_reader::chat_list::stored::first_place);
+                let before = before.or(held.as_deref()).unwrap_or_default();
+                return above(app, chat, asked, before, &log).await;
+            }
         };
         read_back(app, chat, &log, oldest, many).await?;
+    }
+}
+
+/// The entries of the Simple view before a place, or before what is held, from
+/// those messages alone that the runner says can be shown. `None` when its facts
+/// don't decide that.
+async fn chosen(
+    app: &Arc<AppReader>,
+    chat: &Arc<Chat>,
+    asked: &Asked,
+    before: Option<&str>,
+    log: &str,
+) -> Result<Option<Answer>, ReadError> {
+    use occipital_app_reader::chat_list::stored::{first_place, ordinal};
+    let held = same_list(chat, log, |list| list.oldest())?;
+    let held = held.map(first_place).unwrap_or_default();
+    let before = before.unwrap_or(&held);
+    let top = before.min(&held);
+    // The place can stand in the middle of its message.
+    let at = ordinal(top).ok_or_else(|| malformed("before"))?;
+    let source = source_of(app, chat).await?;
+    let no_say = source.manner().await.tool.is_none();
+    let wakes = match app.notices.get() {
+        Some(notices) => Some(notices.knows_shown().await),
+        None => None,
+    };
+    let shown = Shown::new(wakes, source.voice_fronts().await);
+    let started = Instant::now();
+    let mut from = match top == first_place(at) {
+        true => at,
+        false => at + 1,
+    };
+    let mut missing = asked.count;
+    let mut rows = Vec::new();
+    let mut calls = Vec::new();
+    loop {
+        // Some that are read turn out not to be shown.
+        let many = missing + missing / 10 + 1;
+        let Some(page) = source.shown_before(from, many, &shown, no_say).await? else {
+            return Ok(None);
+        };
+        same_history(log, &page)?;
+        from = page.begins.unwrap_or(from);
+        let start = !page.older;
+        let (mut some, facts) = messages(app, &source, &chat.key, page.rows).await;
+        some.append(&mut rows);
+        rows = some;
+        calls.extend(facts);
+        let (answer, more) = same_list(chat, log, |list| {
+            list.beside(&calls, |list| {
+                list.above(&rows, from, start, asked.view, before, asked.count)
+            })
+        })?;
+        let late = !answer.entries.is_empty() && started.elapsed() > PATIENCE;
+        if !more || start || late {
+            return Ok(Some(answer));
+        }
+        missing = asked.count.saturating_sub(answer.entries.len());
     }
 }
 

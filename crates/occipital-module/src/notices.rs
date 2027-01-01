@@ -31,13 +31,15 @@ pub mod wakes;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use cortexkit_store::{Migration, SqliteStore, StorageDescriptor, StoreError};
 use occipital_app_reader::chat_list::stored::RECORD_WAIT_MS;
 use occipital_app_reader::source::ReadError;
 use serde_json::{json, Map, Value};
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::app_reader::Guard as _;
 use crate::display::store::now_ms;
@@ -232,6 +234,9 @@ pub struct NoticeStore {
     /// The senders whose notice records are kept for good, as the file names them
     /// and as they are queued for it.
     kept: Mutex<BTreeSet<String>>,
+    /// The marks of the sends whose wakes the Simple view shows, as a runner's
+    /// outline of a chat names them.
+    shown: Mutex<HashSet<String>>,
 }
 
 impl NoticeStore {
@@ -247,6 +252,7 @@ impl NoticeStore {
         let store = Self {
             file,
             kept: Mutex::default(),
+            shown: Mutex::default(),
         };
         store.learn_kept();
         Ok(store)
@@ -484,7 +490,13 @@ enum Batch {
     Sends(Vec<wakes::Sent>),
     /// Modules whose notice records are kept for good.
     Kept(BTreeSet<String>),
+    /// Somebody waits until what was queued before is written. Dropping the
+    /// sender tells them.
+    Waits(oneshot::Sender<()>),
 }
+
+/// How long a page waits at most for the notices it just read to be written.
+const WRITTEN_WAIT: Duration = Duration::from_secs(1);
 
 /// Where page reads and the live stream report notices, once the file is open.
 pub type NoticeSlot = Arc<OnceLock<Arc<Notices>>>;
@@ -504,6 +516,10 @@ pub struct Notices {
     records: broadcast::Sender<RecordKept>,
     /// The modules that write a record for every notice they send.
     card_writers: Mutex<Arc<HashSet<String>>>,
+    /// Whether the file was looked through for the wakes the Simple view shows.
+    learned: watch::Sender<bool>,
+    /// How many batches of notices aren't written yet.
+    unwritten: Arc<AtomicUsize>,
 }
 
 impl Notices {
@@ -520,6 +536,19 @@ impl Notices {
             arrivals: arrivals.clone(),
             records: broadcast::channel(ARRIVALS).0,
             card_writers: Mutex::default(),
+            learned: watch::Sender::new(false),
+            unwritten: Arc::default(),
+        });
+        let unwritten = notices.unwritten.clone();
+        let learner = Arc::downgrade(&notices);
+        let file = store.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(error) = file.learn_shown() {
+                tracing::warn!(%error, "cannot read which wakes hold an answer");
+            }
+            if let Some(learner) = learner.upgrade() {
+                learner.learned.send_replace(true);
+            }
         });
         let reporter = Arc::downgrade(&notices);
         let task = tokio::spawn(async move {
@@ -544,11 +573,18 @@ impl Notices {
                 let Some(first) = batch else { break };
                 let (mut notices, mut sends) = (Vec::new(), Vec::new());
                 let mut fronts = BTreeSet::new();
+                // Dropped when this round ends, whichever way it does.
+                let mut waiting = Vec::new();
+                let mut batches_taken = 0;
                 for batch in
                     std::iter::once(first).chain(std::iter::from_fn(|| batches.try_recv().ok()))
                 {
                     match batch {
-                        Batch::Notices(batch) => notices.extend(batch),
+                        Batch::Notices(batch) => {
+                            batches_taken += 1;
+                            notices.extend(batch);
+                        }
+                        Batch::Waits(asker) => waiting.push(asker),
                         Batch::Sends(batch) => sends.extend(batch),
                         Batch::Kept(batch) => fronts.extend(batch),
                     }
@@ -595,7 +631,9 @@ impl Notices {
                 let store = store.clone();
                 let keys: Vec<_> = notices.iter().map(notice_key).collect();
                 let kept = tokio::task::spawn_blocking(move || store.keep(&notices, now_ms()));
-                match kept.await {
+                let kept = kept.await;
+                unwritten.fetch_sub(batches_taken, Ordering::AcqRel);
+                match kept {
                     Ok(Ok(fresh)) => {
                         for notice in fresh {
                             // No watch open is no one to tell.
@@ -657,8 +695,26 @@ impl Notices {
             })
             .collect();
         // Remembered only once queued, so a dropped batch is reported again.
-        if self.queue.try_send(Batch::Notices(fresh)).is_ok() {
-            queued.extend(keys);
+        self.unwritten.fetch_add(1, Ordering::AcqRel);
+        match self.queue.try_send(Batch::Notices(fresh)) {
+            Ok(()) => queued.extend(keys),
+            Err(_) => {
+                self.unwritten.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+    }
+
+    /// Waits until the notices reported so far can be read from the file. A page
+    /// reports those it holds and then reads them back with their records, and
+    /// nobody is told of one that is written only afterwards, unless the chat's
+    /// open list holds its message.
+    pub(crate) async fn written(&self) {
+        if self.unwritten.load(Ordering::Acquire) == 0 {
+            return;
+        }
+        let (asker, answer) = oneshot::channel();
+        if self.queue.try_send(Batch::Waits(asker)).is_ok() {
+            let _ = tokio::time::timeout(WRITTEN_WAIT, answer).await;
         }
     }
 

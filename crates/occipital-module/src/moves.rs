@@ -857,6 +857,9 @@ impl Moves {
                         let applied =
                             apply_stream(&path, &item, |batch| stores.files().import(batch));
                         stores.notices.learn_kept();
+                        if let Err(error) = stores.notices.learn_shown() {
+                            tracing::warn!(%error, "cannot read which wakes hold an answer");
+                        }
                         applied
                     })
                     .await

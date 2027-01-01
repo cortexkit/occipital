@@ -11,17 +11,23 @@ use super::*;
 /// `media_refs` serves each stored photo or file as a reference instead of a
 /// text marker, when asked. One declaring `sealed_history` may keep the chat's
 /// older messages as closed rows, and refuses a page of them unless asked for
-/// that form.
+/// that form. One declaring `sealed_first` serves them from there although its
+/// harness has them, too, so that nobody waits for a harness that is busy.
 pub(super) fn range_request(describe: Option<&RoleDescribe>, next: u64, limit: u64) -> ReadRequest {
+    wanting(describe, ReadRequest::range(next).with_limit(limit))
+}
+
+/// `request` with every member that [`range_request`] asks for.
+pub(super) fn wanting(describe: Option<&RoleDescribe>, request: ReadRequest) -> ReadRequest {
     let declares = |group: &str| describe.is_some_and(|describe| describe.declares(group));
-    let request = ReadRequest::range(next)
-        .with_limit(limit)
+    let request = request
         .with_max_bytes(2_097_152)
         .with_include_rich_ui(declares("rich_ui_stamp"))
         .with_include_reply_method(declares(capabilities::REPLY_METHOD))
         .with_include_turn_end_word(declares(capabilities::TURN_END_STAMP))
         .with_include_display_facts(declares("read_display_facts"))
-        .with_include_sealed(declares(capabilities::SEALED_HISTORY));
+        .with_include_sealed(declares(capabilities::SEALED_HISTORY))
+        .with_sealed_first(declares(capabilities::SEALED_FIRST));
     let (media, tool_media) = stored_media(describe);
     let request = match media {
         Some(media) => request.with_media(media),
@@ -92,11 +98,27 @@ impl BrocaSource {
         &self,
         head: Head,
         served: usize,
-        mut entries: Vec<Value>,
+        entries: Vec<Value>,
         pruned_reasoning: Vec<PrunedReasoning>,
         older: bool,
     ) -> Result<Snapshot, ReadError> {
         self.unchanged(&head).await?;
+        self.project(head, served, entries, pruned_reasoning, older, None)
+            .await
+    }
+
+    /// The rows of `entries`. Without `told` they stand one after the other, and
+    /// where turns end is found out from them ([`Self::mark_turns`]). With it
+    /// others stand between them ([`outline::Turns::mark`]).
+    pub(super) async fn project(
+        &self,
+        head: Head,
+        served: usize,
+        mut entries: Vec<Value>,
+        pruned_reasoning: Vec<PrunedReasoning>,
+        older: bool,
+        told: Option<&outline::Turns>,
+    ) -> Result<Snapshot, ReadError> {
         let (mut rows, ahead) = crate::app_reader::observe::synchronous("projection", || {
             self.rows_in_window(&entries, served, false, &pruned_reasoning)
         })?;
@@ -107,8 +129,13 @@ impl BrocaSource {
             .first()
             .and_then(|entry| entry["ordinal"].as_u64())
             .is_some_and(|ordinal| ordinal <= FIRST_ORDINAL);
-        self.mark_turns(&head, &mut rows, &entries, ahead, at_start)
-            .await;
+        match told {
+            Some(turns) => turns.mark(&mut rows, &entries),
+            None => {
+                self.mark_turns(&head, &mut rows, &entries, ahead, at_start)
+                    .await;
+            }
+        }
         self.close_turns(&mut rows, &entries).await;
         self.size_say_videos(&mut rows).await;
         self.mark_hand_offs(&mut rows).await;

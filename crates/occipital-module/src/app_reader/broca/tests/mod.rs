@@ -129,6 +129,9 @@ fn describe_with(groups: &[&str]) -> Value {
     if groups.contains(&"run_cancel") && !served.iter().any(|op| op == ops::RUN_CANCEL) {
         served.push(ops::RUN_CANCEL.into());
     }
+    if groups.contains(&"session_outline") {
+        served.push(ops::SESSION_OUTLINE.into());
+    }
     if groups.contains(&"stop_all") {
         served.push(ops::SESSION_STOP_ALL.into());
     }
@@ -354,7 +357,13 @@ fn runner_accepts(op: ReadOp, params: &Value) {
     use cortexkit_role_llm_runner::{history::HistoryRequest, read};
     let decoded = match op {
         ReadOp::Head => serde_json::from_value::<read::HeadRequest>(params.clone()).map(drop),
-        ReadOp::Read => serde_json::from_value::<read::ReadRequest>(params.clone()).map(drop),
+        ReadOp::Read | ReadOp::Exactly => {
+            serde_json::from_value::<read::ReadRequest>(params.clone()).map(drop)
+        }
+        ReadOp::Outline => serde_json::from_value::<
+            cortexkit_role_llm_runner::outline::OutlineRequest,
+        >(params.clone())
+        .map(drop),
         ReadOp::History => serde_json::from_value::<HistoryRequest>(params.clone()).map(drop),
         ReadOp::MediaRead => serde_json::from_value::<
             cortexkit_role_llm_runner::attachments::MediaReadRequest,
@@ -473,6 +482,14 @@ impl BrocaRoute for FakeRoute {
                 .unwrap()
                 .clone()
                 .ok_or_else(|| ReadError::new("provider_unavailable", "role.describe failed")),
+            "session.outline" => chat_list_outline::outline(&self.entries.lock().unwrap(), &params),
+            "session.read" if params.get("ordinals").is_some() => {
+                let entries = self.entries.lock().unwrap();
+                let page = chat_list_outline::exactly(&entries, &params)?;
+                let read = page["messages"].as_array().unwrap().len();
+                self.read_entries.fetch_add(read, Ordering::Relaxed);
+                Ok(page)
+            }
             "session.read" => {
                 assert_eq!(params["max_bytes"], 2_097_152);
                 assert!(params.get("session").is_none());
@@ -1908,6 +1925,7 @@ mod carried_cards_samples;
 mod catalog_withdrawn_samples;
 mod changed_by;
 mod chat_list_cases;
+mod chat_list_outline;
 pub(crate) mod chat_list_samples;
 mod chat_list_world;
 mod chat_not_readable_samples;

@@ -469,8 +469,6 @@ checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 [[package]]
 name = "cortexkit-agent-identity"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ff5f5341a2b1f52083a04265c7ac727e0e91e7e05c95eb4e7f23178a742515c"
 dependencies = [
  "cortexkit-project-identity",
  "serde",
@@ -480,8 +478,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-bus-client"
 version = "0.7.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4725ad86a0bd031e84806578316733d353a1a6434bc13bb3ce9c9a249dbdbee5"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -503,14 +499,10 @@ dependencies = [
 [[package]]
 name = "cortexkit-bus-naming"
 version = "0.5.41"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "510c32804c379c95826fcbc001562c24a229130580f365853ef8485582709182"
 
 [[package]]
 name = "cortexkit-bus-nats"
-version = "0.5.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf09e212ef0dd848370d2ab52b10ff1c7e34591d7aa93bb0a4a82438e0ab26cf"
+version = "0.5.12"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -524,9 +516,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-bus-trait"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99d5304c25fbd474819881cb0c6da816880318d9932fe7824f071390a81a54d7"
+version = "0.3.2"
 dependencies = [
  "async-trait",
  "sha2",
@@ -535,8 +525,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-causes"
 version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aabc4af1a56b30d8b20633d2185bd8a077f4cef07e285c658c30f3fe4a4d83db"
 dependencies = [
  "serde",
  "serde_json",
@@ -545,14 +533,10 @@ dependencies = [
 [[package]]
 name = "cortexkit-cli-output"
 version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93564d3d05e1bb17282f80074a618270515c946b121d2163bb99a99b9548eab7"
 
 [[package]]
 name = "cortexkit-doctor"
 version = "0.7.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99bccda6d3a384d46117218675564aed62c16d440ec9ac6ffb483bb4e6259441"
 dependencies = [
  "chrono",
  "cortexkit-causes",
@@ -574,8 +558,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-doctor-conformance"
 version = "0.7.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "450e92f8d3767b0473e1479523ec2751f4de0bcd5087a709ee5b9ca439c9145d"
 dependencies = [
  "cortexkit-doctor",
  "rustix",
@@ -587,8 +569,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-lease"
 version = "0.1.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7995aefd2a636a1b3edd7b63fd26695754f84cf2dfc2bde682deea6ae131677f"
 dependencies = [
  "fs2",
  "libc",
@@ -598,8 +578,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-log"
 version = "0.3.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0cb80feab9c8e04d72464ae2be52c4086a2a5d4e31b1fd005e8aa67bf0adb808"
 dependencies = [
  "chrono",
  "cortexkit-lease",
@@ -612,8 +590,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-log-manifest"
 version = "0.3.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa4c28495615044f3259db331b79de6d0c98f5b486dd9c4f163e738e4aed2157"
 dependencies = [
  "clap",
  "cortexkit-doctor",
@@ -682,8 +658,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-project-identity"
 version = "0.1.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b45e72c0266ce022169ad28e8f92e4b5d31f08e2b9936327258c201e170f902d"
 dependencies = [
  "serde",
  "serde_json",
@@ -692,8 +666,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-restore"
 version = "0.1.22"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8f335b54cdedd266dbe5901c623801162cadd4f1cc343b549e9ad30962793d1"
 dependencies = [
  "cortexkit-causes",
  "serde",
@@ -707,8 +679,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-rich-ui-syntax"
 version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad1ccbf025027cb7c2e8dbe02518ec6918c104a792026d4ae9422e346264747d"
 dependencies = [
  "pulldown-cmark",
 ]
@@ -716,8 +686,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-role-agent-data"
 version = "0.5.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ed7817a5ce2f32cdb50a39b6d1019e209711974123538416fdfa5c44465adfa"
 dependencies = [
  "serde",
  "serde_json",
@@ -726,8 +694,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-role-budget"
 version = "0.1.36"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b6c03a9659f1860f94b9ee7d6e6ca4bb74dc10a7903285b036a7e8db6f9cfa0"
 dependencies = [
  "serde",
  "serde_json",
@@ -735,9 +701,7 @@ dependencies = [
 
 [[package]]
 name = "cortexkit-role-llm-runner"
-version = "0.10.130"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba68c7c30babbb62e933c784f5eb601dc1b2dd192ec449cf586d2a143db4e9aa"
+version = "0.10.132"
 dependencies = [
  "base64 0.22.1",
  "cortexkit-causes",
@@ -753,8 +717,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-role-tool-display"
 version = "0.1.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03f1774077c4c419b0b188d78d31d34b4ff734f9125c14dfeb39550e9267a1c2"
 dependencies = [
  "serde",
  "serde_jcs",
@@ -766,8 +728,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-role-tool-provider"
 version = "0.15.50"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8267e155263004373392ee48ff5c2c62a9a8273a489b2b60b2ed72695961c5c2"
 dependencies = [
  "cortexkit-bus-naming",
  "cortexkit-role-tool-display",
@@ -781,8 +741,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-role-user-commands"
 version = "0.1.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "475719a7173fbcdc64473b07e73ec6f17a2a19f3216462e51e9e0bdfc442bc90"
 dependencies = [
  "serde",
  "serde_jcs",
@@ -807,8 +765,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-store-types"
 version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2196327cd1d23c6c9e6342eec6af033e9a421155423deab89b9999978d32890"
 dependencies = [
  "serde",
 ]
@@ -816,8 +772,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-test-support"
 version = "0.1.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97d9eba75baef9e61569a72e14fa4ee029efa75e052b63b7e20f6c1ca2c2197a"
 dependencies = [
  "file-id",
  "rustix",
@@ -829,8 +783,6 @@ dependencies = [
 [[package]]
 name = "cortexkit-windows-program-info"
 version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bec8a3528ce09d58f93c6de26eaf13ffe54beed88e5b8604e3eadb2eddbdfbd"
 
 [[package]]
 name = "cpufeatures"
@@ -3779,3 +3731,7 @@ dependencies = [
  "syn 3.0.9",
  "winnow",
 ]
+
+[[patch.unused]]
+name = "cortexkit-store"
+version = "0.5.17"

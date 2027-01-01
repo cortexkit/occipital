@@ -99,8 +99,13 @@ fn run_key(run: &str) -> String {
 /// last turn (`turns::scan`'s `settled_end`). A run state this build doesn't
 /// know counts as going.
 fn settled_end(head: &Head, entries: &[Value]) -> bool {
-    use cortexkit_role_llm_runner::run::states;
     let newest = entries.last().and_then(|entry| entry["ordinal"].as_u64());
+    newest.is_some() && newest == head.last_ordinal && is_settled(head)
+}
+
+/// Whether nothing can join the newest turn of the history `head` names.
+pub(super) fn is_settled(head: &Head) -> bool {
+    use cortexkit_role_llm_runner::run::states;
     let ended = head.last_run.as_ref().is_none_or(|run| {
         [
             states::COMPLETED,
@@ -113,7 +118,7 @@ fn settled_end(head: &Head, entries: &[Value]) -> bool {
         ]
         .contains(&run.state.as_str())
     });
-    newest.is_some() && newest == head.last_ordinal && ended && !head.history_intake
+    ended && !head.history_intake
 }
 
 /// The messages of `entries` with the rows built from them. An entry whose

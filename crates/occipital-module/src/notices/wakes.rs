@@ -21,7 +21,9 @@
 //! record its send has in any session, and none when two sessions hold one.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use cortexkit_role_llm_runner::outline;
 use cortexkit_role_tool_display::{write_outcome, InvalidParams, WakeWrite, WriteReply};
 use occipital_app_reader::chat_list::stored::joined_id;
 use rusqlite::OptionalExtension;
@@ -132,6 +134,9 @@ impl NoticeStore {
         body: &[u8],
         now_ms: i64,
     ) -> Result<Result<WriteReply, ErrorBody>, StoreError> {
+        if is_shown(body) {
+            self.shown.guard().insert(outline::mark(send_id));
+        }
         self.write_once(
             SendTable::Wakes,
             session,
@@ -384,7 +389,67 @@ impl SendTable {
     }
 }
 
+/// How many records one look through them takes in, so that it never holds the file
+/// for long.
+const LEARNED: usize = if cfg!(test) { 50 } else { 5_000 };
+
+/// Whether a wake brought the person's answer to a question, or a voice call.
+fn is_shown(body: &[u8]) -> bool {
+    let holds = |word: &[u8]| body.windows(word.len()).any(|some| some == word);
+    holds(b"\"ask_answer\"") || holds(b"\"voice_call\"")
+}
+
+impl NoticeStore {
+    /// Finds the sends that the Simple view shows ([`Self::shows`]) in the whole
+    /// file. Few are, and only their words say so.
+    pub(crate) fn learn_shown(&self) -> Result<(), StoreError> {
+        let mut last = [String::new(), String::new(), String::new()];
+        loop {
+            let (count, shown) = self.file.with_read(|conn| {
+                let mut statement = conn.prepare_cached(
+                    "SELECT session, sender, send_id, body FROM wake_records
+                     WHERE (session, sender, send_id) > (?1, ?2, ?3)
+                     ORDER BY session, sender, send_id LIMIT ?4",
+                )?;
+                let [session, sender, send] = &last;
+                let mut rows =
+                    statement.query(rusqlite::params![session, sender, send, LEARNED as i64])?;
+                let (mut count, mut shown, mut at) = (0, Vec::new(), last.clone());
+                while let Some(row) = rows.next()? {
+                    count += 1;
+                    if row.get_ref(3)?.as_blob().is_ok_and(is_shown) {
+                        shown.push(outline::mark(row.get_ref(2)?.as_str()?));
+                    }
+                    if count == LEARNED {
+                        at = [row.get(0)?, row.get(1)?, row.get(2)?];
+                    }
+                }
+                last = at;
+                Ok((count, shown))
+            })?;
+            self.shown.guard().extend(shown);
+            if count < LEARNED {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Whether the send with this mark brought the person's answer to a question, or
+    /// a voice call.
+    pub(crate) fn shows(&self, mark: &str) -> bool {
+        self.shown.guard().contains(mark)
+    }
+}
+
 impl Notices {
+    /// The store, once it is known which sends the Simple view shows.
+    pub(crate) async fn knows_shown(&self) -> Arc<NoticeStore> {
+        let mut learned = self.learned.subscribe();
+        // It ends only with this module.
+        let _ = learned.wait_for(|learned| *learned).await;
+        self.store.clone()
+    }
+
     /// The messages in `runner`'s `session` that `sender`'s sends became, in
     /// the sends' order. `read` are messages just read, whose sends may not be
     /// in the file yet. A send no read has named is left out.
@@ -656,6 +721,33 @@ mod tests {
             }
             other => panic!("unexpected outcome {other:?}"),
         }
+    }
+
+    /// Which wakes the Simple view shows is known for new ones, and after a start
+    /// for those of before.
+    #[tokio::test]
+    async fn the_wakes_with_answers_are_known_after_a_start() {
+        let dir = ScratchDir::new("occipital-wake-shown");
+        let (_main, notices) = started(&dir);
+        let store = notices.knows_shown().await;
+        let many = 2 * LEARNED + 7;
+        for at in 0..many {
+            let kind = if at % 10 == 3 { "ask_answer" } else { "peer" };
+            let body = json!({"items": [{"kind": kind}]}).to_string();
+            let (session, send) = (format!("ses_{}", at % 9), format!("send_{at}"));
+            let kept = store.write_wake(&session, "prefrontal", &send, "broca", body.as_bytes(), 1);
+            assert!(kept.unwrap().is_ok());
+        }
+        let check = || {
+            for at in 0..many {
+                let mark = outline::mark(&format!("send_{at}"));
+                assert_eq!(store.shows(&mark), at % 10 == 3, "{at}");
+            }
+        };
+        check();
+        store.shown.guard().clear();
+        store.learn_shown().unwrap();
+        check();
     }
 
     /// Each of the contract's writes is stored once, the same bytes again are

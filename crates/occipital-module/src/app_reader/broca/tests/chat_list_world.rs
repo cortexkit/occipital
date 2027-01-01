@@ -15,17 +15,21 @@ use crate::app_reader::{chat_list, AppReader};
 use crate::display::app::Hint;
 
 /// The numbers of one chat: the same ones for the same seed.
-struct Dice(u64);
+pub(super) struct Dice(u64);
 
 impl Dice {
-    fn roll(&mut self, sides: u64) -> u64 {
+    pub(super) fn new(seed: u64) -> Self {
+        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    pub(super) fn roll(&mut self, sides: u64) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         self.0 % sides
     }
 
-    fn odds(&mut self, of: u64) -> bool {
+    pub(super) fn odds(&mut self, of: u64) -> bool {
         self.roll(of) == 0
     }
 }
@@ -335,7 +339,7 @@ async fn live(seed: u64) {
     let c = chat(false, vec![person(1, "Is the page ready?")]).await;
     let mut world = World {
         c,
-        dice: Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
+        dice: Dice::new(seed),
         later: Vec::new(),
         log: Vec::new(),
         rewritten: 0,

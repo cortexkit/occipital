@@ -344,6 +344,8 @@ const READ_LIMIT: u64 = 500;
 const FIRST_ORDINAL: u64 = 1;
 /// The log identity Broca gives a session it has never written, and no other.
 const UNWRITTEN: &str = "unwritten";
+/// The refusal of a number that no message has any more.
+const UNKNOWN_ORDINAL: &str = "unknown_ordinal";
 
 /// Only observation operations can cross this adapter's route boundary. In
 /// particular, attaching a reader never opens a session or acquires its owner.
@@ -351,6 +353,10 @@ const UNWRITTEN: &str = "unwritten";
 pub enum ReadOp {
     Head,
     Read,
+    /// Messages by their numbers.
+    Exactly,
+    /// What messages are, without their content.
+    Outline,
     History,
     Status,
     /// Learn the runner's capability groups before interpreting optional metadata
@@ -366,7 +372,8 @@ impl ReadOp {
     pub(super) fn method(self) -> &'static str {
         match self {
             Self::Head => "session.head",
-            Self::Read => "session.read",
+            Self::Read | Self::Exactly => "session.read",
+            Self::Outline => "session.outline",
             Self::History => "session.history",
             Self::Status => "run.status",
             Self::Describe => "role.describe",
@@ -1151,6 +1158,7 @@ fn final_refusal(op: ReadOp, code: Option<&str>) -> Option<&'static str> {
         (ReadOp::MediaRead, "unknown_media") => Some("unknown_media"),
         (ReadOp::MediaRead, "invalid_params") => Some("invalid_params"),
         (ReadOp::PlanView, "no_plan") => Some("no_plan"),
+        (ReadOp::Exactly | ReadOp::Outline, UNKNOWN_ORDINAL) => Some(UNKNOWN_ORDINAL),
         (ReadOp::PlanView, "too_large") => Some("too_large"),
         _ => None,
     }
@@ -1898,6 +1906,7 @@ pub struct BrocaSource {
 mod calls;
 pub(crate) mod list;
 mod old_calls;
+pub(crate) mod outline;
 pub use calls::NamedCalls;
 mod turns;
 mod windows;
@@ -2046,6 +2055,18 @@ impl BrocaSource {
         }
     }
 
+    /// The modules that front voice calls.
+    pub(crate) async fn voice_fronts(&self) -> HashSet<String> {
+        let mut fronts = self.route.voice_fronts().await;
+        let notices = self.notices.guard().clone();
+        if let Some(notices) = notices.get() {
+            notices.keep_records_of(&fronts);
+            // One that is off, or that hasn't run since this module started.
+            fronts.extend(notices.voice_modules());
+        }
+        fronts
+    }
+
     /// Mark `handOff: true` on each row a voice front sent (`sentBy` naming a
     /// module the daemon's catalog lists as providing [`VOICE_FRONT`]): what a
     /// voice call hands the agent. The apps draw such a row as a line from the
@@ -2066,13 +2087,7 @@ impl BrocaSource {
         if !rows.iter().any(any) {
             return;
         }
-        let mut fronts = self.route.voice_fronts().await;
-        let notices = self.notices.guard().clone();
-        if let Some(notices) = notices.get() {
-            notices.keep_records_of(&fronts);
-            // One that is off, or that hasn't run since this module started.
-            fronts.extend(notices.voice_modules());
-        }
+        let fronts = self.voice_fronts().await;
         let mark = |own: &mut Value| {
             if sent_by(own).is_some_and(|module| fronts.contains(&module)) {
                 own["handOff"] = Value::Bool(true);
@@ -2647,6 +2662,7 @@ impl BrocaSource {
             // model sees, and doesn't bound what the apps may read.
             first_ordinal: meta.last_ordinal.map(|_| FIRST_ORDINAL),
             last_ordinal: meta.last_ordinal,
+            sealed_through: meta.sealed_through,
             history_version: Some(meta.history_version),
             incarnation: Some(meta.incarnation.clone()),
             input,
@@ -2870,6 +2886,9 @@ struct RawPage {
     pruned_reasoning: Vec<PrunedReasoning>,
     #[serde(default, alias = "nextFromOrdinal")]
     next_from_ordinal: Option<u64>,
+    /// On a read by numbers, the first of them that is left out.
+    #[serde(default)]
+    next_ordinal: Option<u64>,
     history_version: u64,
     incarnation: String,
     /// The shape of the page's messages when it isn't the runner's own

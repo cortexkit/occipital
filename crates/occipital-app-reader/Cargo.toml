@@ -14,7 +14,7 @@ description = "Turns a runner's stored messages and live events into the one lis
 [dependencies]
 async-trait = "0.1"
 cortexkit-role-budget = "=0.1.36"
-cortexkit-role-llm-runner = "=0.10.130"
+cortexkit-role-llm-runner = "=0.10.132"
 occipital-chat-list = { package = "cortexkit-occipital-chat-list", path = "../occipital-chat-list" }
 # Whose words a row holds, shared with the apps' stretch rule (`chat::who`).
 occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }

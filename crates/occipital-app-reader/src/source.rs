@@ -132,6 +132,9 @@ pub struct Head {
     pub first_ordinal: Option<u64>,
     /// The newest assigned ordinal, for bounded source reads; not a phone field.
     pub last_ordinal: Option<u64>,
+    /// The last message that the runner serves from the sealed history, or
+    /// `None` where it doesn't say. Zero means that nothing is sealed yet.
+    pub sealed_through: Option<u64>,
     /// Rises when already-served history is rewritten (an edit, a revert or a
     /// renumbering), never on an append, and never at a compaction cut, which
     /// leaves every stored message in place.
