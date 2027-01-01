@@ -42,9 +42,10 @@ const MOST_INSTRUCTIONS: usize = 2 * 1024;
 /// the words it was given.
 const MOST_WAITING: usize = 512 * 1024;
 
-/// How many stored messages are held, and to how many they are cut back.
-const HELD: usize = 1_500;
-const CUT_TO: usize = 1_000;
+/// The most bytes that a chat's stored messages take here, which is enough for
+/// thousands of them, and to how many they are cut back.
+const HELD: usize = 16 * 1024 * 1024;
+const CUT_TO: usize = HELD / 4 * 3;
 /// Live events can still be on their way for so many of the newest messages.
 const NEWEST: usize = 200;
 /// How many changes a watch can be behind and still go on.
@@ -67,6 +68,8 @@ pub struct ChatList {
     /// The first number a watch can go on from.
     since: u64,
     messages: BTreeMap<u64, Held>,
+    /// How many bytes they take.
+    bytes: usize,
     /// What the messages are held against in few bytes.
     packer: Packer,
     /// The number the messages held here begin at, and that of the runner's
@@ -147,6 +150,7 @@ impl ChatList {
             n: first,
             since: first,
             messages: BTreeMap::new(),
+            bytes: 0,
             packer: Packer::default(),
             first: 0,
             last: 0,
@@ -276,12 +280,14 @@ impl ChatList {
             false => self.open.remove(&ordinal),
         };
         let held = Held::new(message, &mut self.packer);
+        self.bytes += held.size();
         if let Some(before) = self.messages.insert(ordinal, held) {
             self.lose(before);
         }
     }
 
     fn lose(&mut self, held: Held) {
+        self.bytes -= held.size();
         let settled = held.settled.into_iter();
         self.lost.extend(settled.flat_map(|settled| settled.ids));
     }
@@ -345,8 +351,14 @@ impl ChatList {
         }
         self.last = last;
         self.live.caught_up(last);
-        if self.messages.len() > HELD {
-            self.cut_to(CUT_TO);
+        if self.bytes > HELD {
+            let mut stays = 0;
+            let newest = self.messages.values().rev();
+            let newest = newest.take_while(|held| {
+                stays += held.size();
+                stays <= CUT_TO
+            });
+            self.cut_to(newest.count().max(1));
         }
         self.forget_unheld();
         fn mids(messages: &BTreeMap<u64, Held>) -> impl Iterator<Item = &str> {
@@ -399,7 +411,7 @@ impl ChatList {
     /// Whether so many messages are held that a read further back shouldn't
     /// add more. [`Self::above`] serves those.
     pub fn is_full(&self) -> bool {
-        self.messages.len() >= HELD
+        self.bytes >= CUT_TO
     }
 
     /// Which of these rows, read from `from` up to `end`, differ from what is

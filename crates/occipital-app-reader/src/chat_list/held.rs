@@ -81,6 +81,11 @@ impl Held {
         }
     }
 
+    /// About how many bytes it takes here, with its entries.
+    pub fn size(&self) -> usize {
+        size_of::<Self>() + self.packed.size() + 3 * size_of::<Drawn>()
+    }
+
     pub fn message(&self, packer: &Packer) -> Option<Message> {
         read(&mut Reader(&packer.unpack(&self.packed)?))
     }

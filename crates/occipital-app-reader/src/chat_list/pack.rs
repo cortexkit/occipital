@@ -30,6 +30,12 @@ pub(super) struct Packed {
     by_sample: bool,
 }
 
+impl Packed {
+    pub fn size(&self) -> usize {
+        self.bytes.len()
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Packer {
     sample: Vec<u8>,

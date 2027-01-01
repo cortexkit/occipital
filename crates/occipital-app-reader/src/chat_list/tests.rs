@@ -1849,3 +1849,41 @@ fn an_ask_is_told_by_the_whole_call() {
         .collect();
     assert_eq!(asks, [(false, false), (true, true)]);
 }
+
+/// A long chat keeps its newest messages, as many as fit.
+#[test]
+fn a_chat_holds_as_much_as_fits() {
+    let mut list = ChatList::new("log".into(), 1);
+    // Words that can't be made smaller.
+    let words = |at: u64| -> String {
+        let word = |n: u64| {
+            format!(
+                "{:x}",
+                (at * 10_000 + n).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            )
+        };
+        (0..4_000).map(word).collect()
+    };
+    for at in 1..=500 {
+        let display = json!({"role": "assistant", "parts": [{"type": "text", "text": words(at)}]});
+        let row = Row {
+            mid: format!("m{at}"),
+            ordinal: Some(at),
+            written_at: None,
+            display,
+            results: vec![],
+            run: None,
+        };
+        let message = Message {
+            row,
+            facts: Facts::default(),
+        };
+        list.read(at, at, vec![message], at == 1);
+        list.change();
+    }
+    assert!(list.bytes <= HELD, "{}", list.bytes);
+    assert!(list.count() > 200 && list.count() < 500, "{}", list.count());
+    assert!(!list.from_start() && list.holds("m500") && !list.holds("m1"));
+    let (page, _) = list.page(View::Full, None, 1);
+    assert_eq!(page.entries[0].content["text"], words(500));
+}
