@@ -1,0 +1,23 @@
+{
+  "baseline": {
+    "accepted_generation": 0,
+    "applied_generation": 0,
+    "cache": {
+      "basis": "frozen-policy",
+      "read_refreshes_ttl": true,
+      "ttl_ms": 300000,
+      "ttl_options_ms": [300000, 3600000],
+      "warm": "supported"
+    },
+    "items": [],
+    "rungs": {
+      "system_text": ["on_prefix_rebuild", "on_next_view", "immediately"],
+      "tools": ["on_prefix_rebuild", "on_next_view", "immediately"]
+    },
+    "session_capabilities": {"mid_run_apply": true},
+    "tool_names": []
+  },
+  "delivered": {"as": "turn", "ref": "first"},
+  "run_id": "first",
+  "state": "active"
+}

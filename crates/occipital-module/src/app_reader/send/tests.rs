@@ -1658,6 +1658,33 @@ async fn a_message_whose_cost_was_declined_says_so_and_stays_unsent() {
     keep_in("chat-list-declined-v1", "refused", &refusal.detail.unwrap());
 }
 
+/// Model Runner names a chat's first plan in the answer about the message that
+/// created it, in an older and a newer form (`tests/data/broca-send-status-baseline-v1/`).
+/// What became of the message reads the same with both.
+#[test]
+fn the_plan_in_a_first_messages_status_changes_nothing() {
+    let folder = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/broca-send-status-baseline-v1"
+    );
+    for name in [
+        "planned-before",
+        "planned-after",
+        "planless-before",
+        "planless-after",
+    ] {
+        let file = std::fs::read(format!("{folder}/{name}.json")).unwrap();
+        let answer: Value = serde_json::from_slice(&file).unwrap();
+        assert_eq!(head_fate(Ok(&answer)), Fate::Delivered, "{name}");
+        assert_eq!(
+            steer_fate(Ok(answer.clone()), true),
+            Fate::Delivered,
+            "{name}"
+        );
+        assert_eq!(told_of(&Ok(answer)), (true, "active:turn".into()), "{name}");
+    }
+}
+
 /// A send whose first answer already says the runner can't confirm it is listed
 /// `unknown` at once, and not followed.
 #[tokio::test(start_paused = true)]

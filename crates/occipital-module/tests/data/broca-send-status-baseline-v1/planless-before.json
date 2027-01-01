@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "accepted_generation": 0,
+    "applied_generation": 0,
+    "items": [],
+    "rungs": {
+      "system_text": ["on_prefix_rebuild", "on_next_view", "immediately"],
+      "tools": ["on_prefix_rebuild", "on_next_view", "immediately"]
+    },
+    "tool_names": []
+  },
+  "delivered": {"as": "turn", "ref": "first"},
+  "run_id": "first",
+  "state": "active"
+}
