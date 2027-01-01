@@ -384,7 +384,10 @@ pub(super) async fn keep(
     }
     let chat = app.chats.keep(key, session, harness);
     opened(app, &chat).await?;
-    while further {
+    if !further {
+        return Ok(());
+    }
+    loop {
         let wants = chat.change_silently(|list| {
             let oldest = list.oldest().filter(|_| !list.from_start())?;
             let goes_on =
@@ -392,11 +395,10 @@ pub(super) async fn keep(
             goes_on.then(|| (list.log().to_owned(), oldest))
         });
         let Some((log, oldest)) = wants.flatten() else {
-            break;
+            return Ok(());
         };
         read_back(app, &chat, &log, oldest, CATCH_UP as u32).await?;
     }
-    Ok(())
 }
 
 /// Has only the chats of these sessions stay ready. The others rest, as chats do

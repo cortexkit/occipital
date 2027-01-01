@@ -44,6 +44,7 @@ licenses/                components.json, the parts of a release binary whose li
 - `app_reader/route.rs`: each app request's path back to the app (the `Exchange`), and reads and watches run over it.
 - `app_reader/observe.rs`: read deadlines, request logging and the slow-request warning.
 - `app_reader/chat_list.rs`: the chat list's one reader per chat, and its two calls. `app_reader/broca/list.rs` is what it takes from the session's source; `send_words.rs` keeps the words of messages that wait.
+- `app_reader/ready.rs`: keeps every agent's chat ready in memory, from Entorhinal's list of them.
 - `app_reader/send.rs`, `send/`: sends, Stop and Stop everything. `send_store.rs` keeps the receipts that answer a repeated send; `send_queue.rs` the sends a runner accepted but hasn't stored, or didn't deliver; `send_retry.rs` the sends kept for a runner that couldn't take them, which `send/resend.rs` sends again.
 - `app_reader/uploads.rs`, `uploads/`: uploads, their store, and placing files in a project.
 - `display.rs`, `display/`: `display.write` and the records pulled after a provider's bus event (`display/pull.rs`), the display stores, view fetching, call pins, the apps' tool reads, model names, and `display/daemon.rs`, the connection those view fetches and name lookups call other modules on (the app reader connects on its own to call runners and Entorhinal, in `app_reader/broca.rs`).
