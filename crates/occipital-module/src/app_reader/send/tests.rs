@@ -1616,6 +1616,33 @@ async fn a_message_whose_cost_was_declined_says_so_and_stays_unsent() {
         assert_eq!(sends(), before, "{says}");
     }
 
+    // Model Runner's own answer for one that a full limit ended while it waited:
+    // nobody said no, so the entry doesn't either.
+    let full: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/broca-declined-v1/ended-at-the-limit-while-waiting.reopened.run_result.json"
+    )))
+    .unwrap();
+    let f = fixture(Kind::Head);
+    {
+        let mut status = declined["send_status"].clone();
+        status.as_object_mut().unwrap().remove("detail");
+        let mut replies = f.runner.captured.lock().unwrap();
+        replies.insert("session.send_status", json!({ "result": status }));
+        replies.insert("run.status", json!({ "result": full }));
+    }
+    f.sender.send(message("q2", "hello")).await.unwrap();
+    f.now.store(START + 5_000, Ordering::SeqCst);
+    let list = || f.receipts.queue().list("s").unwrap();
+    eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+    let (rows, _) = list().unwrap();
+    assert_eq!(rows[0]["runnerCode"], "spend_limit_reached", "{}", rows[0]);
+    assert_ne!(
+        rows[0]["detail"]["limit"]["reason"], "declined",
+        "{}",
+        rows[0]
+    );
+
     let mut detail = recorded["refusal"]["detail"].clone();
     let refusal = refused("spend_limit_reached", "a limit", Some(&detail));
     assert_eq!(refusal.detail.unwrap().get("limit"), None);

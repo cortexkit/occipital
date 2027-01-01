@@ -240,6 +240,65 @@ async fn a_turn_that_ended_with_a_no_says_so() {
     }
 }
 
+/// Model Runner's own answers for a message that ended because of its cost, and
+/// for one that a hook refused (`tests/data/broca-declined-v1/`, with its
+/// README). Only the limit's reason tells a person's no from a full limit.
+#[tokio::test]
+async fn model_runner_says_whether_the_person_said_no() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-declined-v1");
+    let sums = std::fs::read_to_string(folder.join("SHA256SUMS")).unwrap();
+    for line in sums.lines() {
+        let (expected, name) = line.split_once("  ").unwrap();
+        let bytes = std::fs::read(folder.join(name)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected, "{name}");
+    }
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(folder.join(name)).unwrap()).unwrap()
+    };
+    for (case, reason, nothing_ran) in [
+        ("declined-before-the-first-request", Some("declined"), true),
+        ("declined-after-a-step", Some("declined"), false),
+        ("declined-after-a-full-account", Some("declined"), false),
+        (
+            "ended-at-the-limit-before-the-first-request",
+            Some("limit_reached"),
+            true,
+        ),
+        (
+            "ended-at-the-limit-after-a-step",
+            Some("limit_reached"),
+            false,
+        ),
+        ("refused-by-a-hook", None, true),
+    ] {
+        let mut read_as = Vec::new();
+        for form in ["open", "reopened"] {
+            let name = format!("{case}.{form}.head.json");
+            if !folder.join(&name).exists() {
+                continue;
+            }
+            let run = ended_run(&read(&name)).await;
+            let error = &run["error"];
+            let code = match reason {
+                Some(_) => "spend_limit_reached",
+                None => "pre_user_unavailable",
+            };
+            assert_eq!(error["providerCode"], code, "{name}");
+            let limit = error.get("detail").map(|detail| &detail["limit"]);
+            assert_eq!(
+                limit.and_then(|limit| limit["reason"].as_str()),
+                reason,
+                "{name}"
+            );
+            let says = nothing_ran.then_some(json!(true));
+            assert_eq!(error.get("nothingRan"), says.as_ref(), "{name}");
+            read_as.push(run);
+        }
+        assert!(!read_as.is_empty(), "{case}");
+        assert!(read_as.windows(2).all(|pair| pair[0] == pair[1]), "{case}");
+    }
+}
+
 /// The app's `lastRun` for a head whose last run ended in an error.
 async fn ended_run(head: &Value) -> Value {
     let route = FakeRoute::new();
