@@ -71,6 +71,13 @@ pub struct Live {
     /// so a step that begins now has no place until the read says what stands
     /// above it.
     behind: bool,
+    /// The turn whose first step began last.
+    begun: Option<String>,
+    /// The runner said that it stored a message since the last turn ended, so
+    /// the one that the next turn answers is probably read.
+    heard: bool,
+    /// See [`Self::began_turn`].
+    began_turn: Option<bool>,
 }
 
 #[derive(Debug)]
@@ -275,7 +282,10 @@ impl Live {
                 }
                 Next::Nothing
             }
-            (Some("control"), Some("message_finished")) => Next::Read,
+            (Some("control"), Some("message_finished")) => {
+                self.heard = true;
+                Next::Read
+            }
             (Some("control"), Some("tool_started")) => {
                 let (Some(message), Some(call)) = (text("mid"), text("tool_call_id")) else {
                     return Next::Nothing;
@@ -370,6 +380,7 @@ impl Live {
                 if self.turn.as_deref() == text("run_id") {
                     self.turn = None;
                 }
+                self.heard = false;
                 Next::Read
             }
             // The module keeps what a notice says, and that shows with its call.
@@ -429,12 +440,22 @@ impl Live {
             .map_or(message, String::as_str)
             .to_owned();
         // What it was before comes again from its beginning.
+        let before = self.steps.len();
         self.steps.retain(|step| !step.old || step.name != name);
+        let comes_again = self.steps.len() < before;
         let at = self.steps.iter().position(|step| step.name == name);
         if at.is_none() {
             self.go_on();
         }
         let at = at.unwrap_or_else(|| {
+            let is_first = match &self.turn {
+                Some(_) => self.begun != self.turn,
+                None => self.steps.iter().all(|step| step.old),
+            };
+            // One that comes again is on the screen, and stays there.
+            let asks = is_first && !comes_again && !self.behind;
+            self.began_turn = asks.then_some(self.heard);
+            self.begun.clone_from(&self.turn);
             let last = match self.steps.iter().rfind(|step| !step.old) {
                 Some(step) => step.ordinal,
                 None => Some(newest),
@@ -454,6 +475,22 @@ impl Live {
             self.steps.len() - 1
         });
         &mut self.steps[at]
+    }
+
+    /// Whether the event taken last began the first step of a turn that has its
+    /// place, and if so, whether the runner had said that it stored a message
+    /// since the turn before.
+    pub fn began_turn(&mut self) -> Option<bool> {
+        self.began_turn.take()
+    }
+
+    /// The step that just began gets its place, and shows, only once the history
+    /// was read. [`Self::caught_up`] has to follow.
+    pub fn look_first(&mut self) {
+        self.behind = true;
+        if let Some(step) = self.steps.last_mut() {
+            step.ordinal = None;
+        }
     }
 
     /// The runner seeds a reader that joins a running turn from its head.
@@ -502,6 +539,7 @@ impl Live {
     /// screen stands until [`Self::replayed`], or as long as there is trouble.
     pub fn forget(&mut self) {
         self.behind = true;
+        self.heard = false;
         let comes_again = |step: &&mut Step| step.end != StepEnd::Stopped;
         self.steps
             .iter_mut()

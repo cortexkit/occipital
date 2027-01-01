@@ -13,7 +13,8 @@ description = "Turns a runner's stored messages and live events into the one lis
 # test-vectors/ by their bytes, so those files must not change.
 [dependencies]
 async-trait = "0.1"
-cortexkit-role-llm-runner = "=0.10.117"
+cortexkit-role-budget = "=0.1.36"
+cortexkit-role-llm-runner = "=0.10.124"
 occipital-chat-list = { package = "cortexkit-occipital-chat-list", path = "../occipital-chat-list" }
 # Whose words a row holds, shared with the apps' stretch rule (`chat::who`).
 occipital-lang = { package = "cortexkit-occipital-lang", path = "../occipital-lang" }
@@ -23,7 +24,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 # Warnings go to whatever logger the serving module installs.
 tracing = "0.1"
 
-[dev-dependencies]
-# The recordings' checksums.
+# Bounded riding-notice identities and the recordings' checksums.
 sha2 = "0.10"
+
+[dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "test-util"] }

@@ -89,6 +89,11 @@ pub const GROUPS: &[Group] = &[
                 "Sends your message to a Fonso, with its pictures and files.",
             ),
             (
+                "session.retry_unsent",
+                "Retry an unsent message",
+                "Retries a message stopped by an account limit on the model you chose.",
+            ),
+            (
                 "session.promote_send",
                 "Send a waiting message now",
                 "Gives a Fonso a message that waits for its turn to end while it still works.",

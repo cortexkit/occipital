@@ -16,11 +16,13 @@ An entry is one thing on screen: a passage, a thought, a call, a message, a noti
 | `rev` | A number that rises with every change. It counts over the whole chat. |
 | `simple` | Whether the apps' Simple view shows the entry. |
 | `turn`, `step`, `message` | What the entry belongs to. `message` is the stored name, which search and links use. |
-| `state` | How far the entry is, absent when nothing more is expected of it. A message is `waiting`, `refused`, `unknown` (the runner can't say that it arrived) or `withdrawn`; words are `writing` or `stopped` (the unfinished part of an answer the person stopped, which stays until the chat goes on); a call is `running`, `failed` (it ran and answered with an error) or `unanswered` (it got no answer; the content's `unanswered` says why, such as `cancelled` when the person stopped the turn). |
+| `state` | How far the entry is, absent when nothing more is expected of it. A message is `waiting`, `refused`, `unknown` (the runner can't say that it arrived) or `withdrawn`; words are `writing` or `stopped` (the unfinished part of an answer the person stopped, which stays until the chat goes on); a call is `writing` (the model is still writing its input, so the content has no `input` yet), `running`, `failed` (it ran and answered with an error) or `unanswered` (it got no answer; the content's `unanswered` says why, such as `cancelled` when the person stopped the turn). |
 
 What decides a row's height comes with the entry's first form: its kind, whether a reply is rich, the size of a picture or video, a call's tool. The one exception is a picture a model writes into its text.
 
 A withdrawn entry is a version like any other: `id`, `rev` and `state: withdrawn`, without content.
+
+A module's notice whose card is still coming has `content.awaitsRecord: true`. Draw it at once as it will stand with its card, so that nothing moves when that arrives. The member goes when the card comes. If none came within about a minute, it becomes `false` and stays: the notice keeps its form, and opening it shows its `text`.
 
 The entry `chat` is the chat's own state: what it is doing or waiting for, how the last run ended, its model, the running call.
 
@@ -35,6 +37,8 @@ For a stored reply, use `content.step.model` on its blocks to tell which model w
 - **A message:** its files with name, size and dimensions. A message an agent sent with its message tool also carries the quote and the message it answers. When a module changed the person's text before the model got it, as the person had allowed it to, `changedBy` names the modules' ids in their order; the text is the changed one, and what stood there before is kept nowhere.
 - **A notice:** the record its module wrote for it.
 - **A finished voice call:** the record its module wrote, with the call's length and what was said on it, and in `passedOn` the ids of the entries the call handed the agent. It stands where the call ended.
+
+While a turn is open and no call is running, the `chat` entry can carry `content.lastCall` for the latest tool call known to belong to that turn. It includes the entry id and available `callKey`, `tool`, `schemaPin`, `startedAtMs`, `start` and `record`. This lets a chat opened mid-turn keep showing the last action between steps, even in Simple view. A running call takes precedence. Without a known call in the current turn the field is absent.
 
 ## An answer
 

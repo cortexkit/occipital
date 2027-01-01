@@ -1166,6 +1166,73 @@ async fn recent_and_live_chat_metadata_survive_closed_cache_pressure() {
 mod chatgpt_served_tier_1202;
 mod fallback_round;
 mod host_retry_waits_1201;
+#[tokio::test(start_paused = true)]
+async fn effort_refusal_needs_all_four_ids() {
+    use super::phone_app::App;
+    use crate::app_reader::chat_list;
+    for case in [
+        "confirmed",
+        "missing",
+        "other",
+        "unconfirmed",
+        "wrong-runner",
+        "bad-id",
+    ] {
+        let mut app = App::new("probe");
+        let place = if case == "wrong-runner" {
+            app.places.here.clone()
+        } else {
+            app.switches()
+        };
+        *place.route.run_state.lock().unwrap() =
+            json!({"run_id":"failed","state":"error","reason":"error"});
+        let mut cause = json!({"module":"thalamus-harness","code":"effort_unavailable","values":{"program":{"id":"opencode2"},"model":{"id":"sample"},"provider":{"id":"test"},"effort":"xhigh","diagnostic":"private"}});
+        if case == "missing" {
+            cause["values"]["effort"] = Value::Null;
+        }
+        if case == "bad-id" {
+            cause["values"]["model"]["id"] = json!("x".repeat(401));
+        }
+        if case == "other" {
+            cause["module"] = json!("other");
+        }
+        let code = if case == "unconfirmed" {
+            "provider_error"
+        } else {
+            "provider.no-route"
+        };
+        set_head(
+            &place.route,
+            "last_run_error",
+            json!({"class":"permanent","provider_code":code}),
+        );
+        set_head(&place.route, "last_run_causes", json!([cause]));
+        let (_, reply) = app.ask(app.request(DETAILS, json!({}))).await;
+        let (_, list) = app.ask(app.request(chat_list::READ, json!({}))).await;
+        let chat = &list["result"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == "chat")
+            .unwrap()["content"];
+        let error = &chat["lastRun"]["error"];
+        assert_eq!(error, &reply["result"]["lastRun"]["error"]);
+        assert_eq!(error["class"], "permanent");
+        if case == "confirmed" {
+            assert_eq!(error["cause"], "effort_unavailable");
+            assert_eq!(
+                error["detail"],
+                json!({"program":"opencode2","model":"sample","provider":"test","effort":"xhigh"})
+            );
+        } else {
+            assert!(
+                error.get("cause").is_none() && error.get("detail").is_none(),
+                "{case}"
+            );
+        }
+    }
+}
+
 mod model_change;
 mod restart_resume_1201;
 mod resume_reply_thalamus;
@@ -1180,6 +1247,7 @@ fn key_refused_recordings() {
             let details =
                 occipital_app_reader::details::described(&occipital_app_reader::source::Head {
                     last_run: head.last_run_state,
+                    rejected_effort: None,
                     last_run_error: head.last_run_error,
                     ..Default::default()
                 });

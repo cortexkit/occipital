@@ -86,6 +86,9 @@ pub struct ChatList {
     live_names: HashSet<String>,
     /// The last call that runs in a stored message.
     stored_running: Option<Entry>,
+    // Keep only the summary fields. A word update must not scan the chat
+    // or copy a finished tool's arguments into a Simple view.
+    stored_last: Option<(String, Map<String, Value>)>,
     /// What is kept beside the chat for each call, by its key: its record, its
     /// notices.
     calls: HashMap<String, Map<String, Value>>,
@@ -154,6 +157,7 @@ impl ChatList {
             open: BTreeSet::new(),
             live_names: HashSet::new(),
             stored_running: None,
+            stored_last: None,
             calls: HashMap::new(),
             waiting: Vec::new(),
             delivered: Vec::new(),
@@ -187,7 +191,28 @@ impl ChatList {
     pub fn take(&mut self, envelope: &Value) -> Next {
         let next = self.live.take(envelope, self.last);
         self.only_words &= matches!(next, Next::Words | Next::Nothing);
+        // A turn's first words can overtake the event that says that the message
+        // they answer was stored. Runners store it before they ask the model, so
+        // reading now finds it, and the answer comes in below it at once.
+        // Placed without looking, it would stand above it for good.
+        if let Some(heard) = self.live.began_turn() {
+            if !heard || self.waits_unread() {
+                self.live.look_first();
+                return Next::Read;
+            }
+        }
         next
+    }
+
+    /// Whether a message of the person that reached the runner can't be read in
+    /// the chat yet.
+    fn waits_unread(&self) -> bool {
+        let sent = self.waiting.iter().chain(&self.delivered);
+        let sent: Vec<Entry> = sent
+            .filter(|entry| entry.state == State::Waiting && !entry.content.contains_key("held"))
+            .cloned()
+            .collect();
+        self.stored(&sent).len() < sent.len()
     }
 
     pub fn n(&self) -> u64 {
@@ -491,6 +516,18 @@ impl ChatList {
         ridden.map(|(key, _)| key.clone()).collect()
     }
 
+    /// Whether a notice here still waits for its record.
+    pub fn awaits_records(&self) -> bool {
+        let waits =
+            |facts: &Facts| facts.record.get(stored::AWAITS_RECORD) == Some(&Value::Bool(true));
+        self.messages
+            .values()
+            .any(|message| waits(&message.facts) || message.facts.joined.iter().any(waits))
+            || !self
+                .calls_ridden(|notice| notice[stored::AWAITS_RECORD] == true)
+                .is_empty()
+    }
+
     /// The number of the stored message that the agent said with the call `key`.
     /// What is kept about such a call is part of its row.
     pub fn said_with(&self, key: &str) -> Option<u64> {
@@ -636,7 +673,10 @@ impl ChatList {
         if !self.only_words {
             entries = self.drawn_stored(named);
             let still = named.iter().filter_map(|id| self.told.get(id));
-            self.stored_running = running(still.chain(&entries)).cloned();
+            let calls = still.chain(&entries);
+            self.stored_running = running(calls.clone()).cloned();
+            self.stored_last = last_call(calls, self.live.turn())
+                .and_then(|call| Some((call.turn.clone()?, call_summary(call))));
             let mut stored: HashSet<&str> = named.iter().map(String::as_str).collect();
             stored.extend(entries.iter().map(|entry| entry.id.as_str()));
             let waits = self.waiting.iter().chain(&self.delivered);
@@ -662,6 +702,16 @@ impl ChatList {
             content.retain(|name, _| name != "step");
             content.insert("id".into(), call.id.clone().into());
             chat.content.insert("running".into(), content.into());
+        } else if let Some(turn) = self.live.turn() {
+            let summary = last_call(live.iter(), Some(turn))
+                .map(call_summary)
+                .or_else(|| {
+                    let (stored_turn, summary) = self.stored_last.as_ref()?;
+                    (stored_turn == turn).then(|| summary.clone())
+                });
+            if let Some(summary) = summary {
+                chat.content.insert("lastCall".into(), summary.into());
+            }
         }
         self.live_names = live.iter().map(|entry| entry.id.clone()).collect();
         entries.extend(live);
@@ -1221,6 +1271,43 @@ impl Change {
             .collect();
         answer
     }
+}
+
+fn last_call<'a>(
+    entries: impl Iterator<Item = &'a Entry>,
+    turn: Option<&str>,
+) -> Option<&'a Entry> {
+    let turn = turn?;
+    entries
+        // A streamed argument block may name a tool that never runs.
+        .filter(|entry| {
+            entry.kind == Kind::Call
+                && entry.turn.as_deref() == Some(turn)
+                && !matches!(entry.state, State::Writing | State::Running)
+                && entry
+                    .content
+                    .get("callKey")
+                    .and_then(Value::as_str)
+                    .is_some_and(|key| !key.is_empty())
+        })
+        .max_by(|a, b| a.place.cmp(&b.place))
+}
+
+fn call_summary(call: &Entry) -> Map<String, Value> {
+    let mut summary = Map::from_iter([("id".into(), Value::String(call.id.clone()))]);
+    for key in [
+        "callKey",
+        "tool",
+        "schemaPin",
+        "start",
+        "record",
+        "startedAtMs",
+    ] {
+        if let Some(value) = call.content.get(key) {
+            summary.insert(key.into(), value.clone());
+        }
+    }
+    summary
 }
 
 /// The lowest running call. The chat's own entry carries what it says, for the

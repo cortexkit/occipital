@@ -1,0 +1,21 @@
+{
+  "method": "session.send",
+  "params": {
+    "client_message_id": "first",
+    "content": [
+      {
+        "type": "upload",
+        "upload_id": "ru-1"
+      },
+      {
+        "type": "upload",
+        "upload_id": "ru-2"
+      }
+    ],
+    "delivery": [
+      "idle_start"
+    ],
+    "prompt": "",
+    "send_id": "app-ec269bc84526ee1b6aa42e1125d2cdf6578cbb3f6ebc0d7c063c93bdab12afe4"
+  }
+}

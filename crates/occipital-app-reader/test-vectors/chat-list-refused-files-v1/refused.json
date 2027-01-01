@@ -1,0 +1,53 @@
+{
+  "entries": [
+    {
+      "atMs": 1767225600000,
+      "content": {
+        "acceptedAtMs": 1767225600000,
+        "effectId": "app-8f533f4aeec1ce465e488c448780eba6c3ecd3704dc6cb4bf62fac866826bacc",
+        "endedAtMs": 1767225600100,
+        "parts": [
+          {
+            "attachment_id": "00000000000000000000000000000001",
+            "byteCount": 629,
+            "filename": "pixel.jpg",
+            "mime": "image/jpeg",
+            "sha256": "6ed4511bd5ede484a9bc65addb98f9c276c3950310642e6237358ee96c328a50",
+            "type": "file"
+          }
+        ],
+        "reason": "error",
+        "retryAfterMs": 120000,
+        "runnerCode": "account_limit_exhausted",
+        "state": "unsent",
+        "text": "Describe the picture."
+      },
+      "id": "photo",
+      "kind": "person",
+      "place": "~001767225600000",
+      "rev": 0,
+      "simple": true,
+      "state": "refused"
+    },
+    {
+      "atMs": 1767225600000,
+      "content": {
+        "acceptedAtMs": 1767225600000,
+        "effectId": "app-c6eb7393036cdd65e7c1c9a51535b780671899fdd45d02a19fe01e21800099f6",
+        "endedAtMs": 1767225600100,
+        "parts": [],
+        "reason": "error",
+        "retryAfterMs": 120000,
+        "runnerCode": "account_limit_exhausted",
+        "state": "unsent",
+        "text": "Just text."
+      },
+      "id": "plain",
+      "kind": "person",
+      "place": "~001767225600000",
+      "rev": 0,
+      "simple": true,
+      "state": "refused"
+    }
+  ]
+}

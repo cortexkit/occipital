@@ -25,7 +25,7 @@ fn model_change_events_refresh_the_head() {
 
 #[tokio::test(start_paused = true)]
 async fn model_change_matches_in_details_and_chat() {
-    let set = "chat-list-model-change-v1";
+    let set = "chat-list-model-change-v2";
     let mut kept = App::new(set);
     let samples = samples();
     for case in ["waiting", "failed", "none", "effort", "malformed"] {

@@ -90,6 +90,25 @@ pub(crate) const PATH_MIGRATIONS: &[Migration] = &[Migration {
     END;",
 }];
 
+/// A reset describes the accounts on the computer that refused the send.
+/// Older programs can ignore this table and still retire the snapshot with
+/// its refusal. Switching the chat to a different harness on this computer
+/// changes its session ID, so `move_pool_reset` updates that ID here too.
+pub(crate) const RESET_NAMESPACE: &str = "harness_app_send_pool_reset";
+pub(crate) const RESET_MIGRATIONS: &[Migration] = &[Migration {
+    version: 1,
+    statements: "CREATE TABLE harness_app_send_pool_reset (
+        session TEXT NOT NULL, client_message_id TEXT NOT NULL, snapshot TEXT NOT NULL,
+        PRIMARY KEY(session, client_message_id)
+    ) WITHOUT ROWID;
+    CREATE TRIGGER forget_pool_reset AFTER DELETE ON harness_app_send_wait BEGIN
+        DELETE FROM harness_app_send_pool_reset WHERE session=OLD.session AND client_message_id=OLD.client_message_id;
+    END;
+    CREATE TRIGGER move_pool_reset AFTER UPDATE OF session ON harness_app_send_wait BEGIN
+        UPDATE harness_app_send_pool_reset SET session=NEW.session WHERE session=OLD.session AND client_message_id=OLD.client_message_id;
+    END;",
+}];
+
 /// At most this many entries come with `session.details`, the newest ones, oldest
 /// first; the reply says when more exist. The chat list has every one as an entry.
 pub const LIST_CAP: usize = 20;
@@ -134,6 +153,7 @@ pub(super) struct Listed {
 /// the words again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EndedRun {
+    pub pool_reset: Option<Value>,
     pub runner_code: String,
     pub retry_after_ms: Option<i64>,
     pub cause: Option<String>,
@@ -183,6 +203,12 @@ impl SendQueue {
             .store_ahead()
         {
             return Err("harness_app_send_wait_local_path_schema_ahead".into());
+        }
+        if store
+            .migrate(RESET_NAMESPACE, RESET_MIGRATIONS)?
+            .store_ahead()
+        {
+            return Err("harness_app_send_pool_reset_schema_ahead".into());
         }
         if store
             .migrate(super::send_retry::NAMESPACE, super::send_retry::MIGRATIONS)?
@@ -259,9 +285,9 @@ impl SendQueue {
     /// The files that the session's kept sends name, by their upload ids.
     pub(super) fn kept_files(&self, session: &str) -> Result<Vec<String>, crate::Error> {
         let asked = (self.0).with_read(|conn| super::send_retry::asked(conn, session))?;
-        let parsed = asked
-            .iter()
-            .filter_map(|asked| occipital_app_reader::send::SendRequest::parse(asked).ok());
+        let parsed = asked.iter().filter_map(|asked| {
+            occipital_app_reader::send::SendRequest::parse(super::send_retry::request(asked)).ok()
+        });
         Ok(parsed
             .flat_map(|request| request.attachments().to_vec())
             .collect())
@@ -361,6 +387,9 @@ impl SendQueue {
                 let changed = tx.execute("UPDATE harness_app_send_queue SET state='unsent', reason=?3, ended_at=?4 WHERE session=?1 AND client_message_id=?2 AND state='queued'", params![session,id,reason,now])?;
                 if let (true, Some(ended)) = (changed > 0, ended) {
                     tx.execute("INSERT OR REPLACE INTO harness_app_send_wait(session,client_message_id,runner_code,retry_after_ms,cause) VALUES(?1,?2,?3,?4,?5)", params![session,id,ended.runner_code,ended.retry_after_ms,ended.cause])?;
+                    if let Some(snapshot) = &ended.pool_reset {
+                        tx.execute("INSERT OR REPLACE INTO harness_app_send_pool_reset(session,client_message_id,snapshot) VALUES(?1,?2,?3)",params![session,id,snapshot.to_string()])?;
+                    }
                     if let Some(path) = &ended.path {
                         tx.execute("INSERT OR REPLACE INTO harness_app_send_wait_local_path(session,client_message_id,path) VALUES(?1,?2,?3)",params![session,id,path])?;
                     }
@@ -493,7 +522,8 @@ impl SendQueue {
             self.0.with_read(|conn| {
                 conn.prepare(
                 "SELECT q.client_message_id,q.send_id,q.accepted_at,q.state,q.reason,q.ended_at,\
-                 w.runner_code,w.retry_after_ms,w.cause,r.kept_at,r.give_up_at,p.path FROM harness_app_send_queue q \
+                 w.runner_code,w.retry_after_ms,w.cause,r.kept_at,r.give_up_at,p.path,t.snapshot FROM harness_app_send_queue q \
+                 LEFT JOIN harness_app_send_pool_reset t ON t.session=q.session AND t.client_message_id=q.client_message_id \
                  LEFT JOIN harness_app_send_wait w \
                  ON w.session=q.session AND w.client_message_id=q.client_message_id \
                  LEFT JOIN harness_app_send_wait_local_path p \
@@ -524,8 +554,16 @@ impl SendQueue {
                     if let Some(after) = row.get::<_, Option<i64>>(7)? {
                         entry["retryAfterMs"] = json!(after);
                     }
-                    if let Some(cause) = row.get::<_, Option<String>>(8)? {
-                        entry["cause"] = json!(cause);
+                    match row.get::<_, Option<String>>(8)? {
+                        // The apps read it where a run's error has it.
+                        Some(cause) if cause == super::send::DECLINED => {
+                            entry["detail"] = json!({"limit": {"reason": cause}});
+                        }
+                        Some(cause) => entry["cause"] = json!(cause),
+                        None => {}
+                    }
+                    if let Some(snapshot)=row.get::<_,Option<String>>(12)?.and_then(|s|serde_json::from_str::<Value>(&s).ok()) {
+                        entry["poolReset"]=snapshot;
                     }
                     if let Some(path) = row.get::<_, Option<String>>(11)? {
                         entry["path"] = json!(path);
@@ -683,6 +721,7 @@ mod tests {
         let q = queue();
         q.queue(&entry("a", 10)).unwrap();
         let missing = EndedRun {
+            pool_reset: None,
             runner_code: "invalid_params".into(),
             retry_after_ms: None,
             cause: Some("workdir_missing".into()),
@@ -750,11 +789,36 @@ mod tests {
     /// An unsent send whose run ended on a contract code lists it, with the wait
     /// for an account wait, and the wait row goes with its entry.
     #[test]
+    fn pool_reset_follows_only_the_refusal() {
+        let q = queue();
+        q.queue(&entry("a", 10)).unwrap();
+        let snapshot =
+            json!({"accounts":7,"resetsAtMs":1798480800000_i64,"limitWindow":"seven_day"});
+        let wait = EndedRun {
+            runner_code: "account_limit_exhausted".into(),
+            retry_after_ms: Some(900000),
+            cause: None,
+            path: None,
+            pool_reset: Some(snapshot.clone()),
+        };
+        assert!(q.unsent("ses", "a", "error", Some(&wait), 40).unwrap());
+        let original = q.all("ses").unwrap();
+        assert_eq!(original[0]["poolReset"], snapshot);
+        assert_eq!(original[0]["retryAfterMs"], 900000);
+        assert_eq!(q.bring(&["ses".into()], "next", Some("broca")).unwrap(), 1);
+        assert_eq!(q.all("next").unwrap()[0]["poolReset"], snapshot);
+        q.0.with_conn_fenced(|tx| tx.execute("DELETE FROM harness_app_send_wait", []))
+            .unwrap();
+        assert!(q.all("next").unwrap()[0].get("poolReset").is_none());
+    }
+
+    #[test]
     fn an_unsent_send_lists_the_code_its_run_ended_with() {
         let q = queue();
         q.queue(&entry("a", 10)).unwrap();
         q.queue(&entry("b", 20)).unwrap();
         let wait = EndedRun {
+            pool_reset: None,
             runner_code: "account_limit_exhausted".into(),
             retry_after_ms: Some(120_000),
             cause: None,
@@ -762,6 +826,7 @@ mod tests {
         };
         assert!(q.unsent("ses", "a", "error", Some(&wait), 40).unwrap());
         let final_code = EndedRun {
+            pool_reset: None,
             runner_code: "account_selection_final".into(),
             retry_after_ms: None,
             cause: None,

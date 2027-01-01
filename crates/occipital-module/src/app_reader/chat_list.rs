@@ -25,7 +25,7 @@ use futures_util::FutureExt as _;
 use occipital_app_reader::broca_entries::JOINED;
 use occipital_app_reader::chat_list::{
     live::Next,
-    stored::{joined_id, Facts, NOTICE_RECORD, PASSED_ON},
+    stored::{joined_id, Facts, AWAITS_RECORD, NOTICE_RECORD, PASSED_ON, RECORD_WAIT_MS},
     Change, ChatList, Message,
 };
 use occipital_app_reader::source::{
@@ -65,6 +65,10 @@ const SEARCH_PAGES: usize = 10;
 const WORDS: Duration = Duration::from_millis(100);
 /// What arrives within this time is told as one change.
 const GATHER: Duration = Duration::from_millis(20);
+
+/// A second longer than a record is waited for, so that the read then finds the
+/// notices too old to wait.
+const RECORD_WAIT: Duration = Duration::from_millis(RECORD_WAIT_MS + 1_000);
 /// How soon after a rewritten history the older messages held here are compared
 /// with it, and how long until the next time. Some hosts rewrite their newest
 /// message several times in a turn.
@@ -511,6 +515,9 @@ struct Reader<'a> {
     version: Option<u64>,
     compares: Option<Instant>,
     compared: Option<Instant>,
+    /// When notices that got no record are read again, so that they don't wait
+    /// for one for ever.
+    unrecorded: Option<Instant>,
     /// The messages held here have other numbers now.
     is_renumbered: bool,
 }
@@ -571,6 +578,7 @@ impl<'a> Reader<'a> {
             version: chat.version.guard().unwrap_or_default(),
             compares: None,
             compared: None,
+            unrecorded: None,
             is_renumbered: false,
         };
         reader.read().await?;
@@ -603,6 +611,10 @@ impl<'a> Reader<'a> {
                 _ = due(reader.words) => { reader.words = None; reader.tell(); }
                 _ = due(reader.reads) => { reader.reads = None; reader.read().await?; }
                 _ = due(reader.calls_at) => { reader.calls_at = None; reader.read_calls().await; }
+                _ = due(reader.unrecorded) => {
+                    reader.unrecorded = None;
+                    reader.want_unrecorded(None);
+                }
                 _ = due(reader.compares) => {
                     reader.compares = None;
                     // Often the history just changed once more. What is shown
@@ -637,6 +649,15 @@ impl<'a> Reader<'a> {
                     None => reader.want_unrecorded(None),
                 },
             }
+        }
+    }
+
+    /// Has the notices that still wait for a record read again later. Only a read
+    /// brings such a notice, so nothing else has to look for one.
+    fn watch_for_records(&mut self) {
+        if self.unrecorded.is_none() {
+            let waits = self.chat.change_silently(|list| list.awaits_records());
+            self.unrecorded = (waits == Some(true)).then(|| Instant::now() + RECORD_WAIT);
         }
     }
 
@@ -933,6 +954,7 @@ impl<'a> Reader<'a> {
         } else {
             self.rewritten(&head);
         }
+        self.watch_for_records();
         self.heads = Instant::now() + RECHECK;
         if matches!(*self.chat.standing.borrow(), Standing::Open) {
             self.tell();
@@ -1063,6 +1085,15 @@ impl<'a> Reader<'a> {
         if let Some((activity, at)) = self.source.activity_now() {
             state["activity"] = json!({ "state": activity, "atMs": at });
         }
+        // Left out for a runner that can't check a retry, as an older Chat Views
+        // leaves it out: the apps then offer to send the words as a new message.
+        // On `false` they offer nothing.
+        if state["sender"].is_object()
+            && self.source.declares(super::send::retry_unsent::GROUP).await
+        {
+            let allowed = super::send::retry_unsent::permits(&state["sender"]);
+            state["sender"]["retryUnsent"] = json!(allowed);
+        }
         if state["sender"].is_object() && self.source.takes_back().await {
             state["sender"]["takeBack"] = json!(true);
         }
@@ -1138,6 +1169,7 @@ impl<'a> Reader<'a> {
                 list.call(key, facts);
             }
         });
+        self.watch_for_records();
         self.tell();
     }
 }
@@ -1155,9 +1187,11 @@ fn points_at(wake: &Value, writer: &str, id: Option<&str>) -> bool {
 /// list aside and changes over to it.
 fn name_of(head: &Head) -> String {
     let log = head.incarnation.as_deref().unwrap_or_default();
+    // Older app copies name a riding notice by sender and send alone. Never
+    // splice those entries into a list that also distinguishes their calls.
     match head.history_version {
-        Some(version) => format!("{log}:{version}"),
-        None => log.to_owned(),
+        Some(version) => format!("{log}:r2:{version}"),
+        None => format!("{log}:r2"),
     }
 }
 
@@ -1240,6 +1274,7 @@ async fn messages(
     rows: Vec<Row>,
 ) -> (Vec<Message>, Kept) {
     let mut records: HashMap<String, Map<String, Value>> = HashMap::new();
+    source.learn_card_writers().await;
     if let Some(notices) = app.notices.get() {
         let sent: Vec<String> = rows
             .iter()
@@ -1254,6 +1289,18 @@ async fn messages(
             else {
                 continue;
             };
+            for mid in reply["awaiting"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(mid, _)| mid)
+            {
+                let row = rows.iter().find(|row| mid.starts_with(&row.mid));
+                let written = row.and_then(|row| row.written_at).unwrap_or(0);
+                let awaits = crate::now_ms().saturating_sub(written) < RECORD_WAIT_MS as i64;
+                let of = records.entry(mid.clone()).or_default();
+                of.insert(AWAITS_RECORD.into(), awaits.into());
+            }
             for (member, name) in [("messages", "wake"), ("notices", "noticeRecord")] {
                 for (mid, record) in reply[member].as_object().into_iter().flatten() {
                     let record = record.clone();

@@ -144,7 +144,7 @@ impl EventStream for Quiet {
 #[tokio::test]
 async fn rollback_tail_opens_the_real_list() {
     use super::chat_list_samples::{keep_in, steady};
-    const SET: &str = "chat-list-rollback-v1";
+    const SET: &str = "chat-list-rollback-v2";
     for view in ["full", "simple"] {
         let c = Chat::new();
         *c.runner.rollback.lock().unwrap() = Some(THROUGH);

@@ -81,6 +81,19 @@ impl NoticeStore {
         Ok(served(sender, &body, serves, false))
     }
 
+    /// Whether neither a notice record nor a wake record (`wakes`) is kept for
+    /// `sender`'s send. A record whose view isn't known yet is kept.
+    pub(super) fn awaits_record(
+        &self,
+        session: &str,
+        sender: &str,
+        send_id: &str,
+        wakes: bool,
+    ) -> Result<bool, StoreError> {
+        let kept = || self.kept_for_send(SendTable::Notices, session, sender, send_id);
+        Ok(!wakes && kept()?.is_none())
+    }
+
     /// The notice record a row draws for `sender`'s send `send_id` in
     /// `session`: the send's own record, else the one its wake points at.
     /// `wake` is the send's wake record with the session it was kept for.

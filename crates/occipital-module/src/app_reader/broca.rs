@@ -409,6 +409,11 @@ pub trait BrocaRoute: Send + Sync {
     async fn voice_fronts(&self) -> HashSet<String> {
         HashSet::new()
     }
+
+    /// The daemon-verified modules that provide [`RECORDS_EACH`].
+    async fn card_writers(&self) -> HashSet<String> {
+        HashSet::new()
+    }
     /// Prefrontal's `artifact.stat` answer for `artifact`, a file a `say`
     /// message in this chat names: `{size, sealed, mime, …}`. The caller checks
     /// that this chat names it; prefrontal lets this module read any sealed
@@ -472,6 +477,10 @@ pub const ARTIFACT_RANGE_MAX: u64 = 1 << 20;
 /// shared crate names it; prefrontal finds the module it lets read and message
 /// a head during a call by the same name.
 const VOICE_FRONT: &str = "head-session-voice-front/v1";
+
+/// The capability a module provides when it writes a notice record for every
+/// notice it sends. A record of such a module that isn't here yet is on its way.
+const RECORDS_EACH: &str = "notice-record-each/v1";
 
 #[async_trait]
 pub trait BrocaRoutes: Send + Sync {
@@ -703,10 +712,7 @@ impl SendTarget for DaemonSender {
                 json!({"method": method, "params": params})
                     .to_string()
                     .into_bytes(),
-                CallOptions {
-                    role_versions: versions(),
-                    ..Default::default()
-                },
+                runner_options().map_err(RunnerError::Unreachable)?,
             )
             .await
             .map_err(|error| match error {
@@ -816,6 +822,8 @@ struct BuildsState {
     checked: Option<crate::catalog_generation::Checked>,
     builds: HashMap<String, String>,
     voice_fronts: HashSet<String>,
+    /// The daemon-verified modules that provide [`RECORDS_EACH`].
+    card_writers: HashSet<String>,
     /// Each module's last `running` entry, standing in while it drains, so a
     /// runner's build and the voice module's mark hold through its restart.
     drains: crate::catalog_drains::Drains,
@@ -844,6 +852,11 @@ impl RunnerBuilds {
         self.read(calls).await.voice_fronts.clone()
     }
 
+    /// As [`Self::voice_fronts`], of the modules that record each notice.
+    async fn card_writers(&self, calls: &SubcConsumer) -> HashSet<String> {
+        self.read(calls).await.card_writers.clone()
+    }
+
     /// The state, read again from the catalog when the last read is no longer
     /// fresh. A failed read keeps what was read before, so a daemon hiccup
     /// doesn't make every cache look stale.
@@ -855,6 +868,7 @@ impl RunnerBuilds {
                 Ok(listed) => {
                     let modules = state.drains.standing(listed.modules);
                     state.voice_fronts = voice_fronts(&modules);
+                    state.card_writers = verified_providers(&modules, RECORDS_EACH);
                     state.builds = modules
                         .into_iter()
                         .filter_map(|module| {
@@ -883,13 +897,21 @@ impl RunnerBuilds {
 /// verified by their launch nonce, since any module may claim a capability
 /// and a hand-off is shown to the person as a line from their call.
 fn voice_fronts(modules: &[subc_client_rs::CatalogEntry]) -> HashSet<String> {
+    verified_providers(modules, VOICE_FRONT)
+}
+
+fn verified_providers(
+    modules: &[subc_client_rs::CatalogEntry],
+    capability: &str,
+) -> HashSet<String> {
     modules
         .iter()
         .filter(|module| {
             module.nonce_verified
-                && module.capabilities.as_ref().is_some_and(|declared| {
-                    declared.provides.iter().any(|name| name == VOICE_FRONT)
-                })
+                && module
+                    .capabilities
+                    .as_ref()
+                    .is_some_and(|declared| declared.provides.iter().any(|name| name == capability))
         })
         .map(|module| module.module_id.clone())
         .collect()
@@ -899,6 +921,28 @@ fn target(resolved: &Resolved) -> RouteTarget {
     RouteTarget::ManagementSurface {
         module_id: resolved.reference.runner.clone(),
     }
+}
+
+/// A session's reads and sends share a cached route. The client keys it by
+/// the declared capabilities, even for calls that return no messages.
+fn runner_options() -> Result<CallOptions, String> {
+    CallOptions {
+        role_versions: versions(),
+        ..Default::default()
+    }
+    .with_consumer_capability("session-neutral-roles/v1")
+    .map_err(|error| format!("runner reader capability: {error}"))
+}
+
+#[test]
+fn runner_routes_request_neutral_speakers() {
+    let options = runner_options().unwrap();
+    assert!(options
+        .consumer_capabilities()
+        .iter()
+        .any(|name| name == "session-neutral-roles/v1"));
+    assert_eq!(options.role_versions, versions());
+    assert!(options.scope.is_none());
 }
 
 fn versions() -> Option<BTreeMap<String, String>> {
@@ -1186,20 +1230,17 @@ const HEAD_OPEN: std::time::Duration = std::time::Duration::from_secs(8);
 #[async_trait]
 impl BrocaRoute for DaemonRoute {
     async fn read(&self, op: ReadOp, params: Value) -> Result<Value, ReadError> {
+        let mut options = runner_options().map_err(invalid)?;
+        if matches!(op, ReadOp::Head) {
+            options.route_retry_deadline = HEAD_OPEN;
+        }
         let bytes = self
             .calls
             .call(
                 target(&self.resolved),
                 self.resolved.identity(),
                 body(op, params),
-                CallOptions {
-                    role_versions: versions(),
-                    route_retry_deadline: match op {
-                        ReadOp::Head => HEAD_OPEN,
-                        _ => CallOptions::default().route_retry_deadline,
-                    },
-                    ..Default::default()
-                },
+                options,
             )
             .await
             .map_err(|error| {
@@ -1247,6 +1288,10 @@ impl BrocaRoute for DaemonRoute {
 
     async fn voice_fronts(&self) -> HashSet<String> {
         self.builds.voice_fronts(&self.calls).await
+    }
+
+    async fn card_writers(&self) -> HashSet<String> {
+        self.builds.card_writers(&self.calls).await
     }
 
     async fn artifact_stat(&self, artifact: &str) -> Result<Value, ReadError> {
@@ -1952,6 +1997,16 @@ impl BrocaSource {
             .await
     }
 
+    /// Tells the notices which modules record each notice they send. Called before
+    /// what is kept beside a page's rows is read.
+    pub(crate) async fn learn_card_writers(&self) {
+        let writers = self.route.card_writers().await;
+        let notices = self.notices.guard().clone();
+        if let Some(notices) = notices.get() {
+            notices.records_each(writers);
+        }
+    }
+
     /// Mark `handOff: true` on each row a voice front sent (`sentBy` naming a
     /// module the daemon's catalog lists as providing [`VOICE_FRONT`]): what a
     /// voice call hands the agent. The apps draw such a row as a line from the
@@ -2576,7 +2631,21 @@ impl BrocaSource {
                 .map(json_of)
                 .transpose()?,
             sender,
-            last_run_spend_limit: meta.last_run_spend_limit.as_ref().map(spend_limit_value),
+            last_run_spend_limit: meta
+                .last_run_spend_limit
+                .as_ref()
+                .map(occipital_app_reader::source::spend_limit_value),
+            rejected_effort: meta.last_run_causes.as_ref().and_then(|causes| {
+                let error = meta.last_run_error.as_ref()?;
+                if error.class != "permanent"
+                    || error.provider_code.as_deref() != Some("provider.no-route")
+                    || meta.last_run_state.as_ref()?.state != "error"
+                    || self.runner() != "thalamus-harness"
+                {
+                    return None;
+                }
+                rejected_effort(causes)
+            }),
             last_run: meta.last_run_state,
             last_run_error: meta.last_run_error,
         })
@@ -2613,19 +2682,29 @@ impl BrocaSource {
     /// malformed answer isn't kept, so the next read asks again; until then it
     /// reads as `None`, even when an answer from an earlier build is held.
     async fn describe(&self) -> Option<Arc<RoleDescribe>> {
+        self.asked_describe().await.ok()?
+    }
+
+    /// As [`Self::describe`], but says when the runner couldn't be asked, which
+    /// isn't the same as a runner that declares nothing. `None` is a malformed
+    /// answer.
+    async fn asked_describe(&self) -> Result<Option<Arc<RoleDescribe>>, ReadError> {
         let build = self.route.runner_build().await;
         if let Some(kept) = self.describe.guard().clone() {
             if kept.build == build {
-                return Some(kept.describe);
+                return Ok(Some(kept.describe));
             }
         }
-        let value = self.remote_read(ReadOp::Describe, json!({})).await.ok()?;
-        let describe = Arc::new(check_describe(&value).ok()?);
+        let value = self.remote_read(ReadOp::Describe, json!({})).await?;
+        let Ok(describe) = check_describe(&value) else {
+            return Ok(None);
+        };
+        let describe = Arc::new(describe);
         *self.describe.guard() = Some(KeptDescribe {
             describe: describe.clone(),
             build,
         });
-        Some(describe)
+        Ok(Some(describe))
     }
 
     async fn echo_client_message_ids(&self, entries: &mut [Value]) {
@@ -3217,7 +3296,33 @@ fn reply_method_name(
     }
 }
 
-fn head_meta(value: &Value) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
+// A selection may have changed since the failed turn. Only use the IDs
+// the runner confirmed together, never the current picker or error text.
+fn rejected_effort(causes: &Value) -> Option<Value> {
+    let cause = causes.as_array()?.first()?;
+    if cause["module"] != "thalamus-harness" || cause["code"] != "effort_unavailable" {
+        return None;
+    }
+    let values = &cause["values"];
+    let mut detail = json!({});
+    for key in ["program", "provider", "model", "effort"] {
+        let value = if key == "effort" {
+            &values[key]
+        } else {
+            &values[key]["id"]
+        };
+        let id = value.as_str()?;
+        if id.trim().is_empty() || id.chars().count() > 400 || id.chars().any(char::is_control) {
+            return None;
+        }
+        detail[key] = json!(id);
+    }
+    Some(detail)
+}
+
+pub(super) fn head_meta(
+    value: &Value,
+) -> Result<cortexkit_role_llm_runner::read::HeadMeta, ReadError> {
     let meta: cortexkit_role_llm_runner::read::HeadMeta =
         serde_json::from_value(without_malformed_facts(value).into_owned())
             .map_err(|error| invalid(error.to_string()))?;
@@ -3275,13 +3380,16 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
                     Scope::Alfonso | Scope::Project | Scope::Overall | Scope::SignIn
                 ) && matches!(reached.limit.period, Period::Day | Period::Month)
             });
+    let ended_at = &head["last_run_error"]["spend_limit"];
+    let ended_at_reads = ended_at.is_null()
+        || cortexkit_role_budget::SpendLimitReached::deserialize(ended_at).is_ok();
     let fallback = &head["fallback"];
     let fallback_reads = fallback.is_null()
         || serde_json::from_value::<cortexkit_role_llm_runner::read::HeadFallback>(
             fallback.clone(),
         )
         .is_ok_and(|round| round.check().is_ok());
-    if oldest_reads && wait_reads && limit_reads && fallback_reads {
+    if oldest_reads && wait_reads && limit_reads && ended_at_reads && fallback_reads {
         return std::borrow::Cow::Borrowed(head);
     }
     let mut head = head.clone();
@@ -3299,6 +3407,13 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
             run.remove("awaits");
         }
     }
+    if !ended_at_reads {
+        tracing::debug!("the spend limit of a runner's ended run didn't decode; it is left out");
+        let error = head.get_mut("last_run_error");
+        if let Some(error) = error.and_then(Value::as_object_mut) {
+            error.remove("spend_limit");
+        }
+    }
     if !limit_reads {
         tracing::debug!("a runner's last-run spend limit didn't decode; it is left out");
         if let Some(head) = head.as_object_mut() {
@@ -3312,38 +3427,6 @@ pub(crate) fn without_malformed_facts(head: &Value) -> std::borrow::Cow<'_, Valu
         }
     }
     std::borrow::Cow::Owned(head)
-}
-
-/// A paused run's spend limit as the apps read it: which limit (`scope`, and
-/// `id`, the agent, project or sign-in it covers, absent for the overall
-/// one), its `period`, the limit and what was spent in US nanodollars, when it
-/// resets, and `cardId` while the person's approval card for it is open. Its
-/// `reason` is there when the Spending Tracker gave one, unchanged: with
-/// `totals_unsynced` the other computers' spending can't be read, so the limit
-/// may not have been reached at all.
-fn spend_limit_value(reached: &cortexkit_role_budget::SpendLimitReached) -> Value {
-    let limit = &reached.limit;
-    let mut value = json!({
-        "scope": limit.scope.as_str(),
-        "period": limit.period.as_str(),
-        "limitNanos": limit.limit_nanos,
-        "spentNanos": limit.spent_nanos,
-        "resetsAtMs": limit.resets_at_ms,
-    });
-    // The total includes reservations. Absent means the split is unknown, not zero.
-    if let Some(held) = limit.held_nanos {
-        value["heldNanos"] = json!(held);
-    }
-    if let Some(id) = &limit.id {
-        value["id"] = json!(id);
-    }
-    if let Some(card) = &reached.card_id {
-        value["cardId"] = json!(card);
-    }
-    if let Some(reason) = &limit.reason {
-        value["reason"] = json!(reason.as_str());
-    }
-    value
 }
 
 /// The fallback round in force as the apps read it: the plan's model

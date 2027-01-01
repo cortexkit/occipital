@@ -436,6 +436,8 @@ async fn a_worker_retry_with_a_later_deadline_replays_the_first_send() {
     assert_eq!(f.runner.written(), recorded);
 }
 
+mod retry_unsent;
+
 const START: i64 = 1_767_225_600_000;
 
 fn fixture(kind: Kind) -> Fixture {
@@ -1368,6 +1370,7 @@ fn thalamus_spending_placement_recordings() {
         let details =
             occipital_app_reader::details::described(&occipital_app_reader::source::Head {
                 last_run: head.last_run_state,
+                rejected_effort: None,
                 last_run_error: head.last_run_error,
                 ..Default::default()
             });
@@ -1444,6 +1447,7 @@ async fn broca_spending_placement_recordings() {
     assert!(head.snapshot_consistent());
     let details = occipital_app_reader::details::described(&occipital_app_reader::source::Head {
         last_run: head.last_run_state,
+        rejected_effort: None,
         last_run_error: head.last_run_error,
         ..Default::default()
     });
@@ -1566,6 +1570,65 @@ async fn queued_harness_refusals() {
             .keep_file(&format!("{name}.json"), serde_json::to_vec(&entry).unwrap());
     }
     samples.unwrap().check();
+}
+
+/// The person answered the spending card of a waiting message with "Don't allow".
+/// It is listed as not delivered with that reason, whether the runner's receipt
+/// says it or only the run's error does, also after a restart, and nothing sends
+/// it again. A send refused at once for it is final.
+#[tokio::test(start_paused = true)]
+async fn a_message_whose_cost_was_declined_says_so_and_stays_unsent() {
+    use crate::app_reader::broca::tests::chat_list_samples::keep_in;
+    use crate::app_reader::{chat_list, AppReader, UnwiredResolver};
+    let file = cortexkit_role_llm_runner::vectors::file("on-spend-limit.json").unwrap();
+    let recorded: Value = serde_json::from_str(file).unwrap();
+    let declined = &recorded["declined_before_a_step"];
+    let no = json!({"limit": {"reason": "declined"}});
+    for says in ["receipt", "run"] {
+        let f = fixture(Kind::Head);
+        let mut status = declined["send_status"].clone();
+        if says == "run" {
+            status.as_object_mut().unwrap().remove("detail");
+        }
+        {
+            let mut replies = f.runner.captured.lock().unwrap();
+            replies.insert("session.send_status", json!({ "result": status }));
+            replies.insert("run.status", json!({"result": declined["run_result"]}));
+        }
+        f.sender.send(message("q1", "hello")).await.unwrap();
+        f.now.store(START + 5_000, Ordering::SeqCst);
+        let list = || f.receipts.queue().list("s").unwrap();
+        eventually(|| list().is_some_and(|(rows, _)| rows[0]["state"] == "unsent")).await;
+        let app = AppReader::with_sender(Arc::new(UnwiredResolver), f.sender.clone());
+        let entries = chat_list::waiting(&app, "s").await.unwrap();
+        let entry = serde_json::to_value(entries.first().unwrap()).unwrap();
+        assert_eq!(entry["state"], "refused", "{says}");
+        assert_eq!(entry["content"]["runnerCode"], "spend_limit_reached");
+        assert_eq!(entry["content"]["detail"], no, "{says}");
+        assert_eq!(entry["content"].get("retryAfterMs"), None, "{says}");
+        keep_in("chat-list-declined-v1", "unsent", &entry);
+        let sends = || {
+            let calls = f.runner.calls();
+            calls.iter().filter(|(op, _)| op == "session.send").count()
+        };
+        let before = sends();
+        tokio::time::sleep(Duration::from_secs(1_200)).await;
+        assert_eq!(sends(), before, "{says}");
+    }
+
+    let mut detail = recorded["refusal"]["detail"].clone();
+    let refusal = refused("spend_limit_reached", "a limit", Some(&detail));
+    assert_eq!(refusal.detail.unwrap().get("limit"), None);
+    detail["limit"]["reason"] = json!("declined");
+    let refusal = refused("spend_limit_reached", "a no", Some(&detail));
+    assert_eq!(
+        refusal.detail.clone(),
+        Some(
+            json!({"class": "final", "runnerCode": "spend_limit_reached",
+            "limit": {"reason": "declined"}})
+        )
+    );
+    keep_in("chat-list-declined-v1", "refused", &refusal.detail.unwrap());
 }
 
 /// A send whose first answer already says the runner can't confirm it is listed
@@ -2106,6 +2169,25 @@ async fn refused_before_start_is_unsent_with_either_receipt() {
 }
 
 #[test]
+fn pool_reset_is_not_a_retry_hint() {
+    for (snapshot, shown) in [
+        (
+            json!({"accounts":7,"resets_at_ms":1798480800000_i64,"limit_window":"seven_day"}),
+            json!({"accounts":7,"resetsAtMs":1798480800000_i64,"limitWindow":"seven_day"}),
+        ),
+        (json!({"accounts":2}), json!({"accounts":2})),
+        (json!({"accounts":0}), Value::Null),
+        (json!({"accounts":2,"resets_at_ms":500}), Value::Null),
+        (json!({"accounts":2,"limit_window":"credit"}), Value::Null),
+    ] {
+        let details = json!({"pool_reset":snapshot,"retry_after_ms":12,"resets_at_ms":123456});
+        let out = runner_refused_detail("account_limit_exhausted", Some(&details), 0);
+        assert_eq!(out["poolReset"], shown);
+        assert_eq!(out["retryAfterMs"], 12);
+    }
+}
+
+#[test]
 fn spending_unsettled_is_retryable_without_routing_details() {
     let code = "spending_unsettled";
     let detail = json!({"choice":"private-example"});
@@ -2163,6 +2245,22 @@ async fn a_send_first_answered_not_delivered_is_final_for_its_id() {
     assert_eq!(receipt["reason"], "routing_refused");
     assert_eq!(receipt["terminal"], true);
     assert!(f.receipts.queue().list("s").unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn pool_reset_survives_a_terminal_send_receipt() {
+    let f = fixture(Kind::Head);
+    f.runner.scripted.lock().unwrap().push_back(Ok(
+        json!({"state":"not_delivered","reason":"routing_refused","run_id":"r1"}),
+    ));
+    f.runner.captured.lock().unwrap().insert("run.status",json!({"result":{"state":"error","error":{"provider_code":"account_selection_refused","retry_after_secs":120,"pool_reset":{"accounts":3,"resets_at_ms":1900000300000_i64,"limit_window":"seven_day"}}}}));
+    let receipt = f.sender.send(message("nd", "words")).await.unwrap();
+    assert_eq!(receipt["terminal"], true);
+    assert_eq!(receipt["retryAfterMs"], 120000);
+    assert_eq!(
+        receipt["poolReset"],
+        json!({"accounts":3,"resetsAtMs":1900000300000_i64,"limitWindow":"seven_day"})
+    );
 }
 
 /// Thalamus's not-delivered step 2, every ending's recorded send replies
@@ -3068,7 +3166,7 @@ async fn stop_cancels_the_named_run_and_answers_repeats_the_same() {
         cancels(&f.runner),
         [(
             "run.cancel".to_string(),
-            json!({"run_id": "r1", "at": "now"})
+            json!({"run_id": "r1", "at": "now", "reason": "person_stopped"})
         )]
     );
     assert_eq!(f.sender.stop(stop).await.unwrap(), answer);

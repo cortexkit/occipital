@@ -201,7 +201,7 @@ impl Sender {
 
     /// Start `session`'s resender unless one is running. It holds the sender
     /// weakly, so it ends with it.
-    fn resume(&self, session: String) {
+    pub(super) fn resume(&self, session: String) {
         let Some(me) = self.me.get().cloned() else {
             return;
         };
@@ -276,12 +276,13 @@ impl Sender {
             Ok(Tried::Answered) => Resent::Settled,
             Ok(Tried::Away) => Resent::Later(None),
             Err(refusal)
-                if refusal.code == "runner_refused"
-                    && refusal
-                        .detail
-                        .as_ref()
-                        .and_then(|v| v["runnerCode"].as_str())
-                        == Some(OUTCOME_UNKNOWN) =>
+                if refusal.code == "retry_unproven"
+                    || (refusal.code == "runner_refused"
+                        && refusal
+                            .detail
+                            .as_ref()
+                            .and_then(|v| v["runnerCode"].as_str())
+                            == Some(OUTCOME_UNKNOWN)) =>
             {
                 self.give_up(&kept, End::Unconfirmed, None).await
             }
@@ -312,7 +313,7 @@ impl Sender {
     /// Sleep delays only older messages. A later message wakes the agent,
     /// and a runner that already took the message can settle it during sleep.
     async fn sleep_decision(&self, kept: &Kept) -> Option<Resent> {
-        let request = SendRequest::parse(&kept.params).ok()?;
+        let request = SendRequest::parse(kept.request()).ok()?;
         let harness = request.harness.as_deref();
         // A chat that can't be found says nothing of its agent; sending meets the same.
         let target = self.targets.open(&kept.session, harness).await.ok()?;
@@ -420,14 +421,17 @@ impl Sender {
     /// answer was lost. Sent again, it is answered with what became of it. `None`
     /// while nobody can say.
     async fn runner_has(&self, kept: &Kept) -> Option<Receipt> {
-        let request = SendRequest::parse(&kept.params).ok()?;
+        let request = SendRequest::parse(kept.request()).ok()?;
         let key = send_key(&request).ok()?;
         let target = self
             .targets
             .open(&request.session, request.harness.as_deref())
             .await
             .ok()?;
-        let send_id = runner_send_id(target.reference(), key, Role::Head);
+        let send_id = match kept.selection().ok()? {
+            Some(selected) => selected.send_id(),
+            None => runner_send_id(target.reference(), key, Role::Head),
+        };
         let status = target.call(SESSION_SEND_STATUS, json!({ "send_id": send_id }));
         match status.await {
             Ok(_) => Some(Receipt::Present),
@@ -445,10 +449,15 @@ impl Sender {
 
     /// Send `kept` again as the app first sent it.
     async fn send_kept(&self, kept: &Kept) -> Result<Tried, SendRefusal> {
-        let request = SendRequest::parse(&kept.params)?;
+        let selected = kept.selection()?;
+        let request = SendRequest::parse(kept.request())?;
         let key = send_key(&request)?;
-        let files = self.files(kept.device.as_deref(), &request).await?;
-        let digest = super::content_digest(&request, &files);
+        let digest = if let Some(selected) = &selected {
+            selected.digest.clone()
+        } else {
+            let files = self.files(kept.device.as_deref(), &request).await?;
+            super::content_digest(&request, &files)
+        };
         let requested = request.mode.unwrap_or(Mode::Queue);
         let lock = self.lock(&request.session, &kept.client_message_id);
         let _guard = lock.lock().await;
@@ -487,7 +496,10 @@ impl Sender {
             }
             Err(_) => return Ok(Tried::Away),
         };
-        let head_id = runner_send_id(target.reference(), key, Role::Head);
+        let head_id = match &selected {
+            Some(selected) => selected.send_id(),
+            None => runner_send_id(target.reference(), key, Role::Head),
+        };
         // An earlier process may have stopped before anybody heard of this one.
         if kept.kept_at < self.began {
             let written_at = written_at(kept, &request);
@@ -503,6 +515,7 @@ impl Sender {
                 head_id,
                 admitted,
                 true,
+                selected.as_ref(),
             )
             .await?;
         Ok(match delivered {
@@ -611,9 +624,13 @@ const KEY_UNAVAILABLE: &str = "key_unavailable";
 fn refused_run(detail: Option<&Value>) -> Option<EndedRun> {
     let detail = detail?;
     Some(EndedRun {
+        pool_reset: detail.get("poolReset").cloned(),
         runner_code: detail["runnerCode"].as_str()?.to_owned(),
         retry_after_ms: detail["retryAfterMs"].as_i64(),
-        cause: detail["cause"].as_str().map(str::to_owned),
+        cause: detail["limit"]["reason"]
+            .as_str()
+            .or_else(|| detail["cause"].as_str())
+            .map(str::to_owned),
         path: detail["path"]
             .as_str()
             .filter(|_| detail["cause"] == "workdir_missing")

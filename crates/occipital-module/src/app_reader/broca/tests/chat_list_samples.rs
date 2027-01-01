@@ -1,4 +1,4 @@
-//! `chat-list-draft-11`: one chat with every kind of entry, as
+//! `chat-list-draft-13`: one chat with every kind of entry, as
 //! `session.chat_read` answers it in both views, and the chat's own state in
 //! each case an app draws. Synthetic throughout.
 
@@ -16,10 +16,10 @@ use subc_protocol::Principal;
 
 /// Compares with the kept file, or writes it when asked to.
 fn keep(name: &str, value: &Value) {
-    keep_in("chat-list-draft-11", name, value);
+    keep_in("chat-list-draft-13", name, value);
 }
 
-pub(super) fn keep_in(set: &str, name: &str, value: &Value) {
+pub(crate) fn keep_in(set: &str, name: &str, value: &Value) {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../occipital-app-reader/test-vectors")
         .join(set);
@@ -469,7 +469,7 @@ async fn a_finished_voice_call_is_an_entry_of_its_own() {
             assert_eq!(record["data"], call["arguments"]["body"]["data"]);
             assert!(entry.content.get("text").is_none(), "{entry:?}");
         }
-        keep_in("chat-list-voice-call-v2", view, &steady(told));
+        keep_in("chat-list-voice-call-v3", view, &steady(told));
     }
 }
 

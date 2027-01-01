@@ -812,7 +812,7 @@ fn the_manifest_asks_for_operator_app_stamps() {
         .contains(&json!("operator-app/v1")));
 }
 
-fn desktop_binding() -> RouteBinding {
+pub(super) fn desktop_binding() -> RouteBinding {
     let mut b = binding("desktop");
     b.0 = Some(Principal::Unverified);
     b.4 = Some(subc_protocol::peer::OperatorApp::new(

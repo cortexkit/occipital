@@ -918,6 +918,41 @@ impl Uploads {
         Ok(json!({"path": placed.path.to_string_lossy(), "size": row.size}))
     }
 
+    /// Only a verified original message may name a copy from another device.
+    /// This does not open the upload for a new client send or expose its bytes.
+    pub(super) fn sent_copy(
+        &self,
+        session: &str,
+        id: &str,
+        runner: &str,
+        sha: &str,
+        size: u64,
+    ) -> Result<Option<PromptFile>, crate::Error> {
+        Ok(self
+            .rows
+            .get(id)?
+            .filter(|r| {
+                r.session == session
+                    && r.sha256 == sha
+                    && r.size == size
+                    && r.destination == Destination::Prompt
+                    && r.state == State::Sent
+            })
+            .filter(|r| {
+                r.runner_upload
+                    .as_ref()
+                    .is_some_and(|u| u.runner == runner && !u.upload_id.is_empty())
+            })
+            .map(|r| PromptFile {
+                blob: self.blob(id),
+                upload_id: r.upload_id,
+                mime: r.mime,
+                size: r.size,
+                sha256: r.sha256,
+                runner_upload: r.runner_upload,
+            }))
+    }
+
     /// The ready prompt upload `attachment_id`, for a send from `device` to
     /// `session`. An upload of another session reads as unknown, as one of another
     /// device reads as not yours.

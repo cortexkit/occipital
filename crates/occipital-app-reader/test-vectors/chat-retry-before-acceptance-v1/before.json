@@ -1,0 +1,33 @@
+{
+  "entries": [
+    {
+      "atMs": 1767225600000,
+      "content": {
+        "acceptedAtMs": 1767225600000,
+        "effectId": "app-ec269bc84526ee1b6aa42e1125d2cdf6578cbb3f6ebc0d7c063c93bdab12afe4",
+        "endedAtMs": 1767225600000,
+        "parts": [],
+        "reason": "runner_refused",
+        "runnerCode": "pre_user_unavailable",
+        "state": "unsent",
+        "text": "hello"
+      },
+      "id": "first",
+      "kind": "person",
+      "place": "~001767225600000",
+      "rev": 0,
+      "simple": true,
+      "state": "refused"
+    }
+  ],
+  "params": {
+    "clientMessageId": "next",
+    "harness": "broca",
+    "previousClientMessageId": "first",
+    "session": "s"
+  },
+  "refusal": {
+    "code": "retry_stale",
+    "message": "the original quota refusal is no longer available"
+  }
+}

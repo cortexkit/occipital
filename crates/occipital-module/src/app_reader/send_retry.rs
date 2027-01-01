@@ -52,6 +52,23 @@ pub struct Kept {
     pub give_up_at: i64,
 }
 
+/// A guarded retry is stored as `[app request, selected model and old send ID]`.
+/// An older reader refuses the pair instead of ignoring extra fields and
+/// sending the message without checking the choice.
+pub(super) fn request(params: &Value) -> &Value {
+    if params.is_array() {
+        &params[0]
+    } else {
+        params
+    }
+}
+
+impl Kept {
+    pub(super) fn request(&self) -> &Value {
+        request(&self.params)
+    }
+}
+
 pub(super) fn insert(tx: &rusqlite::Transaction<'_>, kept: &Kept) -> rusqlite::Result<()> {
     tx.execute(
         "INSERT INTO harness_app_send_retry(session,client_message_id,device,params,kept_at,give_up_at) \

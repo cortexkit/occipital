@@ -12,6 +12,7 @@ mod held_samples;
 #[cfg(unix)]
 mod not_permitted_samples;
 mod recovery_samples;
+mod retry_samples;
 pub(crate) mod samples;
 mod video_samples;
 
@@ -130,7 +131,11 @@ impl SendTarget for UploadTarget {
                 Err(RunnerError::Unreachable("offline".into()))
             }
             "role.describe" => {
-                let mut groups = vec!["head_sender".to_owned()];
+                let mut groups = vec![
+                    "head_sender".to_owned(),
+                    "queue".into(),
+                    "selected_turn".into(),
+                ];
                 if runner.attachments.load(Ordering::SeqCst) {
                     groups.push("attachments".into());
                 }

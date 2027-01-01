@@ -34,7 +34,11 @@ impl BrocaSource {
         // The last subscription may have ended with the runner, and the same
         // build can offer something else after a restart with other settings.
         *self.describe.guard() = None;
-        let describe = self.describe().await;
+        // A runner that just started may be too busy to answer. Without its
+        // answer the subscription asks for no order of blocks, and for as long as
+        // it lasts, an entry's id changes when its live block is stored. So the
+        // caller tries again instead.
+        let describe = self.asked_describe().await?;
         let declares = |group: &str| describe.as_ref().is_some_and(|d| d.declares(group));
         let opt_ins = LiveOptIns {
             live_ids: declares(cortexkit_role_llm_runner::capabilities::LIVE_IDS),

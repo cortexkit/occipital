@@ -1,0 +1,167 @@
+{
+  "notices": [
+    {
+      "atMs": 1797940800000,
+      "content": {
+        "awaitsRecord": true,
+        "notice": {
+          "deliveredAs": "tool_result",
+          "sender": "aft"
+        },
+        "rode": "m3#cnew",
+        "text": "<system-reminder>\nA command ended.\n</system-reminder>"
+      },
+      "id": "rode/e7763e8ee2ad3cee3893cd0221b6339c426d1139aef35c0672a48db45ff41377",
+      "kind": "arrival",
+      "message": "m3",
+      "ordinal": 3,
+      "place": "0000000003.00002.1797940800000.00002.000",
+      "rev": 1
+    },
+    {
+      "atMs": 1797940800000,
+      "content": {
+        "awaitsRecord": true,
+        "network": "unknown",
+        "notice": {
+          "sender": "aft"
+        },
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "<system-reminder>\nAnother command ended.\n</system-reminder>",
+            "type": "injected"
+          }
+        ],
+        "text": "<system-reminder>\nAnother command ended.\n</system-reminder>"
+      },
+      "id": "m4",
+      "kind": "arrival",
+      "message": "m4",
+      "ordinal": 4,
+      "place": "0000000004.00000",
+      "rev": 2
+    }
+  ],
+  "withTheirRecords": [
+    {
+      "atMs": 1797940800000,
+      "content": {
+        "notice": {
+          "deliveredAs": "tool_result",
+          "sender": "aft"
+        },
+        "noticeRecord": {
+          "data": {
+            "command": "./scripts/testflight.sh 428",
+            "description": "Upload TestFlight 428",
+            "duration_ms": 1320000,
+            "exit_code": 0,
+            "kind": "finished",
+            "output_cut": false,
+            "output_preview": "Archiving build 428…\nExported Alfonso.ipa\nUploading to App Store Connect…\nUpload accepted.\nBuild 428 sent to TestFlight.\n",
+            "status": "completed",
+            "task_id": "bash-0123456789abcdef"
+          },
+          "key": "aft:bash-task:bash-0123456789abcdef",
+          "sender": "aft",
+          "view": "nv1:aft:bash_finished:1"
+        },
+        "rode": "m3#cnew",
+        "text": "<system-reminder>\nA command ended.\n</system-reminder>"
+      },
+      "id": "rode/e7763e8ee2ad3cee3893cd0221b6339c426d1139aef35c0672a48db45ff41377",
+      "kind": "arrival",
+      "message": "m3",
+      "ordinal": 3,
+      "place": "0000000003.00002.1797940800000.00002.000",
+      "rev": 1
+    },
+    {
+      "atMs": 1797940800000,
+      "content": {
+        "network": "unknown",
+        "notice": {
+          "sender": "aft"
+        },
+        "noticeRecord": {
+          "data": {
+            "command": "./scripts/testflight.sh 428",
+            "description": "Upload TestFlight 428",
+            "duration_ms": 1320000,
+            "exit_code": 0,
+            "kind": "finished",
+            "output_cut": false,
+            "output_preview": "Archiving build 428…\nExported Alfonso.ipa\nUploading to App Store Connect…\nUpload accepted.\nBuild 428 sent to TestFlight.\n",
+            "status": "completed",
+            "task_id": "bash-0123456789abcdef"
+          },
+          "key": "aft:bash-task:bash-0123456789abcdef",
+          "sender": "aft",
+          "view": "nv1:aft:bash_finished:1"
+        },
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "<system-reminder>\nAnother command ended.\n</system-reminder>",
+            "type": "injected"
+          }
+        ],
+        "text": "<system-reminder>\nAnother command ended.\n</system-reminder>"
+      },
+      "id": "m4",
+      "kind": "arrival",
+      "message": "m4",
+      "ordinal": 4,
+      "place": "0000000004.00000",
+      "rev": 2
+    }
+  ],
+  "withoutRecords": [
+    {
+      "atMs": 1797937200000,
+      "content": {
+        "awaitsRecord": false,
+        "notice": {
+          "deliveredAs": "tool_result",
+          "sender": "aft"
+        },
+        "rode": "m1#cold",
+        "text": "<system-reminder>\nA command ended.\n</system-reminder>"
+      },
+      "id": "rode/f3d31b673bd94d0f031f0a0c09e793f56e48bd118052b9d910045a9f9fe099f3",
+      "kind": "arrival",
+      "message": "m1",
+      "ordinal": 1,
+      "place": "0000000001.00002.1797937200000.00002.000",
+      "rev": 1
+    },
+    {
+      "atMs": 1797937200000,
+      "content": {
+        "awaitsRecord": false,
+        "network": "unknown",
+        "notice": {
+          "sender": "aft"
+        },
+        "parts": [
+          {
+            "partIndex": 0,
+            "partKey": "0",
+            "text": "<system-reminder>\nAn old command ended.\n</system-reminder>",
+            "type": "injected"
+          }
+        ],
+        "text": "<system-reminder>\nAn old command ended.\n</system-reminder>"
+      },
+      "id": "m2",
+      "kind": "arrival",
+      "message": "m2",
+      "ordinal": 2,
+      "place": "0000000002.00000",
+      "rev": 2
+    }
+  ]
+}

@@ -99,6 +99,180 @@ impl Screen {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn retry_unsent_watch() {
+    let mut app = App::new("chat-list-retry-unsent-v3");
+    let here = app.places.here.clone();
+    here.sends_here.store(true, Ordering::SeqCst);
+    let route = &here.route;
+    let grant = |mode| json!({"modes":[mode],"interrupt":false,"owner":false});
+    route
+        .head_extra
+        .lock()
+        .unwrap()
+        .insert("sender".into(), grant("idle_start"));
+    *route.describe.lock().unwrap() = Some(super::describe_with(&[
+        "transcript_reads",
+        "read_display_facts",
+        "live_events",
+        "queue",
+        "selected_turn",
+    ]));
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    let mut replay = Held::new();
+    let mut version = 0;
+    for (name, allowed) in [("opening.json", true), ("changed.json", false)] {
+        if !allowed {
+            route
+                .head_extra
+                .lock()
+                .unwrap()
+                .insert("sender".into(), grant("steer"));
+            route.updated_at.fetch_add(10, Ordering::Relaxed);
+            tokio::time::advance(std::time::Duration::from_secs(31)).await;
+        }
+        let arrived = app.settle().await;
+        screen.take(&arrived);
+        let chat = screen.held.chat().unwrap();
+        assert_eq!(
+            chat.content["sender"]["retryUnsent"].as_bool(),
+            Some(allowed),
+            "{chat:?}"
+        );
+        let (_, _, answer) = arrived
+            .iter()
+            .find(|(corr, _, body)| {
+                *corr == screen.corr
+                    && body["entries"]
+                        .as_array()
+                        .is_some_and(|entries| entries.iter().any(|e| e["id"] == "chat"))
+            })
+            .unwrap();
+        let mut shown = super::chat_list_samples::steady(answer.clone());
+        if !allowed {
+            shown["after"] = json!(version);
+            for entry in shown["entries"].as_array_mut().unwrap() {
+                version += 1;
+                entry["rev"] = json!(version);
+            }
+            shown["asOf"] = json!(version);
+        }
+        let decoded: Answer = serde_json::from_value(shown.clone()).unwrap();
+        let taken = if allowed {
+            replay.opened(&decoded)
+        } else {
+            replay.noticed(&decoded)
+        };
+        assert_eq!(taken, Taken::Done, "{shown}");
+        assert_eq!(replay.chat().unwrap().content, chat.content);
+        version = shown["asOf"].as_u64().unwrap();
+        if allowed {
+            // Same opening as a reader from before guarded retries would send.
+            let mut older = shown.clone();
+            let chat = older["entries"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|e| e["id"] == "chat")
+                .unwrap();
+            chat["content"]["sender"]
+                .as_object_mut()
+                .unwrap()
+                .remove("retryUnsent");
+            let mut legacy = Held::new();
+            assert_eq!(
+                legacy.opened(&serde_json::from_value(older.clone()).unwrap()),
+                Taken::Done
+            );
+            assert!(legacy.chat().unwrap().content["sender"]
+                .get("retryUnsent")
+                .is_none());
+            app.served
+                .keep_file("older.json", serde_json::to_vec_pretty(&older).unwrap());
+        }
+        app.served
+            .keep_file(name, serde_json::to_vec_pretty(&shown).unwrap());
+    }
+    app.served.check();
+}
+
+#[tokio::test(start_paused = true)]
+async fn effort_refusal_live_and_reopened() {
+    use super::{chat_list_samples::keep_in, session_facts::set_head};
+    let cases: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/thalamus-effort-unavailable-v1/effort.json"
+    )))
+    .unwrap();
+    for name in ["confirmed", "missing"] {
+        let case = &cases[name];
+        let head = &case["session.head"];
+        super::super::head_meta(head).unwrap();
+        for causes in [
+            &case["turn_ended"]["causes"],
+            &case["run.status"]["error"]["detail"]["causes"],
+            &case["run.result"]["error"]["detail"]["causes"],
+        ] {
+            assert_eq!(causes, &head["last_run_causes"]);
+        }
+        let mut sample = json!({});
+        for phase in ["live", "reopened"] {
+            let mut app = App::new("chat-list-effort-unavailable-v1");
+            let place = app.switches();
+            let route = &place.route;
+            let id = &head["last_run_state"]["run_id"];
+            *route.run_state.lock().unwrap() = json!({"state":"active","run_id":id});
+            let mut screen = if phase == "live" {
+                let mut live = Screen::open(&mut app, json!({})).await;
+                live.take(&app.settle().await);
+                assert_eq!(
+                    live.held.chat().unwrap().content["lastRun"]["state"],
+                    "active"
+                );
+                Some(live)
+            } else {
+                None
+            };
+            *route.run_state.lock().unwrap() = head["last_run_state"].clone();
+            for key in ["last_run_error", "last_run_causes", "model"] {
+                if let Some(value) = head.get(key) {
+                    set_head(route, key, value.clone());
+                }
+            }
+            let mut screen = match screen.take() {
+                Some(live) => {
+                    // Chat Views follows the runner subscription, not turn_ended.
+                    route
+                        .emit(control(
+                            json!({"type":"run_finished","run_id":id,"reason":"error"}),
+                        ))
+                        .await;
+                    live
+                }
+                None => Screen::open(&mut app, json!({})).await,
+            };
+            screen.take(&app.settle().await);
+            let run = &screen.held.chat().unwrap().content["lastRun"];
+            assert_eq!(run["runId"], *id);
+            assert_eq!(run["state"], "error");
+            let error = &run["error"];
+            assert_eq!(error["class"], "permanent");
+            if name == "confirmed" {
+                assert_eq!(error["cause"], "effort_unavailable");
+                assert_eq!(
+                    error["detail"],
+                    json!({"program":"opencode2","effort":"xhigh","provider":"anthropic-platform","model":"claude-opus-5-6"})
+                );
+            } else {
+                assert!(error.get("cause").is_none() && error.get("detail").is_none());
+            }
+            sample[phase] = json!({"lastRun":run});
+        }
+        assert_eq!(sample["live"], sample["reopened"]);
+        keep_in("chat-list-effort-unavailable-v1", name, &sample);
+    }
+}
+
 const BEFORE: [&str; 3] = [
     "Are the logs clean?",
     "I'll look.",
@@ -448,9 +622,9 @@ async fn a_step_sent_again_keeps_nothing_of_the_first_try() {
     assert_eq!(screen.words(), with(&["All is"]));
 }
 
-/// A file of the sample set `chat-list-stopped-v3`.
+/// A file of the sample set `chat-list-stopped-v4`.
 fn keep_stopped(name: &str, told: Heard) {
-    keep_told("chat-list-stopped-v3", name, told);
+    keep_told("chat-list-stopped-v4", name, told);
 }
 
 /// A file of a sample set. Its versions are counted from one, in their order,
@@ -566,12 +740,55 @@ async fn a_runner_that_goes_away_and_comes_back() {
     assert_eq!(ids[3..], ["m5#k0", "c-1"], "{ids:?}");
 }
 
+/// A chat is opened when its turn runs already, as right after its agent changed
+/// the harness. The first words of the answer come before the runner says that it
+/// stored the message. The answer comes in below the message and stays there.
+#[tokio::test(start_paused = true)]
+async fn an_answer_comes_in_below_the_question_it_overtook() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    let send = json!({"clientMessageId": "c-1", "text": "Which hour?", "mode": "queue"});
+    let send = app.request(crate::app_reader::SEND, send);
+    app.send(send).await;
+    app.settle().await;
+    *route.run_state.lock().unwrap() = json!({"run_id": "r1", "state": "active"});
+    let mut screen = Screen::open(&mut app, json!({})).await;
+    screen.take(&app.settle().await);
+    let ids = |screen: &Screen| -> Vec<String> {
+        let entries = screen.entries().into_iter().skip(3);
+        entries.map(|entry| entry.id).collect()
+    };
+    assert_eq!(ids(&screen), ["c-1"]);
+
+    // The host put a line of its own before the message.
+    store(&app, message(4, "assistant", "No response requested."));
+    let mut asked = message(5, "user", "Which hour?");
+    asked["client_message_id"] = json!("c-1");
+    store(&app, asked);
+    route.emit(words("m6", "The last ")).await;
+    screen.take(&app.settle().await);
+    let order = ["m4#k0", "c-1", "m6#k0"];
+    assert_eq!(ids(&screen), order);
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m5"})))
+        .await;
+    route.emit(words("m6", "one.")).await;
+    screen.take(&app.settle().await);
+    store(&app, message(6, "assistant", "The last one."));
+    route
+        .emit(control(json!({"type": "message_finished", "mid": "m6"})))
+        .await;
+    screen.take(&app.settle().await);
+    assert_eq!(ids(&screen), order);
+    assert_eq!(screen.places["m6#k0"], ["0000000006.00001"]);
+}
+
 /// The runner is switched off while the chat is open: the chat says which one
 /// is missing, and the person's message waits. Later the person opens the chat
 /// anew, when nothing here holds it any more. The app shows its copy, in which
 /// the message still waits. It wasn't delivered, and the app learns it before
 /// the watch is refused; the rest of its copy stays, and is right again with
-/// the runner. The answers are the sample set `chat-list-runner-away-v1`.
+/// the runner. The answers are the sample set `chat-list-runner-away-v2`.
 #[tokio::test(start_paused = true)]
 async fn a_chat_opened_while_its_runner_is_off() {
     let mut app = App::new("chat-list");
@@ -649,7 +866,7 @@ async fn a_chat_opened_while_its_runner_is_off() {
     );
     assert_eq!(last(&screen), ("c-1".into(), State::Refused));
     assert!(screen.held.chat().unwrap().content.get("trouble").is_none());
-    keep_told("chat-list-runner-away-v1", "runner-away", told);
+    keep_told("chat-list-runner-away-v2", "runner-away", told);
 }
 
 fn since_epoch_ms() -> i64 {
@@ -1096,7 +1313,7 @@ async fn intake_keeps_the_first_page_until_the_end() {
             screen.take(&arrived);
             told.push(("finished", heard(&arrived, screen.corr)));
             assert_eq!(screen.words().len(), 5);
-            keep_told("chat-list-import-v1", "intake", told);
+            keep_told("chat-list-import-v2", "intake", told);
         } else {
             tokio::time::advance(Duration::from_secs(32)).await;
             let arrived = app.settle().await;

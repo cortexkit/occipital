@@ -1,0 +1,286 @@
+{
+  "direct": {
+    "code": "runner_refused",
+    "detail": {
+      "class": "transient",
+      "poolReset": {
+        "accounts": 2
+      },
+      "runnerCode": "account_limit_exhausted"
+    },
+    "message": "the runner answered account_limit_exhausted: Every account is at a limit"
+  },
+  "ended": {
+    "asOf": 5,
+    "atMs": 1797940800000,
+    "entries": [
+      {
+        "atMs": 1000,
+        "content": {
+          "network": "unknown",
+          "parts": [
+            {
+              "partIndex": 0,
+              "partKey": "0",
+              "text": "Are the logs clean?",
+              "type": "text"
+            }
+          ],
+          "text": "Are the logs clean?"
+        },
+        "id": "m1",
+        "kind": "person",
+        "message": "m1",
+        "ordinal": 1,
+        "place": "0000000001.00000",
+        "rev": 1,
+        "simple": true
+      },
+      {
+        "atMs": 2000,
+        "content": {
+          "final": true,
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completedAtMs": 2000
+          },
+          "text": "I'll look."
+        },
+        "id": "m2#k0",
+        "kind": "passage",
+        "message": "m2",
+        "ordinal": 2,
+        "part": "0",
+        "place": "0000000002.00001",
+        "rev": 2,
+        "simple": true
+      },
+      {
+        "atMs": 3000,
+        "content": {
+          "network": "unknown",
+          "parts": [
+            {
+              "partIndex": 0,
+              "partKey": "0",
+              "text": "Please check the last hour, too.",
+              "type": "text"
+            }
+          ],
+          "text": "Please check the last hour, too."
+        },
+        "id": "m3",
+        "kind": "person",
+        "message": "m3",
+        "ordinal": 3,
+        "place": "0000000003.00000",
+        "rev": 3,
+        "simple": true
+      },
+      {
+        "atMs": 1900000000000,
+        "content": {
+          "acceptedAtMs": 1900000000000,
+          "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+          "endedAtMs": 1900000000000,
+          "parts": [],
+          "poolReset": {
+            "accounts": 2
+          },
+          "reason": "routing_refused",
+          "retryAfterMs": 86400000,
+          "runnerCode": "account_limit_exhausted",
+          "state": "unsent",
+          "text": "Please check the logs."
+        },
+        "id": "c-1",
+        "kind": "person",
+        "place": "~001900000000000",
+        "rev": 4,
+        "simple": true,
+        "state": "refused"
+      },
+      {
+        "content": {
+          "acceptedModalities": [
+            "image",
+            "pdf"
+          ],
+          "acceptsAttachments": true,
+          "activity": {
+            "atMs": 730,
+            "state": "idle"
+          },
+          "attachments": {
+            "maxFiles": 4,
+            "maxImages": 4
+          },
+          "harness": "broca",
+          "incarnation": "inc-a",
+          "lastRun": {
+            "error": {
+              "class": "transient",
+              "poolReset": {
+                "accounts": 2
+              },
+              "providerCode": "account_limit_exhausted",
+              "resetsAtMs": 1900086400000
+            },
+            "reason": "error",
+            "runId": "r1",
+            "state": "error"
+          },
+          "senderUnknown": true
+        },
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 5,
+        "simple": true
+      }
+    ],
+    "log": "inc-a:r2:7",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  },
+  "waiting": {
+    "asOf": 5,
+    "atMs": 1797940800000,
+    "entries": [
+      {
+        "atMs": 1000,
+        "content": {
+          "network": "unknown",
+          "parts": [
+            {
+              "partIndex": 0,
+              "partKey": "0",
+              "text": "Are the logs clean?",
+              "type": "text"
+            }
+          ],
+          "text": "Are the logs clean?"
+        },
+        "id": "m1",
+        "kind": "person",
+        "message": "m1",
+        "ordinal": 1,
+        "place": "0000000001.00000",
+        "rev": 1,
+        "simple": true
+      },
+      {
+        "atMs": 2000,
+        "content": {
+          "final": true,
+          "network": "unknown",
+          "partIndex": 0,
+          "step": {
+            "completedAtMs": 2000
+          },
+          "text": "I'll look."
+        },
+        "id": "m2#k0",
+        "kind": "passage",
+        "message": "m2",
+        "ordinal": 2,
+        "part": "0",
+        "place": "0000000002.00001",
+        "rev": 2,
+        "simple": true
+      },
+      {
+        "atMs": 3000,
+        "content": {
+          "network": "unknown",
+          "parts": [
+            {
+              "partIndex": 0,
+              "partKey": "0",
+              "text": "Please check the last hour, too.",
+              "type": "text"
+            }
+          ],
+          "text": "Please check the last hour, too."
+        },
+        "id": "m3",
+        "kind": "person",
+        "message": "m3",
+        "ordinal": 3,
+        "place": "0000000003.00000",
+        "rev": 3,
+        "simple": true
+      },
+      {
+        "atMs": 1900000000000,
+        "content": {
+          "acceptedAtMs": 1900000000000,
+          "awaits": {
+            "party": "runner",
+            "poolReset": {
+              "accounts": 2
+            },
+            "reason": "account_free",
+            "sinceMs": 1900000000000
+          },
+          "effectId": "app-e3d98872f75eaea0e89342192b7bdec5515a02cf5c7981e5e7aaf83a8324a95e",
+          "parts": [],
+          "state": "queued",
+          "text": "Please check the logs."
+        },
+        "id": "c-1",
+        "kind": "person",
+        "place": "~001900000000000",
+        "rev": 4,
+        "simple": true,
+        "state": "waiting"
+      },
+      {
+        "content": {
+          "acceptedModalities": [
+            "image",
+            "pdf"
+          ],
+          "acceptsAttachments": true,
+          "activity": {
+            "atMs": 730,
+            "state": "busy"
+          },
+          "attachments": {
+            "maxFiles": 4,
+            "maxImages": 4
+          },
+          "harness": "broca",
+          "incarnation": "inc-a",
+          "lastRun": {
+            "awaits": {
+              "party": "runner",
+              "poolReset": {
+                "accounts": 2
+              },
+              "reason": "account_free",
+              "sinceMs": 1900000000000
+            },
+            "reason": "account_limit",
+            "runId": "r0",
+            "state": "paused"
+          },
+          "senderUnknown": true
+        },
+        "id": "chat",
+        "kind": "chat",
+        "place": "~~",
+        "rev": 5,
+        "simple": true
+      }
+    ],
+    "log": "inc-a:r2:7",
+    "stretches": [
+      {}
+    ],
+    "view": "full"
+  }
+}

@@ -124,7 +124,7 @@ impl Sender {
         let state = match target
             .call(
                 ops::RUN_CANCEL,
-                json!({"run_id": request.run_id, "at": "now"}),
+                json!({"run_id": request.run_id, "at": "now", "reason": "person_stopped"}),
             )
             .await
         {

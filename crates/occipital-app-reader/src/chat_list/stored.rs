@@ -35,6 +35,16 @@ pub fn joined_id(mid: &str, slot: usize) -> String {
     format!("{mid}#s{slot}")
 }
 
+/// The member of a notice without a record whose module promises one for each:
+/// `true` while it can still come, `false` once it isn't expected any more. The
+/// apps draw both as they draw a notice with its record, so that only words
+/// change when it arrives or doesn't.
+pub const AWAITS_RECORD: &str = "awaitsRecord";
+
+/// How long a record is waited for. A notice older than this when it was first
+/// seen, or that has stood longer, isn't expected to get one any more.
+pub const RECORD_WAIT_MS: u64 = 60_000;
+
 /// The member that holds a notice record, as its writer's view draws it.
 pub const NOTICE_RECORD: &str = "noticeRecord";
 /// The member that names the entries a voice call handed the agent.
@@ -291,14 +301,22 @@ fn arrives(row: &Value) -> bool {
             .any(|mark| row.get(*mark).is_some())
 }
 
-/// Makes an entry of each notice that a module sent along with a call's result
-/// (one that "rode" it), and leaves its
-/// call with their number, `rode`.
-///
-/// It stands behind the last call of the step that had begun when its own call
-/// ended. That is the lowest call on screen at that moment, so nothing shown
-/// moves down for it, and the calls' stored times name the same place later. A
-/// call that hasn't ended yet keeps its notices back.
+/// A sender may reuse its counters after a harness switch. The call's first
+/// entry name is stable from live display through storage. Hash the tuple to
+/// bound the identifier and keep slashes in any one member unambiguous.
+pub(super) fn rider_id(call: &str, sender: &str, send: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for field in [call, sender, send] {
+        hash.update((field.len() as u64).to_be_bytes());
+        hash.update(field.as_bytes());
+    }
+    format!("rode/{:x}", hash.finalize())
+}
+
+/// Each notice stands behind the last call that had begun when its own call
+/// ended. The call keeps only the number of notices that rode its result.
+/// A call that hasn't ended yet keeps its notices back.
 pub(super) fn riders(entries: &mut Vec<Entry>) {
     let time = |entry: &Entry, member: &str| entry.content.get(member).and_then(Value::as_u64);
     let step = |place: &str| place.get(..10).map(str::to_owned);
@@ -328,7 +346,7 @@ pub(super) fn riders(entries: &mut Vec<Entry>) {
                 true => Kind::AskAnswer,
                 false => Kind::Arrival,
             };
-            let id = format!("rode/{}/{}", word("sender"), word("sendId"));
+            let id = rider_id(&call.id, word("sender"), word("sendId"));
             let mut entry = Entry::new(id, kind);
             // Later ends come below earlier ones.
             let ended = ended.unwrap_or(0);
@@ -349,6 +367,12 @@ pub(super) fn riders(entries: &mut Vec<Entry>) {
                 if let Some(value) = notice.get(member) {
                     content.insert(member.into(), value.clone());
                 }
+            }
+            if let Some(awaits) = notice[AWAITS_RECORD].as_bool() {
+                // One that rode long before this module first saw it is old.
+                let seen = notice["seenAtMs"].as_u64().unwrap_or(u64::MAX);
+                let awaits = awaits && seen.saturating_sub(ended) < RECORD_WAIT_MS;
+                content.insert(AWAITS_RECORD.into(), json!(awaits));
             }
             entry.content = content;
             arrivals.push(entry);

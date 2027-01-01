@@ -1,0 +1,20 @@
+{
+  "error": {
+    "class": "permanent",
+    "detail": {
+      "limit": {
+        "id": "example-project",
+        "limitNanos": 200000000,
+        "period": "day",
+        "reason": "declined",
+        "resetsAtMs": 1900000300000,
+        "scope": "project",
+        "spentNanos": 180000000
+      }
+    },
+    "providerCode": "spend_limit_reached"
+  },
+  "reason": "provider_error",
+  "runId": "invented-declined-later",
+  "state": "error"
+}

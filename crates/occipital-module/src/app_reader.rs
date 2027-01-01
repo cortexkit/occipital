@@ -53,6 +53,7 @@ pub const METHODS: [&str; 4] = [TRANSCRIPT_PAGE, DETAILS, MEDIA, REQUEST_CONTEXT
 /// The apps' send keeps prefrontal's operation name, so the apps change only the module
 /// they address.
 pub const SEND: &str = occipital_app_reader::send::OPERATION;
+pub const RETRY_UNSENT: &str = "session.retry_unsent";
 /// The apps' Stop for the session's running turn (`send::stop`).
 pub const STOP: &str = send::stop::OPERATION;
 /// The apps' Stop everything: the turn, and what the session's tools run (`send::stop_all`).
@@ -89,6 +90,7 @@ pub fn operations() -> Vec<ManagementOperation> {
         .chain(
             [
                 SEND,
+                RETRY_UNSENT,
                 STOP,
                 STOP_ALL,
                 PROMOTE,
@@ -231,7 +233,7 @@ pub fn admit(binding: Option<&RouteBinding>, method: &str) -> Result<Caller, Rea
         return Ok(Caller::Operator);
     }
     if desktop_app
-        && ([SEND, STOP, STOP_ALL, PROMOTE, TAKE_BACK].contains(&method)
+        && ([SEND, RETRY_UNSENT, STOP, STOP_ALL, PROMOTE, TAKE_BACK].contains(&method)
             || uploads::METHODS.contains(&method))
     {
         return Ok(Caller::Device {
@@ -909,20 +911,21 @@ impl AppReader {
                     detail: refusal.detail,
                 });
         }
-        if method == SEND {
+        if matches!(method, SEND | RETRY_UNSENT) {
             let device = match caller {
                 Some(Caller::Device { fingerprint, .. }) => Some(fingerprint.as_str()),
                 _ => None,
             };
-            return self
-                .sends
-                .send_from(device, params)
-                .await
-                .map_err(|refusal| ReadError {
-                    code: refusal.code,
-                    message: refusal.message,
-                    detail: refusal.detail,
-                });
+            return if method == RETRY_UNSENT {
+                self.sends.retry_unsent(device, params).await
+            } else {
+                self.sends.send_from(device, params).await
+            }
+            .map_err(|refusal| ReadError {
+                code: refusal.code,
+                message: refusal.message,
+                detail: refusal.detail,
+            });
         }
         if method == MEDIA {
             return observe::step(
@@ -1021,6 +1024,7 @@ fn served(method: &str) -> bool {
         || DISPLAY_METHODS.contains(&method)
         || chat_list::METHODS.contains(&method)
         || method == SEND
+        || method == RETRY_UNSENT
         || method == STOP
         || method == STOP_ALL
         || method == PROMOTE
@@ -1256,7 +1260,7 @@ impl AppReader {
             return refusal("invalid_request", format!("{method} takes no payload"));
         }
         let most = match method.as_str() {
-            occipital_app_reader::send::OPERATION => occipital_app_reader::send::MAX_BYTES,
+            SEND | RETRY_UNSENT => occipital_app_reader::send::MAX_BYTES,
             crate::removal::PREVIEW => crate::removal::MAX_BYTES,
             _ => MAX_REQUEST_BYTES,
         };

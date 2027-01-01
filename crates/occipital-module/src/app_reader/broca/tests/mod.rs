@@ -69,6 +69,7 @@ struct FakeRoute {
     build: Mutex<Option<String>>,
     /// The modules the catalog lists as fronting voice calls.
     voice_fronts: Mutex<HashSet<String>>,
+    card_writers: Mutex<HashSet<String>>,
 }
 
 /// A runner's one chat, session `s`, with one message in it. Any other session
@@ -156,7 +157,9 @@ fn describe_with(groups: &[&str]) -> Value {
     if groups.contains(&"send_promote") {
         served.push(ops::SESSION_PROMOTE.into());
     }
-    if (groups.contains(&"steer") || groups.contains(&"delivery_order"))
+    if (groups.contains(&"steer")
+        || groups.contains(&"delivery_order")
+        || groups.contains(&"queue"))
         && !served.iter().any(|op| op == ops::SESSION_SEND)
     {
         served.push(ops::SESSION_SEND.into());
@@ -320,6 +323,7 @@ impl FakeRoute {
             plan_view_stalls: AtomicBool::new(false),
             build: Mutex::new(None),
             voice_fronts: Mutex::new(HashSet::new()),
+            card_writers: Mutex::default(),
         })
     }
 
@@ -372,6 +376,10 @@ impl BrocaRoute for FakeRoute {
 
     async fn voice_fronts(&self) -> HashSet<String> {
         self.voice_fronts.lock().unwrap().clone()
+    }
+
+    async fn card_writers(&self) -> HashSet<String> {
+        self.card_writers.lock().unwrap().clone()
     }
 
     async fn artifact_stat(&self, artifact: &str) -> Result<Value, ReadError> {
@@ -681,6 +689,29 @@ async fn block_order_is_asked_for_only_when_declared() {
     let source = BrocaSource::new(resolved(), route.clone());
     source.follow().await.unwrap();
     assert_eq!(*route.block_orders.lock().unwrap(), [true]);
+}
+
+/// A runner that just started doesn't answer yet what it offers. The chat isn't
+/// followed as if it offered nothing, which would last until the next restart.
+#[tokio::test]
+async fn a_chat_is_followed_only_once_its_runner_says_what_it_offers() {
+    let route = FakeRoute::new();
+    let offers = describe_with(&[
+        "live_events",
+        "live_ids",
+        "read_display_facts",
+        "block_order",
+    ]);
+    *route.describe.lock().unwrap() = None;
+    let source = BrocaSource::new(resolved(), route.clone());
+    let error = source.follow().await.err().unwrap();
+    assert_eq!(error.code, "provider_unavailable");
+    assert_eq!(*route.block_orders.lock().unwrap(), [] as [bool; 0]);
+
+    *route.describe.lock().unwrap() = Some(offers);
+    source.follow().await.unwrap();
+    assert_eq!(*route.block_orders.lock().unwrap(), [true]);
+    assert_eq!(*route.live_ids.lock().unwrap(), [true]);
 }
 
 #[tokio::test]
@@ -1835,7 +1866,7 @@ mod carried_cards_samples;
 mod catalog_withdrawn_samples;
 mod changed_by;
 mod chat_list_cases;
-mod chat_list_samples;
+pub(crate) mod chat_list_samples;
 mod chat_list_world;
 mod chat_not_readable_samples;
 mod claude_code_pages;

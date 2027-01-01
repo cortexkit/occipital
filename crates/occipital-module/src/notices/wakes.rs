@@ -30,6 +30,7 @@ use subc_client_rs::HandlerOutcome;
 use subc_protocol::{ErrorBody, Principal};
 
 use super::{NoticeStore, Notices};
+use crate::app_reader::Guard as _;
 use crate::display::store::now_ms;
 use cortexkit_store::StoreError;
 
@@ -452,7 +453,9 @@ impl Notices {
                 .collect()
         };
         let (store, runner, session) = (self.store.clone(), runner.to_owned(), session.to_owned());
+        let writers = self.card_writers.guard().clone();
         let read = tokio::task::spawn_blocking(move || {
+            let mut awaiting = serde_json::Map::new();
             let mut messages = serde_json::Map::new();
             let mut notices = serde_json::Map::new();
             for mid in mids {
@@ -476,11 +479,22 @@ impl Notices {
                         notices.insert(mid.clone(), record);
                     }
                 }
+                let awaits = writers.contains(&sender)
+                    && store
+                        .awaits_record(&session, &sender, &send_id, wake.is_some())
+                        .map_err(super::unavailable)?;
+                if awaits {
+                    awaiting.insert(mid.clone(), true.into());
+                }
                 if let Some((_, record)) = wake {
                     messages.insert(mid, record);
                 }
             }
-            Ok(serde_json::json!({ "messages": messages, "notices": notices }))
+            let mut reply = serde_json::json!({ "messages": messages, "notices": notices });
+            if !awaiting.is_empty() {
+                reply["awaiting"] = awaiting.into();
+            }
+            Ok(reply)
         });
         read.await.map_err(|error| {
             occipital_app_reader::source::ReadError::new(
