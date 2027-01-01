@@ -35,8 +35,9 @@ pub(crate) struct Current {
     pub session: String,
     #[serde(default)]
     pub liveness: Value,
+    /// Counts up with each registration.
     #[serde(default)]
-    pub registered_at_ms: i64,
+    pub registration_revision: i64,
 }
 
 /// Where the list of the agents' chats comes from.
@@ -62,6 +63,8 @@ fn entorhinal() -> RouteTarget {
     }
 }
 
+/// The refusal of a cursor whose list has changed.
+const EXPIRED: &str = "invalid_cursor";
 /// This module's reason in Entorhinal's logs.
 const PURPOSE: &str = "ready-chats";
 
@@ -72,8 +75,17 @@ impl Agents for DaemonAgents {
         let mut params = json!({});
         loop {
             let body = json!({"method": "agent.current_sessions", "params": params});
-            let answer = self.0.call(entorhinal(), PURPOSE, &body, None).await?;
-            let (some, next) = page(&answer)?;
+            let answer = self.0.call(entorhinal(), PURPOSE, &body, None).await;
+            let (some, next) = match answer.and_then(|answer| page(&answer)) {
+                Ok(page) => page,
+                // The list changed since its first page, so it begins anew.
+                Err(error) if error.code.as_deref() == Some(EXPIRED) => {
+                    chats.clear();
+                    params = json!({});
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             chats.extend(some);
             if next.is_null() {
                 return Ok(chats);
@@ -134,7 +146,7 @@ async fn run(app: &Arc<AppReader>, agents: &dyn Agents) -> Result<(), CallFailur
         let named = |chat: &Current| (chat.harness.clone(), chat.session.clone());
         chat_list::keep_only(app, &chats.iter().map(named).collect::<HashSet<_>>());
         // Those at work first, and then the newest.
-        chats.sort_by_key(|chat| (chat.liveness != "live", -chat.registered_at_ms));
+        chats.sort_by_key(|chat| (chat.liveness != "active", -chat.registration_revision));
         let rounds = async {
             loop {
                 read_in(app, &chats).await;
@@ -166,17 +178,32 @@ async fn read_in(app: &Arc<AppReader>, chats: &[Current]) {
 mod tests {
     use super::*;
 
+    /// Entorhinal's own answers, as it recorded them.
     #[test]
-    fn a_page_names_the_chats_and_what_follows() {
-        let answer = json!({"result": {"revision": 4, "incarnation": "i", "next_cursor": "c",
-            "sessions": [{"agent_id": "agent_1", "harness": "pi", "runner": "thalamus-harness",
-                "session": "s", "liveness": "live", "registered_at_ms": 5}]}});
-        let (chats, next) = page(&answer).unwrap();
-        let chat = &chats[0];
-        assert_eq!((&*chat.harness, &*chat.session), ("pi", "s"));
-        assert_eq!(next, "c");
-        let refused = json!({"result": {"code": "cursor_expired", "message": "begin again"}});
+    fn the_recorded_lists_are_read() {
+        let samples = include_str!("../../tests/data/entorhinal-current-sessions-v1/samples.json");
+        let samples: Vec<Value> = serde_json::from_str(samples).unwrap();
+        let read = |label: &str| {
+            let sample = samples.iter().find(|sample| sample["label"] == label);
+            page(&sample.unwrap()["reply"]).unwrap()
+        };
+        let named = |chats: &[Current]| -> Vec<String> {
+            chats.iter().map(|chat| chat.session.clone()).collect()
+        };
+        let (first, next) = read("first page");
+        let second = samples
+            .iter()
+            .find(|sample| sample["label"] == "second page");
+        assert_eq!(next, second.unwrap()["params"]["cursor"]);
+        let (second, end) = read("second page");
+        assert!(end.is_null());
+        let (all, _) = read("sharing off");
+        assert_eq!([first, second].concat(), all);
+        assert_eq!(named(&all), ["ada-1", "grace-1"]);
+        assert_eq!(named(&read("new chat").0), ["ada-2", "grace-1"]);
+
+        let refused = json!({"code": EXPIRED, "message": "begin again"});
         let refused = page(&refused).unwrap_err();
-        assert_eq!(refused.code.as_deref(), Some("cursor_expired"));
+        assert_eq!(refused.code.as_deref(), Some(EXPIRED));
     }
 }
