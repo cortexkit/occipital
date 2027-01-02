@@ -510,3 +510,50 @@ fn the_contract_synthetic_cases_carry_their_codes() {
         assert!(row["parts"][0].get("hostCode").is_none(), "{row}");
     }
 }
+
+/// Claude Code writes `No response requested.` as a reply of its own when a chat
+/// goes on after a stopped turn. Nobody said it, so no page shows it, and the
+/// reply before it still ends its turn.
+#[tokio::test]
+async fn a_hosts_filler_reply_is_left_out() {
+    let filler = |parts: Value| {
+        json!({"mid": "m3", "ordinal": 3, "created_at": 703, "message": {"role": "assistant",
+            "content": [{"type": "text", "text": "No response requested."}]}, "host_parts": parts})
+    };
+    let coded = json!([{"part": "0", "host_code": "unanswered_filler"}]);
+    for (parts, shown) in [
+        (coded, vec!["m1", "m2", "m4"]),
+        (json!([]), vec!["m1", "m2", "m3", "m4"]),
+        // Another thing that the host wrote leaves a reply that came back empty.
+        (
+            json!([{"part": "0", "host_code": "server_fallback"}]),
+            vec!["m1", "m2", "m3", "m4"],
+        ),
+    ] {
+        for harness in ["broca", "claude-code"] {
+            let route = FakeRoute::new();
+            *route.describe.lock().unwrap() = Some(describe_with(&["history_display"]));
+            let say = |at: u64, role: &str, text: &str| {
+                json!({"mid": format!("m{at}"), "ordinal": at, "created_at": 700 + at,
+                    "message": {"role": role, "content": [{"type": "text", "text": text}]}})
+            };
+            *route.entries.lock().unwrap() = vec![
+                say(1, "user", "Please look."),
+                say(2, "assistant", "I looked."),
+                filler(parts.clone()),
+                say(4, "user", "Go on."),
+            ];
+            let chat = Resolved {
+                harness: harness.into(),
+                ..resolved()
+            };
+            let source = BrocaSource::new(chat, route);
+            let head = source.head().await.unwrap();
+            let page = source.newest_from(&head, 50).await.unwrap();
+            let mids: Vec<&str> = page.rows.iter().map(|row| row.mid.as_str()).collect();
+            assert_eq!(mids, shown, "{harness} {parts}");
+            let ends = page.rows[1].display["_turnFinal"] == true;
+            assert_eq!(ends, shown.len() == 3, "{harness} {parts}");
+        }
+    }
+}

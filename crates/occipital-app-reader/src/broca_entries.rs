@@ -352,6 +352,21 @@ impl Entry {
             _ => Some(part),
         }
     }
+
+    /// Takes a reply that the host alone wrote for a message that got no answer,
+    /// such as Claude Code's `No response requested.`, for what it is: an entry
+    /// of the system with nothing in it, which no page shows and which ends no
+    /// turn. `parts` are those left without the host's.
+    fn disown_filler(&mut self, parts: &[Decoded]) {
+        let mut codes = self.host_parts.iter().map(|fact| fact.host_code.as_deref());
+        let is_filler = self.message.role == "assistant"
+            && parts.is_empty()
+            && !self.host_parts.is_empty()
+            && codes.all(|code| code == Some(UNANSWERED_FILLER));
+        if is_filler {
+            self.message.role = "system".into();
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -433,6 +448,9 @@ struct Decoded {
     /// one stored slot), so it has no part of its own.
     folded: bool,
 }
+
+/// The code of a reply's parts that the host wrote in place of an answer.
+const UNANSWERED_FILLER: &str = "unanswered_filler";
 
 struct Parsed {
     entry: Entry,
@@ -572,6 +590,7 @@ fn broca_rows(
                     fold_inline_results(&mut parts);
                 }
                 add_reasoning_beside(raw, &mut entry, &mut parts);
+                entry.disown_filler(&parts);
                 // The words a host wrapped are the person's, whatever role the
                 // host stored them under.
                 if !entry.host_frames.is_empty() {
@@ -1022,6 +1041,7 @@ pub fn display_rows(
         }
         fold_inline_results(&mut parts);
         add_reasoning_beside(raw, &mut entry, &mut parts);
+        entry.disown_filler(&parts);
         parsed.push(Some(Parsed {
             entry: Entry {
                 host_frames: framed,
