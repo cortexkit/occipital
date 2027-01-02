@@ -1910,6 +1910,8 @@ pub struct BrocaSource {
     message_tool: Mutex<super::message_tool::MessageToolSlot>,
     /// What the last head said of the plan in force, once one was read.
     plan_reply: Mutex<Option<Option<PlanReply>>>,
+    /// The history has replies that name no run ([`outline`]).
+    has_imported: AtomicBool,
     /// When the plan last didn't answer in time, and what was said of it.
     plan_missed: Mutex<Option<(tokio::time::Instant, String)>>,
     /// What the model takes, from the last head read, so an upload can choose
@@ -2536,6 +2538,7 @@ impl BrocaSource {
             sizes: Mutex::default(),
             message_tool: Mutex::new(kept.tool),
             plan_reply: Mutex::default(),
+            has_imported: AtomicBool::new(false),
             plan_missed: Mutex::default(),
             held_input: Mutex::default(),
             turns_said: kept.turns,
@@ -3083,6 +3086,7 @@ impl Snapshot {
             begins: self.begins,
             older_unavailable: self.older_unavailable,
             incarnation: self.head.incarnation,
+            history_version: self.head.history_version,
         }
     }
 }
@@ -3611,11 +3615,9 @@ fn app_model(model: &cortexkit_role_llm_runner::read::HeadModel) -> Result<Value
     }
     Ok(value)
 }
+pub(crate) const UNSTABLE: &str = "observation_unstable";
 fn unstable() -> ReadError {
-    ReadError::new(
-        "observation_unstable",
-        "Broca history changed during session.read",
-    )
+    ReadError::new(UNSTABLE, "Broca history changed during session.read")
 }
 fn expired() -> ReadError {
     ReadError::new("cursor_expired", "Broca transcript anchor no longer exists")

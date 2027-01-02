@@ -25,6 +25,7 @@ use cortexkit_role_llm_runner::capabilities::SUBSCRIBE_LANES;
 use futures_util::FutureExt as _;
 use occipital_app_reader::broca_entries::JOINED;
 use occipital_app_reader::chat_list::{
+    apart::Apart,
     live::Next,
     stored::{joined_id, Facts, AWAITS_RECORD, NOTICE_RECORD, PASSED_ON, RECORD_WAIT_MS},
     Change, ChatList, Message,
@@ -41,7 +42,7 @@ use tokio::sync::{broadcast, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 use super::broca::outline::Shown;
-use super::broca::{BrocaSource, REATTACH};
+use super::broca::{BrocaSource, REATTACH, UNSTABLE};
 use super::route::{chat_error, Exchange};
 use super::{AppReader, Guard as _};
 
@@ -155,6 +156,8 @@ struct Chat {
     /// Held while messages further back are read, so that an app that asks for
     /// the same ones meanwhile gets what was found instead of reading again.
     reads_back: tokio::sync::Mutex<()>,
+    /// What the Simple view shows of the messages above the list.
+    apart: Mutex<Apart>,
 }
 
 /// By runner, session and harness: a runner hosts several harnesses.
@@ -259,6 +262,7 @@ impl Chats {
                     before: Mutex::default(),
                     asks_before: Default::default(),
                     reads_back: Default::default(),
+                    apart: Default::default(),
                 })
             })
             .clone()
@@ -423,10 +427,10 @@ pub(super) fn keep_only(app: &AppReader, sessions: &HashSet<(String, String)>) {
 /// How many bytes the messages of all chats take.
 pub(super) fn bytes(app: &AppReader) -> usize {
     let chats: Vec<Arc<Chat>> = app.chats.0.guard().values().cloned().collect();
-    let sizes = chats
-        .iter()
-        .map(|chat| chat.change_silently(|list| list.bytes()));
-    sizes.flatten().sum()
+    let sizes = chats.iter().map(|chat| {
+        chat.change_silently(|list| list.bytes()).unwrap_or(0) + chat.apart.guard().bytes()
+    });
+    sizes.sum()
 }
 
 /// Whether a chat refused with this code can't come back by itself.
@@ -1801,7 +1805,7 @@ async fn chosen(
     log: &str,
 ) -> Result<Option<Answer>, ReadError> {
     use occipital_app_reader::chat_list::stored::{first_place, ordinal};
-    let held = same_list(chat, log, |list| list.oldest())?;
+    let (held, newest) = same_list(chat, log, |list| (list.oldest(), list.newest()))?;
     let held = held.map(first_place).unwrap_or_default();
     let before = before.unwrap_or(&held);
     let top = before.min(&held);
@@ -1823,19 +1827,37 @@ async fn chosen(
     let mut rows = Vec::new();
     let mut calls = Vec::new();
     loop {
-        let patience = PATIENCE.saturating_sub(started.elapsed());
-        // Some that are read turn out not to be shown.
-        let many = missing + missing / 10 + 1;
-        let Some(page) = source
-            .shown_before(from, many, &shown, no_say, patience)
-            .await?
-        else {
-            return Ok(None);
+        // Some of them turn out not to be shown. Those too many are kept for the
+        // next page.
+        let many = missing + missing / 4 + 5;
+        let version = chat.version.guard().flatten();
+        let known = chat.apart.guard().before(version, from, many);
+        let (found, start) = match known {
+            Some((rows, begins, start)) => {
+                from = begins;
+                (rows, start)
+            }
+            None => {
+                let patience = PATIENCE.saturating_sub(started.elapsed());
+                let look = || source.shown_before(newest, from, many, &shown, no_say, patience);
+                let page = match look().await {
+                    // The runner changed a stored message between two answers.
+                    Err(error) if error.code == UNSTABLE => look().await?,
+                    page => page?,
+                };
+                let Some(page) = page else {
+                    return Ok(None);
+                };
+                same_history(log, &page)?;
+                let begins = page.begins.unwrap_or(from);
+                let start = !page.older;
+                let mut apart = chat.apart.guard();
+                apart.take(page.history_version, begins, from, start, &page.rows);
+                from = begins;
+                (page.rows, start)
+            }
         };
-        same_history(log, &page)?;
-        from = page.begins.unwrap_or(from);
-        let start = !page.older;
-        let (mut some, facts) = messages(app, &source, &chat.key, page.rows).await;
+        let (mut some, facts) = messages(app, &source, &chat.key, found).await;
         some.append(&mut rows);
         rows = some;
         calls.extend(facts);
