@@ -36,7 +36,7 @@ Chat Views does the same on Windows, Linux and macOS, and on Windows it needs no
 - **What it stores:** everything sits in its data folder (`cortexkit/occipital` in your data home):
   - `store.db`: the receipts of your sends, the messages that wait to be delivered, and uploads in progress;
   - `display.db`: tool records and card layouts;
-  - `display-details.db`: the full details of tool calls, which may hold file contents, kept for 14 days;
+  - `details.db`: the full details of tool calls, which may hold file contents, kept for 14 days. Details from before version 0.1.13 stay in `display-details.db` until they are as old;
   - `notices.db`: notices modules sent your Fonsos, and the records the apps draw them from;
   - `upload-blobs/`: files still being uploaded;
   - `moves/`: the state of a Fonso's move in progress.

@@ -1799,7 +1799,7 @@ dependencies = [
 
 [[package]]
 name = "occipital-module"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "async-nats",
  "async-trait",

@@ -371,6 +371,45 @@ async fn a_page_reads_only_what_it_shows() {
     assert!(!c.route.calls.lock().unwrap().iter().any(is_read));
 }
 
+/// Where most of what is chosen turns out to hold nothing the view shows, here messages
+/// that couldn't be sent, a page doesn't look for the rest in many small steps.
+#[tokio::test(start_paused = true)]
+async fn a_page_learns_how_many_messages_it_takes() {
+    let entries = (1..=2_000).map(|at| match at % 10 {
+        0 => person(at, &format!("Question {at}")),
+        step if step % 2 == 1 => {
+            let say = call(&format!("c{at}"), "say", json!({"text": "Not sent."}));
+            let mut step = entry(at, json!({"role": "assistant", "content": [say]}));
+            step["reply_method"] = json!("say");
+            step
+        }
+        _ => entry(
+            at,
+            json!({"role": "tool", "content": [{"type": "tool_result", "is_error": true,
+                "tool_use_id": format!("c{}", at - 1), "content": "refused"}]}),
+        ),
+    });
+    let c = chat(true, entries.collect()).await;
+    let groups = [&GROUPS[..], &["session_outline"]].concat();
+    *c.route.describe.lock().unwrap() = Some(describe_with(&groups));
+    let mut before = json!("0000001500.00000");
+    let mut rounds = Vec::new();
+    for _ in 0..3 {
+        c.route.calls.lock().unwrap().clear();
+        let ask = json!({"session": "alfonso:head", "harness": "broca", "view": "simple",
+            "count": 20, "before": before});
+        let answer = chat_list::read(&c.app, &ask).await.unwrap();
+        assert_eq!(answer["entries"].as_array().unwrap().len(), 20, "{answer}");
+        before = answer["stretches"][0]["from"].clone();
+        let calls = c.route.calls.lock().unwrap().clone();
+        let looks = calls
+            .iter()
+            .filter(|call| call["method"] == "session.outline");
+        rounds.push(looks.count());
+    }
+    assert!(rounds.iter().sum::<usize>() <= 8, "{rounds:?}");
+}
+
 /// A runner that looks slowly through a chat doesn't keep a page waiting: it brings
 /// what was found, and the app goes on above it until it has everything.
 #[tokio::test(start_paused = true)]

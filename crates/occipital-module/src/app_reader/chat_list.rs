@@ -158,7 +158,40 @@ struct Chat {
     reads_back: tokio::sync::Mutex<()>,
     /// What the Simple view shows of the messages above the list.
     apart: Mutex<Apart>,
+    /// What came of the messages that were chosen for it.
+    chosen: Mutex<Chosen>,
 }
+
+/// How many messages were chosen for the Simple view, and how many entries of it they
+/// made. In some chats most of them turn out to hold nothing it shows.
+#[derive(Default)]
+struct Chosen {
+    messages: usize,
+    entries: usize,
+}
+
+impl Chosen {
+    /// How many to choose for so many entries: a fourth more than the last ones say, so
+    /// that one round is enough. Those too many are kept for the next page.
+    fn many(&self, missing: usize) -> usize {
+        let some = missing + missing / 4 + 5;
+        let needed = some * self.messages.max(1) / self.entries.max(1);
+        needed.clamp(some, some.max(MOST_CHOSEN))
+    }
+
+    fn took(&mut self, messages: usize, entries: usize) {
+        // What was long ago counts less.
+        if self.messages > 4 * MOST_CHOSEN {
+            self.messages /= 2;
+            self.entries /= 2;
+        }
+        self.messages += messages;
+        self.entries += entries;
+    }
+}
+
+/// The most messages to choose at once. A runner reads that many in one answer.
+const MOST_CHOSEN: usize = 200;
 
 /// By runner, session and harness: a runner hosts several harnesses.
 #[derive(Default)]
@@ -263,6 +296,7 @@ impl Chats {
                     asks_before: Default::default(),
                     reads_back: Default::default(),
                     apart: Default::default(),
+                    chosen: Default::default(),
                 })
             })
             .clone()
@@ -1846,7 +1880,7 @@ async fn chosen(
         Some(notices) => Some(notices.knows_shown().await),
         None => None,
     };
-    let shown = Shown::new(wakes, source.voice_fronts().await);
+    let shown = Shown::new(wakes, source.voice_fronts().await, no_say);
     let started = Instant::now();
     let mut from = match top == first_place(at) {
         true => at,
@@ -1855,10 +1889,9 @@ async fn chosen(
     let mut missing = asked.count;
     let mut rows = Vec::new();
     let mut calls = Vec::new();
+    let mut head = None;
     loop {
-        // Some of them turn out not to be shown. Those too many are kept for the
-        // next page.
-        let many = missing + missing / 4 + 5;
+        let many = chat.chosen.guard().many(missing);
         let version = chat.version.guard().flatten();
         let known = chat.apart.guard().before(version, from, many);
         let (found, start) = match known {
@@ -1868,10 +1901,17 @@ async fn chosen(
             }
             None => {
                 let patience = PATIENCE.saturating_sub(started.elapsed());
-                let look = || source.shown_before(newest, from, many, &shown, no_say, patience);
-                let page = match look().await {
+                let look = async |head: &mut Option<Head>| {
+                    source
+                        .shown_before(newest, from, many, &shown, patience, head)
+                        .await
+                };
+                let page = match look(&mut head).await {
                     // The runner changed a stored message between two answers.
-                    Err(error) if error.code == UNSTABLE => look().await?,
+                    Err(error) if error.code == UNSTABLE => {
+                        head = None;
+                        look(&mut head).await?
+                    }
                     page => page?,
                 };
                 let Some(page) = page else {
@@ -1886,6 +1926,7 @@ async fn chosen(
                 (page.rows, start)
             }
         };
+        let count = found.len();
         let (mut some, facts) = messages(app, &source, &chat.key, found).await;
         some.append(&mut rows);
         rows = some;
@@ -1895,6 +1936,11 @@ async fn chosen(
                 list.above(&rows, from, start, asked.view, before, asked.count)
             })
         })?;
+        // A full answer has room for no more, so it says nothing about the rest.
+        if more {
+            let shown = (answer.entries.len() + missing).saturating_sub(asked.count);
+            chat.chosen.guard().took(count, shown);
+        }
         let late = started.elapsed() > PATIENCE;
         if !more || start || late {
             return Ok(Some(answer));

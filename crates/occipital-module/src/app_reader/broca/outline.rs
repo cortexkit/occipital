@@ -42,11 +42,21 @@ pub(crate) struct Shown {
     wakes: Option<Arc<NoticeStore>>,
     /// The modules that front voice calls, whose messages hand on what was said.
     fronts: HashSet<String>,
+    /// Whether the agent talks in plain text, without a message tool.
+    no_say: bool,
 }
 
 impl Shown {
-    pub(crate) fn new(wakes: Option<Arc<NoticeStore>>, fronts: HashSet<String>) -> Self {
-        Self { wakes, fronts }
+    pub(crate) fn new(
+        wakes: Option<Arc<NoticeStore>>,
+        fronts: HashSet<String>,
+        no_say: bool,
+    ) -> Self {
+        Self {
+            wakes,
+            fronts,
+            no_say,
+        }
     }
 
     fn has(&self, send: &str) -> bool {
@@ -256,12 +266,12 @@ impl Found {
     /// Takes the messages of one outline page. With `no_say` the agent has no
     /// such tool, and then all words of a reply without a method are for the
     /// person.
-    fn take(&mut self, page: &[Entry], end: u64, shown: &Shown, no_say: bool) {
+    fn take(&mut self, page: &[Entry], end: u64, shown: &Shown) {
         for entry in page.iter().rev() {
             match entry {
                 Entry::Message(message) => {
                     if message.ordinal < end {
-                        self.choose(message, shown, no_say);
+                        self.choose(message, shown);
                     } else if message.ordinal == end {
                         self.choose_rode(message, shown);
                     }
@@ -289,7 +299,7 @@ impl Found {
         }
     }
 
-    fn choose(&mut self, message: &Message, shown: &Shown, no_say: bool) {
+    fn choose(&mut self, message: &Message, shown: &Shown) {
         let at = message.ordinal;
         self.choose_rode(message, shown);
         let is_shown = match message.role.as_str() {
@@ -307,7 +317,7 @@ impl Found {
                     // An older runner names the end of a call only in its result.
                     self.beside.insert(at + 1);
                 }
-                talks || self.speaks(message, no_say)
+                talks || self.speaks(message, shown.no_say)
             }
             _ => false,
         };
@@ -400,15 +410,16 @@ impl BrocaSource {
     /// show, about `many`, or fewer once it took longer than `patience`: the app goes
     /// on above them. `None` when they have to be read whole: the history changed
     /// below them, a sealed part can't be read, or the runner gives no outline.
-    /// `newest` is the chat's last message as far as it is known.
+    /// `newest` is the chat's last message as far as it is known, and `known` the head
+    /// of an earlier look for the same page.
     pub(crate) async fn shown_before(
         &self,
         newest: u64,
         end: u64,
         many: usize,
         shown: &Shown,
-        no_say: bool,
         patience: Duration,
+        known: &mut Option<Head>,
     ) -> Result<Option<HistoryPage>, ReadError> {
         let started = tokio::time::Instant::now();
         let mut found = Found::default();
@@ -419,8 +430,16 @@ impl BrocaSource {
         let mut no_runs = self.has_imported.load(Ordering::Relaxed);
         // The head only vouches for the outlines, so they needn't wait for it.
         let first = self.ask_outline(newest, from, no_runs);
-        let (head, first) = tokio::join!(self.window_head(), first);
-        let (head, mut first) = (head?, Some(first));
+        let (head, first) = match known.take() {
+            // Each answer names the version it is of, so an old one is noticed.
+            Some(head) => (head, first.await),
+            None => {
+                let (head, first) = tokio::join!(self.window_head(), first);
+                (head?, first)
+            }
+        };
+        *known = Some(head.clone());
+        let mut first = Some(first);
         let last = head.last_ordinal.unwrap_or(0);
         turns.settled_end = from > last && super::turns::is_settled(&head);
         // A call whose result came into an earlier page is chosen, but not yet
@@ -443,7 +462,7 @@ impl BrocaSource {
                 self.has_imported.store(true, Ordering::Relaxed);
                 continue;
             }
-            found.take(&entries, end, shown, no_say);
+            found.take(&entries, end, shown);
             turns.take(&entries);
             from = next;
         }
@@ -623,9 +642,9 @@ mod tests {
             expected.extend(last);
             assert_eq!(expected.len(), 16, "eight turns");
 
-            let shown = Shown::new(None, HashSet::new());
+            let shown = Shown::new(None, HashSet::new(), false);
             let mut found = Found::default();
-            found.take(&page.entries, u64::MAX, &shown, false);
+            found.take(&page.entries, u64::MAX, &shown);
             let chosen: Vec<u64> = found.ordinals.into_iter().collect();
             assert_eq!(chosen, expected, "{harness}");
 
