@@ -408,6 +408,10 @@ fn admission_refusal(binding: Option<&RouteBinding>, method: &str) -> ReadError 
 /// Resolution is deliberately separate from authorization: refused callers never reach a source.
 #[async_trait]
 pub trait SourceResolver: Send + Sync {
+    /// Where an agent's chat lives may have changed. `is_told` says whether the next
+    /// change is told as well, so that what is asked until then can be remembered.
+    fn agents_changed(&self, _is_told: bool) {}
+
     /// Check the session's placement, found as [`SourceResolver::resolve`] finds it
     /// (`harness` names a session of that harness, whatever runner hosts it; without
     /// it the session is a Broca one), without opening a transcript route: for a

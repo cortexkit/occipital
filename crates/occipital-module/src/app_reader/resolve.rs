@@ -1,7 +1,12 @@
 //! Resolve runner/session references without deriving a project's bind identity.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
+use super::Guard as _;
 use async_trait::async_trait;
 use cortexkit_agent_identity::{
     AgentSessionForHarnessParams, AgentSessionForHarnessReply, AgentSessionForRefParams,
@@ -310,17 +315,78 @@ impl TryFrom<AgentSessionForRefReply> for RefBinding {
     }
 }
 
+/// Where chats live, as Entorhinal last said, while it says when that changes
+/// (`super::ready`). Each page of a chat asks for it several times, also one that is
+/// in memory. A change is told up to a second after it was made, so who can't take
+/// an answer from before it asks [`Resolver::afresh`].
+#[derive(Default)]
+pub struct Known(Mutex<Bindings>);
+
+#[derive(Default)]
+struct Bindings {
+    is_told: bool,
+    /// Counts up with each change, so that an answer from before one isn't kept.
+    change: u64,
+    /// By method and params.
+    answers: HashMap<String, Value>,
+}
+
+impl Known {
+    /// Something changed. `is_told` says whether the next change is told as well.
+    pub(super) fn changed(&self, is_told: bool) {
+        let mut known = self.0.guard();
+        known.is_told = is_told;
+        known.change += 1;
+        known.answers.clear();
+    }
+}
+
+/// The lookups whose answers are kept.
+const KEPT: [&str; 3] = [
+    "agent.session_for_runner",
+    "agent.for_session",
+    AGENT_SESSION_FOR_HARNESS,
+];
+
 pub struct Resolver {
     lookup: Arc<dyn Entorhinal>,
+    known: Arc<Known>,
 }
 
 impl Resolver {
     pub fn new(lookup: Arc<dyn Entorhinal>) -> Self {
-        Self { lookup }
+        Self::remembering(lookup, Arc::default())
+    }
+
+    pub fn remembering(lookup: Arc<dyn Entorhinal>, known: Arc<Known>) -> Self {
+        Self { lookup, known }
+    }
+
+    /// The same, without what is remembered.
+    pub fn afresh(&self) -> Self {
+        Self::new(self.lookup.clone())
     }
 
     async fn request(&self, method: &str, params: Value) -> Result<Value, ReadError> {
-        super::observe::remote("entorhinal", method, self.lookup.request(method, params)).await
+        let key = KEPT.contains(&method).then(|| format!("{method} {params}"));
+        let change = {
+            let known = self.known.0.guard();
+            if let Some(answer) = key.as_ref().and_then(|key| known.answers.get(key)) {
+                return Ok(answer.clone());
+            }
+            known.change
+        };
+        let asked = self.lookup.request(method, params);
+        let answer = super::observe::remote("entorhinal", method, asked).await?;
+        // That a chat has no record is an answer as well, and a new record is a change.
+        let is_kept = answer["result"].is_object() || answer["code"] == "not_found";
+        if let Some(key) = key.filter(|_| is_kept) {
+            let mut known = self.known.0.guard();
+            if known.is_told && known.change == change {
+                known.answers.insert(key, answer.clone());
+            }
+        }
+        Ok(answer)
     }
 
     pub async fn resolve(&self, reference: &SessionRef) -> Result<Resolved, ReadError> {
@@ -621,7 +687,7 @@ fn decode<T: DeserializeOwned>(mut reply: Value) -> Result<Option<T>, ReadError>
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
-    use std::{collections::VecDeque, sync::Mutex};
+    use std::collections::VecDeque;
 
     const RUNNER: &str =
         include_str!("../../tests/fixtures/entorhinal-agent-sessions-v1/session-for-runner.json");
@@ -840,6 +906,59 @@ mod tests {
         assert_eq!(resolved.network_at(Some(700)), Network::Yes);
         assert_eq!(resolved.network_at(Some(710)), Network::No);
         assert_eq!(resolved.network_at(None), Network::Unknown);
+        assert!(fake.0.lock().unwrap().is_empty());
+    }
+
+    /// An answer is kept only while changes are told, and until the next one.
+    #[tokio::test]
+    async fn a_lookup_is_remembered_until_something_changes() {
+        let records: Vec<Value> = serde_json::from_str(RUNNER).unwrap();
+        let reply = records[0]["reply"].clone();
+        let ask = || ("agent.session_for_runner", primary_params(), reply.clone());
+        let fake = FakeEntorhinal::new(vec![ask(), ask(), ask(), ask(), ask()]);
+        let known = Arc::new(Known::default());
+        let resolver = Resolver::remembering(fake.clone(), known.clone());
+        let left = || fake.0.lock().unwrap().len();
+        let resolve = || async { resolver.resolve(&reference()).await.unwrap().project_root };
+        let first = resolve().await;
+        assert_eq!((resolve().await, left()), (first.clone(), 3));
+        known.changed(true);
+        for _ in 0..3 {
+            assert_eq!((resolve().await, left()), (first.clone(), 2));
+        }
+        known.changed(true);
+        resolve().await;
+        assert_eq!((resolve().await, left()), (first, 1));
+        resolver.afresh().resolve(&reference()).await.unwrap();
+        known.changed(false);
+        assert_eq!(left(), 0);
+    }
+
+    /// An answer that was on its way when something changed may be the old one.
+    #[tokio::test]
+    async fn an_answer_overtaken_by_a_change_is_not_remembered() {
+        struct Slow(Arc<FakeEntorhinal>, Arc<Known>);
+        #[async_trait]
+        impl Entorhinal for Slow {
+            async fn request(&self, method: &str, params: Value) -> Result<Value, ReadError> {
+                let answer = self.0.request(method, params).await;
+                if self.0 .0.lock().unwrap().len() == 1 {
+                    self.1.changed(true);
+                }
+                answer
+            }
+        }
+        let records: Vec<Value> = serde_json::from_str(RUNNER).unwrap();
+        let reply = records[0]["reply"].clone();
+        let ask = || ("agent.session_for_runner", primary_params(), reply.clone());
+        let fake = FakeEntorhinal::new(vec![ask(), ask()]);
+        let known = Arc::new(Known::default());
+        known.changed(true);
+        let slow = Arc::new(Slow(fake.clone(), known.clone()));
+        let resolver = Resolver::remembering(slow, known);
+        for _ in 0..3 {
+            resolver.resolve(&reference()).await.unwrap();
+        }
         assert!(fake.0.lock().unwrap().is_empty());
     }
 

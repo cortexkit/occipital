@@ -138,10 +138,21 @@ pub(crate) fn start(app: Arc<AppReader>, agents: Arc<dyn Agents>) -> JoinHandle<
     })
 }
 
+/// Has nothing remembered of where chats live once their changes aren't told.
+struct Told<'a>(&'a AppReader);
+
+impl Drop for Told<'_> {
+    fn drop(&mut self) {
+        self.0.resolver.agents_changed(false);
+    }
+}
+
 async fn run(app: &Arc<AppReader>, agents: &dyn Agents) -> Result<(), CallFailure> {
     let mut changes = agents.changes().await?;
+    let _told = Told(app);
     let mut changed = changes.next().await;
     while changed.is_some() {
+        app.resolver.agents_changed(true);
         let mut chats = agents.current().await?;
         let named = |chat: &Current| (chat.harness.clone(), chat.session.clone());
         chat_list::keep_only(app, &chats.iter().map(named).collect::<HashSet<_>>());

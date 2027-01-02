@@ -72,13 +72,15 @@ struct LazyState {
 pub struct LazyBrocaSources {
     connector: Arc<dyn SourceConnector>,
     state: Mutex<LazyState>,
+    known: Arc<super::resolve::Known>,
 }
 
 impl LazyBrocaSources {
     pub fn new(connector: Arc<dyn SourceConnector>) -> Self {
         Self {
             connector,
-            state: Mutex::new(LazyState::default()),
+            state: Mutex::default(),
+            known: Arc::default(),
         }
     }
 
@@ -92,11 +94,17 @@ impl LazyBrocaSources {
         call_pins: CallPinSlot,
         notices: NoticeSlot,
     ) -> Self {
-        Self::new(Arc::new(LiveConnector {
+        let known = Arc::new(super::resolve::Known::default());
+        let connector = LiveConnector {
             connection,
             call_pins,
             notices,
-        }))
+            known: known.clone(),
+        };
+        Self {
+            known,
+            ..Self::new(Arc::new(connector))
+        }
     }
 
     /// Refuse every read and send: a module started without a daemon connection,
@@ -147,6 +155,7 @@ struct LiveConnector {
     connection: std::path::PathBuf,
     call_pins: CallPinSlot,
     notices: NoticeSlot,
+    known: Arc<super::resolve::Known>,
 }
 
 #[async_trait]
@@ -155,6 +164,7 @@ impl SourceConnector for LiveConnector {
         BrocaSources::live(
             &self.connection,
             subc_protocol::BindIdentity::new(crate::MODULE_ID, "app-reader"),
+            self.known.clone(),
         )
         .await
         .map(|sources| {
@@ -181,6 +191,10 @@ impl SourceConnector for Unavailable {
 
 #[async_trait]
 impl SourceResolver for LazyBrocaSources {
+    fn agents_changed(&self, is_told: bool) {
+        self.known.changed(is_told);
+    }
+
     async fn calls_kept(&self) {
         if let Ok(sources) = self.connected().await {
             sources.calls_kept().await;
@@ -1589,16 +1603,18 @@ impl BrocaSources {
     pub async fn live(
         connection: &Path,
         lookup_identity: subc_protocol::BindIdentity,
+        known: Arc<super::resolve::Known>,
     ) -> Result<Self, ReadError> {
         let consumer = Arc::new(
             SubcConsumer::connect(connection, ConsumerOptions::default())
                 .await
                 .map_err(|error| ReadError::new("provider_unavailable", error.to_string()))?,
         );
-        let resolver = Arc::new(Resolver::new(Arc::new(DaemonEntorhinal {
+        let lookup = Arc::new(DaemonEntorhinal {
             consumer,
             identity: lookup_identity,
-        })));
+        });
+        let resolver = Arc::new(Resolver::remembering(lookup, known));
         Self::connect(connection, resolver).await
     }
     pub async fn connect(connection: &Path, resolver: Arc<Resolver>) -> Result<Self, ReadError> {
@@ -1802,14 +1818,11 @@ impl SourceResolver for BrocaSources {
         session: &str,
         harness: Option<&str>,
     ) -> Result<Option<std::path::PathBuf>, ReadError> {
+        // A file is put there.
+        let resolver = self.resolver.afresh();
         let found = match harness.filter(|harness| *harness != "broca") {
-            Some(harness) => {
-                self.resolver
-                    .project_root_by_harness(harness, session)
-                    .await
-            }
-            None => self
-                .resolver
+            Some(harness) => resolver.project_root_by_harness(harness, session).await,
+            None => resolver
                 .resolve(&SessionRef {
                     runner: BROCA_RUNNER_MODULE_ID.into(),
                     session: session.into(),
