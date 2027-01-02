@@ -766,9 +766,9 @@ impl DisplayStore {
             };
             let several = calls.contains_key(&id);
             let call = CallIdentity {
-                carrier: call.runner,
+                carrier: Some(call.runner),
                 call_key: call.call_key,
-                schema_pin: call.pin,
+                schema_pin: Some(call.pin),
             };
             calls.insert(id, (!several).then_some(call));
         }
