@@ -56,7 +56,7 @@ A read, the opening of a watch and each of its notices have one form:
 | `stretches` | "From this place (`from`) up to that one (`before`) this is everything, in this view." Without `from` it begins at the first message. Without `before` it reaches the end, and covers the waiting messages and `chat` too. `above` says how much of the turn it begins in stands above it. |
 | `entries` | Whole entries, or the growth of a text: `{id, rev, onto, at, text}`. |
 
-One notice is one moment: what happens together comes together, so an app draws after a whole notice. A quiet watch still says its number every 20 seconds. An answer holds at most 256 KB and always at least one entry.
+One notice is one moment: what happens together comes together, so an app draws after a whole notice. A quiet watch still says its number every 20 seconds. The words of a reply that is being written come only while some app has a watch open on the chat; a read alone finds them once the reply is stored. An answer holds at most 256 KB and always at least one entry.
 
 `log` changes when the chat moves to another computer or another harness, when its runner begins a new history, and when Chat Views begins a new list after the runner changed a stored message.
 
