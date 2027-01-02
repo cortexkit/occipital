@@ -1,7 +1,7 @@
 //! Each call's tool version as its runner stored it, in few bytes.
 //!
-//! The join must take a call's pin from the runner, never from a write or an app
-//! (tool-display §6), and an app asks for records by call key alone, often for a chat
+//! A card is shown only by the tool version that the runner stored for its call, never by
+//! one that a write or an app names (`tool-display/v1` §6). An app asks for records by call key alone, often for a chat
 //! it cached before this process started. So the pin is kept here when a page carrying
 //! the call is built from the runner's read, with the session the call belongs to.
 //!

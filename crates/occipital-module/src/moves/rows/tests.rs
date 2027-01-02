@@ -280,7 +280,7 @@ fn every_table_lists_all_its_columns_and_its_key() {
     let opened = opened(&dir);
     let files = opened.files();
     for table in TABLES {
-        // A stream carries cards and pins as the file before this one has them.
+        // A stream carries cards and pins in the form of `display.db`'s tables.
         let file = match table.file {
             File::Records => files.old_records.unwrap(),
             file => files.file(file),
