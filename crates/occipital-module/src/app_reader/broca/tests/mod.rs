@@ -40,6 +40,8 @@ struct FakeRoute {
     /// A runner refusal every read gets, as the runner's daemon call returns
     /// it, mapped the way a live read maps it ([`super::read_call_error`]).
     refusal: Mutex<Option<subc_protocol::ErrorBody>>,
+    /// Refuses only these operations.
+    refuses: Mutex<HashMap<&'static str, subc_protocol::ErrorBody>>,
     stuck: AtomicBool,
     /// Move the head's update time on every `session.head`, as a session whose
     /// run keeps changing it between any two reads while its stored history
@@ -327,6 +329,7 @@ impl FakeRoute {
             incarnation: Mutex::new("inc-a".into()),
             unavailable: AtomicBool::new(false),
             refusal: Mutex::new(None),
+            refuses: Mutex::default(),
             stuck: AtomicBool::new(false),
             churning: AtomicBool::new(false),
             rewriting: AtomicBool::new(false),
@@ -454,7 +457,8 @@ impl BrocaRoute for FakeRoute {
         if matches!(op, ReadOp::PlanView) && self.plan_view_stalls.load(Ordering::Relaxed) {
             std::future::pending::<()>().await;
         }
-        if let Some(body) = self.refusal.lock().unwrap().clone() {
+        let refused = self.refuses.lock().unwrap().get(op.method()).cloned();
+        if let Some(body) = refused.or_else(|| self.refusal.lock().unwrap().clone()) {
             return Err(super::read_call_error(
                 op,
                 BROCA_RUNNER_MODULE_ID,

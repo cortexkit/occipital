@@ -1755,7 +1755,7 @@ async fn page(
     let started = Instant::now();
     let mut began = None;
     // Where the runner can tell what the view shows, nothing else is read.
-    let skips = asked.view == View::Simple && source_of(app, chat).await?.has_outline().await;
+    let mut skips = asked.view == View::Simple && source_of(app, chat).await?.has_outline().await;
     loop {
         let (reads, log) = chat
             .change_silently(|list| {
@@ -1803,6 +1803,8 @@ async fn page(
                     if let Some(answer) = chosen(app, chat, asked, before, &log).await? {
                         return Ok(answer);
                     }
+                    skips = false;
+                    continue;
                 }
                 let held = same_list(chat, &log, |list| list.oldest())?;
                 let held = held.map(occipital_app_reader::chat_list::stored::first_place);

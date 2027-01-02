@@ -362,6 +362,9 @@ const FIRST_ORDINAL: u64 = 1;
 const UNWRITTEN: &str = "unwritten";
 /// The refusal of a number that no message has any more.
 const UNKNOWN_ORDINAL: &str = "unknown_ordinal";
+/// A runner that doesn't give an outline it said it could, such as one whose
+/// admission doesn't know the operation. The messages can still be read.
+const NO_OUTLINE: &str = "no_outline";
 
 /// Only observation operations can cross this adapter's route boundary. In
 /// particular, attaching a reader never opens a session or acquires its owner.
@@ -417,9 +420,9 @@ const SIZE_WAIT: Duration = Duration::from_secs(1);
 /// kept stands in, or none.
 const PLAN_WAIT: Duration = Duration::from_secs(3);
 
-/// How often a session whose plan can't be read logs that its older answer
-/// stands in ([`BrocaSource::stale_plan_facts`]).
-const STALE_PLAN_LOG: Duration = Duration::from_secs(600);
+/// How often a session logs the same trouble that its pages get around
+/// ([`was_logged`]).
+const REPEAT_LOG: Duration = Duration::from_secs(600);
 
 #[async_trait]
 pub trait EventStream: Send {
@@ -1017,6 +1020,20 @@ fn versions() -> Option<BTreeMap<String, String>> {
     Some(BTreeMap::from([("llm-runner".into(), "v1".into())]))
 }
 
+/// Whether `key` was logged in the last ten minutes. If not, it counts as logged now.
+fn was_logged(key: String) -> bool {
+    type Seen = std::collections::HashMap<String, std::time::Instant>;
+    static LAST: std::sync::OnceLock<std::sync::Mutex<Seen>> = std::sync::OnceLock::new();
+    let now = std::time::Instant::now();
+    let mut last = LAST.get_or_init(Default::default).guard();
+    last.retain(|_, at| now.duration_since(*at) < REPEAT_LOG);
+    if last.contains_key(&key) {
+        return true;
+    }
+    last.insert(key, now);
+    false
+}
+
 fn body(op: ReadOp, params: Value) -> Vec<u8> {
     json!({"method":op.method(), "params":params})
         .to_string()
@@ -1214,6 +1231,7 @@ fn final_refusal(op: ReadOp, code: Option<&str>) -> Option<&'static str> {
         (ReadOp::MediaRead | ReadOp::KeptPartRead, "invalid_params") => Some("invalid_params"),
         (ReadOp::PlanView, "no_plan") => Some("no_plan"),
         (ReadOp::Exactly | ReadOp::Outline, UNKNOWN_ORDINAL) => Some(UNKNOWN_ORDINAL),
+        (ReadOp::Outline, code) if code != "transient" => Some(NO_OUTLINE),
         (ReadOp::PlanView, "too_large") => Some("too_large"),
         _ => None,
     }
@@ -2356,24 +2374,24 @@ impl BrocaSource {
     /// draw by a plan the runner may have replaced, for example keeping a
     /// closing line a newer plan would leave out, and nothing else says so.
     fn stale_plan_facts(&self, error: &ReadError) {
-        type Seen = std::collections::HashMap<String, std::time::Instant>;
-        static LAST: std::sync::OnceLock<std::sync::Mutex<Seen>> = std::sync::OnceLock::new();
         let session = self.resolved.guard().reference.session.clone();
-        let key = format!("{session}|{}", error.code);
-        let now = std::time::Instant::now();
-        {
-            let mut last = LAST.get_or_init(Default::default).guard();
-            if last
-                .get(&key)
-                .is_some_and(|at| now.duration_since(*at) < STALE_PLAN_LOG)
-            {
-                return;
-            }
-            last.retain(|_, at| now.duration_since(*at) < STALE_PLAN_LOG);
-            last.insert(key, now);
+        if was_logged(format!("{session}|{}", error.code)) {
+            return;
         }
         tracing::warn!(session = %session, code = error.code, message = %error.message,
             "the session's plan can't be read now; pages draw by the answer last read");
+    }
+
+    /// Log that the runner refuses an outline it declares, as often as
+    /// [`Self::stale_plan_facts`]. The chat still reads whole, only slower, so
+    /// nothing else says so.
+    fn no_outline(&self, error: &ReadError) {
+        let session = self.resolved.guard().reference.session.clone();
+        if was_logged(format!("{session}|{}", error.code)) {
+            return;
+        }
+        tracing::warn!(session = %session, message = %error.message,
+            "the runner refuses an outline of the session; its older messages are read whole");
     }
 
     /// The system text and tools of the plan in force, from the runner's
