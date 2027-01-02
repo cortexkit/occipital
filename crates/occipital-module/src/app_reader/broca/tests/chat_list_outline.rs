@@ -377,17 +377,22 @@ async fn a_page_reads_only_what_it_shows() {
 async fn a_page_learns_how_many_messages_it_takes() {
     // An older runner doesn't say in the outline that a call failed.
     let (rounds, _) = refused_sends(false).await;
-    assert!(rounds.iter().sum::<usize>() <= 8, "{rounds:?}");
+    // A page that the last one left enough for needs none.
+    let (first, others) = rounds.split_first().unwrap();
+    assert!(
+        *first <= 2 && others.iter().all(|one| *one <= 1),
+        "{rounds:?}"
+    );
     // One that does has them passed over.
     let (rounds, read) = refused_sends(true).await;
-    assert!(rounds.iter().all(|looks| *looks <= 2), "{rounds:?}");
+    assert!(rounds.iter().all(|one| *one <= 1), "{rounds:?}");
     // With the newest hundred, which the chat holds.
     assert!(read <= 200, "{read}");
 }
 
 /// Reads three pages of a chat in which most messages hold only a `say` that couldn't be
-/// sent, which its runner's outline says when `names_failed`. Returns how often each
-/// page looked, and how many messages were read for them.
+/// sent, which its runner's outline says when `names_failed`. Returns how many rounds each
+/// page took, and how many messages were read for them.
 async fn refused_sends(names_failed: bool) -> (Vec<usize>, usize) {
     let entries = (1..=2_000).map(|at| match at % 10 {
         0 => person(at, &format!("Question {at}")),
@@ -422,10 +427,13 @@ async fn refused_sends(names_failed: bool) -> (Vec<usize>, usize) {
         assert_eq!(answer["entries"].as_array().unwrap().len(), 20, "{answer}");
         before = answer["stretches"][0]["from"].clone();
         let calls = c.route.calls.lock().unwrap().clone();
-        let looks = calls
-            .iter()
-            .filter(|call| call["method"] == "session.outline");
-        rounds.push(looks.count());
+        // A round looks, in several outlines if need be, and then reads what it chose.
+        let asked = calls.iter().filter(|call| is_read(call));
+        let asked: Vec<bool> = asked
+            .map(|call| call["method"] == "session.outline")
+            .collect();
+        let turns = asked.windows(2).filter(|pair| pair[0] && !pair[1]);
+        rounds.push(turns.count());
         read += c.route.read_entries.load(Ordering::Relaxed);
     }
     (rounds, read)
