@@ -102,7 +102,7 @@ const BUSY: Duration = Duration::from_secs(10);
 /// How many chats without a watcher are remembered.
 const REMEMBERED: usize = 32;
 /// How many of its newest messages a chat that stays ready holds, if as many fit
-/// and its runner doesn't say which of them are sealed.
+/// and its runner names none that are sealed.
 const ACTIVE: usize = 1_000;
 /// How many notices a slow watch can be behind.
 const BEHIND: usize = 1_024;
@@ -394,7 +394,10 @@ pub(super) async fn keep(
     if !further {
         return Ok(());
     }
+    // With nothing sealed, as in a chat without a summary, every message it ever had
+    // would count as active.
     let sealed = source.head().await?.sealed_through;
+    let sealed = sealed.filter(|sealed| *sealed > 0);
     loop {
         let wants = chat.change_silently(|list| {
             let oldest = list.oldest().filter(|_| !list.from_start())?;

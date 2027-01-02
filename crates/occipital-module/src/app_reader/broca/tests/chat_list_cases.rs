@@ -2019,6 +2019,40 @@ async fn an_agents_chat_is_ready_before_anybody_opens_it() {
     keeper.abort();
 }
 
+/// What stays ready of a long chat is what comes after its sealed part. Where
+/// nothing is sealed, it is the newest messages and not the whole chat.
+#[tokio::test(start_paused = true)]
+async fn a_chat_stays_ready_down_to_its_sealed_part() {
+    for (sealed, at_least) in [
+        (None, 1_000),
+        (Some(0), 1_000),
+        (Some(2_900), 100),
+        (Some(1_500), 1_500),
+    ] {
+        let app = App::new("chat-list");
+        let route = app.places.here.route.clone();
+        *route.entries.lock().unwrap() = lines(1, 3_000);
+        if let Some(sealed) = sealed {
+            let mut head = route.head_extra.lock().unwrap();
+            head.insert("sealed_through".into(), json!(sealed));
+        }
+        *route.describe.lock().unwrap() = Some(describe_with(&[
+            "transcript_reads",
+            "read_display_facts",
+            "live_events",
+            "subscribe_lanes",
+        ]));
+        let keeper = ready::start(app.reader.clone(), one_agent());
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let held = app.reader.chats.held()[0];
+        assert!(
+            (at_least..at_least + 500).contains(&held),
+            "{sealed:?}: {held}"
+        );
+        keeper.abort();
+    }
+}
+
 /// A runner that can't leave out the words isn't followed for nobody.
 #[tokio::test(start_paused = true)]
 async fn a_chat_is_not_kept_ready_where_every_word_would_come() {

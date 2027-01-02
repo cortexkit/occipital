@@ -56,6 +56,31 @@ fn every_head_cut_sample_decodes() {
     }
 }
 
+/// Model Runner's heads from 0.4.309 on, which say how far a chat is sealed.
+#[test]
+fn a_head_says_how_far_the_chat_is_sealed() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/broca-head-sealed-v1");
+    for name in [
+        "ended",
+        "failed",
+        "message-waiting",
+        "waiting-for-the-vault",
+    ] {
+        let file = root.join(format!("{name}.session.head.reply.json"));
+        let mut head: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let head = head["result"].as_object_mut().unwrap();
+        let meta = head_meta(&json!(head)).unwrap();
+        assert_eq!(meta.sealed_through, Some(0), "{name}");
+        let blocked = json!({"reason": "unsupported_content", "message": "For a person."});
+        head.insert("seal_blocked".into(), blocked);
+        assert_eq!(
+            head_meta(&json!(head)).unwrap().sealed_through,
+            Some(0),
+            "{name}"
+        );
+    }
+}
+
 /// A head stating a cut still leaves every entry readable from ordinal 1:
 /// the newest page reaches the first entry with nothing older to page to,
 /// and a page back from the model's first entry reads the entries before it.
