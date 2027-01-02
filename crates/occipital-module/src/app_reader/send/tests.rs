@@ -3544,6 +3544,35 @@ fn an_account_wait_is_transient_with_the_wait_the_runner_named() {
     assert_eq!(refusal.detail.unwrap()["class"], "transient");
 }
 
+/// Model Runner's refusals while AI Model Routing doesn't answer
+/// (`tests/data/broca-silent-routing-v1/`). They pass in seconds. A version that
+/// still gives them a code of its own, which the contract doesn't name, can't
+/// say so to the app.
+#[test]
+fn a_silent_routing_refuses_for_seconds() {
+    for reason in ["unreachable", "no_decision_within_budget", "invalid_pick"] {
+        for (version, expected) in [
+            (
+                "before",
+                json!({"class": "final", "runnerCode": "routing_unavailable"}),
+            ),
+            (
+                "after",
+                json!({"class": "transient", "runnerCode": "account_selection_refused",
+                "retryAfterMs": 5_000}),
+            ),
+        ] {
+            let file = format!(
+                "tests/data/broca-silent-routing-v1/{version}/routing_unavailable.{reason}.json"
+            );
+            let body: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+            let code = body["code"].as_str().unwrap();
+            let told = super::runner_refused_detail(code, Some(&body["detail"]), START);
+            assert_eq!(told, expected, "{reason}");
+        }
+    }
+}
+
 /// `phone-reader-account-wait-v1`: each `NN-*.runner.json` is a `session.send` refusal
 /// Broca recorded from its real serve path, copied unchanged, and the `NN-*.json` beside
 /// it is the refusal the app receives for it. With `OCCIPITAL_WRITE_SAMPLES` set to a
