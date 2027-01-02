@@ -1360,16 +1360,25 @@ pub fn start_pruning(store: Arc<DisplayStore>) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// How many rows are taken over at once, and how much room has to be free for it.
+/// How many rows are taken over at once.
 const TAKE: i64 = 500;
-const TAKE_ROOM: u64 = 10 * 1024 * 1024 * 1024;
+/// The room that has to stay free beside what the new file takes, which is a fourth of
+/// the old one or less.
+const TAKE_ROOM: u64 = 1024 * 1024 * 1024;
+
+fn has_room(data_root: &Path) -> bool {
+    let old = std::fs::metadata(data_root.join(OLD_FILE)).map_or(0, |old| old.len());
+    occipital_files::available_bytes(data_root).is_ok_and(|free| free > TAKE_ROOM + old / 2)
+}
 
 /// Takes what the old records file holds over into the new one, for as long as that takes.
 /// It begins after the apps have opened their chats, and rests after each step as long as
 /// the step took, so that half of the time the file is free for everybody else.
+/// Once all of it is there, and not when there was nothing to take over, it calls `done`.
 pub fn start_taking_over(
     store: Arc<DisplayStore>,
     data_root: PathBuf,
+    done: impl FnOnce(&DisplayStore) + Send + 'static,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         tokio::time::sleep(PRUNE_FIRST / 2).await;
@@ -1379,9 +1388,7 @@ pub fn start_taking_over(
             let (store, root) = (store.clone(), data_root.clone());
             let step = tokio::task::spawn_blocking(move || {
                 let began = std::time::Instant::now();
-                let has_room =
-                    occipital_files::available_bytes(&root).is_ok_and(|free| free > TAKE_ROOM);
-                if store.untaken().is_some() && !has_room {
+                if store.untaken().is_some() && !has_room(&root) {
                     return Ok(None);
                 }
                 store
@@ -1409,6 +1416,11 @@ pub fn start_taking_over(
         if steps > 0 {
             let seconds = started.elapsed().as_secs();
             tracing::info!(steps, seconds, "old cards taken over");
+            // It asks the files how they write.
+            let done = tokio::task::spawn_blocking(move || done(&store)).await;
+            if let Err(error) = done {
+                tracing::warn!(%error, "cannot finish taking old cards over");
+            }
         }
         // Health reports a background task that ended as stopped work.
         std::future::pending::<()>().await;

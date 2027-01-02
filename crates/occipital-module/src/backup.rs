@@ -9,8 +9,8 @@
 //!   before any background work starts (see [restore]).
 //! - **Partial uploads** are left out. They are useless after their 24 hours.
 //! - **Tool display records** (`cards.db`: records, completions, views and call pins)
-//!   use page backups in WAL mode. So does the file before it, `display.db`, until all
-//!   of it was taken over. A provider writes each record only
+//!   use page backups in WAL mode. Until all of the file before it was taken over, that
+//!   one, `display.db`, is backed up in its place; a restored one is taken over again. A provider writes each record only
 //!   once, so a record lost in a restore would never come back. A restored
 //!   older copy only lacks the newest records, whose calls then draw as the
 //!   plain tool row the apps show without a record.
@@ -40,20 +40,19 @@ fn catalog(store_file: &str, display: bool, notices: bool, is_taken_over: bool) 
             "backup-api-live"
         }
     };
-    let old_records = match is_taken_over {
-        true => serde_json::json!({
-            "entry_id": "occipital/display",
-            "class": "excluded",
-            "path": crate::display::store::OLD_FILE,
-            "reason": "everything in it is in cards.db",
-        }),
-        false => serde_json::json!({
-            "entry_id": "occipital/display",
-            "class": "portable",
-            "mechanism": mechanism(display),
-            "path": crate::display::store::OLD_FILE,
-            "writer_interaction": interaction(display),
-        }),
+    // One entry for the cards, whichever file has them: an entry that ends keeps its
+    // last copy in the cloud until a person releases it.
+    let (cards, other, reason) = match is_taken_over {
+        true => (
+            crate::display::store::FILE,
+            crate::display::store::OLD_FILE,
+            "everything in it is in cards.db",
+        ),
+        false => (
+            crate::display::store::OLD_FILE,
+            crate::display::store::FILE,
+            "being filled from display.db, for minutes",
+        ),
     };
     let catalog = serde_json::json!({
         "schema_version": 1,
@@ -73,13 +72,18 @@ fn catalog(store_file: &str, display: bool, notices: bool, is_taken_over: bool) 
                 "reason": "partial uploads, useless after 24 hours",
             },
             {
-                "entry_id": "occipital/cards",
+                "entry_id": "occipital/display",
                 "class": "portable",
                 "mechanism": mechanism(display),
-                "path": crate::display::store::FILE,
+                "path": cards,
                 "writer_interaction": interaction(display),
             },
-            old_records,
+            {
+                "entry_id": "occipital/other-display",
+                "class": "excluded",
+                "path": other,
+                "reason": reason,
+            },
             {
                 "entry_id": "occipital/display-details",
                 "class": "excluded",
@@ -142,7 +146,7 @@ pub(crate) fn write_catalog(
             .find(|e| e["entry_id"] == id)?;
         Some(prior["mechanism"] == "page-db")
     };
-    let old_display = previous_pages("occipital/cards");
+    let old_display = previous_pages("occipital/display");
     let old_notices = previous_pages("occipital/notices");
     let display_pages = display.or(old_display).unwrap_or(false);
     let notices = notices.or(old_notices).unwrap_or(false);
@@ -202,17 +206,19 @@ mod tests {
                 .map(|entry| entry["path"].as_str().unwrap().to_owned())
                 .collect()
         };
-        assert_eq!(
-            paths(&portable),
-            ["store.db", "cards.db", "display.db", "notices.db"]
-        );
+        assert_eq!(paths(&portable), ["store.db", "display.db", "notices.db"]);
         for entry in &portable {
             assert_eq!(entry["mechanism"], "whole-db", "{entry}");
             assert_eq!(entry["writer_interaction"], "backup-api-live", "{entry}");
         }
         assert_eq!(
             paths(&excluded),
-            ["upload-blobs", "details.db", "display-details.db"]
+            [
+                "upload-blobs",
+                "cards.db",
+                "details.db",
+                "display-details.db"
+            ]
         );
         for entry in &excluded {
             assert_eq!(entry["class"], "excluded", "{entry}");
@@ -224,6 +230,26 @@ mod tests {
     /// The paths are the ones the module really writes: the store file the
     /// daemon names, the folder uploads keep their partial files in, the two
     /// display files and the notices file.
+    /// The cards stay one entry when they change their file: an entry that ends keeps its
+    /// last copy in the cloud.
+    #[test]
+    fn the_cards_keep_their_entry_in_another_file() {
+        for (is_taken_over, file, other) in [
+            (false, "display.db", "cards.db"),
+            (true, "cards.db", "display.db"),
+        ] {
+            let bytes = catalog("store.db", true, true, is_taken_over);
+            let catalog: Value = serde_json::from_slice(&bytes).unwrap();
+            let of = |path: &str| {
+                let mut entries = catalog["entries"].as_array().unwrap().iter();
+                entries.find(|entry| entry["path"] == path).unwrap().clone()
+            };
+            assert_eq!(of(file)["entry_id"], "occipital/display");
+            assert_eq!(of(file)["class"], "portable");
+            assert_eq!(of(other)["class"], "excluded");
+        }
+    }
+
     #[tokio::test]
     async fn the_catalog_paths_are_where_the_module_writes() {
         let dir = cortexkit_test_support::ScratchDir::new("occipital-backup-paths");

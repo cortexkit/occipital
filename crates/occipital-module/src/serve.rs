@@ -943,9 +943,21 @@ impl OccipitalHandler {
             Ok(display) => {
                 let display = Arc::new(display);
                 let hints = tokio::sync::broadcast::channel(crate::display::app::HINTS).0;
+                let root = store.data_root().to_owned();
+                let file = store.file_name().to_owned();
+                // From then on the new file is the one to back up.
+                let done = move |display: &DisplayStore| {
+                    let pages = crate::backup::wal(display.files().records);
+                    let data = std::path::Path::new(&root);
+                    if let Err(error) = crate::backup::write_catalog(data, &file, pages, None, true)
+                    {
+                        tracing::warn!(%error, "cannot write the Engram backup catalog");
+                    }
+                };
                 let taking_over = crate::display::store::start_taking_over(
                     display.clone(),
                     store.data_root().to_owned(),
+                    done,
                 );
                 let mut started = vec![
                     (
