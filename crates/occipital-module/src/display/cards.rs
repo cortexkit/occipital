@@ -52,7 +52,7 @@ pub(crate) struct Card {
 }
 
 /// A call key's beginning, which the calls of a chat share, and the rest.
-fn split(call_key: &str) -> (&str, &str) {
+pub(super) fn split(call_key: &str) -> (&str, &str) {
     let at = call_key.find([':', '/']).unwrap_or(0);
     call_key.split_at(at)
 }

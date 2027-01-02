@@ -17,7 +17,7 @@ use flate2::{read::DeflateDecoder, write::DeflateEncoder, Compression};
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
-use super::cards::Card;
+use super::cards::{split, Card};
 use super::store::{principal_json, Stored};
 
 pub(crate) const NAMESPACE: &str = "display_outputs";
@@ -32,22 +32,23 @@ CREATE TABLE details (
   id INTEGER PRIMARY KEY, find INTEGER NOT NULL, name INTEGER NOT NULL,
   call_key TEXT NOT NULL, stored_at_ms INTEGER NOT NULL, size INTEGER NOT NULL,
   body BLOB NOT NULL);
-CREATE INDEX details_find ON details (find);
-CREATE INDEX details_age ON details (stored_at_ms);",
+CREATE INDEX details_find ON details (find);",
 }];
 
 /// A short stand-in for a call, which the index is made of. Two calls can share
-/// one, so the row names its call as well.
+/// one, so the row names its call as well. Its first half is that of the chat, so
+/// that what a chat writes changes the same page of the index again and again.
 fn find(runner: &str, call_key: &str) -> i64 {
-    let digest = Sha256::new()
-        .chain_update(runner)
-        .chain_update([0])
-        .chain_update(call_key)
-        .finalize();
-    digest
-        .iter()
-        .take(8)
-        .fold(0, |sum, byte| (sum << 8) | i64::from(*byte))
+    let half = |of: &str| {
+        let digest = Sha256::new()
+            .chain_update(runner)
+            .chain_update([0])
+            .chain_update(of)
+            .finalize();
+        let first = digest.iter().take(4);
+        first.fold(0, |sum, byte| (sum << 8) | i64::from(*byte))
+    };
+    (half(split(call_key).0) << 32) | half(call_key)
 }
 
 fn pack(body: &[u8]) -> rusqlite::Result<Vec<u8>> {
@@ -208,10 +209,7 @@ pub(crate) fn calls_since(
 ) -> rusqlite::Result<()> {
     let mut statement = conn.prepare(
         "SELECT n.runner, d.call_key FROM details d JOIN detail_names n ON n.id = d.name
-         WHERE d.stored_at_ms >= ?1
-         UNION ALL
-         SELECT n.runner, d.call_key FROM details d JOIN detail_names n ON n.id = d.name
-         WHERE d.stored_at_ms <= 0",
+         WHERE d.stored_at_ms >= ?1 OR d.stored_at_ms <= 0",
     )?;
     for call in statement.query_map([since_ms], |row| Ok((row.get(0)?, row.get(1)?)))? {
         calls.insert(call?);
@@ -219,8 +217,9 @@ pub(crate) fn calls_since(
     Ok(())
 }
 
-/// Deletes at most `limit` of the oldest details, those stored before `cutoff_ms`, or
-/// of any age.
+/// Deletes those of the `limit` oldest details that were stored before `cutoff_ms`, or
+/// all of them. The oldest are the first in the file, so no index by age is needed,
+/// which each new detail would change. One that a move brought here counts from then.
 pub(crate) fn prune(
     conn: &Connection,
     cutoff_ms: Option<i64>,
@@ -228,7 +227,8 @@ pub(crate) fn prune(
 ) -> rusqlite::Result<usize> {
     conn.execute(
         "DELETE FROM details WHERE id IN (
-           SELECT id FROM details WHERE stored_at_ms < ?1 ORDER BY stored_at_ms LIMIT ?2)",
+           SELECT id FROM (SELECT id, stored_at_ms FROM details ORDER BY id LIMIT ?2)
+           WHERE stored_at_ms < ?1)",
         params![cutoff_ms.unwrap_or(i64::MAX), limit],
     )
 }

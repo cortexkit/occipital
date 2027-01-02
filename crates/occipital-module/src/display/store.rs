@@ -905,7 +905,8 @@ impl DisplayStore {
                 |tx: &rusqlite::Transaction<'_>| details::prune(tx, Some(cutoff), PRUNE_LIMIT);
             let chunk = self.details.with_conn_fenced(prune)?;
             removed += chunk;
-            if chunk < PRUNE_CHUNK {
+            // One from a wrong clock can stand among the oldest and stay.
+            if chunk == 0 {
                 break;
             }
         }
@@ -987,6 +988,11 @@ fn writes_in(
     Ok(stored)
 }
 
+/// After how many pages in its log a file takes them over. Providers write a few
+/// small rows each second, which change the same pages again and again, and each is
+/// taken over once: four times SQLite's own number writes a third less.
+const CHECKPOINT_PAGES: u32 = 4_000;
+
 /// Open a file beside the main store, under its own storage namespace so its
 /// lease never contends with another file's, and bring its schema up to date.
 /// `steps[n]` holds the tables version `n + 1` adds, so the file's version is
@@ -1010,6 +1016,13 @@ pub(crate) fn open_file(
         },
     };
     let sqlite = open_sqlite(&descriptor)?;
+    sqlite.with_conn(|conn| {
+        conn.query_row(
+            &format!("PRAGMA wal_autocheckpoint = {CHECKPOINT_PAGES}"),
+            [],
+            |_| Ok(()),
+        )
+    })?;
     let found = sqlite.with_conn(user_version)?;
     if !(0..=version).contains(&found) {
         return Err(OpenError::VersionUnsupported { found });
