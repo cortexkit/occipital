@@ -513,7 +513,8 @@ fn the_contract_synthetic_cases_carry_their_codes() {
 
 /// Claude Code writes `No response requested.` as a reply of its own when a chat
 /// goes on after a stopped turn. Nobody said it, so no page shows it, and the
-/// reply before it still ends its turn.
+/// reply before it still ends its turn. Its words for a refused request show as its
+/// own note, never as the agent's words.
 #[tokio::test]
 async fn a_hosts_filler_reply_is_left_out() {
     let filler = |parts: Value| {
@@ -556,11 +557,19 @@ async fn a_hosts_filler_reply_is_left_out() {
             let page = source.newest_from(&head, 50).await.unwrap();
             let mids: Vec<&str> = page.rows.iter().map(|row| row.mid.as_str()).collect();
             assert_eq!(mids, shown, "{harness} {parts}");
-            let text = &page.rows[2].display["text"];
             let is_refused = parts[0]["host_code"] == "request_refused";
-            assert!(!is_refused || text == "No response requested.", "{harness}");
+            if is_refused {
+                use occipital_app_reader::chat_list::stored;
+                let entries = stored::entries(&page.rows[2], &stored::Facts::default());
+                let [note] = &entries[..] else {
+                    panic!("{harness} {entries:?}");
+                };
+                assert_eq!(note.kind, occipital_chat_list::Kind::Arrival, "{harness}");
+                assert_eq!(note.content["text"], "No response requested.");
+                assert_eq!(note.content["parts"][0]["hostCode"], "request_refused");
+            }
             let ends = page.rows[1].display["_turnFinal"] == true;
-            assert_eq!(ends, shown.len() == 3, "{harness} {parts}");
+            assert_eq!(ends, shown.len() == 3 || is_refused, "{harness} {parts}");
         }
     }
 }

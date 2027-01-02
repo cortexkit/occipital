@@ -332,9 +332,9 @@ impl Entry {
     /// - in a reply, a host part is the host's own bookkeeping, such as the
     ///   empty reasoning block that records a fallback model, so it is left
     ///   out. Which model answered reaches the apps as the row's
-    ///   `modelFallback`. The host's words for a refused model request stay: once
-    ///   another turn followed, nothing else in the chat says why this one
-    ///   failed.
+    ///   `modelFallback`. Its words for a refused model request stay a host
+    ///   part: once another turn followed, nothing else in the chat says why
+    ///   this one failed.
     ///
     /// A fact on any other role is ignored.
     fn host_part(&self, part: Part, keys: &[&str]) -> Option<Part> {
@@ -343,11 +343,8 @@ impl Entry {
             .iter()
             .find(|fact| keys.contains(&fact.part.as_str()));
         match (self.message.role.as_str(), fact) {
-            ("assistant", Some(fact)) if fact.host_code.as_deref() == Some(REQUEST_REFUSED) => {
-                Some(part)
-            }
-            ("assistant", Some(_)) => None,
-            ("user", Some(fact)) => Some(match part {
+            ("assistant", Some(fact)) if fact.host_code.as_deref() != Some(REQUEST_REFUSED) => None,
+            ("user" | "assistant", Some(fact)) => Some(match part {
                 Part::Text(text) | Part::Injected(text) => Part::Host {
                     text,
                     code: fact.host_code.clone(),
@@ -358,17 +355,21 @@ impl Entry {
         }
     }
 
-    /// Takes a reply that the host alone wrote for a message that got no answer,
-    /// such as Claude Code's `No response requested.`, for what it is: an entry
-    /// of the system with nothing in it, which no page shows and which ends no
-    /// turn. `parts` are those left without the host's.
-    fn disown_filler(&mut self, parts: &[Decoded]) {
+    /// Takes a reply that the host alone wrote for what it is, so that it ends no
+    /// turn. `parts` are those the apps get.
+    /// - Where a message got no answer (Claude Code's `No response requested.`): an
+    ///   entry of the system with nothing in it, which no page shows.
+    /// - For a refused model request: a message that holds only a note of the host,
+    ///   as OpenCode's own messages are, which the list shows as an arrival.
+    fn disown(&mut self, parts: &[Decoded]) {
+        if self.message.role != "assistant" || self.host_parts.is_empty() {
+            return;
+        }
         let mut codes = self.host_parts.iter().map(|fact| fact.host_code.as_deref());
-        let is_filler = self.message.role == "assistant"
-            && parts.is_empty()
-            && !self.host_parts.is_empty()
-            && codes.all(|code| code == Some(UNANSWERED_FILLER));
-        if is_filler {
+        let is_note = |decoded: &Decoded| matches!(decoded.part, Part::Host { .. });
+        if !parts.is_empty() && parts.iter().all(is_note) {
+            self.message.role = "user".into();
+        } else if parts.is_empty() && codes.all(|code| code == Some(UNANSWERED_FILLER)) {
             self.message.role = "system".into();
         }
     }
@@ -597,7 +598,7 @@ fn broca_rows(
                     fold_inline_results(&mut parts);
                 }
                 add_reasoning_beside(raw, &mut entry, &mut parts);
-                entry.disown_filler(&parts);
+                entry.disown(&parts);
                 // The words a host wrapped are the person's, whatever role the
                 // host stored them under.
                 if !entry.host_frames.is_empty() {
@@ -1048,7 +1049,7 @@ pub fn display_rows(
         }
         fold_inline_results(&mut parts);
         add_reasoning_beside(raw, &mut entry, &mut parts);
-        entry.disown_filler(&parts);
+        entry.disown(&parts);
         parsed.push(Some(Parsed {
             entry: Entry {
                 host_frames: framed,
