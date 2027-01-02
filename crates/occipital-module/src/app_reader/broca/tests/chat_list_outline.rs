@@ -64,7 +64,7 @@ const LOOKED: usize = 90;
 
 /// What the fake runner answers to `session.outline`, a few hundred messages at a
 /// time.
-pub(super) fn outline(entries: &[Value], params: &Value) -> Result<Value, ReadError> {
+pub(super) fn outline(version: u64, entries: &[Value], params: &Value) -> Result<Value, ReadError> {
     let request: OutlineRequest = serde_json::from_value(params.clone()).unwrap();
     let end = request.before_ordinal.unwrap_or(u64::MAX);
     if request
@@ -78,12 +78,12 @@ pub(super) fn outline(entries: &[Value], params: &Value) -> Result<Value, ReadEr
     let facts = facts.map(|entry| Fact::Message(fact(entry)));
     let bounds = entries.first().zip(entries.last());
     let bounds = bounds.map(|(first, last)| Covered::new(number(first), number(last)));
-    let page = outline::page(facts, &request, bounds, LOOKED, 7, "inc-a").unwrap();
+    let page = outline::page(facts, &request, bounds, LOOKED, version, "inc-a").unwrap();
     Ok(serde_json::to_value(page).unwrap())
 }
 
 /// What it answers to a read by numbers, a few at a time.
-pub(super) fn exactly(entries: &[Value], params: &Value) -> Result<Value, ReadError> {
+pub(super) fn exactly(version: u64, entries: &[Value], params: &Value) -> Result<Value, ReadError> {
     let asked: Vec<u64> = serde_json::from_value(params["ordinals"].clone()).unwrap();
     let mut messages = Vec::new();
     for at in &asked {
@@ -95,7 +95,7 @@ pub(super) fn exactly(entries: &[Value], params: &Value) -> Result<Value, ReadEr
     messages.truncate(most);
     Ok(
         json!({"messages": messages, "next_ordinal": asked.get(most),
-        "history_version": 7, "incarnation": "inc-a"}),
+        "history_version": version, "incarnation": "inc-a"}),
     )
 }
 
@@ -241,6 +241,10 @@ const GROUPS: [&str; 6] = [
     "history_display",
 ];
 
+fn is_read(call: &Value) -> bool {
+    call["method"] == "session.outline" || call["method"] == "session.read"
+}
+
 async fn same(seed: u64) {
     let mut dice = Dice::new(seed);
     let (entries, told) = turns(&mut dice, 900);
@@ -265,7 +269,18 @@ async fn same(seed: u64) {
     let mut whole = walk(&read(&GROUPS), 30).await;
     whole.retain(is_sure);
     let with = [&GROUPS[..], &["session_outline"]].concat();
-    let mut chosen = walk(&read(&with), 30).await;
+    let app = read(&with);
+    let first = walk(&app, 30).await;
+    // What was found once is the same when it isn't asked for again, whatever the
+    // pages are.
+    c.route.calls.lock().unwrap().clear();
+    for count in [30, 7] {
+        let again = walk(&app, count).await;
+        assert!(again == first, "seed {seed}, {count}");
+    }
+    let asked = c.route.calls.lock().unwrap().iter().any(is_read);
+    assert!(!asked, "seed {seed}");
+    let mut chosen = first;
     chosen.retain(is_sure);
     let only = |list: &[Value], other: &[Value]| -> String {
         let only = list.iter().filter(|entry| !other.contains(entry));
@@ -347,7 +362,13 @@ async fn a_page_reads_only_what_it_shows() {
         .iter()
         .filter(|call| call["method"] == "session.outline")
         .count();
-    assert!(pages <= (23 * 200_usize).div_ceil(LOOKED) + 1, "{pages}");
+    assert!(pages <= (26 * 200_usize).div_ceil(LOOKED) + 1, "{pages}");
+
+    // Going back to where somebody was asks for nothing.
+    c.route.calls.lock().unwrap().clear();
+    let again = page(first["stretches"][0]["from"].clone()).await;
+    assert_eq!(again["entries"], second["entries"]);
+    assert!(!c.route.calls.lock().unwrap().iter().any(is_read));
 }
 
 /// A runner that looks slowly through a chat doesn't keep a page waiting: it brings

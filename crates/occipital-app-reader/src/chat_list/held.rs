@@ -91,7 +91,23 @@ impl Held {
     }
 }
 
+/// A row alone, without what is kept beside it.
+pub(super) fn pack_row(row: &Row, packer: &mut Packer) -> Packed {
+    let mut writer = Writer::default();
+    write_row(&mut writer, row);
+    packer.pack(&writer.0)
+}
+
+pub(super) fn unpack_row(packed: &Packed, packer: &Packer) -> Option<Row> {
+    read_row(&mut Reader(&packer.unpack(packed)?))
+}
+
 fn write(to: &mut Writer, Message { row, facts }: &Message) {
+    write_row(to, row);
+    write_facts(to, facts);
+}
+
+fn write_row(to: &mut Writer, row: &Row) {
     to.text(&row.mid);
     to.maybe(row.ordinal, Writer::number);
     to.maybe(row.written_at, |to, at| to.number(at.cast_unsigned()));
@@ -102,20 +118,23 @@ fn write(to: &mut Writer, Message { row, facts }: &Message) {
         to.text(mid);
     }
     to.maybe(row.run.as_deref(), Writer::text);
-    write_facts(to, facts);
 }
 
 fn read(from: &mut Reader) -> Option<Message> {
-    let row = Row {
+    let row = read_row(from)?;
+    let facts = read_facts(from)?;
+    Some(Message { row, facts })
+}
+
+fn read_row(from: &mut Reader) -> Option<Row> {
+    Some(Row {
         mid: from.text()?,
         ordinal: from.maybe(Reader::number)?,
         written_at: from.maybe(|from| Some(from.number()?.cast_signed()))?,
         display: from.value()?,
         results: from.many(|from| Some((from.text()?, from.text()?)))?,
         run: from.maybe(Reader::text)?,
-    };
-    let facts = read_facts(from)?;
-    Some(Message { row, facts })
+    })
 }
 
 fn write_facts(to: &mut Writer, facts: &Facts) {

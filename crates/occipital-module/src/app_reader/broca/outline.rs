@@ -364,6 +364,31 @@ impl Found {
     }
 }
 
+/// The entries of an outline up to the number `before`, and the number they begin
+/// at.
+fn read_outline(
+    head: &Head,
+    before: u64,
+    answer: Option<Value>,
+) -> Result<Option<(Vec<Entry>, u64)>, ReadError> {
+    let Some(value) = answer else {
+        return Ok(None);
+    };
+    let page: OutlinePage =
+        serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
+    let is_same = Some(page.history_version) == head.history_version
+        && Some(&page.incarnation) == head.incarnation.as_ref();
+    if !is_same {
+        return Err(unstable());
+    }
+    let covered = page.covered.filter(|covered| covered.from < before);
+    let from = match covered {
+        Some(covered) if page.older => covered.from,
+        _ => FIRST_ORDINAL,
+    };
+    Ok(Some((page.entries, from)))
+}
+
 impl BrocaSource {
     /// Whether the runner can say what a stretch holds, and serves messages by
     /// their numbers.
@@ -375,8 +400,10 @@ impl BrocaSource {
     /// show, about `many`, or fewer once it took longer than `patience`: the app goes
     /// on above them. `None` when they have to be read whole: the history changed
     /// below them, a sealed part can't be read, or the runner gives no outline.
+    /// `newest` is the chat's last message as far as it is known.
     pub(crate) async fn shown_before(
         &self,
+        newest: u64,
         end: u64,
         many: usize,
         shown: &Shown,
@@ -384,28 +411,36 @@ impl BrocaSource {
         patience: Duration,
     ) -> Result<Option<HistoryPage>, ReadError> {
         let started = tokio::time::Instant::now();
-        let head = self.window_head().await?;
         let mut found = Found::default();
         let mut turns = Turns::default();
         // Those after it tell whether the last turn is over, and the first of
         // them may hold the result of a call before it.
+        let mut from = newest.min(end.saturating_add(AHEAD)).saturating_add(1);
+        let mut no_runs = self.has_imported.load(Ordering::Relaxed);
+        // The head only vouches for the outlines, so they needn't wait for it.
+        let first = self.ask_outline(newest, from, no_runs);
+        let (head, first) = tokio::join!(self.window_head(), first);
+        let (head, mut first) = (head?, Some(first));
         let last = head.last_ordinal.unwrap_or(0);
-        let mut from = last.min(end.saturating_add(AHEAD)).saturating_add(1);
         turns.settled_end = from > last && super::turns::is_settled(&head);
         // A call whose result came into an earlier page is chosen, but not yet
         // looked at.
         let is_split = |found: &Found, from: u64| found.riding.contains(&from);
-        let mut no_runs = false;
         let is_enough = |found: &Found, from: u64| {
             let looked = end.saturating_sub(from) >= LOOK || started.elapsed() > patience;
             from < end && (looked || found.ordinals.len() >= many)
         };
         while from > FIRST_ORDINAL && (is_split(&found, from) || !is_enough(&found, from)) {
-            let Some((entries, next)) = self.outline(&head, from, no_runs).await? else {
+            let page = match first.take() {
+                Some(first) => read_outline(&head, from, first?)?,
+                None => self.outline(&head, from, no_runs).await?,
+            };
+            let Some((entries, next)) = page else {
                 return Ok(None);
             };
             if !no_runs && entries.iter().any(is_imported) {
                 no_runs = true;
+                self.has_imported.store(true, Ordering::Relaxed);
                 continue;
             }
             found.take(&entries, end, shown, no_say);
@@ -450,38 +485,36 @@ impl BrocaSource {
         before: u64,
         with_words: bool,
     ) -> Result<Option<(Vec<Entry>, u64)>, ReadError> {
+        let last = head.last_ordinal.unwrap_or(0);
+        let answer = self.ask_outline(last, before, with_words).await?;
+        read_outline(head, before, answer)
+    }
+
+    async fn ask_outline(
+        &self,
+        last: u64,
+        before: u64,
+        with_words: bool,
+    ) -> Result<Option<Value>, ReadError> {
         // A number that no message has had yet is refused.
-        let request = match head.last_ordinal {
-            Some(last) if before <= last => OutlineRequest::before_ordinal(before),
-            _ => OutlineRequest::newest(),
+        let request = match before <= last {
+            true => OutlineRequest::before_ordinal(before),
+            false => OutlineRequest::newest(),
         };
         let request = request
             .with_select(patterns(with_words))
             .with_stretches(true)
             .with_limit(LISTED);
         let answer = self.remote_read(ReadOp::Outline, json_of(&request)?).await;
-        let value = match answer {
-            Ok(value) => value,
+        match answer {
+            Ok(value) => Ok(Some(value)),
             Err(error) if error.code == NO_OUTLINE => {
                 self.no_outline(&error);
-                return Ok(None);
+                Ok(None)
             }
-            Err(error) if is_unlisted(&error) => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        let page: OutlinePage =
-            serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
-        let is_same = Some(page.history_version) == head.history_version
-            && Some(&page.incarnation) == head.incarnation.as_ref();
-        if !is_same {
-            return Err(unstable());
+            Err(error) if is_unlisted(&error) => Ok(None),
+            Err(error) => Err(error),
         }
-        let covered = page.covered.filter(|covered| covered.from < before);
-        let from = match covered {
-            Some(covered) if page.older => covered.from,
-            _ => FIRST_ORDINAL,
-        };
-        Ok(Some((page.entries, from)))
     }
 
     /// The chosen messages as rows. `None` when one of them isn't there any more.

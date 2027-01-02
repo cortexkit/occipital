@@ -508,10 +508,17 @@ impl BrocaRoute for FakeRoute {
                 .unwrap()
                 .clone()
                 .ok_or_else(|| ReadError::new("provider_unavailable", "role.describe failed")),
-            "session.outline" => chat_list_outline::outline(&self.entries.lock().unwrap(), &params),
+            "session.outline" => {
+                let version = self.history.load(Ordering::Relaxed);
+                chat_list_outline::outline(version, &self.entries.lock().unwrap(), &params)
+            }
             "session.read" if params.get("ordinals").is_some() => {
                 let entries = self.entries.lock().unwrap();
-                let page = chat_list_outline::exactly(&entries, &params)?;
+                let page = chat_list_outline::exactly(
+                    self.history.load(Ordering::Relaxed),
+                    &entries,
+                    &params,
+                )?;
                 let read = page["messages"].as_array().unwrap().len();
                 self.read_entries.fetch_add(read, Ordering::Relaxed);
                 Ok(page)

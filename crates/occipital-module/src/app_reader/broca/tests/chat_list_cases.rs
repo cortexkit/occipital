@@ -2114,3 +2114,57 @@ async fn the_words_of_a_stored_reply_told_again_show_once() {
     screen.take(&app.quiet(Duration::from_secs(5)).await);
     assert_eq!(of_reply(&screen), once);
 }
+
+/// What the Simple view shows of messages far up is kept once it was found. After
+/// the runner changed a stored message it is read anew.
+#[tokio::test(start_paused = true)]
+async fn a_message_changed_far_up_is_read_anew() {
+    let mut app = App::new("chat-list");
+    let route = app.places.here.route.clone();
+    *route.describe.lock().unwrap() = Some(describe_with(&[
+        "transcript_reads",
+        "read_display_facts",
+        "live_events",
+        "history_display",
+        "session_outline",
+    ]));
+    let mut entries = lines(1, 1_200);
+    for at in (50..=1_200).step_by(50) {
+        entries[at - 1] = message(at as u64, "user", &format!("Question {at}"));
+    }
+    *route.entries.lock().unwrap() = entries;
+    let mut screen = Screen::open(&mut app, json!({"view": "simple", "count": 30})).await;
+    screen.take(&app.settle().await);
+    let above = json!({"view": "simple", "before": first_place(501), "count": 5});
+    let words = |answer: &Answer| -> Vec<String> {
+        let stored = answer
+            .entries
+            .iter()
+            .filter(|entry| entry.ordinal.is_some());
+        let words = stored.map(|entry| entry.content["text"].as_str().unwrap().to_owned());
+        words.collect()
+    };
+    let outlines = || {
+        let calls = route.calls.lock().unwrap();
+        let asked = calls
+            .iter()
+            .filter(|call| call["method"] == "session.outline");
+        asked.count()
+    };
+    let before = words(&read(&mut app, above.clone()).await);
+    assert_eq!(before.last().unwrap(), "Question 500");
+    let asked = outlines();
+    assert!(asked > 0);
+    assert_eq!(words(&read(&mut app, above.clone()).await), before);
+    assert_eq!(outlines(), asked);
+
+    route.entries.lock().unwrap()[499] = message(500, "user", "Another question");
+    route.history.fetch_add(1, Ordering::Relaxed);
+    // A watch says something every 20 seconds, so it's never quiet for longer.
+    for _ in 0..10 {
+        screen.take(&app.quiet(Duration::from_secs(12)).await);
+    }
+    let after = words(&read(&mut app, above).await);
+    assert_eq!(after.last().unwrap(), "Another question");
+    assert_eq!(after.len(), before.len());
+}
