@@ -310,7 +310,7 @@ async fn the_outline_finds_what_reading_everything_finds() {
 
 /// Where the view shows one message in two hundred, a page costs a few outlines and
 /// reads only what it shows.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_page_reads_only_what_it_shows() {
     let work = |at: u64| {
         let mut step = entry(
