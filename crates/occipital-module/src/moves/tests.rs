@@ -541,19 +541,7 @@ async fn a_long_chat_is_read_on_while_the_driver_asks_again() {
 
 /// Forget whose `call` is, as if no app had read it. Answers its pin.
 fn unread(computer: &Computer, call: &str) -> String {
-    computer
-        .files()
-        .records
-        .with_conn_fenced(|tx| {
-            let pin = tx.query_row(
-                "SELECT pin FROM display_call_pins WHERE call_key = ?1",
-                [call],
-                |row| row.get(0),
-            )?;
-            tx.execute("DELETE FROM display_call_pins WHERE call_key = ?1", [call])?;
-            Ok(pin)
-        })
-        .unwrap()
+    super::rows::tests::unpin(&computer.files(), call)
 }
 
 /// The new computer's box id, as the driver names it in a release.

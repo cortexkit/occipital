@@ -8,13 +8,14 @@
 //!   before startup. Pending sends become unconfirmed and uploads are forgotten
 //!   before any background work starts (see [restore]).
 //! - **Partial uploads** are left out. They are useless after their 24 hours.
-//! - **Tool display records** (`display.db`: records, completions and views)
-//!   use page backups in WAL mode. A provider writes each record only
+//! - **Tool display records** (`cards.db`: records, completions, views and call pins)
+//!   use page backups in WAL mode. So does the file before it, `display.db`, until all
+//!   of it was taken over. A provider writes each record only
 //!   once, so a record lost in a restore would never come back. A restored
 //!   older copy only lacks the newest records, whose calls then draw as the
 //!   plain tool row the apps show without a record.
-//! - **Tool display details** (`details.db`, and `display-details.db` from before) are left out. They are
-//!   large and can hold file contents, and only a tapped row reads one.
+//! - **Tool display details** (`details.db`, and `display-details.db` from before) are
+//!   left out. They are large and can hold file contents, and only a tapped row reads one.
 //! - **Notices** (`notices.db`: the notices modules sent the agent that rode
 //!   its tool results) also use page backups in WAL mode. A runner may prune
 //!   its own record of one, so a notice lost in a restore might never come
@@ -30,7 +31,7 @@ pub const FILE: &str = "engram-catalog.json";
 
 /// The catalog's bytes for a store file named `store_file`. A store that holds
 /// anything new must be described here before it ships.
-fn catalog(store_file: &str, display: bool, notices: bool) -> Vec<u8> {
+fn catalog(store_file: &str, display: bool, notices: bool, is_taken_over: bool) -> Vec<u8> {
     let mechanism = |pages| if pages { "page-db" } else { "whole-db" };
     let interaction = |pages| {
         if pages {
@@ -38,6 +39,21 @@ fn catalog(store_file: &str, display: bool, notices: bool) -> Vec<u8> {
         } else {
             "backup-api-live"
         }
+    };
+    let old_records = match is_taken_over {
+        true => serde_json::json!({
+            "entry_id": "occipital/display",
+            "class": "excluded",
+            "path": crate::display::store::OLD_FILE,
+            "reason": "everything in it is in cards.db",
+        }),
+        false => serde_json::json!({
+            "entry_id": "occipital/display",
+            "class": "portable",
+            "mechanism": mechanism(display),
+            "path": crate::display::store::OLD_FILE,
+            "writer_interaction": interaction(display),
+        }),
     };
     let catalog = serde_json::json!({
         "schema_version": 1,
@@ -57,12 +73,13 @@ fn catalog(store_file: &str, display: bool, notices: bool) -> Vec<u8> {
                 "reason": "partial uploads, useless after 24 hours",
             },
             {
-                "entry_id": "occipital/display",
+                "entry_id": "occipital/cards",
                 "class": "portable",
                 "mechanism": mechanism(display),
                 "path": crate::display::store::FILE,
                 "writer_interaction": interaction(display),
             },
+            old_records,
             {
                 "entry_id": "occipital/display-details",
                 "class": "excluded",
@@ -105,6 +122,7 @@ pub(crate) fn write_catalog(
     store_file: &str,
     display: Option<bool>,
     notices: Option<bool>,
+    is_taken_over: bool,
 ) -> io::Result<()> {
     let path = data_root.join(FILE);
     let previous = match std::fs::read(&path) {
@@ -124,11 +142,11 @@ pub(crate) fn write_catalog(
             .find(|e| e["entry_id"] == id)?;
         Some(prior["mechanism"] == "page-db")
     };
-    let old_display = previous_pages("occipital/display");
+    let old_display = previous_pages("occipital/cards");
     let old_notices = previous_pages("occipital/notices");
     let display_pages = display.or(old_display).unwrap_or(false);
     let notices = notices.or(old_notices).unwrap_or(false);
-    let bytes = catalog(store_file, display_pages, notices);
+    let bytes = catalog(store_file, display_pages, notices, is_taken_over);
     if previous == bytes {
         return Ok(());
     }
@@ -165,7 +183,8 @@ mod tests {
     /// reason.
     #[test]
     fn the_catalog_captures_the_store_display_records_and_notices_only() {
-        let catalog: Value = serde_json::from_slice(&catalog("store.db", false, false)).unwrap();
+        let catalog: Value =
+            serde_json::from_slice(&catalog("store.db", false, false, false)).unwrap();
         assert_eq!(catalog["schema_version"], 1);
         assert_eq!(catalog["module_id"], "occipital");
         let entries = catalog["entries"].as_array().unwrap();
@@ -183,7 +202,10 @@ mod tests {
                 .map(|entry| entry["path"].as_str().unwrap().to_owned())
                 .collect()
         };
-        assert_eq!(paths(&portable), ["store.db", "display.db", "notices.db"]);
+        assert_eq!(
+            paths(&portable),
+            ["store.db", "cards.db", "display.db", "notices.db"]
+        );
         for entry in &portable {
             assert_eq!(entry["mechanism"], "whole-db", "{entry}");
             assert_eq!(entry["writer_interaction"], "backup-api-live", "{entry}");
@@ -215,12 +237,16 @@ mod tests {
         let notices = crate::notices::NoticeStore::open(&descriptor, store.data_root()).unwrap();
         let modes = (wal(display.files().records), wal(notices.file()));
         assert_eq!(modes, (Some(true), Some(true)));
-        write_catalog(store.data_root(), store.file_name(), modes.0, modes.1).unwrap();
+        write_catalog(store.data_root(), store.file_name(), modes.0, modes.1, true).unwrap();
         let catalog: Value =
             serde_json::from_slice(&std::fs::read(store.data_root().join(FILE)).unwrap()).unwrap();
         for entry in catalog["entries"].as_array().unwrap() {
-            // Only a computer that had an earlier build has it.
-            if entry["path"] == crate::display::store::OLD_DETAILS_FILE {
+            // Only a computer that had an earlier build has them.
+            let old = [
+                crate::display::store::OLD_DETAILS_FILE,
+                crate::display::store::OLD_FILE,
+            ];
+            if old.iter().any(|old| entry["path"] == *old) {
                 continue;
             }
             if entry["class"] == "portable" {
@@ -250,10 +276,10 @@ mod tests {
             (Some(false), None, (false, true)),
             (None, None, (false, true)),
         ] {
-            write_catalog(dir.path(), "store.db", display, notices).unwrap();
+            write_catalog(dir.path(), "store.db", display, notices, false).unwrap();
             assert_eq!(
                 std::fs::read(dir.path().join(FILE)).unwrap(),
-                catalog("store.db", want.0, want.1)
+                catalog("store.db", want.0, want.1, false)
             );
         }
     }
@@ -261,11 +287,11 @@ mod tests {
     #[test]
     fn the_catalog_is_owner_only_and_rewritten_only_when_it_changes() {
         let dir = cortexkit_test_support::ScratchDir::new("occipital-backup-write");
-        write_catalog(dir.path(), "store.db", None, None).unwrap();
+        write_catalog(dir.path(), "store.db", None, None, false).unwrap();
         let path = dir.path().join(FILE);
         assert_eq!(
             std::fs::read(&path).unwrap(),
-            catalog("store.db", false, false)
+            catalog("store.db", false, false, false)
         );
         #[cfg(unix)]
         {
@@ -279,16 +305,16 @@ mod tests {
         {
             use std::os::unix::fs::MetadataExt;
             let inode = std::fs::metadata(&path).unwrap().ino();
-            write_catalog(dir.path(), "store.db", None, None).unwrap();
+            write_catalog(dir.path(), "store.db", None, None, false).unwrap();
             assert_eq!(std::fs::metadata(&path).unwrap().ino(), inode);
         }
         // A changed catalog replaces the old one, through a staged file left
         // over from an earlier write that stopped.
         std::fs::write(dir.path().join(format!(".{FILE}.new")), b"stale").unwrap();
-        write_catalog(dir.path(), "other.db", None, None).unwrap();
+        write_catalog(dir.path(), "other.db", None, None, false).unwrap();
         assert_eq!(
             std::fs::read(&path).unwrap(),
-            catalog("other.db", false, false)
+            catalog("other.db", false, false, false)
         );
         assert!(!dir.path().join(format!(".{FILE}.new")).exists());
     }

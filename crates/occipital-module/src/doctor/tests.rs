@@ -236,15 +236,19 @@ fn release_format(file: &str) -> i64 {
 }
 
 /// The release manifest names every store with the format this build writes
-/// (`scripts/release/assets.py` puts this file in it), for an update to copy. The output
-/// of calls isn't worth gigabytes of copies.
+/// (`scripts/release/assets.py` puts this file in it), for an update to copy. It leaves
+/// alone the two whose form never changes, which aren't worth gigabytes of copies.
 #[test]
 fn the_release_names_every_store_and_its_format() {
     let named: std::collections::BTreeMap<String, i64> =
         serde_json::from_str(include_str!("../../release-stores.json")).unwrap();
+    let alone = [
+        crate::display::store::FILE,
+        crate::display::store::DETAILS_FILE,
+    ];
     let written = FILES
         .iter()
-        .filter(|file| **file != crate::display::store::DETAILS_FILE)
+        .filter(|file| !alone.contains(*file))
         .map(|file| ((*file).to_owned(), release_format(file)))
         .collect();
     assert_eq!(

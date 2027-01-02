@@ -184,6 +184,7 @@ impl Stores {
         let display = self.display.files();
         rows::Files {
             records: display.records,
+            old_records: display.old_records,
             details: display.details,
             old_details: display.old_details,
             notices: self.notices.file(),

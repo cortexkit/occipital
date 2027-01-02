@@ -12,17 +12,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cortexkit_store::SqliteStore;
+use cortexkit_store::{SqliteStore, StoreError};
 use rusqlite::types::Value as Sql;
 use subc_protocol::Principal;
 
 use crate::display::cards::{self, Card};
 use crate::display::details;
+use crate::display::pins::{self, Pinned};
 use crate::display::store::Stored;
 
 /// The four files, as a move reads and writes them.
 pub(crate) struct Files<'a> {
     pub records: &'a SqliteStore,
+    /// The cards and pins from before that file, which are only read and deleted.
+    pub old_records: Option<&'a SqliteStore>,
     pub details: &'a SqliteStore,
     /// The details from before that file, which are only read and deleted.
     pub old_details: Option<&'a SqliteStore>,
@@ -286,15 +289,12 @@ fn import_card(
             stored_at_ms: *at,
         },
     };
-    let older: bool = conn
-        .prepare_cached("SELECT EXISTS (SELECT 1 FROM display_writes WHERE key = ?1)")?
-        .query_row([key], |row| row.get(0))?;
     let same = |kept: &Card| kept.key().as_ref() == Some(key);
     let kept = match is_detail {
         true => details::of_call(conn, runner, call_key)?,
         false => cards::of_call(conn, runner, call_key)?,
     };
-    if older || kept.iter().any(same) {
+    if kept.iter().any(same) {
         return Ok(false);
     }
     match is_detail {
@@ -302,6 +302,22 @@ fn import_card(
         false => cards::insert(conn, &card)?,
     }
     Ok(true)
+}
+
+/// A carried row of `call_pins`, in the order of that table's columns.
+fn carried_pin(values: &[Sql]) -> rusqlite::Result<Pinned> {
+    let [Sql::Text(runner), Sql::Text(call_key), Sql::Text(session), Sql::Text(pin), Sql::Integer(at)] =
+        values
+    else {
+        return Err(rusqlite::Error::InvalidQuery);
+    };
+    Ok(Pinned {
+        runner: runner.clone(),
+        call_key: call_key.clone(),
+        session: session.clone(),
+        pin: pin.clone(),
+        seen_at_ms: *at,
+    })
 }
 
 /// Whether a carried write is of this kind. Live output comes with the details and
@@ -330,6 +346,40 @@ fn read_as(table: &Table, column: &str) -> String {
 }
 
 impl Files<'_> {
+    /// The calls of the sessions in a JSON list, each once. The old file can still have
+    /// one in the session that it was in before.
+    pub(crate) fn calls(&self, sessions: &str) -> Result<Vec<Pinned>, StoreError> {
+        let of_sessions = |conn: &rusqlite::Connection| {
+            let mut calls = conn.prepare(
+                "SELECT runner, call_key, session, pin, seen_at_ms FROM display_call_pins
+                 WHERE session IN (SELECT value FROM json_each(?1))",
+            )?;
+            let calls = calls.query_map([sessions], |row| {
+                Ok(Pinned {
+                    runner: row.get(0)?,
+                    call_key: row.get(1)?,
+                    session: row.get(2)?,
+                    pin: row.get(3)?,
+                    seen_at_ms: row.get(4)?,
+                })
+            })?;
+            calls.collect::<rusqlite::Result<Vec<_>>>()
+        };
+        let old = match self.old_records {
+            Some(old) => old.with_read(of_sessions)?,
+            None => Vec::new(),
+        };
+        self.records.with_read(|conn| {
+            let mut calls = of_sessions(conn)?;
+            for call in old {
+                if !pins::has(conn, &call.runner, &call.call_key)? {
+                    calls.push(call);
+                }
+            }
+            Ok(calls)
+        })
+    }
+
     /// The files that hold details, and whether it is the older one, which has
     /// them as they came.
     pub(crate) fn details_files(&self) -> impl Iterator<Item = (&SqliteStore, bool)> {
@@ -355,6 +405,7 @@ impl Files<'_> {
         mut each: impl FnMut(Row) -> Result<(), String>,
     ) -> Result<BTreeMap<&'static str, u64>, String> {
         let sessions = serde_json::to_string(sessions).map_err(|e| e.to_string())?;
+        let calls = self.calls(&sessions).map_err(|e| e.to_string())?;
         let mut counts = BTreeMap::new();
         for table in TABLES {
             let mut count = 0;
@@ -371,36 +422,67 @@ impl Files<'_> {
             let columns = table.columns.iter();
             let columns: Vec<String> = columns.map(|column| read_as(table, column)).collect();
             let select = format!("SELECT {} FROM {}", columns.join(","), table.sql_name);
-            if table.belongs == Belongs::Call {
+            if table.name == "call_pins" {
+                for call in &calls {
+                    let call = call.clone();
+                    emit(vec![
+                        Sql::Text(call.runner),
+                        Sql::Text(call.call_key),
+                        Sql::Text(call.session),
+                        Sql::Text(call.pin),
+                        Sql::Integer(call.seen_at_ms),
+                    ])
+                    .map_err(|e| e.to_string())?;
+                }
+            } else if table.belongs == Belongs::Call {
                 let by_call = format!("{select} WHERE runner=?1 AND call_key=?2");
-                self.records.with_conn(|conn| {
-                    let mut pins = conn.prepare("SELECT runner, call_key FROM display_call_pins WHERE session IN (SELECT value FROM json_each(?1))")?;
-                    let mut pins = pins.query([&sessions])?;
-                    while let Some(row) = pins.next()? {
-                        let runner = crate::display::store::principal_json(&Principal::Reserved { module_id: row.get(0)? }).map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
-                        let call: String = row.get(1)?;
-                        let mut take = |conn: &rusqlite::Connection, is_old: bool| {
-                            let mut stmt = conn.prepare_cached(&by_call)?;
-                            let mut rows = stmt.query([&runner,&call])?;
-                            while let Some(row) = rows.next()? { emit(values(row)?)?; }
-                            let compact = match table.file {
-                                File::Records => cards::of_call(conn, &runner, &call)?,
-                                _ if is_old => Vec::new(),
-                                _ => details::of_call(conn, &runner, &call)?,
+                let older = |conn: &rusqlite::Connection, runner: &str, call: &str| {
+                    let mut stmt = conn.prepare_cached(&by_call)?;
+                    let rows = stmt.query_map([runner, call], values)?;
+                    rows.collect::<rusqlite::Result<Vec<_>>>()
+                };
+                for call in &calls {
+                    let runner = crate::display::store::principal_json(&Principal::Reserved {
+                        module_id: call.runner.clone(),
+                    })
+                    .map_err(|e| e.to_string())?;
+                    let mut rows = Vec::new();
+                    if table.file == File::Records {
+                        // The old file first, as everybody reads the two.
+                        if let Some(old) = self.old_records {
+                            let taken = |conn: &rusqlite::Connection| {
+                                let mut rows = older(conn, &runner, &call.call_key)?;
+                                let cards = cards::of_call(conn, &runner, &call.call_key)?;
+                                rows.extend(cards.into_iter().filter_map(card_values));
+                                Ok(rows)
                             };
-                            for card in compact {
-                                if let Some(values) = card_values(card) { emit(values)?; }
-                            }
-                            Ok(())
+                            rows = old.with_read(taken).map_err(|e| e.to_string())?;
+                        }
+                        let of_call = |conn: &rusqlite::Connection| {
+                            cards::of_call(conn, &runner, &call.call_key)
                         };
-                        if table.file == File::Records { take(conn, false)?; } else {
-                            for (file, is_old) in self.details_files() {
-                                file.with_conn(|conn| take(conn, is_old)).map_err(|e|rusqlite::Error::ToSqlConversionFailure(e.into()))?;
-                            }
+                        let cards = self.records.with_read(of_call).map_err(|e| e.to_string())?;
+                        let cards: Vec<_> = cards.into_iter().filter_map(card_values).collect();
+                        let is_new = |row: &Vec<Sql>| !cards.iter().any(|card| card[0] == row[0]);
+                        rows.retain(is_new);
+                        rows.extend(cards);
+                    } else {
+                        for (file, is_old) in self.details_files() {
+                            let taken = |conn: &rusqlite::Connection| {
+                                let mut rows = older(conn, &runner, &call.call_key)?;
+                                if !is_old {
+                                    let kept = details::of_call(conn, &runner, &call.call_key)?;
+                                    rows.extend(kept.into_iter().filter_map(card_values));
+                                }
+                                Ok(rows)
+                            };
+                            rows.extend(file.with_read(taken).map_err(|e| e.to_string())?);
                         }
                     }
-                    Ok(())
-                }).map_err(|e| e.to_string())?;
+                    for row in rows {
+                        emit(row).map_err(|e| e.to_string())?;
+                    }
+                }
             } else {
                 const MOVED: &str = "session IN (SELECT value FROM json_each(?1))";
                 // An exact-session record goes along. A row carried from another
@@ -483,6 +565,10 @@ impl Files<'_> {
                 .with_conn_fenced(|tx| {
                     let mut n = 0;
                     for (table, values) in rows {
+                        if table.name == "call_pins" {
+                            n += u64::from(pins::keep(tx, &carried_pin(values)?, true)?);
+                            continue;
+                        }
                         let is_detail = table.name == "details" && is_kind(values, "detail");
                         if table.name == "records" || is_detail {
                             n += u64::from(import_card(tx, values, is_detail)?);
@@ -497,7 +583,7 @@ impl Files<'_> {
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         );
-                        if matches!(table.name,"call_pins"|"notices") {
+                        if table.name == "notices" {
                             insert.push_str(&format!(" ON CONFLICT ({}) DO UPDATE SET session=excluded.session WHERE session!=excluded.session",table.key.join(",")));
                         }
                         let mut statement = tx.prepare_cached(&insert)?;

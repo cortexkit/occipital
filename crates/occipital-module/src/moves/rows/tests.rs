@@ -1,7 +1,8 @@
 use super::*;
 use cortexkit_test_support::ScratchDir;
 
-/// The four files, opened as at startup, with every table a move copies.
+/// The files, opened as at startup, with every table a move copies. The records file from
+/// before is there as well, as on a computer that was just updated.
 pub(crate) struct Opened {
     pub main: crate::store::Store,
     pub shared: std::sync::Arc<SqliteStore>,
@@ -13,6 +14,12 @@ pub(crate) fn opened(dir: &ScratchDir) -> Opened {
     let descriptor = crate::store::tests::descriptor(dir);
     let main = crate::store::open(&descriptor).unwrap();
     crate::app_reader::send_store::Receipts::open(main.shared()).unwrap();
+    let (file, steps) = (
+        crate::display::store::OLD_FILE,
+        crate::display::store::OLD_RECORDS_STEPS,
+    );
+    let root = main.data_root();
+    drop(crate::display::store::open_file(&descriptor, root, "display", file, steps).unwrap());
     let display = crate::display::store::DisplayStore::open(&descriptor, main.data_root()).unwrap();
     let notices = crate::notices::NoticeStore::open(&descriptor, main.data_root()).unwrap();
     Opened {
@@ -28,6 +35,7 @@ impl Opened {
         let display = self.display.files();
         Files {
             records: display.records,
+            old_records: display.old_records,
             details: display.details,
             old_details: display.old_details,
             notices: self.notices.file(),
@@ -57,23 +65,72 @@ pub(crate) fn seed(files: &Files<'_>, session: &str, runner: &str, call: &str) {
     let aft = Principal::Reserved {
         module_id: "aft".into(),
     };
-    let kind = cortexkit_role_tool_display::DisplayKind::Record;
-    let card = cards::key(&aft, &runner_json(runner), call, &kind).unwrap();
-    seed_with(files, session, runner, call, card);
+    let card = Card {
+        runner: runner_json(runner),
+        call_key: call.into(),
+        stored: Stored {
+            writer: aft,
+            kind: cortexkit_role_tool_display::DisplayKind::Record,
+            schema_pin: "tp1:bash:0123:1".into(),
+            body: b"{\"ok\":true}".to_vec(),
+            stored_at_ms: 2,
+        },
+    };
+    files
+        .records
+        .with_conn_fenced(|tx| cards::insert(tx, &card))
+        .unwrap();
+    pin(files, session, runner, call, 1);
+    seed_beside(files, session, runner, call, None);
 }
 
-/// [`seed`] with any key for the tool record. The samples in
+/// Files `call` under `session`.
+pub(crate) fn pin(files: &Files<'_>, session: &str, runner: &str, call: &str, at: i64) {
+    let call = Pinned {
+        runner: runner.into(),
+        call_key: call.into(),
+        session: session.into(),
+        pin: "tp1:bash:0123:1".into(),
+        seen_at_ms: at,
+    };
+    let kept = files
+        .records
+        .with_conn_fenced(|tx| pins::keep(tx, &call, true));
+    assert!(kept.unwrap());
+}
+
+/// Forgets whose `call` is, as if no app had read it. Answers its pin.
+pub(crate) fn unpin(files: &Files<'_>, call: &str) -> String {
+    let forget = |tx: &rusqlite::Transaction<'_>| {
+        let pin = "SELECT pin FROM display_call_pins WHERE call_key = ?1";
+        let pin = tx.query_row(pin, [call], |row| row.get(0))?;
+        tx.execute("DELETE FROM pins WHERE call_key = ?1", [call])?;
+        Ok(pin)
+    };
+    files.records.with_conn_fenced(forget).unwrap()
+}
+
+/// [`seed`] with any key for the tool record, in the file from before. The samples in
 /// `test-vectors/agent-data-v5` were recorded with keys that no real write has.
 pub(crate) fn seed_with(files: &Files<'_>, session: &str, runner: &str, call: &str, card: Vec<u8>) {
     write(
-        files.records,
+        files.old_records.unwrap(),
         "INSERT INTO display_call_pins (runner, call_key, session, pin, seen_at_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
         vec![text(runner), text(call), text(session), text("tp1:bash:0123:1"), Sql::Integer(1)],
     );
-    for (file, key) in [
-        (files.records, card),
-        (files.details, format!("{call}-detail").into_bytes()),
-    ] {
+    seed_beside(files, session, runner, call, Some(card));
+}
+
+fn seed_beside(
+    files: &Files<'_>,
+    session: &str,
+    runner: &str,
+    call: &str,
+    old_card: Option<Vec<u8>>,
+) {
+    let old_card = old_card.map(|card| (files.old_records.unwrap(), card));
+    let detail = (files.details, format!("{call}-detail").into_bytes());
+    for (file, key) in old_card.into_iter().chain([detail]) {
         write(
             file,
             "INSERT INTO display_writes (key, writer, runner, call_key, kind, schema_pin, body, stored_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -155,11 +212,7 @@ fn output_from_before_goes_along() {
     );
     drop((file, main));
     let source = opened(&dir);
-    write(
-        source.files().records,
-        "INSERT INTO display_call_pins (runner, call_key, session, pin, seen_at_ms) VALUES ('broca', 'old-call', 's', 'tp1', 1)",
-        vec![],
-    );
+    pin(&source.files(), "s", "broca", "old-call", 1);
     let output = |files: &Files<'_>| -> Vec<Vec<Sql>> {
         let mut rows = Vec::new();
         let each = |(table, row): Row| {

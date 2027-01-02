@@ -7,8 +7,8 @@
 //! first one of the same kind, whose member names it shares. That makes about 180
 //! bytes of a card.
 //!
-//! New writes are kept here. Those from before stay in `display_writes` until they
-//! are too old to keep, so a write is always looked for in both places.
+//! Writes from before stood in `display_writes`. They are taken over in the background
+//! ([`super::take_over`]), and until that is done a write is looked for there as well.
 
 use std::collections::BTreeSet;
 
@@ -149,8 +149,62 @@ pub(crate) fn insert(conn: &Connection, card: &Card) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The writes kept here for one call of `runner`. One that can't be read is left
-/// out, never guessed.
+/// A card's place in the file, in which cards are taken over: its chat, its call and
+/// its name.
+pub(crate) type Place = (i64, String, i64);
+
+/// At most `limit` cards after a place, and the place of the last one, `None` when there
+/// are no more.
+pub(crate) fn after(
+    conn: &Connection,
+    place: &Place,
+    limit: i64,
+) -> rusqlite::Result<(Vec<Card>, Option<Place>)> {
+    let mut statement = conn.prepare_cached(
+        "SELECT n.writer, n.kind, n.schema_pin, n.sample, c.body, c.stored_at_ms,
+                n.runner, h.prefix || c.call, c.chat, c.call, c.name
+         FROM cards c JOIN card_names n ON n.id = c.name JOIN card_chats h ON h.id = c.chat
+         WHERE (c.chat, c.call, c.name) > (?1, ?2, ?3)
+         ORDER BY c.chat, c.call, c.name LIMIT ?4",
+    )?;
+    let mut rows = statement.query(params![place.0, place.1, place.2, limit])?;
+    let (mut cards, mut last) = (Vec::new(), None);
+    while let Some(row) = rows.next()? {
+        last = Some((row.get(8)?, row.get(9)?, row.get(10)?));
+        if let Some(stored) = stored(row)? {
+            let (runner, call_key) = (row.get(6)?, row.get(7)?);
+            cards.push(Card {
+                runner,
+                call_key,
+                stored,
+            });
+        }
+    }
+    Ok((cards, last))
+}
+
+/// The write in a row that begins with its writer, kind, pin, sample, body and time.
+/// One that can't be read is left out, never guessed.
+fn stored(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<Stored>> {
+    let kind = serde_json::Value::String(row.get(1)?);
+    let body = unpack(row.get_ref(4)?.as_blob()?, row.get_ref(3)?.as_blob()?);
+    let (Ok(writer), Ok(kind), Some(body)) = (
+        serde_json::from_str(row.get_ref(0)?.as_str()?),
+        serde_json::from_value(kind),
+        body,
+    ) else {
+        return Ok(None);
+    };
+    Ok(Some(Stored {
+        writer,
+        kind,
+        schema_pin: row.get(2)?,
+        body,
+        stored_at_ms: row.get(5)?,
+    }))
+}
+
+/// The writes kept here for one call of `runner`.
 pub(crate) fn of_call(
     conn: &Connection,
     runner: &str,
@@ -166,26 +220,13 @@ pub(crate) fn of_call(
     let mut rows = statement.query([prefix, call, runner])?;
     let mut cards = Vec::new();
     while let Some(row) = rows.next()? {
-        let kind = serde_json::Value::String(row.get(1)?);
-        let body = unpack(row.get_ref(4)?.as_blob()?, row.get_ref(3)?.as_blob()?);
-        let (Ok(writer), Ok(kind), Some(body)) = (
-            serde_json::from_str(row.get_ref(0)?.as_str()?),
-            serde_json::from_value(kind),
-            body,
-        ) else {
-            continue;
-        };
-        cards.push(Card {
-            runner: runner.to_owned(),
-            call_key: call_key.to_owned(),
-            stored: Stored {
-                writer,
-                kind,
-                schema_pin: row.get(2)?,
-                body,
-                stored_at_ms: row.get(5)?,
-            },
-        });
+        if let Some(stored) = stored(row)? {
+            cards.push(Card {
+                runner: runner.to_owned(),
+                call_key: call_key.to_owned(),
+                stored,
+            });
+        }
     }
     Ok(cards)
 }

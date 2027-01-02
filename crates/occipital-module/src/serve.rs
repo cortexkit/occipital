@@ -774,9 +774,12 @@ impl ModuleHandler for OccipitalHandler {
             .notice_store
             .get()
             .and_then(|store| crate::backup::wal(store.file()));
-        if let Err(error) =
-            crate::backup::write_catalog(opened.data_root(), opened.file_name(), display, notices)
-        {
+        let taken = match self.display.get() {
+            Some(crate::display::State::Open(store)) => store.is_taken_over(),
+            _ => false,
+        };
+        let (root, file) = (opened.data_root(), opened.file_name());
+        if let Err(error) = crate::backup::write_catalog(root, file, display, notices, taken) {
             tracing::warn!(%error, "cannot write the Engram backup catalog");
         }
         let _ = self.store.set(opened);
@@ -940,10 +943,17 @@ impl OccipitalHandler {
             Ok(display) => {
                 let display = Arc::new(display);
                 let hints = tokio::sync::broadcast::channel(crate::display::app::HINTS).0;
-                let mut started = vec![(
-                    "display pruning",
-                    crate::display::store::start_pruning(display.clone()),
-                )];
+                let taking_over = crate::display::store::start_taking_over(
+                    display.clone(),
+                    store.data_root().to_owned(),
+                );
+                let mut started = vec![
+                    (
+                        "display pruning",
+                        crate::display::store::start_pruning(display.clone()),
+                    ),
+                    ("taking old cards over", taking_over),
+                ];
                 if let Some(calls) = self.daemon_calls() {
                     let providers = crate::display::views::DaemonProviders::new(calls);
                     let (fetcher, task) = crate::display::views::start(

@@ -33,9 +33,10 @@ const DETAILS: [&str; 2] = [
 ];
 
 /// The store files, in the order findings name them.
-const FILES: [&str; 5] = [
+const FILES: [&str; 6] = [
     STORE_FILE,
     crate::display::store::FILE,
+    crate::display::store::OLD_FILE,
     crate::display::store::DETAILS_FILE,
     crate::display::store::OLD_DETAILS_FILE,
     crate::notices::FILE,
@@ -280,6 +281,7 @@ fn known_version(file: &str) -> i64 {
     match file {
         STORE_FILE => crate::store::SCHEMA_VERSION,
         crate::display::store::FILE => steps(crate::display::store::RECORDS_STEPS),
+        crate::display::store::OLD_FILE => steps(crate::display::store::OLD_RECORDS_STEPS),
         crate::display::store::DETAILS_FILE => steps(crate::display::store::DETAILS_STEPS),
         crate::display::store::OLD_DETAILS_FILE => steps(crate::display::store::OLD_DETAILS_STEPS),
         _ => steps(crate::notices::STEPS),
@@ -299,7 +301,7 @@ fn known_namespaces(file: &str) -> Vec<(&'static str, i64)> {
             length(crate::notices::KEPT_MIGRATIONS),
         )];
     }
-    if file == crate::display::store::FILE {
+    if [crate::display::store::FILE, crate::display::store::OLD_FILE].contains(&file) {
         use crate::display::cards;
         return vec![(cards::NAMESPACE, length(cards::MIGRATIONS))];
     }

@@ -10,7 +10,7 @@ use super::remote::{Receipt, Settled};
 use super::*;
 use crate::chat_calls::tests::Histories;
 use crate::display::daemon::CallFailure;
-use crate::moves::rows::tests::{opened, seed, Opened};
+use crate::moves::rows::tests::{opened, pin, seed, unpin, Opened};
 
 const COMPUTER: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const PROJECT: &str = "pj-1";
@@ -230,21 +230,7 @@ async fn a_chat_no_app_read_loses_its_cards_too() {
     let chats = chats();
     let known = chats.preview(&["ses-a"]).await;
     let files = chats.opened.files();
-    let pin: String = files
-        .records
-        .with_conn_fenced(|tx| {
-            let pin = tx.query_row(
-                "SELECT pin FROM display_call_pins WHERE call_key = 'call-a'",
-                [],
-                |row| row.get(0),
-            )?;
-            tx.execute(
-                "DELETE FROM display_call_pins WHERE call_key = 'call-a'",
-                [],
-            )?;
-            Ok(pin)
-        })
-        .unwrap();
+    let pin = unpin(&files, "call-a");
     chats
         .histories
         .calls
@@ -257,8 +243,9 @@ async fn a_chat_no_app_read_loses_its_cards_too() {
     chats.receipt("rm-1", digest, &[DISPLAY]);
     chats.settle("rm-1", done_chats(&["ses-a"]));
     chats.removal.pass().await.unwrap();
-    let left = "SELECT count(*) FROM display_writes WHERE call_key = 'call-a'";
+    let left = "SELECT count(*) FROM cards WHERE call = 'call-a'";
     assert_eq!(chats.count(files.records, left), 0);
+    let left = "SELECT count(*) FROM display_writes WHERE call_key = 'call-a'";
     assert_eq!(chats.count(files.details, left), 0);
 }
 
@@ -325,11 +312,7 @@ async fn a_removal_deletes_only_what_was_reviewed_of_the_deleted_chats() {
     c.words("ses-a", "msg-late", 20);
     // A call of ses-a seen after the review.
     at(20);
-    c.write(
-        c.opened.files().records,
-        "INSERT INTO display_call_pins (runner, call_key, session, pin, seen_at_ms) VALUES ('broca', 'call-late', 'ses-a', 'tp1:bash:0123:1', 20)",
-        vec![],
-    );
+    pin(&c.opened.files(), "ses-a", "broca", "call-late", 20);
     c.receipt("rm-1", &digest, &[DISPLAY, SEND_RECORDS]);
     c.settle(
         "rm-1",
@@ -688,15 +671,7 @@ async fn a_forgotten_chat_leaves_nothing_behind() {
     let files = c.opened.files();
     // A call that only the chat itself says is its own.
     seed(&files, "elsewhere", "broca", "call-unread");
-    files
-        .records
-        .with_conn(|conn| {
-            conn.execute(
-                "DELETE FROM display_call_pins WHERE call_key = 'call-unread'",
-                [],
-            )
-        })
-        .unwrap();
+    unpin(&files, "call-unread");
     let unread = (
         "broca".into(),
         "call-unread".into(),
@@ -723,7 +698,7 @@ async fn a_forgotten_chat_leaves_nothing_behind() {
     let its_calls = "call_key IN ('call-a', 'call-unread')";
     for (file, table) in [
         (files.records, "display_call_pins"),
-        (files.records, "display_writes"),
+        (files.records, "(SELECT call AS call_key FROM cards)"),
         (files.details, "display_writes"),
     ] {
         assert_eq!(left(file, table, its_calls), 0, "{table}");

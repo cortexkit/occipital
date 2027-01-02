@@ -35,13 +35,13 @@ Chat Views does the same on Windows, Linux and macOS, and on Windows it needs no
 - **Video frames:** a video's frame is decoded in a separate short-lived copy of Chat Views, which reads one frame and writes one picture. It is stopped after 10 seconds, so a damaged or hostile video can't harm the process that serves your chats.
 - **What it stores:** everything sits in its data folder (`cortexkit/occipital` in your data home):
   - `store.db`: the receipts of your sends, the messages that wait to be delivered, and uploads in progress;
-  - `display.db`: tool records and card layouts;
+  - `cards.db`: tool records and card layouts. Those from before version 0.1.14 stand in `display.db`, which goes after they were copied;
   - `details.db`: the full details of tool calls, which may hold file contents, kept for 14 days. Details from before version 0.1.13 stay in `display-details.db` until they are as old;
   - `notices.db`: notices modules sent your Fonsos, and the records the apps draw them from;
   - `upload-blobs/`: files still being uploaded;
   - `moves/`: the state of a Fonso's move in progress.
 
-  Backup and Restore backs up `store.db`, `display.db` and `notices.db`.
+  Backup and Restore backs up `store.db`, `cards.db` and `notices.db`, and `display.db` until it was copied.
 - **Files it saves in your projects:** an upload it saves goes to `.cortexkit/uploads/<date>/` in the Fonso's project folder, beside a `.gitignore` that keeps it out of git. If the file is unchanged 30 days later, Chat Views deletes it. An upload not finished within 24 hours is dropped.
 - **Disk space:** it refuses an upload larger than 2 GiB, and one that would leave less than 2 GiB free on either disk it writes to.
 - **Logs:** they never hold the text of a message or the name of a file.

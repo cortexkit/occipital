@@ -11,8 +11,10 @@ pub(crate) mod cards;
 pub mod daemon;
 pub(crate) mod details;
 pub mod model_names;
+pub(crate) mod pins;
 pub mod pull;
 pub mod store;
+pub(crate) mod take_over;
 pub mod views;
 
 use std::sync::Arc;

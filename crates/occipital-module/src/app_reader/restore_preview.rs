@@ -94,6 +94,37 @@ fn opaque(salt: &[u8; 32], parts: &[&str]) -> String {
     hex(&hash.finalize()[..16])
 }
 
+/// How a runner is named in the `runner` column of its calls' cards.
+fn named(runner: &str) -> rusqlite::Result<String> {
+    let runner = Principal::Reserved {
+        module_id: runner.to_owned(),
+    };
+    crate::display::store::principal_json(&runner)
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))
+}
+
+/// The calls of one file that were seen since then, or under a broken clock, or have one
+/// of `written`: each as its runner and key, with its session.
+fn newer_pins(
+    conn: &rusqlite::Connection,
+    since: i64,
+    written: &BTreeSet<(String, String)>,
+) -> rusqlite::Result<Vec<((String, String), String)>> {
+    let mut pins =
+        conn.prepare("SELECT runner,call_key,session,seen_at_ms FROM display_call_pins")?;
+    let mut pins = pins.query([])?;
+    let mut found = Vec::new();
+    while let Some(row) = pins.next()? {
+        let (runner, key): (String, String) = (row.get(0)?, row.get(1)?);
+        let seen: i64 = row.get(3)?;
+        let is_newer = seen >= since || seen <= 0;
+        if is_newer || written.contains(&(named(&runner)?, key.clone())) {
+            found.push(((runner, key), row.get(2)?));
+        }
+    }
+    Ok(found)
+}
+
 fn count(files: Files<'_>, since: i64, salt: &[u8; 32]) -> Result<Vec<HereNow>, crate::Error> {
     let mut chats = BTreeSet::new();
     for (store, sql) in [
@@ -118,7 +149,7 @@ fn count(files: Files<'_>, since: i64, salt: &[u8; 32]) -> Result<Vec<HereNow>, 
     // files before looking up their owners, without nesting store locks.
     let mut calls = BTreeSet::new();
     let details = files.details_files().map(|(file, _)| file);
-    for store in std::iter::once(files.records).chain(details) {
+    for store in files.old_records.into_iter().chain(details) {
         let kinds = crate::display::store::write_kinds(store)?;
         store.with_read(|conn| {
             let mut stmt = conn.prepare("SELECT runner,call_key FROM display_writes WHERE kind=?1 AND stored_at_ms>=?2
@@ -135,24 +166,32 @@ fn count(files: Files<'_>, since: i64, salt: &[u8; 32]) -> Result<Vec<HereNow>, 
     files
         .details
         .with_read(|conn| of_details(conn, since, &mut calls))?;
+    for store in std::iter::once(files.records).chain(files.old_records) {
+        store.with_read(|conn| crate::display::cards::calls_since(conn, since, &mut calls))?;
+    }
+    // Those of the old file count only where the new one doesn't know the call, which
+    // can be in another chat by now.
+    let found = files
+        .records
+        .with_read(|conn| newer_pins(conn, since, &calls))?;
+    let mut of_old = match files.old_records {
+        Some(old) => old.with_read(|conn| newer_pins(conn, since, &calls))?,
+        None => Vec::new(),
+    };
     files.records.with_read(|conn| {
-        crate::display::cards::calls_since(conn, since, &mut calls)?;
-        let mut stmt =
-            conn.prepare("SELECT runner,call_key,session,seen_at_ms FROM display_call_pins")?;
-        let mut pins = stmt.query([])?;
-        while let Some(row) = pins.next()? {
-            let runner = Principal::Reserved {
-                module_id: row.get(0)?,
-            };
-            let writer = crate::display::store::principal_json(&runner)
-                .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
-            let seen: i64 = row.get(3)?;
-            if calls.remove(&(writer, row.get(1)?)) || seen >= since || seen <= 0 {
-                chats.insert(row.get(2)?);
+        let mut kept = Vec::new();
+        for (call, session) in of_old.drain(..) {
+            if !crate::display::pins::has(conn, &call.0, &call.1)? {
+                kept.push((call, session));
             }
         }
+        of_old = kept;
         Ok(())
     })?;
+    for ((runner, key), session) in found.into_iter().chain(of_old) {
+        calls.remove(&(named(&runner)?, key));
+        chats.insert(session);
+    }
     let mut rows = Vec::new();
     for (what, mut ids) in [
         (
@@ -239,7 +278,7 @@ mod tests {
         assert!(!result.to_string().contains("example-chat"));
         files
             .records
-            .with_conn_fenced(|tx| tx.execute("DELETE FROM display_call_pins", []))
+            .with_conn_fenced(|tx| tx.execute("DELETE FROM pins", []))
             .unwrap();
         let rows = count(db.files(), 0, &[0; 32]).unwrap();
         assert_eq!(rows.len(), 2);

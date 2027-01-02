@@ -350,8 +350,8 @@ template that fails Occipital's checks is left out, and its calls draw as the
 plain chip. The apps' wire is pinned by the sample set
 `occipital-app-reader/test-vectors/phone-reader-tool-display-v1/`.
 
-Records, completions, views and call pins live in `display.db` beside the
-store, and details in `details.db` (older ones in `display-details.db`). Engram backs up `display.db`,
+Records, completions, views and call pins live in `cards.db` (older ones in `display.db`) beside the
+store, and details in `details.db` (older ones in `display-details.db`). Engram backs up `cards.db`,
 since a provider writes each record once; details are left out, since they
 are large and can hold file contents. Records are kept 180 days and details 14
 days, with 4 GiB as a safety limit on all details together.
@@ -544,7 +544,7 @@ the session's project folder. Until HELLO_ACK has named the store, app requests 
 refused `provider_unavailable`, which the apps retry.
 
 At every start the module writes `engram-catalog.json` beside the store, so
-Engram's nightly capture backs the store and `display.db` up whole while the
+Engram's nightly capture backs the store and the cards up while the
 module runs and leaves `upload-blobs/`, `details.db` and `display-details.db` out. Serving an older restored copy is safe: the module
 never sends a message again on its own, a repeated send from an app reaches
 the runner under the same key and is answered with the existing send, and an upload

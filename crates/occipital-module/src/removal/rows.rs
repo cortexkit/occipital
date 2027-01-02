@@ -86,21 +86,11 @@ fn calls(
     sessions: &str,
     cutoff: i64,
 ) -> Result<Vec<(String, String, String)>, String> {
-    files
-        .records
-        .with_conn(|conn| {
-            let mut statement = conn.prepare(&format!(
-                "SELECT session, runner, call_key FROM display_call_pins
-                 WHERE {IN_SESSIONS} AND seen_at_ms <= ?2"
-            ))?;
-            let rows = statement
-                .query_map(params![sessions, cutoff], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok(rows)
-        })
-        .map_err(|error| error.to_string())
+    let calls = files.calls(sessions).map_err(|error| error.to_string())?;
+    let calls = calls.into_iter().filter(|call| call.seen_at_ms <= cutoff);
+    Ok(calls
+        .map(|call| (call.session, call.runner, call.call_key))
+        .collect())
 }
 
 /// How the runner that created a call (as its pin names it) is named in the
@@ -308,24 +298,40 @@ pub(crate) fn delete_display(
             let deleted = file.with_conn_fenced(delete);
             items += deleted.map_err(|error| error.to_string())?;
         }
-        items += files
-            .records
-            .with_conn_fenced(|tx| {
+        // The old file first: what it still had could be taken over again otherwise.
+        if let Some(old) = files.old_records {
+            old.with_conn_fenced(|tx| {
                 let mut writes = tx.prepare_cached(delete_writes)?;
-                let mut pins = tx.prepare_cached(&format!(
+                // Its session there can be one that the call was in before.
+                let mut pins = tx.prepare_cached(
                     "DELETE FROM display_call_pins
-                     WHERE runner = ?2 AND call_key = ?3 AND {IN_SESSIONS} AND seen_at_ms <= ?4"
-                ))?;
-                let mut cards = 0u64;
+                     WHERE runner = ?1 AND call_key = ?2 AND seen_at_ms <= ?3",
+                )?;
                 for (runner, writer, call_key) in &keys {
                     writes.execute(params![writer, call_key, cutoff])?;
                     crate::display::cards::delete_call(tx, writer, call_key, cutoff)?;
-                    cards += pins.execute(params![json, runner, call_key, cutoff])? as u64;
+                    pins.execute(params![runner, call_key, cutoff])?;
                 }
-                Ok(cards)
+                Ok(())
             })
             .map_err(|error| error.to_string())?;
+        }
+        files
+            .records
+            .with_conn_fenced(|tx| {
+                for (runner, writer, call_key) in &keys {
+                    crate::display::cards::delete_call(tx, writer, call_key, cutoff)?;
+                    crate::display::pins::delete(tx, runner, call_key, &json, cutoff)?;
+                }
+                Ok(())
+            })
+            .map_err(|error| error.to_string())?;
+        items += keys.len() as u64;
     }
+    files
+        .records
+        .with_conn_fenced(|tx| crate::display::pins::forget_sessions(tx, &json))
+        .map_err(|error| error.to_string())?;
     items += files
         .notices
         .with_conn_fenced(|tx| {

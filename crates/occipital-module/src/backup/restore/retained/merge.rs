@@ -22,7 +22,7 @@ pub(super) fn quick(id: &str) -> bool {
 
 fn tables(file: &str) -> impl Iterator<Item = &'static crate::moves::rows::Table> + '_ {
     TABLES.iter().filter(move |t| match t.name {
-        "records" | "call_pins" => file == FILES[1],
+        "records" | "call_pins" => file == FILES[1] || file == FILES[5],
         "details" => file == FILES[2] || file == FILES[4],
         "queued_sends" | "send_waits" | "send_words" => file == FILES[0],
         _ => file == FILES[3],
@@ -97,11 +97,15 @@ impl Pending {
     ) -> Result<(Ids, Ids), Error> {
         let mut kept = Ids::new();
         let mut skipped = self.forgotten.clone();
+        let old = files.old_records.map(|old| (FILES[1], old));
         for (file, store) in [
             (FILES[0], files.store),
-            (FILES[1], files.records),
+            (FILES[5], files.records),
             (FILES[3], files.notices),
-        ] {
+        ]
+        .into_iter()
+        .chain(old)
+        {
             skipped.extend(store.with_read(|conn| addresses(conn, file))?);
         }
         if let Some(local) = self.outgoing.last() {
@@ -175,7 +179,7 @@ impl Pending {
 impl Outgoing {
     fn addresses(&self, home: &Path, now: i64) -> Result<Ids, Error> {
         let mut ids = Ids::new();
-        for file in [FILES[0], FILES[1], FILES[3]] {
+        for file in [FILES[0], FILES[1], FILES[5], FILES[3]] {
             if let Some(found) = self.read(home, file, now, |conn| Ok(addresses(conn, file)?))? {
                 ids.extend(found);
             }
@@ -185,10 +189,13 @@ impl Outgoing {
     fn copy_rows(&self, home: &Path, files: &Files<'_>, now: i64, ids: &str) -> Result<(), Error> {
         const OWN: &str = "session IN (SELECT value FROM json_each(?1))";
         let mut calls = Vec::new();
-        for file in [FILES[1], FILES[2], FILES[4], FILES[3], FILES[0]] {
+        // The newer form last: it knows in which chat a moved call is now.
+        for file in [FILES[1], FILES[5], FILES[2], FILES[4], FILES[3], FILES[0]] {
             self.read(home,file,now,|conn| {
                 // The other computer's build may be from before them.
-                let has_cards=file==FILES[1]&&cards::are_there(conn)?;
+                let has_cards=file==FILES[5]||file==FILES[1]&&cards::are_there(conn)?;
+                // Only the file that holds live output besides, and the older ones, have it.
+                let has_writes=file!=FILES[5];
                 for table in tables(file) {
                     let (name,mut columns)=table.restore_columns();
                     if table.name=="queued_sends" {
@@ -212,10 +219,13 @@ impl Outgoing {
                             emit(values(row)?)?;
                         }
                     } else {
-                        let mut stmt=conn.prepare(&format!("SELECT {columns} FROM {name} WHERE runner=?1 AND call_key=?2"))?;
+                        let select=format!("SELECT {columns} FROM {name} WHERE runner=?1 AND call_key=?2");
+                        let mut stmt=has_writes.then(||conn.prepare(&select)).transpose()?;
                         for (runner,key) in &calls {
-                            let mut rows=stmt.query([runner,key])?;
-                            while let Some(row)=rows.next()? {emit(values(row)?)?;}
+                            if let Some(stmt)=&mut stmt {
+                                let mut rows=stmt.query([runner,key])?;
+                                while let Some(row)=rows.next()? {emit(values(row)?)?;}
+                            }
                             let mut compact=Vec::new();
                             if has_cards {compact=cards::of_call(conn,runner,key)?;}
                             if file==FILES[4] {compact=details::of_call(conn,runner,key)?;}

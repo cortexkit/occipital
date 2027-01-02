@@ -20,7 +20,8 @@
 //! with the details, which it is a draft of.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use cortexkit_role_tool_display::{
@@ -34,11 +35,18 @@ use subc_protocol::ErrorBody;
 
 use super::cards::{self, Card};
 use super::details;
+use super::pins::{self, Pinned};
+use super::take_over;
 use crate::store::OpenError;
 
 /// The records file's name, in the module's data folder: records,
 /// completions and views, backed up.
-pub const FILE: &str = "display.db";
+pub const FILE: &str = "cards.db";
+
+/// Where they were kept until the beginning of 2027, in six times the room. What it holds
+/// is taken over in the background ([`take_over`]), and the file is deleted some time
+/// after that ([`open_old_records`]).
+pub const OLD_FILE: &str = "display.db";
 
 /// The details file's name, beside it, left out of backups.
 pub const DETAILS_FILE: &str = "details.db";
@@ -50,13 +58,14 @@ pub const OLD_DETAILS_FILE: &str = "display-details.db";
 /// The storage namespaces of the files. The lease key is the module, the
 /// backend and the namespace, never the path, so a second file under the main
 /// store's namespace would wait on the lease this process already holds.
-const NAMESPACE: &str = "display";
+const NAMESPACE: &str = "cards";
+const OLD_NAMESPACE: &str = "display";
 const DETAILS_NAMESPACE: &str = "details";
 const OLD_DETAILS_NAMESPACE: &str = "display-details";
 
-/// Writes, keyed by their idempotency key. Each file holds this table: the
-/// details file the live output, and the other two what was kept before the
-/// compact forms ([`cards`], [`details`]).
+/// Writes, keyed by their idempotency key. The details file keeps the live output
+/// there, and the two older files what came before the compact forms ([`cards`],
+/// [`details`]).
 const WRITES: &str = "CREATE TABLE display_writes (
   key BLOB PRIMARY KEY NOT NULL, writer TEXT NOT NULL, runner TEXT NOT NULL,
   call_key TEXT NOT NULL, kind TEXT NOT NULL, schema_pin TEXT NOT NULL,
@@ -72,12 +81,7 @@ const VIEWS: &str = "CREATE TABLE display_views (
   manifest BLOB, input_schema BLOB, fetched_at_ms INTEGER NOT NULL,
   module_version TEXT NOT NULL, PRIMARY KEY (writer, pin)) WITHOUT ROWID;";
 
-/// Each call's tool version as its runner stored it, keyed like the writes by
-/// the runner and the call key, with the session the call belongs to. The
-/// join must take a call's pin from the runner, never from a write or an app
-/// (tool-display §6), and an app asks for records by call key alone, often
-/// for a chat it cached before this process started. So the pin is kept here
-/// when a page carrying the call is built from the runner's read.
+/// Each call's tool version in the older file, where [`pins`] has them now.
 const CALL_PINS: &str = "CREATE TABLE display_call_pins (
   runner TEXT NOT NULL, call_key TEXT NOT NULL, session TEXT NOT NULL,
   pin TEXT NOT NULL, seen_at_ms INTEGER NOT NULL,
@@ -123,8 +127,11 @@ UPDATE display_writes
 #[cfg(test)]
 const SCHEMA_VERSION: i64 = 4;
 
-/// The records file's steps ([`open_file`]).
-pub(crate) const RECORDS_STEPS: &[&[&str]] = &[
+/// The records file's steps ([`open_file`]), and those of the one before it. An update
+/// neither copies the file nor puts an earlier one back, so every version has to get on
+/// with what a newer one wrote. Another form takes another file.
+pub(crate) const RECORDS_STEPS: &[&[&str]] = &[&[VIEWS, pins::TABLES, take_over::TABLES]];
+pub(crate) const OLD_RECORDS_STEPS: &[&[&str]] = &[
     &[WRITES, VIEWS],
     &[CALL_PINS],
     &[CALL_PINS_BY_SESSION],
@@ -239,8 +246,12 @@ pub struct Stored {
 }
 
 pub struct DisplayStore {
-    /// Records, completions and views: backed up.
+    /// Records, completions, views and pins: backed up.
     records: Arc<SqliteStore>,
+    /// The file they were in before, while there is one.
+    old_records: Option<Arc<SqliteStore>>,
+    /// Whether nothing in it is missing in the new one.
+    is_taken_over: AtomicBool,
     /// Details: left out of backups.
     details: Arc<SqliteStore>,
     /// The details from before that file, while there are any.
@@ -251,6 +262,8 @@ pub struct DisplayStore {
 /// The display files, for what copies or deletes a session's rows whole.
 pub(crate) struct DisplayFiles<'a> {
     pub records: &'a SqliteStore,
+    /// What is deleted goes from this one first ([`take_over`]).
+    pub old_records: Option<&'a SqliteStore>,
     pub details: &'a SqliteStore,
     pub old_details: Option<&'a SqliteStore>,
 }
@@ -266,6 +279,8 @@ impl DisplayStore {
                 found: cards.recorded.into(),
             });
         }
+        let old_records = open_old_records(main, data_root, &records, now_ms())?;
+        let taken = records.with_conn(|conn| take_over::done_at(conn))?;
         let details = open_file(
             main,
             data_root,
@@ -281,6 +296,8 @@ impl DisplayStore {
         }
         Ok(Self {
             records: Arc::new(records),
+            old_records: old_records.map(Arc::new),
+            is_taken_over: AtomicBool::new(taken.is_some()),
             details: Arc::new(details),
             old_details: open_old(main, data_root)?.map(Arc::new),
             limits: served_limits(),
@@ -302,9 +319,49 @@ impl DisplayStore {
     pub(crate) fn files(&self) -> DisplayFiles<'_> {
         DisplayFiles {
             records: &self.records,
+            old_records: self.old_records.as_deref(),
             details: &self.details,
             old_details: self.old_details.as_deref(),
         }
+    }
+
+    /// The file from before, as long as it holds something that the new one doesn't.
+    fn untaken(&self) -> Option<&SqliteStore> {
+        let old = self.old_records.as_deref();
+        old.filter(|_| !self.is_taken_over.load(Ordering::Acquire))
+    }
+
+    /// Whether the file from before isn't needed any more, or there is none.
+    pub(crate) fn is_taken_over(&self) -> bool {
+        self.untaken().is_none()
+    }
+
+    /// Takes the next rows of the old file over. Returns whether there are more.
+    pub(crate) fn take_over(&self, limit: i64, now_ms: i64) -> Result<bool, StoreError> {
+        let Some(old) = self.untaken() else {
+            return Ok(false);
+        };
+        if take_over::step(old, &self.records, limit, now_ms)? {
+            return Ok(true);
+        }
+        self.is_taken_over.store(true, Ordering::Release);
+        Ok(false)
+    }
+
+    /// The cards for one call that only the old file has, or both.
+    fn old_cards(
+        &self,
+        runner: &str,
+        call_key: &str,
+    ) -> Result<Vec<(Vec<u8>, Stored)>, StoreError> {
+        let Some(old) = self.untaken() else {
+            return Ok(Vec::new());
+        };
+        old.with_read(|conn| {
+            let mut keyed = writes_in(conn, runner, call_key)?;
+            keyed.extend(with_keys(cards::of_call(conn, runner, call_key)?));
+            Ok(keyed)
+        })
     }
 
     /// The write with this key from before the compact form of the details.
@@ -354,19 +411,16 @@ impl DisplayStore {
             },
         };
         let old = match is_detail {
-            true => self.old_detail(&key).map_err(|error| unavailable(&error))?,
-            false => None,
+            true => self.old_detail(&key),
+            false => self.old_cards(&runner_text, &write.call_key).map(|old| {
+                let same = old.into_iter().find(|(kept, _)| *kept == key);
+                same.map(|(_, stored)| stored.body)
+            }),
         };
+        let old = old.map_err(|error| unavailable(&error))?;
         self.file_for(&write.kind)
             .with_conn_fenced(|tx| {
-                let mut previous: Option<Vec<u8>> = tx
-                    .query_row(
-                        "SELECT body FROM display_writes WHERE key = ?1",
-                        [&key],
-                        |row| row.get(0),
-                    )
-                    .optional()?
-                    .or_else(|| old.clone());
+                let mut previous = old.clone();
                 if previous.is_none() {
                     let kept = match is_detail {
                         true => details::of_call(tx, &runner_text, &write.call_key)?,
@@ -470,22 +524,21 @@ impl DisplayStore {
     ) -> Result<Vec<Stored>, StoreError> {
         let runner =
             principal_json(runner).map_err(|error| StoreError::Backend(error.to_string()))?;
-        let mut keyed = self.records.with_read(|conn| {
-            let mut keyed = writes_in(conn, &runner, call_key)?;
-            let cards = cards::of_call(conn, &runner, call_key)?;
-            keyed.extend(
-                cards
-                    .into_iter()
-                    .filter_map(|card| Some((card.key()?, card.stored))),
-            );
-            Ok(keyed)
-        })?;
+        // The old file first: a card that is taken over in between is then in both, and
+        // not in neither.
+        let old = self.old_cards(&runner, call_key)?;
+        let mut keyed: Vec<(Vec<u8>, Stored)> = self
+            .records
+            .with_read(|conn| cards::of_call(conn, &runner, call_key).map(with_keys))?;
+        for (key, stored) in old {
+            if !keyed.iter().any(|(kept, _)| *kept == key) {
+                keyed.push((key, stored));
+            }
+        }
         if with_details {
             keyed.extend(self.details.with_read(|conn| {
                 let mut keyed = writes_in(conn, &runner, call_key)?;
-                let details = details::of_call(conn, &runner, call_key)?;
-                let details = details.into_iter();
-                keyed.extend(details.filter_map(|one| Some((one.key()?, one.stored))));
+                keyed.extend(with_keys(details::of_call(conn, &runner, call_key)?));
                 Ok(keyed)
             })?);
             if let Some(old) = &self.old_details {
@@ -551,16 +604,15 @@ impl DisplayStore {
             return Ok(());
         }
         self.records.with_conn_fenced(|tx| {
-            // A call seen in another session than before has moved with its
-            // history, and follows it. Its pin is the runner's and never changes.
-            let mut insert = tx.prepare(
-                "INSERT INTO display_call_pins
-                 (runner, call_key, session, pin, seen_at_ms) VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (runner, call_key) DO UPDATE SET session = excluded.session
-                 WHERE session != excluded.session",
-            )?;
             for (runner, call_key, session, pin) in calls {
-                insert.execute(rusqlite::params![runner, call_key, session, pin, now_ms])?;
+                let call = Pinned {
+                    runner: runner.clone(),
+                    call_key: call_key.clone(),
+                    session: session.clone(),
+                    pin: pin.clone(),
+                    seen_at_ms: now_ms,
+                };
+                pins::keep(tx, &call, true)?;
             }
             Ok(())
         })
@@ -568,7 +620,11 @@ impl DisplayStore {
 
     /// When the oldest record, completion or message kept was stored, in ms.
     pub fn oldest_record_ms(&self) -> Result<Option<i64>, StoreError> {
-        self.records.with_read(|conn| {
+        let new = self.records.with_read(cards::oldest_ms)?;
+        let Some(old) = self.untaken() else {
+            return Ok(new);
+        };
+        old.with_read(|conn| {
             let cards = cards::oldest_ms(conn)?;
             let older: Option<i64> = conn.query_row(
                 "SELECT MIN(at) FROM (
@@ -580,7 +636,7 @@ impl DisplayStore {
                 [],
                 |row| row.get(0),
             )?;
-            Ok(older.into_iter().chain(cards).min())
+            Ok(older.into_iter().chain(cards).chain(new).min())
         })
     }
 
@@ -590,13 +646,22 @@ impl DisplayStore {
         if calls.is_empty() {
             return Ok(());
         }
+        let mut known = Vec::new();
+        for (runner, call_key, session) in calls {
+            let found = self.pinned(runner, call_key)?;
+            if let Some(found) = found.filter(|found| found.session != *session) {
+                known.push(Pinned {
+                    session: session.clone(),
+                    ..found
+                });
+            }
+        }
+        if known.is_empty() {
+            return Ok(());
+        }
         self.records.with_conn_fenced(|tx| {
-            let mut follow = tx.prepare(
-                "UPDATE display_call_pins SET session = ?3
-                 WHERE runner = ?1 AND call_key = ?2 AND session != ?3",
-            )?;
-            for (runner, call_key, session) in calls {
-                follow.execute(rusqlite::params![runner, call_key, session])?;
+            for call in &known {
+                pins::keep(tx, call, true)?;
             }
             Ok(())
         })
@@ -608,14 +673,37 @@ impl DisplayStore {
         runner: &str,
         call_key: &str,
     ) -> Result<Option<(String, String)>, StoreError> {
+        let found = self.pinned(runner, call_key)?;
+        Ok(found.map(|call| (call.session, call.pin)))
+    }
+
+    /// Calls with a pin, each once: those of `read` in the new file, and of the others that
+    /// the old one has as well.
+    fn all_pinned(
+        &self,
+        mut read: impl FnMut(&rusqlite::Connection, bool) -> rusqlite::Result<Vec<Pinned>>,
+    ) -> Result<Vec<Pinned>, StoreError> {
+        let old = match self.untaken() {
+            Some(old) => old.with_read(|conn| read(conn, true))?,
+            None => Vec::new(),
+        };
         self.records.with_read(|conn| {
-            conn.query_row(
-                "SELECT session, pin FROM display_call_pins WHERE runner = ?1 AND call_key = ?2",
-                rusqlite::params![runner, call_key],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()
+            let mut found = read(conn, false)?;
+            for call in old {
+                // There it can stand in the session that it was in before.
+                if !pins::has(conn, &call.runner, &call.call_key)? {
+                    found.push(call);
+                }
+            }
+            Ok(found)
         })
+    }
+
+    fn pinned(&self, runner: &str, call_key: &str) -> Result<Option<Pinned>, StoreError> {
+        let found = self.all_pinned(|conn, _| {
+            pinned_in(conn, "runner = ?1 AND call_key = ?2", &[runner, call_key])
+        })?;
+        Ok(found.into_iter().next())
     }
 
     /// The runner a call of `session` is filed under, and its pin: the call
@@ -629,17 +717,20 @@ impl DisplayStore {
         session: &str,
         call_key: &str,
     ) -> Result<Option<(String, String)>, StoreError> {
-        let found: Vec<(String, String)> = self.records.with_read(|conn| {
-            let mut statement = conn.prepare_cached(
-                "SELECT runner, pin FROM display_call_pins WHERE session = ?1 AND call_key = ?2",
-            )?;
-            let rows = statement
-                .query_map(rusqlite::params![session, call_key], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok(rows)
+        // A chat can have a hundred thousand calls, and the new file finds one only by
+        // its key.
+        let found = self.all_pinned(|conn, is_old| match is_old {
+            true => pinned_in(conn, "session = ?1 AND call_key = ?2", &[session, call_key]),
+            false => pinned_in(
+                conn,
+                "+session = ?1 AND call_key = ?2",
+                &[session, call_key],
+            ),
         })?;
+        let found: Vec<(String, String)> = found
+            .into_iter()
+            .map(|call| (call.runner, call.pin))
+            .collect();
         if let Some(own) = found.iter().find(|(filed, _)| filed == runner) {
             return Ok(Some(own.clone()));
         }
@@ -655,31 +746,32 @@ impl DisplayStore {
         sessions: &[String],
         ids: &HashSet<String>,
     ) -> Result<HashMap<String, CallIdentity>, StoreError> {
-        let mut calls: HashMap<String, Option<CallIdentity>> = HashMap::new();
-        self.records.with_read(|conn| {
-            let mut statement = conn.prepare_cached(
-                "SELECT runner, call_key, pin FROM display_call_pins WHERE session = ?1",
-            )?;
+        fn id(call_key: &str) -> Option<&str> {
+            call_key.rsplit_once('/').map(|(_, id)| id)
+        }
+        let found = self.all_pinned(|conn, _| {
+            let mut found = Vec::new();
             for session in sessions {
-                let mut rows = statement.query([session])?;
-                while let Some(row) = rows.next()? {
-                    let call_key: String = row.get(1)?;
-                    let id = call_key.rsplit_once('/').map(|(_, id)| id);
-                    let Some(id) = id.filter(|id| ids.contains(*id)) else {
-                        continue;
-                    };
-                    let several = calls.contains_key(id);
-                    let id = id.to_owned();
-                    let call = CallIdentity {
-                        carrier: row.get(0)?,
-                        call_key,
-                        schema_pin: row.get(2)?,
-                    };
-                    calls.insert(id, (!several).then_some(call));
-                }
+                let calls = pinned_in(conn, "session = ?1", &[session])?.into_iter();
+                let is_asked =
+                    |call: &Pinned| id(&call.call_key).is_some_and(|id| ids.contains(id));
+                found.extend(calls.filter(is_asked));
             }
-            Ok(())
+            Ok(found)
         })?;
+        let mut calls: HashMap<String, Option<CallIdentity>> = HashMap::new();
+        for call in found {
+            let Some(id) = id(&call.call_key).map(str::to_owned) else {
+                continue;
+            };
+            let several = calls.contains_key(&id);
+            let call = CallIdentity {
+                carrier: call.runner,
+                call_key: call.call_key,
+                schema_pin: call.pin,
+            };
+            calls.insert(id, (!several).then_some(call));
+        }
         let one = |(id, call): (String, Option<_>)| Some((id, call?));
         Ok(calls.into_iter().filter_map(one).collect())
     }
@@ -868,8 +960,8 @@ impl DisplayStore {
         // A call's pin goes with its records: past that age the call has
         // nothing left to join.
         let mut removed = 0;
-        loop {
-            let pins = self.records.with_conn_fenced(|tx| {
+        if let Some(old) = self.untaken() {
+            in_chunks(old, |tx| {
                 tx.execute(
                     "DELETE FROM display_call_pins WHERE (runner, call_key) IN (
                        SELECT runner, call_key FROM display_call_pins
@@ -877,20 +969,11 @@ impl DisplayStore {
                     params![cutoff, PRUNE_LIMIT],
                 )
             })?;
-            if pins < PRUNE_CHUNK {
-                break;
-            }
+            removed += prune_older(old, cutoff)?;
+            removed += in_chunks(old, |tx| cards::prune(tx, cutoff, PRUNE_LIMIT))?;
         }
-        removed += prune_older(&self.records, cutoff)?;
-        let mut cards = 0;
-        loop {
-            let prune = |tx: &rusqlite::Transaction<'_>| cards::prune(tx, cutoff, PRUNE_LIMIT);
-            let chunk = self.records.with_conn_fenced(prune)?;
-            cards += chunk;
-            if chunk < PRUNE_CHUNK {
-                break;
-            }
-        }
+        in_chunks(&self.records, |tx| pins::prune(tx, cutoff, PRUNE_LIMIT))?;
+        let cards = in_chunks(&self.records, |tx| cards::prune(tx, cutoff, PRUNE_LIMIT))?;
         if cards > 0 {
             self.records.with_conn_fenced(|tx| cards::prune_chats(tx))?;
         }
@@ -939,6 +1022,48 @@ impl DisplayStore {
             removed += gone;
         }
     }
+}
+
+/// Runs a delete of at most [`PRUNE_LIMIT`] rows until it finds fewer.
+fn in_chunks(
+    file: &SqliteStore,
+    delete: impl Fn(&rusqlite::Transaction<'_>) -> rusqlite::Result<usize>,
+) -> Result<usize, StoreError> {
+    let mut removed = 0;
+    loop {
+        let chunk = file.with_conn_fenced(&delete)?;
+        removed += chunk;
+        if chunk < PRUNE_CHUNK {
+            return Ok(removed);
+        }
+    }
+}
+
+fn with_keys(cards: Vec<Card>) -> Vec<(Vec<u8>, Stored)> {
+    let cards = cards.into_iter();
+    let keyed = cards.filter_map(|card| Some((card.key()?, card.stored)));
+    keyed.collect()
+}
+
+/// The calls of one file that a condition on its columns finds.
+fn pinned_in(
+    conn: &rusqlite::Connection,
+    which: &str,
+    values: &[&str],
+) -> rusqlite::Result<Vec<Pinned>> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT runner, call_key, session, pin, seen_at_ms FROM display_call_pins WHERE {which}"
+    ))?;
+    let calls = statement.query_map(rusqlite::params_from_iter(values), |row| {
+        Ok(Pinned {
+            runner: row.get(0)?,
+            call_key: row.get(1)?,
+            session: row.get(2)?,
+            pin: row.get(3)?,
+            seen_at_ms: row.get(4)?,
+        })
+    })?;
+    calls.collect()
 }
 
 /// How many details one transaction drops. They can be large.
@@ -1067,16 +1192,89 @@ fn open_old(main: &StorageDescriptor, data_root: &Path) -> Result<Option<SqliteS
         return Ok(Some(old));
     }
     drop(old);
+    delete_file(data_root, OLD_DETAILS_FILE);
+    Ok(None)
+}
+
+/// Deletes a store's file with those that SQLite keeps beside it.
+fn delete_file(data_root: &Path, name: &str) {
     for suffix in ["", "-wal", "-shm"] {
-        let file = data_root.join(format!("{OLD_DETAILS_FILE}{suffix}"));
+        let file = data_root.join(format!("{name}{suffix}"));
         match std::fs::remove_file(&file) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                tracing::warn!(%error, file = %file.display(), "cannot delete an empty file");
+                tracing::warn!(%error, file = %file.display(), "cannot delete an old file");
             }
             _ => {}
         }
     }
-    Ok(None)
+}
+
+/// How long the records file from before stays once all of it was taken over: a version
+/// that an undo brings back reads only that one.
+const OLD_RECORDS_STAY_MS: i64 = 14 * DAY_MS;
+
+/// Opens the records file from before [`FILE`], if there still is one, and has the new one
+/// know its views.
+fn open_old_records(
+    main: &StorageDescriptor,
+    data_root: &Path,
+    new: &SqliteStore,
+    now_ms: i64,
+) -> Result<Option<SqliteStore>, OpenError> {
+    if !data_root.join(OLD_FILE).is_file() {
+        return Ok(None);
+    }
+    let old = open_file(main, data_root, OLD_NAMESPACE, OLD_FILE, OLD_RECORDS_STEPS)?;
+    let cards = old.migrate(cards::NAMESPACE, cards::MIGRATIONS)?;
+    if cards.store_ahead() {
+        return Err(OpenError::VersionUnsupported {
+            found: cards.recorded.into(),
+        });
+    }
+    if let Some(done) = new.with_conn(|conn| take_over::done_at(conn))? {
+        // An earlier version wrote there after an undo.
+        let last: Option<i64> = old.with_read(|conn| {
+            conn.query_row(
+                "SELECT max(at) FROM (SELECT max(stored_at_ms) AS at FROM cards
+                   UNION ALL SELECT max(seen_at_ms) FROM display_call_pins)",
+                [],
+                |row| row.get(0),
+            )
+        })?;
+        if last <= Some(done) {
+            if done.saturating_add(OLD_RECORDS_STAY_MS) > now_ms {
+                return Ok(Some(old));
+            }
+            drop(old);
+            delete_file(data_root, OLD_FILE);
+            return Ok(None);
+        }
+        new.with_conn_fenced(|tx| take_over::begin_again(tx))?;
+    }
+    let views = old.with_read(|conn| {
+        let mut views = conn.prepare(
+            "SELECT writer, pin, state, manifest, input_schema, fetched_at_ms, module_version
+             FROM display_views",
+        )?;
+        let views = views.query_map([], |row| {
+            (0..7)
+                .map(|at| row.get::<_, rusqlite::types::Value>(at))
+                .collect()
+        })?;
+        views.collect::<rusqlite::Result<Vec<Vec<_>>>>()
+    })?;
+    new.with_conn_fenced(|tx| {
+        let mut keep = tx.prepare(
+            "INSERT OR IGNORE INTO display_views
+             (writer, pin, state, manifest, input_schema, fetched_at_ms, module_version)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+        for view in &views {
+            keep.execute(rusqlite::params_from_iter(view))?;
+        }
+        Ok(())
+    })?;
+    Ok(Some(old))
 }
 
 /// The most rows one pruning transaction deletes. A reader of the file waits
@@ -1162,6 +1360,61 @@ pub fn start_pruning(store: Arc<DisplayStore>) -> tokio::task::JoinHandle<()> {
     })
 }
 
+/// How many rows are taken over at once, and how much room has to be free for it.
+const TAKE: i64 = 500;
+const TAKE_ROOM: u64 = 10 * 1024 * 1024 * 1024;
+
+/// Takes what the old records file holds over into the new one, for as long as that takes.
+/// It begins after the apps have opened their chats, and rests after each step as long as
+/// the step took, so that half of the time the file is free for everybody else.
+pub fn start_taking_over(
+    store: Arc<DisplayStore>,
+    data_root: PathBuf,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        tokio::time::sleep(PRUNE_FIRST / 2).await;
+        let started = tokio::time::Instant::now();
+        let mut steps = 0_u64;
+        loop {
+            let (store, root) = (store.clone(), data_root.clone());
+            let step = tokio::task::spawn_blocking(move || {
+                let began = std::time::Instant::now();
+                let has_room =
+                    occipital_files::available_bytes(&root).is_ok_and(|free| free > TAKE_ROOM);
+                if store.untaken().is_some() && !has_room {
+                    return Ok(None);
+                }
+                store
+                    .take_over(TAKE, now_ms())
+                    .map(|more| Some((more, began.elapsed())))
+            });
+            match step.await {
+                Ok(Ok(Some((true, took)))) => {
+                    steps += 1;
+                    tokio::time::sleep(took).await;
+                }
+                Ok(Ok(Some((false, _)))) => break,
+                // Later, when there is room or the file can be read.
+                Ok(Ok(None)) => tokio::time::sleep(PRUNE_EVERY).await,
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "cannot take old cards over");
+                    tokio::time::sleep(PRUNE_FIRST).await;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "taking old cards over stopped early");
+                    tokio::time::sleep(PRUNE_FIRST).await;
+                }
+            }
+        }
+        if steps > 0 {
+            let seconds = started.elapsed().as_secs();
+            tracing::info!(steps, seconds, "old cards taken over");
+        }
+        // Health reports a background task that ended as stopped work.
+        std::future::pending::<()>().await;
+    })
+}
+
 /// The time a write is stored at, in Unix milliseconds. A clock before 1970
 /// reads as 0, which only makes such writes the first to be pruned.
 pub fn now_ms() -> i64 {
@@ -1244,6 +1497,38 @@ mod tests {
 
     /// The display file opened beside a main store in the same process, as at
     /// startup: each holds its own lease.
+    /// The records file from before, as its last version left it.
+    fn old_file(dir: &ScratchDir) -> SqliteStore {
+        let descriptor = crate::store::tests::descriptor(dir);
+        let main = crate::store::open(&descriptor).unwrap();
+        let (root, steps) = (main.data_root(), OLD_RECORDS_STEPS);
+        let old = open_file(&descriptor, root, OLD_NAMESPACE, OLD_FILE, steps).unwrap();
+        old.migrate(cards::NAMESPACE, cards::MIGRATIONS).unwrap();
+        old
+    }
+
+    /// Keeps a write in the old file as versions before 0.1.10 did.
+    fn write_old(old: &SqliteStore, writer: &Principal, write: &DisplayWrite, at: i64) {
+        let values = params![
+            idempotency_key(writer, write).unwrap(),
+            principal_json(writer).unwrap(),
+            principal_json(&write.runner).unwrap(),
+            write.call_key,
+            write.kind.as_str(),
+            write.schema_pin,
+            validate_write(write, &served_limits()).unwrap(),
+            at
+        ];
+        let sql = "INSERT INTO display_writes VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+        old.with_conn_fenced(|tx| tx.execute(sql, values)).unwrap();
+    }
+
+    fn pin_old(old: &SqliteStore, call: &str, session: &str, at: i64) {
+        let sql = "INSERT INTO display_call_pins VALUES ('broca', ?1, ?2, 'tp1:bash:0123:1', ?3)";
+        old.with_conn_fenced(|tx| tx.execute(sql, params![call, session, at]))
+            .unwrap();
+    }
+
     fn opened(dir: &ScratchDir) -> (crate::store::Store, DisplayStore) {
         let descriptor = crate::store::tests::descriptor(dir);
         let main = crate::store::open(&descriptor).unwrap();
@@ -1315,27 +1600,10 @@ mod tests {
     #[test]
     fn cards_from_before_the_compact_form_are_kept_in_place() {
         let dir = ScratchDir::new("occipital-display-before");
-        let (_main, store) = opened(&dir);
         let aft = reserved("aft");
         let write = record("call-1", json!({"durationMs": 5, "outcome": "success"}));
-        let old = (
-            idempotency_key(&aft, &write).unwrap(),
-            principal_json(&aft).unwrap(),
-            principal_json(&write.runner).unwrap(),
-        );
-        let keep = |tx: &rusqlite::Transaction<'_>| {
-            tx.execute(
-                "INSERT INTO display_writes VALUES (?1, ?2, ?3, 'call-1', 'record', ?4, ?5, 100)",
-                params![
-                    old.0,
-                    old.1,
-                    old.2,
-                    write.schema_pin,
-                    br#"{"durationMs":5,"outcome":"success"}"#
-                ],
-            )
-        };
-        store.records.with_conn_fenced(keep).unwrap();
+        write_old(&old_file(&dir), &aft, &write, 100);
+        let (_main, store) = opened(&dir);
         assert_eq!(
             store.write(&aft, &write, 200),
             Ok(WriteReply::AlreadyStored)
@@ -1494,6 +1762,137 @@ mod tests {
                 DisplayKind::Completion
             ]
         );
+    }
+
+    /// What the old file holds is found before, while and after it is taken over, each card
+    /// once, and a call that moved meanwhile stays in the session it moved to.
+    #[test]
+    fn old_cards_and_pins_are_taken_over_while_they_are_read() {
+        let dir = ScratchDir::new("occipital-display-take-over");
+        let (aft, broca) = (reserved("aft"), reserved("broca"));
+        let done =
+            |call: &str, at: i64| record(call, json!({"durationMs": at, "outcome": "success"}));
+        let old = old_file(&dir);
+        for at in 0..7 {
+            write_old(&old, &aft, &done(&format!("h:{at}"), at), at);
+            pin_old(&old, &format!("h:{at}"), "before", at);
+        }
+        let compact = Card {
+            runner: principal_json(&broca).unwrap(),
+            call_key: "h:9".into(),
+            stored: Stored {
+                writer: aft.clone(),
+                kind: DisplayKind::Record,
+                schema_pin: "tp1:bash:0123:1".into(),
+                body: br#"{"durationMs":9,"outcome":"success"}"#.to_vec(),
+                stored_at_ms: 9,
+            },
+        };
+        old.with_conn_fenced(|tx| cards::insert(tx, &compact))
+            .unwrap();
+        pin_old(&old, "h:9", "before", 9);
+        drop(old);
+        let (main, store) = opened(&dir);
+        let moved = ("broca".to_owned(), "h:3".to_owned(), "after".to_owned());
+        store.follow_calls(&[moved]).unwrap();
+        store.write(&aft, &done("h:8", 8), 8).unwrap();
+        store
+            .keep_call_pins(
+                &[("broca".into(), "h:8".into(), "before".into(), "p".into())],
+                8,
+            )
+            .unwrap();
+        let all_found = |store: &DisplayStore| {
+            for at in 0..10 {
+                let call = format!("h:{at}");
+                let found = store.writes(&broca, &call).unwrap();
+                let times: Vec<i64> = found.iter().map(|stored| stored.stored_at_ms).collect();
+                assert_eq!(times, if at == 7 { vec![] } else { vec![at] }, "{call}");
+                let session = store
+                    .call_pin("broca", &call)
+                    .unwrap()
+                    .map(|(session, _)| session);
+                let expected = match at {
+                    3 => Some("after"),
+                    7 => None,
+                    _ => Some("before"),
+                };
+                assert_eq!(session.as_deref(), expected, "{call}");
+                let here = store.session_call_pin("broca", "before", &call).unwrap();
+                assert_eq!(here.is_some(), expected == Some("before"), "{call}");
+            }
+            let again = store.write(&aft, &done("h:2", 2), 50);
+            assert_eq!(again, Ok(WriteReply::AlreadyStored));
+            assert_eq!(
+                store.write(&aft, &done("h:2", 3), 50).unwrap_err().code,
+                "display_write_conflict"
+            );
+        };
+        all_found(&store);
+        let mut steps = 0;
+        while store.take_over(2, 1_000).unwrap() {
+            all_found(&store);
+            steps += 1;
+        }
+        // Four of pins, one of cards, four of writes, and one that ends each.
+        assert_eq!(steps, 4 + 1 + 1 + 1 + 4 + 1);
+        assert!(store.is_taken_over());
+        all_found(&store);
+        drop(store);
+
+        // An undo brings back a version that writes to the old file, and the next update
+        // takes that over as well.
+        let root = main.data_root().to_owned();
+        drop(main);
+        let old = old_file(&dir);
+        write_old(&old, &aft, &done("h:10", 10), 2_000);
+        pin_old(&old, "h:10", "before", 2_000);
+        drop(old);
+        let (main, store) = opened(&dir);
+        assert!(!store.is_taken_over());
+        assert_eq!(store.writes(&broca, "h:10").unwrap().len(), 1);
+        while store.take_over(500, now_ms()).unwrap() {}
+        all_found(&store);
+        assert_eq!(store.writes(&broca, "h:10").unwrap().len(), 1);
+        drop((store, main));
+
+        // The old file stays for two weeks.
+        let (main, store) = opened(&dir);
+        assert!(store.is_taken_over() && root.join(OLD_FILE).exists());
+        let long_ago = now_ms() - OLD_RECORDS_STAY_MS - 1;
+        let sql = "UPDATE taken SET done_at_ms = ?1";
+        store
+            .records
+            .with_conn_fenced(|tx| tx.execute(sql, [long_ago]))
+            .unwrap();
+        drop((store, main));
+        let (_main, store) = opened(&dir);
+        assert!(!root.join(OLD_FILE).exists());
+        all_found(&store);
+    }
+
+    /// What is deleted while the old file is taken over doesn't come back.
+    #[test]
+    fn a_step_brings_nothing_back_that_was_deleted() {
+        let dir = ScratchDir::new("occipital-display-take-over-deleted");
+        let aft = reserved("aft");
+        let old = old_file(&dir);
+        for (call, session) in [("h:1", "gone"), ("h:2", "stays"), ("h:3", "gone")] {
+            let write = record(call, json!({"durationMs": 1, "outcome": "success"}));
+            write_old(&old, &aft, &write, 1);
+            pin_old(&old, call, session, 1);
+        }
+        drop(old);
+        let opened = crate::moves::rows::tests::opened(&dir);
+        let store = opened.display.clone();
+        assert!(store.take_over(1, 10).unwrap());
+        let gone = BTreeSet::from(["gone".to_owned()]);
+        crate::removal::rows::delete_display(&opened.files(), &gone, 5).unwrap();
+        while store.take_over(1, 10).unwrap() {}
+        let kept = |call: &str| !store.writes(&reserved("broca"), call).unwrap().is_empty();
+        assert!(!kept("h:1") && kept("h:2") && !kept("h:3"));
+        assert_eq!(store.call_pin("broca", "h:1").unwrap(), None);
+        assert!(store.call_pin("broca", "h:2").unwrap().is_some());
     }
 
     /// The details of an earlier build stay where they are and count as kept, and
@@ -1692,7 +2091,7 @@ mod tests {
         // SQLite cannot return this value as a BLOB. A summary must not ask for it.
         store
             .details
-            .with_conn_fenced(|tx| tx.execute("UPDATE display_writes SET body = 42", []))
+            .with_conn_fenced(|tx| tx.execute("UPDATE details SET body = 42", []))
             .unwrap();
         let display = Arc::new(ToolDisplay::new(
             store,
@@ -1908,32 +2307,28 @@ mod tests {
     #[test]
     fn pruning_seeks_each_kind_and_deletes_in_chunks() {
         let dir = ScratchDir::new("occipital-display-prune-chunks");
-        let (_main, store) = opened(&dir);
         let aft = reserved("aft");
+        let old = old_file(&dir);
         let count = PRUNE_CHUNK + 7;
         for n in 0..count {
             let call = format!("old{n}");
             let write = record(&call, json!({"durationMs": 1, "outcome": "success"}));
-            store.write(&aft, &write, 10).unwrap();
+            write_old(&old, &aft, &write, 10);
         }
-        store
-            .write(
-                &aft,
-                &record("new", json!({"durationMs": 1, "outcome": "success"})),
-                900,
+        old.with_conn_fenced(|tx| {
+            tx.execute(
+                "UPDATE display_writes SET kind = 'retired' WHERE call_key = 'old0'",
+                [],
             )
-            .unwrap();
-        store
-            .records
-            .with_conn_fenced(|tx| {
-                tx.execute(
-                    "UPDATE display_writes SET kind = 'retired' WHERE call_key = 'old0'",
-                    [],
-                )
-            })
-            .unwrap();
+        })
+        .unwrap();
+        drop(old);
+        let (_main, store) = opened(&dir);
+        let new = record("new", json!({"durationMs": 1, "outcome": "success"}));
+        store.write(&aft, &new, 900).unwrap();
         let plan: Vec<String> = store
-            .records
+            .untaken()
+            .unwrap()
             .with_read(|conn| {
                 let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {DELETE_OLDER}"))?;
                 let rows = statement.query_map(params!["record", 500, 2], |row| row.get(3))?;
@@ -2117,7 +2512,7 @@ mod tests {
         let descriptor = crate::store::tests::descriptor(&dir);
         let main = crate::store::open(&descriptor).unwrap();
         {
-            let conn = rusqlite::Connection::open(main.data_root().join(FILE)).unwrap();
+            let conn = rusqlite::Connection::open(main.data_root().join(OLD_FILE)).unwrap();
             conn.execute_batch(WRITES).unwrap();
             conn.execute_batch(VIEWS).unwrap();
             conn.execute(
@@ -2136,7 +2531,7 @@ mod tests {
             )
             .unwrap();
         assert!(store.call_pin("broca", "ck").unwrap().is_some());
-        let conn = rusqlite::Connection::open(main.data_root().join(FILE)).unwrap();
+        let conn = rusqlite::Connection::open(main.data_root().join(OLD_FILE)).unwrap();
         assert_eq!(user_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
@@ -2163,16 +2558,16 @@ mod tests {
         );
         let aft = record("call-3", json!({"outcome": "success"}));
         let rows = [
-            (FILE, &old, &only_old),
-            (FILE, &old, &both_old),
-            (FILE, &new, &both_new),
-            (FILE, &reserved("aft"), &aft),
+            (OLD_FILE, &old, &only_old),
+            (OLD_FILE, &old, &both_old),
+            (OLD_FILE, &new, &both_new),
+            (OLD_FILE, &reserved("aft"), &aft),
             (OLD_DETAILS_FILE, &old, &detail),
         ];
-        for file in [FILE, OLD_DETAILS_FILE] {
+        for file in [OLD_FILE, OLD_DETAILS_FILE] {
             let conn = rusqlite::Connection::open(main.data_root().join(file)).unwrap();
             conn.execute_batch(WRITES).unwrap();
-            if file == FILE {
+            if file == OLD_FILE {
                 conn.execute_batch(VIEWS).unwrap();
                 conn.execute_batch(CALL_PINS).unwrap();
                 conn.execute_batch(CALL_PINS_BY_SESSION).unwrap();
