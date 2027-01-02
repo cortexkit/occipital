@@ -6,6 +6,7 @@ use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use subc_client_rs::CallError;
 use subc_protocol::{BindIdentity, Principal, RouteTarget};
 
 use super::describe_with;
@@ -205,6 +206,47 @@ async fn prefrontal_deletes_a_part_and_the_chat_counts_anew() {
     let refused = answer(&mut app, KEPT_PART_DROP, json!({ "part": part })).await;
     assert_eq!(refused["code"], "kept_part_gone");
     assert_eq!(refused["detail"]["part"], part);
+}
+
+/// Prefrontal's own recordings: the request it takes, and its answers and
+/// refusals as the app gets them.
+#[tokio::test(start_paused = true)]
+async fn prefrontals_recorded_deletions_are_read() {
+    let file = "tests/data/prefrontal-kept-part-drop-v1/exchanges.json";
+    let recorded: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    let (mut app, _, _) = switched();
+    let part = names(&mut app).await.remove(0);
+    answer(&mut app, KEPT_PART_DROP, json!({ "part": part })).await;
+    let sent = app.places.dropped.lock().unwrap()[0].clone();
+    let members =
+        |value: &Value| -> Vec<String> { value.as_object().unwrap().keys().cloned().collect() };
+    let taken = &recorded["deleted"]["request"];
+    assert_eq!(sent["method"], taken["method"]);
+    for at in ["/params", "/params/session", "/params/caller"] {
+        let (sent, taken) = (sent.pointer(at).unwrap(), taken.pointer(at).unwrap());
+        assert_eq!(members(sent), members(taken), "{at}");
+    }
+
+    for (name, told) in [
+        ("deleted", Ok(true)),
+        ("deleted-before", Ok(false)),
+        ("deleted-in-a-left-session", Ok(true)),
+        ("refused-by-the-runner", Err("not_deleted")),
+        ("refused-device", Err("not_deleted")),
+        ("refused-empty-part", Err("not_deleted")),
+        ("refused-no-answer", Err("provider_unavailable")),
+    ] {
+        let case = &recorded[name];
+        assert!(case.is_object(), "{name}");
+        let reply = case["reply"].clone();
+        let answer = match case["frame"].as_str().unwrap() {
+            "response" => Ok(reply.to_string().into_bytes()),
+            _ => Err(CallError::Module(serde_json::from_value(reply).unwrap())),
+        };
+        let read = super::super::kept_parts::dropped(answer);
+        let read = read.map(|value| value["dropped"].as_bool().unwrap());
+        assert_eq!(read.map_err(|error| error.code), told, "{name}");
+    }
 }
 
 /// An app can write any session into a part's name. Only the chat's own count.
