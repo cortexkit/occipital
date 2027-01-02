@@ -280,8 +280,12 @@ fn every_table_lists_all_its_columns_and_its_key() {
     let opened = opened(&dir);
     let files = opened.files();
     for table in TABLES {
-        let (columns, key): (Vec<String>, Vec<(i64, String)>) = files
-            .file(table.file)
+        // A stream carries cards and pins as the file before this one has them.
+        let file = match table.file {
+            File::Records => files.old_records.unwrap(),
+            file => files.file(file),
+        };
+        let (columns, key): (Vec<String>, Vec<(i64, String)>) = file
             .with_conn(|conn| {
                 let mut statement =
                     conn.prepare(&format!("PRAGMA table_info({})", table.sql_name))?;

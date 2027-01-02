@@ -280,7 +280,7 @@ impl DisplayStore {
             });
         }
         let old_records = open_old_records(main, data_root, &records, now_ms())?;
-        let taken = records.with_conn(|conn| take_over::done_at(conn))?;
+        let taken = records.with_conn(take_over::done_at)?;
         let details = open_file(
             main,
             data_root,
@@ -1231,7 +1231,7 @@ fn open_old_records(
             found: cards.recorded.into(),
         });
     }
-    if let Some(done) = new.with_conn(|conn| take_over::done_at(conn))? {
+    if let Some(done) = new.with_conn(take_over::done_at)? {
         // An earlier version wrote there after an undo.
         let last: Option<i64> = old.with_read(|conn| {
             conn.query_row(
