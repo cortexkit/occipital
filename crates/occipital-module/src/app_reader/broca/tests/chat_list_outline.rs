@@ -390,3 +390,32 @@ async fn a_slow_look_back_answers_with_what_it_has() {
     }
     assert_eq!(found, [3_500, 3_000, 2_500, 2_000, 1_500, 1_000, 500]);
 }
+
+/// A runner that declares the outline and then refuses it, as Thalamus 0.1.13 did
+/// at first for every chat whose plan names its readers. Nothing may be missing, and
+/// no page may be refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_outline_is_read_whole() {
+    let (entries, _) = turns(&mut Dice::new(3), 900);
+    let c = chat(true, entries).await;
+    let read = |groups: &[&str]| {
+        *c.route.describe.lock().unwrap() = Some(describe_with(groups));
+        c.reader()
+    };
+    let whole = walk(&read(&GROUPS), 30).await;
+    let with = [&GROUPS[..], &["session_outline"]].concat();
+    for (op, code) in [
+        ("session.outline", "scope_owner_mismatch"),
+        ("session.outline", "invalid_params"),
+        ("session.outline", "unknown_ordinal"),
+    ] {
+        let body = json!({"code": code, "message": "no"});
+        let body = serde_json::from_value(body).unwrap();
+        *c.route.refuses.lock().unwrap() = [(op, body)].into();
+        c.route.calls.lock().unwrap().clear();
+        let read = walk(&read(&with), 30).await;
+        assert!(read == whole, "{code}: {} of {}", read.len(), whole.len());
+        let calls = c.route.calls.lock().unwrap();
+        assert!(calls.iter().any(|call| call["method"] == op), "{code}");
+    }
+}

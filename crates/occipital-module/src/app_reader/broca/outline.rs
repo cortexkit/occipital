@@ -76,6 +76,12 @@ fn patterns(with_words: bool) -> Select {
     Select::new(vec![person, calls, words, riding])
 }
 
+/// Whether a runner can't serve what was asked for by number. Reading the
+/// stretch whole still shows what there is of it, and where it has a gap.
+fn is_unlisted(error: &ReadError) -> bool {
+    error.code == UNKNOWN_ORDINAL || error.sealed_through().is_some()
+}
+
 /// Whether `message` calls the tool `name`.
 fn calls(message: &Message, name: &str) -> bool {
     message.calls.iter().any(|call| call.name == name)
@@ -358,8 +364,8 @@ impl BrocaSource {
 
     /// Of the messages before number `end` the newest that the Simple view may
     /// show, about `many`, or fewer once it took longer than `patience`: the app goes
-    /// on above them. `None` when the history changed below them, and they have to be
-    /// read whole.
+    /// on above them. `None` when they have to be read whole: the history changed
+    /// below them, a sealed part can't be read, or the runner gives no outline.
     pub(crate) async fn shown_before(
         &self,
         end: u64,
@@ -427,8 +433,8 @@ impl BrocaSource {
     }
 
     /// What some of the messages right before number `before` are, and the number of
-    /// the first of them. `None` when the runner has no such number, as after an
-    /// undo.
+    /// the first of them. `None` when the runner can't say: it has no such number,
+    /// as after an undo, or it refuses.
     async fn outline(
         &self,
         head: &Head,
@@ -447,7 +453,11 @@ impl BrocaSource {
         let answer = self.remote_read(ReadOp::Outline, json_of(&request)?).await;
         let value = match answer {
             Ok(value) => value,
-            Err(error) if error.code == UNKNOWN_ORDINAL => return Ok(None),
+            Err(error) if error.code == NO_OUTLINE => {
+                self.no_outline(&error);
+                return Ok(None);
+            }
+            Err(error) if is_unlisted(&error) => return Ok(None),
             Err(error) => return Err(error),
         };
         let page: OutlinePage =
@@ -511,7 +521,7 @@ impl BrocaSource {
             let request = wanting(describe.as_deref(), ReadRequest::exactly(some.to_vec()));
             let value = match self.remote_read(ReadOp::Exactly, json_of(&request)?).await {
                 Ok(value) => value,
-                Err(error) if error.code == UNKNOWN_ORDINAL => return Ok(None),
+                Err(error) if is_unlisted(&error) => return Ok(None),
                 Err(error) => return Err(error),
             };
             let page = RawPage::read(value)?;
