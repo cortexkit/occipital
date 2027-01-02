@@ -332,7 +332,7 @@ impl Entry {
     /// - in a reply, a host part is the host's own bookkeeping, such as the
     ///   empty reasoning block that records a fallback model, so it is left
     ///   out. Which model answered reaches the apps as the row's
-    ///   `modelFallback`. Its words for a request that was refused stay: once
+    ///   `modelFallback`. The host's words for a refused model request stay: once
     ///   another turn followed, nothing else in the chat says why this one
     ///   failed.
     ///
@@ -456,7 +456,7 @@ struct Decoded {
 
 /// The code of a reply's parts that the host wrote in place of an answer.
 const UNANSWERED_FILLER: &str = "unanswered_filler";
-/// And that of the host's words for a model request that was refused.
+/// The code of the host's words for a model request that was refused.
 const REQUEST_REFUSED: &str = "request_refused";
 
 struct Parsed {

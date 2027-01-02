@@ -92,6 +92,13 @@ fn is_unlisted(error: &ReadError) -> bool {
     error.code == UNKNOWN_ORDINAL || error.sealed_through().is_some()
 }
 
+/// Whether `message` sends the person something. A call that failed sent nothing and
+/// stays a tool card. An older runner doesn't say here that it failed.
+fn says(message: &Message) -> bool {
+    let mut calls = message.calls.iter();
+    calls.any(|call| call.name == SAY && call.count > call.failed)
+}
+
 /// Whether `message` calls the tool `name`.
 fn calls(message: &Message, name: &str) -> bool {
     message.calls.iter().any(|call| call.name == name)
@@ -137,7 +144,7 @@ fn in_turn(entry: &Entry) -> Option<(u64, turns::Message)> {
             own.ends_run = message.is_final;
             own.reply = message.role == "assistant";
             own.calls = !message.calls.is_empty();
-            own.said = calls(message, SAY);
+            own.said = says(message);
             own.sent = message.notice || module(message).is_some();
             own.person = message.role == "user" && !own.sent && has_words(message);
         }
@@ -312,7 +319,7 @@ impl Found {
                     && (is_persons || module.is_some_and(|module| shown.holds(module, send)))
             }
             "assistant" => {
-                let talks = calls(message, SAY) || calls(message, ASK);
+                let talks = says(message) || calls(message, ASK);
                 if talks {
                     // An older runner names the end of a call only in its result.
                     self.beside.insert(at + 1);

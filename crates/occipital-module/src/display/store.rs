@@ -988,9 +988,10 @@ fn writes_in(
     Ok(stored)
 }
 
-/// After how many pages in its log a file takes them over. Providers write a few
-/// small rows each second, which change the same pages again and again, and each is
-/// taken over once: four times SQLite's own number writes a third less.
+/// How many pages gather in a file's write-ahead log before SQLite copies them into
+/// the file. Providers write a few small rows each second, which change the same pages
+/// again and again, and each is copied once: four times SQLite's own number writes a
+/// fourth less.
 const CHECKPOINT_PAGES: u32 = 4_000;
 
 /// Open a file beside the main store, under its own storage namespace so its

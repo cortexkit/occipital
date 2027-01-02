@@ -219,7 +219,7 @@ pub(crate) fn calls_since(
 
 /// Deletes those of the `limit` oldest details that were stored before `cutoff_ms`, or
 /// all of them. The oldest are the first in the file, so no index by age is needed,
-/// which each new detail would change. One that a move brought here counts from then.
+/// which each new detail would change. One that came with an agent from another computer counts from that day.
 pub(crate) fn prune(
     conn: &Connection,
     cutoff_ms: Option<i64>,

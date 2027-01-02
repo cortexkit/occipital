@@ -375,12 +375,30 @@ async fn a_page_reads_only_what_it_shows() {
 /// that couldn't be sent, a page doesn't look for the rest in many small steps.
 #[tokio::test(start_paused = true)]
 async fn a_page_learns_how_many_messages_it_takes() {
+    // An older runner doesn't say in the outline that a call failed.
+    let (rounds, _) = refused_sends(false).await;
+    assert!(rounds.iter().sum::<usize>() <= 8, "{rounds:?}");
+    // One that does has them passed over.
+    let (rounds, read) = refused_sends(true).await;
+    assert!(rounds.iter().all(|looks| *looks <= 2), "{rounds:?}");
+    // With the newest hundred, which the chat holds.
+    assert!(read <= 200, "{read}");
+}
+
+/// Reads three pages of a chat in which most messages hold only a `say` that couldn't be
+/// sent, which its runner's outline says when `names_failed`. Returns how often each
+/// page looked, and how many messages were read for them.
+async fn refused_sends(names_failed: bool) -> (Vec<usize>, usize) {
     let entries = (1..=2_000).map(|at| match at % 10 {
         0 => person(at, &format!("Question {at}")),
         step if step % 2 == 1 => {
             let say = call(&format!("c{at}"), "say", json!({"text": "Not sent."}));
             let mut step = entry(at, json!({"role": "assistant", "content": [say]}));
             step["reply_method"] = json!("say");
+            if names_failed {
+                step["tool_times"] =
+                    json!([{"tool_call_id": format!("c{at}"), "outcome": "error"}]);
+            }
             step
         }
         _ => entry(
@@ -394,8 +412,10 @@ async fn a_page_learns_how_many_messages_it_takes() {
     *c.route.describe.lock().unwrap() = Some(describe_with(&groups));
     let mut before = json!("0000001500.00000");
     let mut rounds = Vec::new();
+    let mut read = 0;
     for _ in 0..3 {
         c.route.calls.lock().unwrap().clear();
+        c.route.read_entries.store(0, Ordering::Relaxed);
         let ask = json!({"session": "alfonso:head", "harness": "broca", "view": "simple",
             "count": 20, "before": before});
         let answer = chat_list::read(&c.app, &ask).await.unwrap();
@@ -406,8 +426,9 @@ async fn a_page_learns_how_many_messages_it_takes() {
             .iter()
             .filter(|call| call["method"] == "session.outline");
         rounds.push(looks.count());
+        read += c.route.read_entries.load(Ordering::Relaxed);
     }
-    assert!(rounds.iter().sum::<usize>() <= 8, "{rounds:?}");
+    (rounds, read)
 }
 
 /// A runner that looks slowly through a chat doesn't keep a page waiting: it brings
