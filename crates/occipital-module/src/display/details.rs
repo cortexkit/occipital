@@ -6,7 +6,7 @@
 //! and not a page somewhere in gigabytes, and the oldest go from its beginning.
 //!
 //! New details are kept here. Those from before stay in a file of their own
-//! ([`super::store::DETAILS_FILE`]) until they are too old to keep, so a detail is
+//! ([`super::store::OLD_DETAILS_FILE`]) until they are too old to keep, so a detail is
 //! always looked for in both.
 
 use std::collections::BTreeSet;
@@ -15,11 +15,12 @@ use std::io::{Read, Write};
 use cortexkit_store::Migration;
 use flate2::{read::DeflateDecoder, write::DeflateEncoder, Compression};
 use rusqlite::{params, Connection, OptionalExtension};
-use sha2::{Digest, Sha256};
 
-use super::cards::{split, Card};
+use super::cards::Card;
 use super::store::{principal_json, Stored};
 
+/// An update neither copies this file nor puts an earlier one back, so every version has
+/// to get on with what a newer one wrote. Another form takes another file.
 pub(crate) const NAMESPACE: &str = "display_outputs";
 pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
     version: 1,
@@ -29,27 +30,10 @@ CREATE TABLE detail_names (
   kind TEXT NOT NULL, schema_pin TEXT NOT NULL,
   UNIQUE (writer, runner, kind, schema_pin));
 CREATE TABLE details (
-  id INTEGER PRIMARY KEY, find INTEGER NOT NULL, name INTEGER NOT NULL,
-  call_key TEXT NOT NULL, stored_at_ms INTEGER NOT NULL, size INTEGER NOT NULL,
-  body BLOB NOT NULL);
-CREATE INDEX details_find ON details (find);",
+  id INTEGER PRIMARY KEY, name INTEGER NOT NULL, call_key TEXT NOT NULL,
+  stored_at_ms INTEGER NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL);
+CREATE INDEX details_call ON details (call_key);",
 }];
-
-/// A short stand-in for a call, which the index is made of. Two calls can share
-/// one, so the row names its call as well. Its first half is that of the chat, so
-/// that what a chat writes changes the same page of the index again and again.
-fn find(runner: &str, call_key: &str) -> i64 {
-    let half = |of: &str| {
-        let digest = Sha256::new()
-            .chain_update(runner)
-            .chain_update([0])
-            .chain_update(of)
-            .finalize();
-        let first = digest.iter().take(4);
-        first.fold(0, |sum, byte| (sum << 8) | i64::from(*byte))
-    };
-    (half(split(call_key).0) << 32) | half(call_key)
-}
 
 fn pack(body: &[u8]) -> rusqlite::Result<Vec<u8>> {
     let failed = |error: std::io::Error| rusqlite::Error::ToSqlConversionFailure(error.into());
@@ -97,11 +81,10 @@ pub(crate) fn insert(conn: &Connection, detail: &Card) -> rusqlite::Result<()> {
         }
     };
     conn.prepare_cached(
-        "INSERT INTO details (find, name, call_key, stored_at_ms, size, body)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO details (name, call_key, stored_at_ms, size, body)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
     )?
     .execute(params![
-        find(&detail.runner, &detail.call_key),
         name,
         detail.call_key,
         stored.stored_at_ms,
@@ -121,9 +104,9 @@ pub(crate) fn of_call(
     let mut statement = conn.prepare_cached(
         "SELECT n.writer, n.kind, n.schema_pin, d.size, d.body, d.stored_at_ms
          FROM details d JOIN detail_names n ON n.id = d.name
-         WHERE d.find = ?1 AND d.call_key = ?2 AND n.runner = ?3",
+         WHERE d.call_key = ?1 AND n.runner = ?2",
     )?;
-    let mut rows = statement.query(params![find(runner, call_key), call_key, runner])?;
+    let mut rows = statement.query(params![call_key, runner])?;
     let mut details = Vec::new();
     while let Some(row) = rows.next()? {
         let kind = serde_json::Value::String(row.get(1)?);
@@ -159,11 +142,9 @@ pub(crate) fn writers(
 ) -> rusqlite::Result<Vec<String>> {
     conn.prepare_cached(
         "SELECT DISTINCT n.writer FROM details d JOIN detail_names n ON n.id = d.name
-         WHERE d.find = ?1 AND d.call_key = ?2 AND n.runner = ?3",
+         WHERE d.call_key = ?1 AND n.runner = ?2",
     )?
-    .query_map(params![find(runner, call_key), call_key, runner], |row| {
-        row.get(0)
-    })?
+    .query_map(params![call_key, runner], |row| row.get(0))?
     .collect()
 }
 
@@ -177,13 +158,12 @@ pub(crate) fn count_call(
 ) -> rusqlite::Result<(i64, i64)> {
     conn.prepare_cached(
         "SELECT count(*), coalesce(sum(size), 0) FROM details
-         WHERE find = ?1 AND call_key = ?2 AND stored_at_ms <= ?4
-           AND name IN (SELECT id FROM detail_names WHERE runner = ?3)",
+         WHERE call_key = ?1 AND stored_at_ms <= ?3
+           AND name IN (SELECT id FROM detail_names WHERE runner = ?2)",
     )?
-    .query_row(
-        params![find(runner, call_key), call_key, runner, cutoff_ms],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )
+    .query_row(params![call_key, runner, cutoff_ms], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })
 }
 
 /// Deletes the details for one call that were kept at or before `cutoff_ms`.
@@ -194,10 +174,10 @@ pub(crate) fn delete_call(
     cutoff_ms: i64,
 ) -> rusqlite::Result<usize> {
     conn.prepare_cached(
-        "DELETE FROM details WHERE find = ?1 AND call_key = ?2 AND stored_at_ms <= ?4
-           AND name IN (SELECT id FROM detail_names WHERE runner = ?3)",
+        "DELETE FROM details WHERE call_key = ?1 AND stored_at_ms <= ?3
+           AND name IN (SELECT id FROM detail_names WHERE runner = ?2)",
     )?
-    .execute(params![find(runner, call_key), call_key, runner, cutoff_ms])
+    .execute(params![call_key, runner, cutoff_ms])
 }
 
 /// The calls with a detail stored at or after `since_ms`, or under a broken clock, as

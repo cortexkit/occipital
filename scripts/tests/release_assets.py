@@ -144,7 +144,7 @@ else:
         with patch.dict(os.environ, {"OCCIPITAL_REQUIRES_CORE": "1.2.3"}):
             self.assemble(release)
         stores = json.loads(assets.STORES.read_text())
-        self.assertEqual(sorted(stores), ["details.db", "display-details.db", "display.db", "notices.db", "store.db"])
+        self.assertEqual(sorted(stores), ["display-details.db", "display.db", "notices.db", "store.db"])
         self.assertTrue(all(type(number) is int and number > 0 for number in stores.values()), stores)
         self.assertEqual(json.loads((release / "release-manifest.json").read_text()),
                          {"binaries": {"ck-occipital": {"reports": REVISION}}, "stores": stores,
