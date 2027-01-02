@@ -17,12 +17,15 @@ use rusqlite::types::Value as Sql;
 use subc_protocol::Principal;
 
 use crate::display::cards::{self, Card};
+use crate::display::details;
 use crate::display::store::Stored;
 
 /// The four files, as a move reads and writes them.
 pub(crate) struct Files<'a> {
     pub records: &'a SqliteStore,
     pub details: &'a SqliteStore,
+    /// The details from before that file, which are only read and deleted.
+    pub old_details: Option<&'a SqliteStore>,
     pub notices: &'a SqliteStore,
     pub store: &'a SqliteStore,
 }
@@ -237,7 +240,7 @@ impl Table {
 /// One row: its table and its column values.
 pub(crate) type Row = (&'static Table, Vec<Sql>);
 
-/// A card as the row of `records` that a stream carries, in [`WRITE_COLUMNS`]'
+/// A card or a detail as the row that a stream carries, in [`WRITE_COLUMNS`]'
 /// order.
 pub(crate) fn card_values(card: Card) -> Option<Vec<Sql>> {
     let key = card.key()?;
@@ -259,9 +262,13 @@ pub(crate) fn card_values(card: Card) -> Option<Vec<Sql>> {
     ])
 }
 
-/// Keeps a carried row of `records`, unless a write with its key is here. Returns
-/// whether it was kept.
-fn import_card(conn: &rusqlite::Connection, values: &[Sql]) -> rusqlite::Result<bool> {
+/// Keeps a carried row of `records`, or of `details`, unless a write with its key is
+/// here. Returns whether it was kept.
+fn import_card(
+    conn: &rusqlite::Connection,
+    values: &[Sql],
+    is_detail: bool,
+) -> rusqlite::Result<bool> {
     let [Sql::Blob(key), Sql::Text(writer), Sql::Text(runner), Sql::Text(call_key), Sql::Text(kind), Sql::Text(schema_pin), Sql::Blob(body), Sql::Integer(at)] =
         values
     else {
@@ -283,11 +290,24 @@ fn import_card(conn: &rusqlite::Connection, values: &[Sql]) -> rusqlite::Result<
         .prepare_cached("SELECT EXISTS (SELECT 1 FROM display_writes WHERE key = ?1)")?
         .query_row([key], |row| row.get(0))?;
     let same = |kept: &Card| kept.key().as_ref() == Some(key);
-    if older || cards::of_call(conn, runner, call_key)?.iter().any(same) {
+    let kept = match is_detail {
+        true => details::of_call(conn, runner, call_key)?,
+        false => cards::of_call(conn, runner, call_key)?,
+    };
+    if older || kept.iter().any(same) {
         return Ok(false);
     }
-    cards::insert(conn, &card)?;
+    match is_detail {
+        true => details::insert(conn, &card)?,
+        false => cards::insert(conn, &card)?,
+    }
     Ok(true)
+}
+
+/// Whether a carried write is of this kind. Live output comes with the details and
+/// stays in the table it is replaced in.
+fn is_kind(values: &[Sql], kind: &str) -> bool {
+    matches!(values.get(4), Some(Sql::Text(of)) if of == kind)
 }
 
 /// A message that this module keeps for a runner that couldn't take it goes
@@ -310,6 +330,13 @@ fn read_as(table: &Table, column: &str) -> String {
 }
 
 impl Files<'_> {
+    /// The files that hold details, and whether it is the older one, which has
+    /// them as they came.
+    pub(crate) fn details_files(&self) -> impl Iterator<Item = (&SqliteStore, bool)> {
+        let old = self.old_details.map(|old| (old, true));
+        std::iter::once((self.details, false)).chain(old)
+    }
+
     fn file(&self, file: File) -> &SqliteStore {
         match file {
             File::Records => self.records,
@@ -352,19 +379,24 @@ impl Files<'_> {
                     while let Some(row) = pins.next()? {
                         let runner = crate::display::store::principal_json(&Principal::Reserved { module_id: row.get(0)? }).map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
                         let call: String = row.get(1)?;
-                        let mut take = |conn: &rusqlite::Connection| {
+                        let mut take = |conn: &rusqlite::Connection, is_old: bool| {
                             let mut stmt = conn.prepare_cached(&by_call)?;
                             let mut rows = stmt.query([&runner,&call])?;
                             while let Some(row) = rows.next()? { emit(values(row)?)?; }
-                            if table.file == File::Records {
-                                for card in cards::of_call(conn, &runner, &call)? {
-                                    if let Some(values) = card_values(card) { emit(values)?; }
-                                }
+                            let compact = match table.file {
+                                File::Records => cards::of_call(conn, &runner, &call)?,
+                                _ if is_old => Vec::new(),
+                                _ => details::of_call(conn, &runner, &call)?,
+                            };
+                            for card in compact {
+                                if let Some(values) = card_values(card) { emit(values)?; }
                             }
                             Ok(())
                         };
-                        if table.file == File::Records { take(conn)?; } else {
-                            self.details.with_conn(take).map_err(|e|rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+                        if table.file == File::Records { take(conn, false)?; } else {
+                            for (file, is_old) in self.details_files() {
+                                file.with_conn(|conn| take(conn, is_old)).map_err(|e|rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+                            }
                         }
                     }
                     Ok(())
@@ -451,8 +483,9 @@ impl Files<'_> {
                 .with_conn_fenced(|tx| {
                     let mut n = 0;
                     for (table, values) in rows {
-                        if table.name == "records" {
-                            n += u64::from(import_card(tx, values)?);
+                        let is_detail = table.name == "details" && is_kind(values, "detail");
+                        if table.name == "records" || is_detail {
+                            n += u64::from(import_card(tx, values, is_detail)?);
                             continue;
                         }
                         let mut insert = format!(

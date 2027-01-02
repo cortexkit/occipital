@@ -524,6 +524,10 @@ async fn a_hosts_filler_reply_is_left_out() {
     for (parts, shown) in [
         (coded, vec!["m1", "m2", "m4"]),
         (json!([]), vec!["m1", "m2", "m3", "m4"]),
+        (
+            json!([{"part": "0", "host_code": "request_refused"}]),
+            vec!["m1", "m2", "m3", "m4"],
+        ),
         // Another thing that the host wrote leaves a reply that came back empty.
         (
             json!([{"part": "0", "host_code": "server_fallback"}]),
@@ -552,6 +556,9 @@ async fn a_hosts_filler_reply_is_left_out() {
             let page = source.newest_from(&head, 50).await.unwrap();
             let mids: Vec<&str> = page.rows.iter().map(|row| row.mid.as_str()).collect();
             assert_eq!(mids, shown, "{harness} {parts}");
+            let text = &page.rows[2].display["text"];
+            let is_refused = parts[0]["host_code"] == "request_refused";
+            assert!(!is_refused || text == "No response requested.", "{harness}");
             let ends = page.rows[1].display["_turnFinal"] == true;
             assert_eq!(ends, shown.len() == 3, "{harness} {parts}");
         }

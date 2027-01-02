@@ -58,6 +58,7 @@ cortexkit-project-identity = "=0.1.7"
 cortexkit-role-agent-data = "=0.5.6"
 cortexkit-role-budget = "=0.1.36"
 # Keeps the cards of tool calls small (`display/cards.rs`).
+flate2 = "1"
 lz4_flex = { version = "=1.0.1", default-features = false, features = ["std"] }
 cortexkit-role-llm-runner = "=0.10.137"
 cortexkit-role-tool-display = "=0.1.19"

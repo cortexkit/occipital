@@ -13,6 +13,7 @@ use rusqlite::{params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use subc_protocol::Principal;
 
+use crate::display::details;
 use crate::moves::rows::Files;
 
 /// How many calls one delete transaction covers, so a large chat never holds
@@ -124,9 +125,8 @@ pub(crate) fn count(
     let calls = calls(files, &json, cutoff)?;
     display.cards = calls.len() as u64;
     shown.extend(calls.iter().map(|(session, _, _)| session.clone()));
-    files
-        .details
-        .with_conn(|conn| {
+    for (file, is_old) in files.details_files() {
+        file.with_conn(|conn| {
             let mut statement = conn.prepare_cached(
                 "SELECT count(*), coalesce(sum(length(body)), 0) FROM display_writes
                  WHERE runner = ?1 AND call_key = ?2 AND stored_at_ms <= ?3",
@@ -140,10 +140,16 @@ pub(crate) fn count(
                     })?;
                 display.outputs += outputs.max(0) as u64;
                 display.output_bytes += bytes.max(0) as u64;
+                if !is_old {
+                    let (outputs, bytes) = details::count_call(conn, &runner, call_key, cutoff)?;
+                    display.outputs += outputs.max(0) as u64;
+                    display.output_bytes += bytes.max(0) as u64;
+                }
             }
             Ok(())
         })
         .map_err(|error| error.to_string())?;
+    }
     files
         .notices
         .with_conn(|conn| {
@@ -287,17 +293,21 @@ pub(crate) fn delete_display(
             .collect::<Result<Vec<_>, String>>()?;
         let delete_writes = "DELETE FROM display_writes
              WHERE runner = ?1 AND call_key = ?2 AND stored_at_ms <= ?3";
-        items += files
-            .details
-            .with_conn_fenced(|tx| {
+        for (file, is_old) in files.details_files() {
+            let delete = |tx: &rusqlite::Transaction<'_>| {
                 let mut statement = tx.prepare_cached(delete_writes)?;
-                let mut gone = 0u64;
+                let mut gone = 0;
                 for (_, writer, call_key) in &keys {
-                    gone += statement.execute(params![writer, call_key, cutoff])? as u64;
+                    gone += statement.execute(params![writer, call_key, cutoff])?;
+                    if !is_old {
+                        gone += details::delete_call(tx, writer, call_key, cutoff)?;
+                    }
                 }
-                Ok(gone)
-            })
-            .map_err(|error| error.to_string())?;
+                Ok(gone as u64)
+            };
+            let deleted = file.with_conn_fenced(delete);
+            items += deleted.map_err(|error| error.to_string())?;
+        }
         items += files
             .records
             .with_conn_fenced(|tx| {

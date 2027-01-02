@@ -332,7 +332,9 @@ impl Entry {
     /// - in a reply, a host part is the host's own bookkeeping, such as the
     ///   empty reasoning block that records a fallback model, so it is left
     ///   out. Which model answered reaches the apps as the row's
-    ///   `modelFallback`.
+    ///   `modelFallback`. Its words for a request that was refused stay: once
+    ///   another turn followed, nothing else in the chat says why this one
+    ///   failed.
     ///
     /// A fact on any other role is ignored.
     fn host_part(&self, part: Part, keys: &[&str]) -> Option<Part> {
@@ -341,6 +343,9 @@ impl Entry {
             .iter()
             .find(|fact| keys.contains(&fact.part.as_str()));
         match (self.message.role.as_str(), fact) {
+            ("assistant", Some(fact)) if fact.host_code.as_deref() == Some(REQUEST_REFUSED) => {
+                Some(part)
+            }
             ("assistant", Some(_)) => None,
             ("user", Some(fact)) => Some(match part {
                 Part::Text(text) | Part::Injected(text) => Part::Host {
@@ -451,6 +456,8 @@ struct Decoded {
 
 /// The code of a reply's parts that the host wrote in place of an answer.
 const UNANSWERED_FILLER: &str = "unanswered_filler";
+/// And that of the host's words for a model request that was refused.
+const REQUEST_REFUSED: &str = "request_refused";
 
 struct Parsed {
     entry: Entry,

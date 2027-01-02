@@ -117,7 +117,8 @@ fn count(files: Files<'_>, since: i64, salt: &[u8; 32]) -> Result<Vec<HereNow>, 
     // A detail may be newer than its pin. Collect changed calls from both
     // files before looking up their owners, without nesting store locks.
     let mut calls = BTreeSet::new();
-    for store in [files.records, files.details] {
+    let details = files.details_files().map(|(file, _)| file);
+    for store in std::iter::once(files.records).chain(details) {
         let kinds = crate::display::store::write_kinds(store)?;
         store.with_read(|conn| {
             let mut stmt = conn.prepare("SELECT runner,call_key FROM display_writes WHERE kind=?1 AND stored_at_ms>=?2
@@ -130,6 +131,10 @@ fn count(files: Files<'_>, since: i64, salt: &[u8; 32]) -> Result<Vec<HereNow>, 
             Ok(())
         })?;
     }
+    let of_details = crate::display::details::calls_since;
+    files
+        .details
+        .with_read(|conn| of_details(conn, since, &mut calls))?;
     files.records.with_read(|conn| {
         crate::display::cards::calls_since(conn, since, &mut calls)?;
         let mut stmt =

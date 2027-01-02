@@ -4,7 +4,7 @@
 //! Records, completions and views are backed up: a provider writes each
 //! record only once, so one lost in a restore never comes back. Details are
 //! not: they are large and can hold file contents. So details live in their
-//! own file, which the Engram catalog leaves out. Each file has its own
+//! own file ([`details`]), which the Engram catalog leaves out. Each file has its own
 //! storage namespace, so its single-writer lease never contends with another
 //! file's.
 //!
@@ -33,6 +33,7 @@ use rusqlite::{params, OptionalExtension};
 use subc_protocol::ErrorBody;
 
 use super::cards::{self, Card};
+use super::details;
 use crate::store::OpenError;
 
 /// The records file's name, in the module's data folder: records,
@@ -40,17 +41,22 @@ use crate::store::OpenError;
 pub const FILE: &str = "display.db";
 
 /// The details file's name, beside it, left out of backups.
-pub const DETAILS_FILE: &str = "display-details.db";
+pub const DETAILS_FILE: &str = "details.db";
 
-/// The storage namespaces of the two files. The lease key is the module, the
+/// Where details were kept until 2 January 2027, as they came and in no order. It
+/// is read until the last of them is too old, and then deleted ([`open_old`]).
+pub const OLD_DETAILS_FILE: &str = "display-details.db";
+
+/// The storage namespaces of the files. The lease key is the module, the
 /// backend and the namespace, never the path, so a second file under the main
 /// store's namespace would wait on the lease this process already holds.
 const NAMESPACE: &str = "display";
-const DETAILS_NAMESPACE: &str = "display-details";
+const DETAILS_NAMESPACE: &str = "details";
+const OLD_DETAILS_NAMESPACE: &str = "display-details";
 
-/// Writes, keyed by their idempotency key. Both files hold this table: the
-/// details file the details, and the records file those records and completions
-/// that were kept before the compact form ([`cards`]).
+/// Writes, keyed by their idempotency key. Each file holds this table: the
+/// details file the live output, and the other two what was kept before the
+/// compact forms ([`cards`], [`details`]).
 const WRITES: &str = "CREATE TABLE display_writes (
   key BLOB PRIMARY KEY NOT NULL, writer TEXT NOT NULL, runner TEXT NOT NULL,
   call_key TEXT NOT NULL, kind TEXT NOT NULL, schema_pin TEXT NOT NULL,
@@ -110,7 +116,7 @@ UPDATE display_writes
  WHERE writer = '{"kind":"reserved","module_id":"prefrontal-core"}';
 "#;
 
-/// One schema version for both files: the number of steps each opens with.
+/// One schema version for the two older files: the number of steps each opens with.
 /// Version 2 adds the records file's call pins and version 3 their session
 /// index; the details file has nothing new at either. Version 4 renames
 /// `prefrontal-core`'s writes in both files.
@@ -124,8 +130,9 @@ pub(crate) const RECORDS_STEPS: &[&[&str]] = &[
     &[CALL_PINS_BY_SESSION],
     &[PREFRONTAL_RENAME],
 ];
-/// The details file's steps ([`open_file`]).
-pub(crate) const DETAILS_STEPS: &[&[&str]] = &[&[WRITES], &[], &[], &[PREFRONTAL_RENAME]];
+/// The details file's steps ([`open_file`]), and those of the one before it.
+pub(crate) const DETAILS_STEPS: &[&[&str]] = &[&[WRITES]];
+pub(crate) const OLD_DETAILS_STEPS: &[&[&str]] = &[&[WRITES], &[], &[], &[PREFRONTAL_RENAME]];
 
 /// The limits this server serves in `role.describe.tool_display`: the
 /// contract's ceilings for now. They come down only once a measured week of
@@ -166,17 +173,18 @@ impl Retention {
     pub const DEFAULT: Self = Self {
         record_age_ms: 180 * DAY_MS,
         detail_age_ms: 14 * DAY_MS,
-        // Details took about 500 MB of the file a day at the end of December
-        // 2026, mostly command output, so 14 days take about 7 GB. An earlier
-        // limit of 512 MiB dropped a diff after about two and a half days.
-        detail_total_bytes: 8 * 1024 * 1024 * 1024,
+        // Details were about 430 MB a day at the end of December 2026, mostly
+        // command output, which take a quarter of that in the file. So 14 days take
+        // less than 2 GB. An earlier limit of 512 MiB, without compression, dropped
+        // a diff after about two and a half days.
+        detail_total_bytes: 4 * 1024 * 1024 * 1024,
     };
 }
 
 /// The room in the file a day of real details took, for checking that
 /// [`Retention::DEFAULT`]'s limit leaves its age to decide.
 #[cfg(test)]
-pub const MEASURED_DETAIL_BYTES_PER_DAY: i64 = 500 * 1000 * 1000;
+pub const MEASURED_DETAIL_BYTES_PER_DAY: i64 = 140 * 1000 * 1000;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -235,7 +243,16 @@ pub struct DisplayStore {
     records: Arc<SqliteStore>,
     /// Details: left out of backups.
     details: Arc<SqliteStore>,
+    /// The details from before that file, while there are any.
+    old_details: Option<Arc<SqliteStore>>,
     limits: DisplayLimits,
+}
+
+/// The display files, for what copies or deletes a session's rows whole.
+pub(crate) struct DisplayFiles<'a> {
+    pub records: &'a SqliteStore,
+    pub details: &'a SqliteStore,
+    pub old_details: Option<&'a SqliteStore>,
 }
 
 impl DisplayStore {
@@ -256,9 +273,16 @@ impl DisplayStore {
             DETAILS_FILE,
             DETAILS_STEPS,
         )?;
+        let outputs = details.migrate(details::NAMESPACE, details::MIGRATIONS)?;
+        if outputs.store_ahead() {
+            return Err(OpenError::VersionUnsupported {
+                found: outputs.recorded.into(),
+            });
+        }
         Ok(Self {
             records: Arc::new(records),
             details: Arc::new(details),
+            old_details: open_old(main, data_root)?.map(Arc::new),
             limits: served_limits(),
         })
     }
@@ -275,10 +299,24 @@ impl DisplayStore {
         &self.limits
     }
 
-    /// The records file and the details file, for a move that copies a
-    /// session's rows whole (`crate::moves::rows`).
-    pub(crate) fn files(&self) -> (&SqliteStore, &SqliteStore) {
-        (&self.records, &self.details)
+    pub(crate) fn files(&self) -> DisplayFiles<'_> {
+        DisplayFiles {
+            records: &self.records,
+            details: &self.details,
+            old_details: self.old_details.as_deref(),
+        }
+    }
+
+    /// The write with this key from before the compact form of the details.
+    fn old_detail(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+        let Some(old) = &self.old_details else {
+            return Ok(None);
+        };
+        old.with_read(|conn| {
+            let body = "SELECT body FROM display_writes WHERE key = ?1";
+            let mut body = conn.prepare_cached(body)?;
+            body.query_row([key], |row| row.get(0)).optional()
+        })
     }
 
     /// Store `write` from `writer`, the route's attested opener, or say why not.
@@ -294,7 +332,6 @@ impl DisplayStore {
         write.check_writer(writer)?;
         let body = validate_write(write, &self.limits)?;
         let key = idempotency_key(writer, write).map_err(|_| invalid("body"))?;
-        let writer_text = principal_json(writer).map_err(|_| invalid("writer"))?;
         let runner_text = principal_json(&write.runner).map_err(|_| invalid("runner"))?;
         if write.kind == DisplayKind::Live {
             return self.write_live(writer, write, &key, &body, now_ms);
@@ -304,19 +341,21 @@ impl DisplayStore {
             DisplayKind::Detail => Some(sibling_key(writer, write, DisplayKind::Live)?),
             _ => None,
         };
-        let card = match write.kind {
-            DisplayKind::Detail => None,
-            _ => Some(Card {
-                runner: runner_text.clone(),
-                call_key: write.call_key.clone(),
-                stored: Stored {
-                    writer: writer.clone(),
-                    kind: write.kind.clone(),
-                    schema_pin: write.schema_pin.clone(),
-                    body: body.clone(),
-                    stored_at_ms: now_ms,
-                },
-            }),
+        let is_detail = write.kind == DisplayKind::Detail;
+        let card = Card {
+            runner: runner_text.clone(),
+            call_key: write.call_key.clone(),
+            stored: Stored {
+                writer: writer.clone(),
+                kind: write.kind.clone(),
+                schema_pin: write.schema_pin.clone(),
+                body: body.clone(),
+                stored_at_ms: now_ms,
+            },
+        };
+        let old = match is_detail {
+            true => self.old_detail(&key).map_err(|error| unavailable(&error))?,
+            false => None,
         };
         self.file_for(&write.kind)
             .with_conn_fenced(|tx| {
@@ -326,9 +365,13 @@ impl DisplayStore {
                         [&key],
                         |row| row.get(0),
                     )
-                    .optional()?;
-                if card.is_some() && previous.is_none() {
-                    let kept = cards::of_call(tx, &runner_text, &write.call_key)?;
+                    .optional()?
+                    .or_else(|| old.clone());
+                if previous.is_none() {
+                    let kept = match is_detail {
+                        true => details::of_call(tx, &runner_text, &write.call_key)?,
+                        false => cards::of_call(tx, &runner_text, &write.call_key)?,
+                    };
                     let mut kept = kept.into_iter();
                     let same = kept.find(|card| card.key().as_ref() == Some(&key));
                     previous = same.map(|card| card.stored.body);
@@ -339,27 +382,13 @@ impl DisplayStore {
                 if !matches!(decided, Ok(WriteReply::Stored)) {
                     return Ok(decided);
                 }
-                if let Some(card) = &card {
-                    cards::insert(tx, card)?;
+                if is_detail {
+                    details::insert(tx, &card)?;
                 } else {
-                    tx.execute(
-                        "INSERT INTO display_writes
-                         (key, writer, runner, call_key, kind, schema_pin, body, stored_at_ms)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                        rusqlite::params![
-                            key,
-                            writer_text,
-                            runner_text,
-                            write.call_key,
-                            write.kind.as_str(),
-                            write.schema_pin,
-                            body,
-                            now_ms
-                        ],
-                    )?;
-                    if let Some(live_key) = &live_key {
-                        tx.execute("DELETE FROM display_writes WHERE key = ?1", [live_key])?;
-                    }
+                    cards::insert(tx, &card)?;
+                }
+                if let Some(live_key) = &live_key {
+                    tx.execute("DELETE FROM display_writes WHERE key = ?1", [live_key])?;
                 }
                 Ok(decided)
             })
@@ -383,16 +412,12 @@ impl DisplayStore {
         let detail_key = sibling_key(writer, write, DisplayKind::Detail)?;
         let writer_text = principal_json(writer).map_err(|_| invalid("writer"))?;
         let runner_text = principal_json(&write.runner).map_err(|_| invalid("runner"))?;
+        let old = self.old_detail(&detail_key);
+        let in_old = old.map_err(|error| unavailable(&error))?.is_some();
         self.details
             .with_conn_fenced(|tx| {
-                let detail_stored = tx
-                    .query_row(
-                        "SELECT 1 FROM display_writes WHERE key = ?1",
-                        [&detail_key],
-                        |_| Ok(()),
-                    )
-                    .optional()?
-                    .is_some();
+                let writers = details::writers(tx, &runner_text, &write.call_key)?;
+                let detail_stored = in_old || writers.contains(&writer_text);
                 let previous: Option<Vec<u8>> = tx
                     .query_row(
                         "SELECT body FROM display_writes WHERE key = ?1",
@@ -431,7 +456,7 @@ impl DisplayStore {
             .map_err(|error| unavailable(&error))
     }
 
-    /// Every stored write for one call of `runner`, from both files, oldest
+    /// Every stored write for one call of `runner`, from all files, oldest
     /// first.
     pub fn writes(&self, runner: &Principal, call_key: &str) -> Result<Vec<Stored>, StoreError> {
         self.call_writes(runner, call_key, true)
@@ -456,10 +481,16 @@ impl DisplayStore {
             Ok(keyed)
         })?;
         if with_details {
-            keyed.extend(
-                self.details
-                    .with_read(|conn| writes_in(conn, &runner, call_key))?,
-            );
+            keyed.extend(self.details.with_read(|conn| {
+                let mut keyed = writes_in(conn, &runner, call_key)?;
+                let details = details::of_call(conn, &runner, call_key)?;
+                let details = details.into_iter();
+                keyed.extend(details.filter_map(|one| Some((one.key()?, one.stored))));
+                Ok(keyed)
+            })?);
+            if let Some(old) = &self.old_details {
+                keyed.extend(old.with_read(|conn| writes_in(conn, &runner, call_key))?);
+            }
         }
         keyed.sort_by(|(a_key, a), (b_key, b)| {
             (a.stored_at_ms, a_key).cmp(&(b.stored_at_ms, b_key))
@@ -479,13 +510,24 @@ impl DisplayStore {
     ) -> Result<Vec<String>, StoreError> {
         let runner =
             principal_json(runner).map_err(|error| StoreError::Backend(error.to_string()))?;
-        self.details.with_read(|conn| {
+        let mut writers = BTreeSet::new();
+        for writer in self
+            .details
+            .with_read(|conn| details::writers(conn, &runner, call_key))?
+        {
+            if let Ok(Principal::Reserved { module_id }) = serde_json::from_str(&writer) {
+                writers.insert(module_id);
+            }
+        }
+        let Some(old) = &self.old_details else {
+            return Ok(writers.into_iter().collect());
+        };
+        old.with_read(|conn| {
             // The key names the writer and the kind, and the index has it. The
             // row itself lies among bodies of up to megabytes.
             let mut statement = conn.prepare_cached(
                 "SELECT key FROM display_writes WHERE runner = ?1 AND call_key = ?2",
             )?;
-            let mut writers = BTreeSet::new();
             for key in statement.query_map([&runner, call_key], |row| row.get::<_, Vec<u8>>(0))? {
                 let key: Result<(Principal, Principal, String, DisplayKind), _> =
                     serde_json::from_slice(&key?);
@@ -853,10 +895,20 @@ impl DisplayStore {
             self.records.with_conn_fenced(|tx| cards::prune_chats(tx))?;
         }
         removed += cards;
-        removed += prune_older(
-            &self.details,
-            now_ms.saturating_sub(retention.detail_age_ms),
-        )?;
+        let cutoff = now_ms.saturating_sub(retention.detail_age_ms);
+        if let Some(old) = &self.old_details {
+            removed += prune_older(old, cutoff)?;
+        }
+        removed += prune_older(&self.details, cutoff)?;
+        loop {
+            let prune =
+                |tx: &rusqlite::Transaction<'_>| details::prune(tx, Some(cutoff), PRUNE_LIMIT);
+            let chunk = self.details.with_conn_fenced(prune)?;
+            removed += chunk;
+            if chunk < PRUNE_CHUNK {
+                break;
+            }
+        }
         removed += self.prune_details_beyond(retention.detail_total_bytes)?;
         Ok(removed)
     }
@@ -877,14 +929,9 @@ impl DisplayStore {
             if used <= limit {
                 return Ok(removed);
             }
-            let gone = self.details.with_conn_fenced(|tx| {
-                tx.execute(
-                    "DELETE FROM display_writes WHERE key IN (
-                       SELECT key FROM display_writes WHERE kind = 'detail'
-                       ORDER BY stored_at_ms LIMIT ?1)",
-                    [PRUNE_DETAILS],
-                )
-            })?;
+            let gone = self
+                .details
+                .with_conn_fenced(|tx| details::prune(tx, None, PRUNE_DETAILS))?;
             if gone == 0 {
                 return Ok(removed);
             }
@@ -980,6 +1027,42 @@ pub(crate) fn open_file(
         Ok(())
     })?;
     Ok(sqlite)
+}
+
+/// Opens the details file from before [`DETAILS_FILE`], if there still is one. Once
+/// all it held was too old to keep, it goes: a file doesn't get smaller when its
+/// rows are deleted.
+fn open_old(main: &StorageDescriptor, data_root: &Path) -> Result<Option<SqliteStore>, OpenError> {
+    let path = data_root.join(OLD_DETAILS_FILE);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let old = open_file(
+        main,
+        data_root,
+        OLD_DETAILS_NAMESPACE,
+        OLD_DETAILS_FILE,
+        OLD_DETAILS_STEPS,
+    )?;
+    let has_rows = old.with_conn(|conn| {
+        conn.query_row("SELECT EXISTS (SELECT 1 FROM display_writes)", [], |row| {
+            row.get(0)
+        })
+    })?;
+    if has_rows {
+        return Ok(Some(old));
+    }
+    drop(old);
+    for suffix in ["", "-wal", "-shm"] {
+        let file = data_root.join(format!("{OLD_DETAILS_FILE}{suffix}"));
+        match std::fs::remove_file(&file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                tracing::warn!(%error, file = %file.display(), "cannot delete an empty file");
+            }
+            _ => {}
+        }
+    }
+    Ok(None)
 }
 
 /// The most rows one pruning transaction deletes. A reader of the file waits
@@ -1176,8 +1259,13 @@ mod tests {
             })
             .unwrap()
         };
-        let (records, details) = display.files();
-        for file in [&*main.shared(), records, details, notices.file()] {
+        let files = display.files();
+        for file in [
+            &*main.shared(),
+            files.records,
+            files.details,
+            notices.file(),
+        ] {
             assert_eq!(flushes(file), (1, 1));
         }
     }
@@ -1367,7 +1455,7 @@ mod tests {
             let conn = rusqlite::Connection::open(main.data_root().join(file)).unwrap();
             let kinds = match file {
                 FILE => "SELECT kind FROM cards JOIN card_names ON id = name ORDER BY kind",
-                _ => "SELECT kind FROM display_writes ORDER BY kind",
+                _ => "SELECT kind FROM details d JOIN detail_names n ON n.id = d.name",
             };
             let mut statement = conn.prepare(kinds).unwrap();
             statement
@@ -1392,6 +1480,88 @@ mod tests {
                 DisplayKind::Completion
             ]
         );
+    }
+
+    /// The details of an earlier build stay where they are and count as kept, and
+    /// their file goes with the last of them.
+    #[test]
+    fn details_from_before_are_read_until_they_are_too_old() {
+        let dir = ScratchDir::new("occipital-display-old-details");
+        let (main, store) = opened(&dir);
+        drop(store);
+        let descriptor = crate::store::tests::descriptor(&dir);
+        let aft = reserved("aft");
+        let detail = |call: &str, text: &str| {
+            DisplayWrite::new(
+                reserved("broca"),
+                call,
+                DisplayKind::Detail,
+                "tp1:bash:0123:1",
+                body(json!({"out": text})),
+            )
+        };
+        let root = main.data_root();
+        let old = open_file(
+            &descriptor,
+            root,
+            OLD_DETAILS_NAMESPACE,
+            OLD_DETAILS_FILE,
+            OLD_DETAILS_STEPS,
+        )
+        .unwrap();
+        let write = detail("before", "a");
+        let key = idempotency_key(&aft, &write).unwrap();
+        let text = |principal: &Principal| principal_json(principal).unwrap();
+        old.with_conn_fenced(|tx| {
+            tx.execute(
+                "INSERT INTO display_writes VALUES (?1, ?2, ?3, 'before', 'detail', ?4, ?5, 100)",
+                params![
+                    key,
+                    text(&aft),
+                    text(&reserved("broca")),
+                    write.schema_pin,
+                    br#"{"out":"a"}"#
+                ],
+            )
+        })
+        .unwrap();
+        drop(old);
+
+        let store = DisplayStore::open(&descriptor, root).unwrap();
+        let runner = reserved("broca");
+        assert_eq!(store.writes(&runner, "before").unwrap().len(), 1);
+        assert_eq!(store.detail_writers(&runner, "before").unwrap(), ["aft"]);
+        let again = store.write(&aft, &write, 200);
+        assert_eq!(again, Ok(WriteReply::AlreadyStored));
+        let other = store.write(&aft, &detail("before", "b"), 200).unwrap_err();
+        assert_eq!(other.code, "display_write_conflict");
+        let live = DisplayWrite::new(
+            runner.clone(),
+            "before",
+            DisplayKind::Live,
+            "tp1:bash:0123:1",
+            body(json!({"seq": 1, "out": "a"})),
+        );
+        let late = store.write(&aft, &live, 200);
+        assert_eq!(late, Ok(WriteReply::AlreadyStored));
+        let new = store.write(&aft, &detail("after", "c"), 200);
+        assert_eq!(new, Ok(WriteReply::Stored));
+        assert_eq!(store.writes(&runner, "before").unwrap().len(), 1);
+
+        let retention = Retention {
+            detail_age_ms: 850,
+            ..Retention::DEFAULT
+        };
+        assert_eq!(store.prune(1_000, &retention).unwrap(), 1);
+        assert!(root.join(OLD_DETAILS_FILE).exists());
+        drop(store);
+        let store = DisplayStore::open(&descriptor, root).unwrap();
+        for suffix in ["", "-wal", "-shm"] {
+            let file = root.join(format!("{OLD_DETAILS_FILE}{suffix}"));
+            assert!(!file.exists(), "{}", file.display());
+        }
+        assert!(store.writes(&runner, "before").unwrap().is_empty());
+        assert_eq!(store.writes(&runner, "after").unwrap().len(), 1);
     }
 
     /// A call's live output is one body, replaced only by a higher `seq`, and
@@ -1688,13 +1858,21 @@ mod tests {
     fn the_oldest_details_go_while_they_take_too_much_room() {
         let dir = ScratchDir::new("occipital-display-prune-room");
         let (_main, store) = opened(&dir);
+        // Words that don't get smaller.
+        let noise = |mut at: u64| -> String {
+            let next = |_| {
+                at = at.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                char::from(b'a' + (at >> 33) as u8 % 26)
+            };
+            (0..30_000).map(next).collect()
+        };
         for at in 0..250 {
             let write = DisplayWrite::new(
                 reserved("broca"),
                 format!("d{at}"),
                 DisplayKind::Detail,
                 "tp1:edit:0123:1",
-                body(json!({"diff": "d".repeat(20_000)})),
+                body(json!({"diff": noise(at as u64)})),
             );
             store.write(&reserved("aft"), &write, at).unwrap();
         }
@@ -1944,10 +2122,8 @@ mod tests {
             )
             .unwrap();
         assert!(store.call_pin("broca", "ck").unwrap().is_some());
-        for file in [FILE, DETAILS_FILE] {
-            let conn = rusqlite::Connection::open(main.data_root().join(file)).unwrap();
-            assert_eq!(user_version(&conn).unwrap(), SCHEMA_VERSION, "{file}");
-        }
+        let conn = rusqlite::Connection::open(main.data_root().join(FILE)).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
     /// A version 3 store's writes under `prefrontal-core` become `prefrontal`'s,
@@ -1977,9 +2153,9 @@ mod tests {
             (FILE, &old, &both_old),
             (FILE, &new, &both_new),
             (FILE, &reserved("aft"), &aft),
-            (DETAILS_FILE, &old, &detail),
+            (OLD_DETAILS_FILE, &old, &detail),
         ];
-        for file in [FILE, DETAILS_FILE] {
+        for file in [FILE, OLD_DETAILS_FILE] {
             let conn = rusqlite::Connection::open(main.data_root().join(file)).unwrap();
             conn.execute_batch(WRITES).unwrap();
             if file == FILE {

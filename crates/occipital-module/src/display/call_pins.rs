@@ -376,8 +376,9 @@ mod tests {
         let (release, released) = std::sync::mpsc::channel::<()>();
         let holder = store.clone();
         let holder = std::thread::spawn(move || {
-            let (_, details) = holder.files();
-            details
+            holder
+                .files()
+                .details
                 .with_conn_fenced(|_| {
                     held.send(()).unwrap();
                     released.recv().ok();

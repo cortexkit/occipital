@@ -23,14 +23,21 @@ use cortexkit_doctor::{
 /// (`tests/doctor_conformance.rs` checks it is current).
 const MANIFEST: &str = include_str!("../doctor-manifest.json");
 
-/// The main store's file in the data folder, beside the other three.
+/// The main store's file in the data folder, beside the others.
 const STORE_FILE: &str = "store.db";
 
+/// The files with the output of calls, which no backup has.
+const DETAILS: [&str; 2] = [
+    crate::display::store::DETAILS_FILE,
+    crate::display::store::OLD_DETAILS_FILE,
+];
+
 /// The store files, in the order findings name them.
-const FILES: [&str; 4] = [
+const FILES: [&str; 5] = [
     STORE_FILE,
     crate::display::store::FILE,
     crate::display::store::DETAILS_FILE,
+    crate::display::store::OLD_DETAILS_FILE,
     crate::notices::FILE,
 ];
 
@@ -200,7 +207,7 @@ fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckE
     let damaged = |is_details: bool| {
         stores
             .iter()
-            .filter(|store| (store.file == crate::display::store::DETAILS_FILE) == is_details)
+            .filter(|store| is_details == DETAILS.contains(&store.file))
             .find_map(|store| Some((store.file, store.problem?)))
     };
     if let Some((file, problem)) = damaged(false) {
@@ -214,13 +221,13 @@ fn integrity(folder: &Path, stores: &[Inspected]) -> Result<Vec<Finding>, CheckE
             ],
         )?);
     }
-    if let Some((_, problem)) = damaged(true) {
+    if let Some((file, problem)) = damaged(true) {
         findings.push(finding(
             "details.corrupt",
             Severity::Error,
-            &starts_anew(crate::display::store::DETAILS_FILE),
+            &starts_anew(file),
             vec![
-                path_evidence("file", &folder.join(crate::display::store::DETAILS_FILE))?,
+                path_evidence("file", &folder.join(file))?,
                 evidence("problem", EvidenceValue::Code(problem.into()))?,
             ],
         )?);
@@ -274,6 +281,7 @@ fn known_version(file: &str) -> i64 {
         STORE_FILE => crate::store::SCHEMA_VERSION,
         crate::display::store::FILE => steps(crate::display::store::RECORDS_STEPS),
         crate::display::store::DETAILS_FILE => steps(crate::display::store::DETAILS_STEPS),
+        crate::display::store::OLD_DETAILS_FILE => steps(crate::display::store::OLD_DETAILS_STEPS),
         _ => steps(crate::notices::STEPS),
     }
 }
@@ -294,6 +302,10 @@ fn known_namespaces(file: &str) -> Vec<(&'static str, i64)> {
     if file == crate::display::store::FILE {
         use crate::display::cards;
         return vec![(cards::NAMESPACE, length(cards::MIGRATIONS))];
+    }
+    if file == crate::display::store::DETAILS_FILE {
+        use crate::display::details;
+        return vec![(details::NAMESPACE, length(details::MIGRATIONS))];
     }
     if file != STORE_FILE {
         return Vec::new();

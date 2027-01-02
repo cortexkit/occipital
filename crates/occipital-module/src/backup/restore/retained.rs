@@ -142,11 +142,12 @@ use std::{
 
 const FILE: &str = "pending-quick-sessions.json";
 const MAX_AGE: i64 = 30 * 24 * 60 * 60 * 1000;
-const FILES: [&str; 4] = [
+const FILES: [&str; 5] = [
     "store.db",
     crate::display::store::FILE,
-    crate::display::store::DETAILS_FILE,
+    crate::display::store::OLD_DETAILS_FILE,
     crate::notices::FILE,
+    crate::display::store::DETAILS_FILE,
 ];
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]

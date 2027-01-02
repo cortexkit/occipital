@@ -809,15 +809,21 @@ async fn a_long_stream_goes_in_pieces_and_resumes() {
     let receiver = computer("moves-long-receiver", &fleet);
     seed(&source.files(), "moved", "broca", "moved-call");
     let big = vec![b'x'; 3 * DOOR_CHUNK as usize / 2];
+    let named = |module: &str| subc_protocol::Principal::Reserved {
+        module_id: module.into(),
+    };
+    let runner = crate::display::store::principal_json(&named("broca")).unwrap();
+    let kind = cortexkit_role_tool_display::DisplayKind::Detail;
+    let key = crate::display::cards::key(&named("aft"), &runner, "moved-call", &kind).unwrap();
     source
         .files()
         .details
         .with_conn_fenced(|tx| {
             tx.execute(
                 "INSERT INTO display_writes (key, writer, runner, call_key, kind, schema_pin, body, stored_at_ms)
-                 SELECT key || X'00', writer, runner, call_key, 'detail', schema_pin, ?1, stored_at_ms
+                 SELECT ?2, writer, runner, call_key, 'detail', schema_pin, ?1, stored_at_ms
                  FROM display_writes",
-                [&big],
+                [&big, &key],
             )
         })
         .unwrap();
@@ -837,10 +843,13 @@ async fn a_long_stream_goes_in_pieces_and_resumes() {
     source.op("agent_data.export", &cut).await.unwrap();
     receiver.op("agent_data.import", &cut).await.unwrap();
     receiver.op("agent_data.activate", &cut).await.unwrap();
-    assert_eq!(
-        exported(&receiver.files(), "moved"),
-        exported(&source.files(), "moved")
-    );
+    // The output is kept apart from the seeded rows there.
+    let sorted = |computer: &Computer| {
+        let mut rows = exported(&computer.files(), "moved");
+        rows.sort_by_key(|(table, row)| format!("{table} {:?}", row[0]));
+        rows
+    };
+    assert!(sorted(&receiver) == sorted(&source));
 }
 
 /// A stream whose bytes don't hash to the cut's digest is never imported.

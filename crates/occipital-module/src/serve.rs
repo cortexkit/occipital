@@ -767,7 +767,7 @@ impl ModuleHandler for OccipitalHandler {
         self.keep_chats_ready();
         // Without the catalog, Engram skips the store; serving goes on.
         let display = match self.display.get() {
-            Some(crate::display::State::Open(store)) => crate::backup::wal(store.files().0),
+            Some(crate::display::State::Open(store)) => crate::backup::wal(store.files().records),
             _ => None,
         };
         let notices = self

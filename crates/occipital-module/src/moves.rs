@@ -181,10 +181,11 @@ pub(crate) struct Stores {
 
 impl Stores {
     pub(crate) fn files(&self) -> rows::Files<'_> {
-        let (records, details) = self.display.files();
+        let display = self.display.files();
         rows::Files {
-            records,
-            details,
+            records: display.records,
+            details: display.details,
+            old_details: display.old_details,
             notices: self.notices.file(),
             store: &self.store,
         }

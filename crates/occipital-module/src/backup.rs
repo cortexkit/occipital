@@ -13,7 +13,7 @@
 //!   once, so a record lost in a restore would never come back. A restored
 //!   older copy only lacks the newest records, whose calls then draw as the
 //!   plain tool row the apps show without a record.
-//! - **Tool display details** (`display-details.db`) are left out. They are
+//! - **Tool display details** (`details.db`, and `display-details.db` from before) are left out. They are
 //!   large and can hold file contents, and only a tapped row reads one.
 //! - **Notices** (`notices.db`: the notices modules sent the agent that rode
 //!   its tool results) also use page backups in WAL mode. A runner may prune
@@ -67,6 +67,12 @@ fn catalog(store_file: &str, display: bool, notices: bool) -> Vec<u8> {
                 "entry_id": "occipital/display-details",
                 "class": "excluded",
                 "path": crate::display::store::DETAILS_FILE,
+                "reason": "tool call details: large, and can hold file contents",
+            },
+            {
+                "entry_id": "occipital/old-details",
+                "class": "excluded",
+                "path": crate::display::store::OLD_DETAILS_FILE,
                 "reason": "tool call details: large, and can hold file contents",
             },
             {
@@ -182,7 +188,10 @@ mod tests {
             assert_eq!(entry["mechanism"], "whole-db", "{entry}");
             assert_eq!(entry["writer_interaction"], "backup-api-live", "{entry}");
         }
-        assert_eq!(paths(&excluded), ["upload-blobs", "display-details.db"]);
+        assert_eq!(
+            paths(&excluded),
+            ["upload-blobs", "details.db", "display-details.db"]
+        );
         for entry in &excluded {
             assert_eq!(entry["class"], "excluded", "{entry}");
             assert!(!entry["reason"].as_str().unwrap().is_empty());
@@ -204,12 +213,16 @@ mod tests {
         let display =
             crate::display::store::DisplayStore::open(&descriptor, store.data_root()).unwrap();
         let notices = crate::notices::NoticeStore::open(&descriptor, store.data_root()).unwrap();
-        let modes = (wal(display.files().0), wal(notices.file()));
+        let modes = (wal(display.files().records), wal(notices.file()));
         assert_eq!(modes, (Some(true), Some(true)));
         write_catalog(store.data_root(), store.file_name(), modes.0, modes.1).unwrap();
         let catalog: Value =
             serde_json::from_slice(&std::fs::read(store.data_root().join(FILE)).unwrap()).unwrap();
         for entry in catalog["entries"].as_array().unwrap() {
+            // Only a computer that had an earlier build has it.
+            if entry["path"] == crate::display::store::OLD_DETAILS_FILE {
+                continue;
+            }
             if entry["class"] == "portable" {
                 if entry["path"] == store.file_name() {
                     assert_eq!(entry["mechanism"], "whole-db");

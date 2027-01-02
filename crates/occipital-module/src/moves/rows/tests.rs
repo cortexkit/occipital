@@ -25,10 +25,11 @@ pub(crate) fn opened(dir: &ScratchDir) -> Opened {
 
 impl Opened {
     pub(crate) fn files(&self) -> Files<'_> {
-        let (records, details) = self.display.files();
+        let display = self.display.files();
         Files {
-            records,
-            details,
+            records: display.records,
+            details: display.details,
+            old_details: display.old_details,
             notices: self.notices.file(),
             store: &self.shared,
         }
@@ -123,6 +124,82 @@ pub(crate) fn seed_with(files: &Files<'_>, session: &str, runner: &str, call: &s
         "INSERT INTO harness_app_send_words (session, client_message_id, text, parts, sent_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         vec![text(session), text(&format!("{session}-msg")), text("Is it ready?"), text("[]"), Sql::Integer(6)],
     );
+}
+
+/// Output that an earlier build kept moves, counts and goes as that kept since.
+#[test]
+fn output_from_before_goes_along() {
+    let dir = cortexkit_test_support::ScratchDir::new("moves-old-output");
+    let descriptor = crate::store::tests::descriptor(&dir);
+    let main = crate::store::open(&descriptor).unwrap();
+    let old = crate::display::store::OLD_DETAILS_FILE;
+    let steps = crate::display::store::OLD_DETAILS_STEPS;
+    let namespace = "display-details";
+    let file =
+        crate::display::store::open_file(&descriptor, main.data_root(), namespace, old, steps);
+    let file = file.unwrap();
+    let aft = Principal::Reserved {
+        module_id: "aft".into(),
+    };
+    let kind = cortexkit_role_tool_display::DisplayKind::Detail;
+    let key = cards::key(&aft, &runner_json("broca"), "old-call", &kind).unwrap();
+    write(
+        &file,
+        "INSERT INTO display_writes VALUES (?1, ?2, ?3, 'old-call', 'detail', 'tp1', ?4, 2)",
+        vec![
+            Sql::Blob(key),
+            text(&runner_json("aft")),
+            text(&runner_json("broca")),
+            Sql::Blob(b"{\"out\":1}".to_vec()),
+        ],
+    );
+    drop((file, main));
+    let source = opened(&dir);
+    write(
+        source.files().records,
+        "INSERT INTO display_call_pins (runner, call_key, session, pin, seen_at_ms) VALUES ('broca', 'old-call', 's', 'tp1', 1)",
+        vec![],
+    );
+    let output = |files: &Files<'_>| -> Vec<Vec<Sql>> {
+        let mut rows = Vec::new();
+        let each = |(table, row): Row| {
+            if table.name == "details" {
+                rows.push(row);
+            }
+            Ok(())
+        };
+        files.export(&sessions(&["s"]), each).unwrap();
+        rows
+    };
+    let moved = output(&source.files());
+    assert_eq!(moved.len(), 1);
+
+    let other = cortexkit_test_support::ScratchDir::new("moves-old-output-there");
+    let there = opened(&other);
+    let mut rows = Vec::new();
+    let all = source.files().export(&sessions(&["s"]), |row| {
+        rows.push(row);
+        Ok(())
+    });
+    all.unwrap();
+    assert_eq!(there.files().import(&rows).unwrap(), 2);
+    assert_eq!(there.files().import(&rows).unwrap(), 0);
+    assert_eq!(output(&there.files()), moved);
+
+    for computer in [&source, &there] {
+        let files = computer.files();
+        let (found, _, _) = crate::removal::rows::count(&files, &sessions(&["s"]), 10).unwrap();
+        assert_eq!((found.outputs, found.output_bytes), (1, 9));
+        crate::removal::rows::delete_display(&files, &sessions(&["s"]), 10).unwrap();
+        assert!(output(&files).is_empty());
+        let left = "SELECT (SELECT count(*) FROM display_writes)";
+        for (file, _) in files.details_files() {
+            let left: i64 = file
+                .with_conn(|conn| conn.query_row(left, [], |row| row.get(0)))
+                .unwrap();
+            assert_eq!(left, 0);
+        }
+    }
 }
 
 pub(crate) fn sessions(names: &[&str]) -> BTreeSet<String> {
