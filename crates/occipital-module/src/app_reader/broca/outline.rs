@@ -265,6 +265,15 @@ impl Found {
                     } else if message.ordinal == end {
                         self.choose_rode(message, shown);
                     }
+                    // Claude Code keeps the results of calls in the person's
+                    // role, and a turn goes on through them.
+                    let has_results_only = message.role == "user"
+                        && !has_words(message)
+                        && !message.notice
+                        && message.sender.is_none();
+                    if has_results_only {
+                        continue;
+                    }
                     if message.run_mark.is_some() || message.role == "user" {
                         self.goes_on = false;
                     } else if message.role == "assistant" {
@@ -541,5 +550,62 @@ impl BrocaSource {
             rest = &rest[next..];
         }
         Ok(Some(entries))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn recorded(name: &str) -> Value {
+        let file = format!("tests/data/thalamus-outline-v1/{name}.json");
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    }
+
+    /// Thalamus's recordings of one chat on three programs. Each turn is a person's
+    /// message and replies with calls; the chat names no runs and no methods, so the
+    /// last reply of a turn may be for the person. What is chosen doesn't depend on
+    /// where a program keeps results, nor on which part is sealed.
+    #[test]
+    fn the_same_messages_are_chosen_on_every_program() {
+        for harness in ["opencode2", "pi", "claude-code"] {
+            let page = recorded(&format!("{harness}.outline-whole"))["reply"].clone();
+            let page: OutlinePage = serde_json::from_value(page).unwrap();
+            let roles = page.entries.iter().filter_map(|entry| match entry {
+                Entry::Message(message) => Some(message),
+                _ => None,
+            });
+            let mut expected = Vec::new();
+            let mut last = None;
+            for message in roles {
+                match message.role.as_str() {
+                    "user" if message.text_bytes > 0 => {
+                        expected.extend(last.take());
+                        expected.push(message.ordinal);
+                    }
+                    "assistant" => last = Some(message.ordinal),
+                    _ => {}
+                }
+            }
+            expected.extend(last);
+            assert_eq!(expected.len(), 16, "eight turns");
+
+            let shown = Shown::new(None, HashSet::new());
+            let mut found = Found::default();
+            found.take(&page.entries, u64::MAX, &shown, false);
+            let chosen: Vec<u64> = found.ordinals.into_iter().collect();
+            assert_eq!(chosen, expected, "{harness}");
+
+            // A page of named messages ends where the sealed part does, and says
+            // which one comes next.
+            let read = recorded(&format!("{harness}.read-prompts"));
+            let asked: Vec<u64> =
+                serde_json::from_value(read["request"]["ordinals"].clone()).unwrap();
+            let page = RawPage::read(read["reply"].clone()).unwrap();
+            let next = page.next_ordinal.unwrap();
+            let served = page.messages.len();
+            assert_eq!(asked.partition_point(|at| *at < next), served);
+            assert_eq!(asked[served], next, "{harness}");
+        }
     }
 }
